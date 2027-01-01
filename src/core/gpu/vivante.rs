@@ -27,6 +27,9 @@ pub mod knob_vs_out_quarter;
 pub mod knobs_lane_z;
 /// The parts this back end knows, and the one it is built for.
 pub mod profile;
+/// The two vertex-window words from a chip's shader cache sizes, as Mesa
+/// main and NXP's driver give them (only the `[loop]` hang knob asks).
+pub mod vs_window;
 
 /// The constant file: vec4 registers, both stages. The back end's register
 /// file has the same number among its registers (`vivante::regs`, a file

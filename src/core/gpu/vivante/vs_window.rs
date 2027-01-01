@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2027 Signal Slot, Inc.
+//! The vertex-window words: `VS_HALTI5_OUTPUT_COUNT` (0x870) and
+//! `VS_HALTI5_UNK008A0` (0x8A0, `VS_VERTEX_CACHE_CONFIG` in Mesa 26.3) from
+//! the sizes of a chip's shader cache, for any vertex output count.
+//!
+//! The arithmetic is Mesa main's (merge request 44701): the cache split is
+//! `etna_core_usc_attrib_size` and `etna_core_vs_usc_budget` (commit
+//! 40aa77ac5d76, src/etnaviv/common/etna_core_info.h), the two words are
+//! `etna_halti5_cache_state` (commit 05e6c9622e13,
+//! src/gallium/drivers/etnaviv/etnaviv_shader.c), and which database values
+//! go in is commit e3be2786ead0 (src/etnaviv/hwdb/etna_hwdb.c).
+//!
+//! NXP's driver, captured on the i.MX 8M Nano EVK, writes the same two words
+//! for one output (docs/notes/gc-vs-output-unk008a0.md). A draw writes them
+//! only under the `[loop]` hang knob's modes 4, 5 and 8
+//! ([`knob_loop_hang`](super::knob_loop_hang)).
+
+use super::profile::{ChipProfile, GC7000UL_IMX8MN, GC7000UL_IMX8MP};
+
+/// The values of a chip's hardware database row that the two words need.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VsCache {
+    /// `USC_MAX_PAGES`: the unified shader cache, in KB.
+    pub usc_kb: u32,
+    /// `L1CacheSize`: the nominal L1 texture cache, in KB.
+    pub l1_kb: u32,
+    /// `REG_TessellationShaders`.
+    pub tessellation: bool,
+    /// `RESULT_WINDOW_MAX_SIZE`: the largest result window.
+    pub window_max: u32,
+    /// `NumShaderCores`.
+    pub shader_cores: u32,
+}
+
+/// The two words of one vertex output count.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VsWindowWords {
+    /// `VS_HALTI5_OUTPUT_COUNT`, 0x870.
+    pub output_count: u32,
+    /// `VS_HALTI5_UNK008A0`, 0x8A0.
+    pub cache_config: u32,
+}
+
+impl VsWindowWords {
+    /// The result window of the 0x8A0 word (bits 20-28).
+    pub fn result_window(&self) -> u32 {
+        self.cache_config >> 20 & 0x1ff
+    }
+}
+
+/// The GC7000UL of the i.MX 8M Nano (revision 0x6203) and of the i.MX8MP
+/// (0x6204). NXP's `gc_feature_database.h` (Mesa 26.2.1's copy) has the same
+/// values in `gc7000ULN_v122` (:17969, :17964, :18259, :17987, :17957) and
+/// `gc7000ULN_v123` (:18863, :18858, :19153, :18881, :18851).
+const GC7000UL: VsCache = VsCache { usc_kb: 8, l1_kb: 8, tessellation: false, window_max: 0x10, shader_cores: 2 };
+
+impl VsCache {
+    /// The cache sizes of `part`; `None` for a part whose words are not
+    /// taken from here (the STM32MP257F).
+    pub fn of(part: &ChipProfile) -> Option<VsCache> {
+        let is = |p: &ChipProfile| (p.model, p.revision, p.product) == (part.model, part.revision, part.product);
+        (is(&GC7000UL_IMX8MN) || is(&GC7000UL_IMX8MP)).then_some(GC7000UL)
+    }
+
+    /// The KB of the shader cache left for vertex results: what the L1's
+    /// share (in 32nds, the largest that fits) leaves, less 2, at most 31.
+    fn budget_kb(&self) -> u32 {
+        const SHARES: [u32; 8] = [32, 24, 16, 8, 4, 2, 1, 0];
+        let attrib = if self.tessellation { 42 } else { 8 };
+        let needed = if attrib < self.usc_kb { self.usc_kb - attrib } else { 2 };
+        let share = SHARES.into_iter().find(|s| self.l1_kb * s <= needed * 32).unwrap_or(0);
+        let left = self.usc_kb - self.l1_kb * share / 32;
+        if left < 2 {
+            31
+        } else {
+            (left - 2).min(31)
+        }
+    }
+
+    /// The two words of a vertex shader with `outputs` outputs: the position,
+    /// the varyings and the point size, as `VS_OUTPUT_COUNT`.
+    ///
+    /// Mesa asserts that an output has room (`narrow > 0`), which on the
+    /// GC7000UL holds up to 21 outputs; a draw has at most 17. Past that the
+    /// smallest window and batch are given instead of a wrapped number, and 0
+    /// outputs count as one.
+    pub fn words(&self, outputs: u32) -> VsWindowWords {
+        let n = outputs.max(1);
+        let budget = self.budget_kb();
+        let room = 16 * budget / n;
+        let wide = (4 * room / 3).saturating_sub(2);
+        let narrow = (4 * room / 5).saturating_sub(1).max(1);
+        let window = if wide > 64 { wide.min(self.window_max) } else { narrow.max(3).min(self.window_max.min(31)) };
+        let batch = 4 * self.shader_cores.min(narrow);
+        VsWindowWords { output_count: n | (n * batch) << 8, cache_config: (budget + 1) | batch << 12 | window << 20 }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::profile::GCNANOULTRA31_VIP2_ST;
+    use super::*;
+
+    const PARTS: [&ChipProfile; 2] = [&GC7000UL_IMX8MN, &GC7000UL_IMX8MP];
+
+    #[test]
+    fn the_words_of_both_gc7000ul_revisions() {
+        for part in PARTS {
+            let cache = VsCache::of(part).unwrap();
+            assert_eq!(cache.shader_cores, part.shader_cores);
+            for (n, output_count, cache_config) in [
+                (1, 0x0801, 0x0100_8005), /* captured from NXP's driver on the 8M Nano */
+                (2, 0x1002, 0x0100_8005),
+                (3, 0x1803, 0x00f0_8005),
+                (8, 0x4008, 0x0050_8005),
+                (16, 0x8010, 0x0030_8005),
+                (17, 0x4411, 0x0030_4005), /* room for one core's batch only */
+            ] {
+                let want = VsWindowWords { output_count, cache_config };
+                assert_eq!(cache.words(n), want, "{:?}, {n} outputs", part.name);
+            }
+        }
+    }
+
+    #[test]
+    fn no_output_count_asks_for_a_window_above_the_chips_16() {
+        for part in PARTS {
+            let cache = VsCache::of(part).unwrap();
+            for n in 0..=64 {
+                let w = cache.words(n);
+                assert!((3..=16).contains(&w.result_window()), "{n} outputs: {w:x?}");
+                assert_eq!(w.output_count & 0xff, n.max(1));
+                assert_eq!(w.cache_config & !0x1ff7_f03f, 0, "{n} outputs: a bit outside the fields");
+            }
+        }
+    }
+
+    #[test]
+    fn the_stm32mp257f_has_no_words_here() {
+        assert_eq!(VsCache::of(&GCNANOULTRA31_VIP2_ST), None);
+    }
+}

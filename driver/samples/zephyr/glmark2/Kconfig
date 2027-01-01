@@ -162,6 +162,40 @@ config GLMARK2_GC_LOOP_HANG_MODE_3
 	bool "Mode 3: no instruction prefetch"
 	select YAKOGL_TEST_KNOBS
 
+config GLMARK2_GC_LOOP_HANG_MODE_4
+	bool "Mode 4: NXP's vertex-window words"
+	select YAKOGL_TEST_KNOBS
+	help
+	  VS_HALTI5_OUTPUT_COUNT and VS_HALTI5_UNK008A0 from the chip's cache
+	  sizes, as NXP's driver and Mesa 26.3 give them
+	  (src/core/gpu/vivante/vs_window.rs).
+
+config GLMARK2_GC_LOOP_HANG_MODE_5
+	bool "Mode 5: NXP's vertex-window words and load-balancing byte"
+	select YAKOGL_TEST_KNOBS
+	help
+	  Mode 4, and the low 8 bits of VS_LOAD_BALANCING 0x80. Other values of
+	  that word have hung a board (docs/notes/gc-vs-load-balancing.md,
+	  section 2).
+
+config GLMARK2_GC_LOOP_HANG_MODE_6
+	bool "Mode 6: an FE to PE stall directly before each draw, not RA to PE"
+	select YAKOGL_TEST_KNOBS
+
+config GLMARK2_GC_LOOP_HANG_MODE_7
+	bool "Mode 7: no instruction cache invalidate at a stream's start"
+	select YAKOGL_TEST_KNOBS
+	help
+	  A program placed where another one was may run the old code, so a
+	  wrong picture under this mode says nothing about the hang.
+
+config GLMARK2_GC_LOOP_HANG_MODE_8
+	bool "Mode 8: NXP's vertex-window words and GL_USC_CONTROL"
+	select YAKOGL_TEST_KNOBS
+	help
+	  Mode 4, and GL_USC_CONTROL (0x3884) = 0x00020002 at a stream's start.
+	  The GPU keeps the word until it is reset.
+
 endchoice
 
 config GLMARK2_FRAME_SERIES

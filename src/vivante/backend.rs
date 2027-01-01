@@ -3400,8 +3400,9 @@ fn shader_key(k: &mut dedup::Key, d: &GcDraw) -> bool {
         /* GC_VS_HALTI5_UNK008A0 follows the test knob (false without
          * `test-knobs`): a switch inside one stream writes the group again */
         u32::from(super::knob_vs_out_quarter::on())
-            /* ...and GC_VS_LOAD_BALANCING the [loop] hang knob's mode 1 */
-            | u32::from(super::knob_loop_hang::half_vertices()) << 1,
+            /* ...and it, GC_VS_LOAD_BALANCING and GC_VS_HALTI5_OUTPUT_COUNT
+             * the [loop] hang knob's modes 1, 4, 5 and 8 */
+            | super::knob_loop_hang::shader_group_mode() << 1,
     ]);
     true
 }
@@ -3558,7 +3559,8 @@ fn emit_draw(f: &mut GcFrame, d: &GcDraw, depth_stride: u32, depth_addr: u32) ->
         },
     );
     shader::emit_prefetch(&mut f.w);
-    f.w.stall(GC_SYNC_RA, GC_SYNC_PE);
+    /* the [loop] hang knob's mode 6 (a test knob) holds the front end instead */
+    f.w.stall(if super::knob_loop_hang::draw_fe_stall() { GC_SYNC_FE } else { GC_SYNC_RA }, GC_SYNC_PE);
 
     /* one DRAW_INSTANCED per part (draw_parts); most draws are one part */
     let instances = d.instance_count.max(1);
@@ -3631,7 +3633,13 @@ pub fn emit_context_init(c: &mut GcCmd) {
     /* the descriptor cache holds nothing from an earlier stream */
     c.state(GC_NTE_DESCRIPTOR_FLUSH, 0);
     c.state(GC_GL_FLUSH_CACHE, GC_FLUSH_DESCRIPTOR);
-    c.state(GC_VS_ICACHE_INVALIDATE, GC_VS_ICACHE_INVALIDATE_ALL);
+    /* the [loop] hang knob's modes 7 and 8 (a test knob) */
+    if super::knob_loop_hang::icache_invalidate() {
+        c.state(GC_VS_ICACHE_INVALIDATE, GC_VS_ICACHE_INVALIDATE_ALL);
+    }
+    if let Some(word) = super::knob_loop_hang::usc_control() {
+        c.state(GC_GL_USC_CONTROL, word);
+    }
     /* some parts come out of reset with attributes enabled; clearing the whole
      * array gives the front end the edge it needs to disable them */
     c.state_multi(nfe_generic_attrib_config0(0), &zero);

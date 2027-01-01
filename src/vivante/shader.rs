@@ -462,8 +462,13 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
     }
     c.state(GC_VS_TEMP_REGISTER_CONTROL, temp_register_num(vs_temps));
     c.state(GC_VS_LOAD_BALANCING, super::knob_loop_hang::vs_load_balancing(vs.vs_load_balancing));
-    c.state(GC_VS_HALTI5_OUTPUT_COUNT, link.vs_halti5_output_count());
-    c.state(GC_VS_HALTI5_UNK008A0, link.vs_halti5_unk008a0());
+    /* NXP's two words under the [loop] hang knob's modes 4, 5 and 8 (a test knob) */
+    let (output_count, unk008a0) = match super::knob_loop_hang::vs_window(link.vs_output_count) {
+        Some(w) => (w.output_count, w.cache_config),
+        None => (link.vs_halti5_output_count(), link.vs_halti5_unk008a0()),
+    };
+    c.state(GC_VS_HALTI5_OUTPUT_COUNT, output_count);
+    c.state(GC_VS_HALTI5_UNK008A0, unk008a0);
     c.state_multi(vs_halti5_input(0), &vs_input[..4]);
     c.state_multi(vs_halti5_output(0), &link.vs_output);
 

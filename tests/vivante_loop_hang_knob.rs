@@ -10,6 +10,11 @@
 //! * Against mode 0's stream, mode 1 changes the `VS_LOAD_BALANCING` value
 //!   and no other word, mode 2 adds one FE to PE semaphore and stall at the
 //!   end, and mode 3 lacks the prefetch writes.
+//! * Modes 4 to 8 are NXP's: mode 4 changes the two vertex-window values
+//!   (src/core/gpu/vivante/vs_window.rs), mode 5 those and the low byte of
+//!   `VS_LOAD_BALANCING`, mode 6 the stall before each draw, mode 7 lacks the
+//!   instruction cache invalidate at the stream's start, and mode 8 is mode 4
+//!   with one `GL_USC_CONTROL` write there; no other word moves.
 //! * A switch between two draws of one stream reaches the second draw, though
 //!   the shader state group is skipped while its key is unchanged
 //!   (src/vivante/dedup.rs).
@@ -46,9 +51,12 @@ use yakogl::vivante::cmd::GcCmd;
 use yakogl::vivante::dedup;
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::knob_loop_hang::{
-    gc_debug_set_loop_hang, mode, vs_load_balancing, FRAME_END_STALL, HALF_VERTICES, NO_PREFETCH, STREAM,
+    gc_debug_set_loop_hang, mode, vs_load_balancing, DRAW_FE_STALL, FRAME_END_STALL, HALF_VERTICES,
+    NO_ICACHE_INVALIDATE, NO_PREFETCH, NXP_WINDOW, NXP_WINDOW_BALANCE, NXP_WINDOW_USC, STREAM, USC_CONTROL_NXP,
 };
+use yakogl::vivante::profile::ACTIVE;
 use yakogl::vivante::regs::*;
+use yakogl::vivante::vs_window::VsCache;
 
 /* ---- the stand-in OSAL: host memory, and the streams the back end submits --------- */
 
@@ -262,22 +270,40 @@ const LOOP_VS: &str = "attribute vec4 p;\nuniform int n;\nvarying vec4 v;\n\
                        v = vec4(d); gl_Position = p; }\n";
 const LOOP_FS: &str = "precision mediump float;\nvarying vec4 v;\nvoid main() { gl_FragColor = v; }\n";
 
+/// The same loop with the position as its one output, as glmark2's.
+const ONE_OUTPUT_VS: &str = "attribute vec4 p;\nuniform int n;\n\
+                             void main() {\n  float d = fract(p.x);\n\
+                             for (int i = 0; i < n; i++) d = fract(3.0 * d);\n\
+                             gl_Position = p + vec4(d); }\n";
+const ONE_OUTPUT_FS: &str = "void main() { gl_FragColor = vec4(1.0); }\n";
+
 static QUAD: [f32; 16] = [-1.0, -1.0, 0.5, 1.0, 1.0, -1.0, 0.5, 1.0, -1.0, 1.0, 0.5, 1.0, 1.0, 1.0, 0.5, 1.0];
 
 /// [`LOOP_VS`]'s `VS_LOAD_BALANCING` word (the band of 0 or 1 outputs,
 /// docs/notes/gc-vs-load-balancing.md), and mode 1's.
 const WORD: u32 = 0x0f3f_0241;
 const HALVED: u32 = 0x0f3f_0220;
+/// Mode 5's, the word NXP's driver writes.
+const NXP_BALANCE: u32 = 0x0f3f_0280;
+
+/// `VS_HALTI5_OUTPUT_COUNT` and `VS_HALTI5_UNK008A0` of one output and of
+/// [`LOOP_VS`]'s two: ours, then NXP's.
+const ONE_OUTPUT: [[u32; 2]; 2] = [[0x1001, 0x1101_000e], [0x0801, 0x0100_8005]];
+const TWO_OUTPUTS: [[u32; 2]; 2] = [[0x2002, 0x0221_000e], [0x1002, 0x0100_8005]];
 
 /// One stream with a draw under each of `modes`, in that order; the submit
 /// is under the last one. The knob is back at 0 after it.
 fn stream(modes: &[i32]) -> Vec<u32> {
+    stream_of(LOOP_VS, LOOP_FS, modes)
+}
+
+fn stream_of(vs: &str, fs: &str, modes: &[i32]) -> Vec<u32> {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     assert_eq!(mode(), STREAM, "off by default");
     let mut kicks = with_backend(|| {
         /* as a product build: a key hit does not write the words */
         dedup::set_verify(false);
-        let p = program(LOOP_VS, LOOP_FS);
+        let p = program(vs, fs);
         // SAFETY: plain GL calls in the context with_backend made; QUAD is a static.
         unsafe {
             glViewport(0, 0, 64, 64);
@@ -334,6 +360,26 @@ fn is_prefetch(c: &[u32]) -> bool {
     *c == write(GC_VS_ICACHE_PREFETCH, 0) || *c == write(GC_PS_ICACHE_PREFETCH, 0)
 }
 
+/// `stream`'s commands with each `(register, from, to)` of `changes` made;
+/// every one must be there.
+fn changed(stream: &[u32], changes: &[(u32, u32, u32)]) -> Vec<Vec<u32>> {
+    let mut out = commands(stream);
+    for &(reg, from, to) in changes {
+        let mut n = 0;
+        for c in out.iter_mut().filter(|c| **c == write(reg, from)) {
+            c[1] = to;
+            n += 1;
+        }
+        assert_eq!(n, 1, "register 0x{reg:x}: written once, as the second draw's shader group is equal");
+    }
+    out
+}
+
+/// Mode 4's changes to a stream whose program has the words `w`.
+fn window(w: [[u32; 2]; 2]) -> Vec<(u32, u32, u32)> {
+    vec![(GC_VS_HALTI5_OUTPUT_COUNT, w[0][0], w[1][0]), (GC_VS_HALTI5_UNK008A0, w[0][1], w[1][1])]
+}
+
 /* ---- the tests --------------------------------------------------------------------- */
 
 #[test]
@@ -367,7 +413,7 @@ fn mode_0_writes_todays_words() {
     }
     assert_eq!(c.iter().filter(|c| is_prefetch(c)).count(), 4);
     assert_eq!(c.last().unwrap()[0] & 0xf800_0000, GC_OP_DRAW_INSTANCED, "nothing after the last draw");
-    for other in [-1, 4, i32::MAX] {
+    for other in [-1, 9, i32::MAX] {
         assert_eq!(stream(&[other, other]), s, "{other} is no mode");
     }
 }
@@ -407,4 +453,84 @@ fn a_switch_inside_one_stream_reaches_the_next_draw() {
     assert_eq!(values(&s, GC_VS_LOAD_BALANCING), [WORD, HALVED, WORD], "written at each switch");
     let s = stream(&[STREAM, NO_PREFETCH, STREAM]);
     assert_eq!(commands(&s).iter().filter(|c| is_prefetch(c)).count(), 4, "the middle draw has none");
+}
+
+#[test]
+fn the_window_words_for_1_2_3_and_8_outputs_and_no_window_above_16() {
+    let revision = if cfg!(feature = "vivante-imx8mn") { 0x6203 } else { 0x6204 };
+    assert_eq!(ACTIVE.revision, revision, "the i.MX 8M Nano's or the i.MX8MP's profile");
+    let cache = VsCache::of(ACTIVE).expect("the part's cache sizes");
+    for (n, count, config) in
+        [(1, 0x0801, 0x0100_8005), (2, 0x1002, 0x0100_8005), (3, 0x1803, 0x00f0_8005), (8, 0x4008, 0x0050_8005)]
+    {
+        let w = cache.words(n);
+        assert_eq!((w.output_count, w.cache_config), (count, config), "{n} outputs");
+    }
+    assert!((0..=64).all(|n| cache.words(n).result_window() <= 16));
+}
+
+#[test]
+fn mode_4_changes_the_two_window_values_and_no_other_word() {
+    for (vs, fs, w) in [(LOOP_VS, LOOP_FS, TWO_OUTPUTS), (ONE_OUTPUT_VS, ONE_OUTPUT_FS, ONE_OUTPUT)] {
+        let want = changed(&stream_of(vs, fs, &[STREAM, STREAM]), &window(w));
+        assert_eq!(commands(&stream_of(vs, fs, &[NXP_WINDOW, NXP_WINDOW])), want);
+    }
+}
+
+#[test]
+fn mode_5_is_mode_4_and_the_load_balancing_low_byte() {
+    let mut changes = window(TWO_OUTPUTS);
+    changes.push((GC_VS_LOAD_BALANCING, WORD, NXP_BALANCE));
+    let want = changed(&stream(&[STREAM, STREAM]), &changes);
+    assert_eq!(commands(&stream(&[NXP_WINDOW_BALANCE, NXP_WINDOW_BALANCE])), want);
+}
+
+#[test]
+fn mode_6_holds_the_front_end_directly_before_each_draw() {
+    let (ra, fe) = (stall_token(GC_SYNC_RA, GC_SYNC_PE), stall_token(GC_SYNC_FE, GC_SYNC_PE));
+    let mut want = commands(&stream(&[STREAM, STREAM]));
+    let mut draws = 0;
+    for i in 2..want.len() {
+        if want[i][0] & 0xf800_0000 == GC_OP_DRAW_INSTANCED {
+            assert_eq!(want[i - 2..i], [write(GC_GL_SEMAPHORE_TOKEN, ra), write(GC_GL_STALL_TOKEN, ra)]);
+            want[i - 2] = write(GC_GL_SEMAPHORE_TOKEN, fe);
+            want[i - 1] = vec![GC_OP_STALL, fe];
+            draws += 1;
+        }
+    }
+    assert_eq!(draws, 2);
+    assert_eq!(commands(&stream(&[DRAW_FE_STALL, DRAW_FE_STALL])), want);
+}
+
+#[test]
+fn mode_7_leaves_out_the_instruction_cache_invalidate() {
+    let invalidate = write(GC_VS_ICACHE_INVALIDATE, GC_VS_ICACHE_INVALIDATE_ALL);
+    let mut want = commands(&stream(&[STREAM, STREAM]));
+    assert_eq!(want.iter().filter(|c| **c == invalidate).count(), 1, "once, at the stream's start");
+    want.retain(|c| *c != invalidate);
+    assert_eq!(commands(&stream(&[NO_ICACHE_INVALIDATE, NO_ICACHE_INVALIDATE])), want);
+}
+
+#[test]
+fn mode_8_is_mode_4_and_one_usc_control_write_at_the_start() {
+    assert_eq!(USC_CONTROL_NXP, 0x0002_0002);
+    let usc = write(GC_GL_USC_CONTROL, USC_CONTROL_NXP);
+    let mut got = commands(&stream(&[NXP_WINDOW_USC, NXP_WINDOW_USC]));
+    let at = got.iter().position(|c| *c == usc).expect("no GL_USC_CONTROL write");
+    let first = got.iter().position(|c| c[0] == load_state(GC_VS_HALTI5_UNK008A0, 1, false)).unwrap();
+    assert!(at < first, "before the first draw's state");
+    got.remove(at);
+    assert_eq!(got, changed(&stream(&[STREAM, STREAM]), &window(TWO_OUTPUTS)));
+}
+
+#[test]
+fn a_switch_to_or_from_modes_4_5_and_8_writes_the_shader_words_again() {
+    let s = stream(&[STREAM, NXP_WINDOW, NXP_WINDOW, NXP_WINDOW_BALANCE, STREAM, NXP_WINDOW_USC, STREAM]);
+    let [ours, nxp] = TWO_OUTPUTS;
+    for (i, reg) in [GC_VS_HALTI5_OUTPUT_COUNT, GC_VS_HALTI5_UNK008A0].into_iter().enumerate() {
+        assert_eq!(values(&s, reg), [ours[i], nxp[i], nxp[i], ours[i], nxp[i], ours[i]], "0x{reg:x}");
+    }
+    assert_eq!(values(&s, GC_VS_LOAD_BALANCING), [WORD, WORD, NXP_BALANCE, WORD, WORD, WORD]);
+    /* the cache split only moves where a stream starts */
+    assert_eq!(values(&s, GC_GL_USC_CONTROL), []);
 }
