@@ -48,7 +48,17 @@
 #            <label>.damaged.png.
 #            Before the first scene, `tools/board.sh stm32mp257f-dk install` (a run
 #            is refused without the U-Boot hook); after the last, `... uninstall`.
-#            The script does neither. The console comes from the environment only:
+#            The script does neither.
+#            What stops the run: the board runner's exit code 5 (the board did
+#            not come back to Linux, or an environment write did not read back)
+#            or 7 (a person is needed), with or without a record; the runner
+#            says not to retry then (tools/board-stm32mp2.sh, "Exit codes"). The
+#            scene's complete dump is still decoded and its result line printed,
+#            no later scene is run, a "stopped: ...; not run: <labels>" line on
+#            stderr names them, and the exit code is 1. Every other bad result
+#            (a failed verdict, say, or a bad picture) goes on to the next
+#            scene.
+#            The console comes from the environment only:
 #            BOARD_UART or BOARD_CONSOLE_LOG (see tools/board-stm32mp2.sh's header;
 #            a file fed from the leased stm32mp257f-dk-console, which
 #            tools/cts/imx8mp-glmark2-console-relay.py can do from the lease's
@@ -234,13 +244,18 @@ decode_live() {
 }
 
 # run_one IMAGE RECORDS LABEL ARG: one board run and its picture, the two results
-# reported apart; 1 when either is bad
+# reported apart; 1 when either is bad; STOP gets the reason when no further
+# scene may run
 run_one() {
     local img=$1 rec=$2 l=$3 arg=$4 before r brc=0 prc word picture bad=
     # only a record this run made: a refused run leaves none, and an older one
     # of the same scene is not its picture
     before=$(ls -d "$rec"/*-"$l"-* 2> /dev/null)
     RUN_BOUND=$(run_bound) "$REPO/tools/board.sh" stm32mp257f-dk run "$img" "$rec" "$l" < /dev/null || brc=$?
+    case $brc in
+    5) STOP="$l: board rc 5, the board did not come back or an environment write did not read back" ;;
+    7) STOP="$l: board rc 7, a person is needed" ;;
+    esac
     r=$(ls -d "$rec"/*-"$l"-* 2> /dev/null | grep -vxF -e "${before:-/}" | tail -1)
     [ -n "$r" ] || { echo "$l: bad: the board run failed (rc $brc) and left no record" >&2; return 1; }
     [ -s "$r/console.txt" ] || { echo "$l: bad: no console.txt in the record (board rc $brc) ($r)" >&2; return 1; }
@@ -259,7 +274,7 @@ run_one() {
 
 cmd_run() {
     [ $# -ge 2 ] || die "usage: $0 [--dry-run] run <img-dir> <records-dir> [SCENE...]"
-    local img=$1 rec=$2 sel rc=0 l arg
+    local img=$1 rec=$2 sel rc=0 l arg STOP= left=
     shift 2
     sel=$(selected "$@") || exit 2
     if [ "$DRY" != 1 ] && [ -z "${BOARD_UART:-}" ] && [ -z "${BOARD_CONSOLE_LOG:-}" ]; then
@@ -272,9 +287,11 @@ cmd_run() {
             echo "tools/cts/glmark2-fb.py $rec/<record of $l>/console-live.txt $rec/<record of $l>/$l.png --scene $(scene_name "$arg")"
             continue
         fi
+        if [ -n "$STOP" ]; then left="$left $l"; continue; fi
         [ -s "$img/$l/zephyr/zephyr.bin" ] || { echo "$l: no image $img/$l/zephyr/zephyr.bin" >&2; rc=1; continue; }
         run_one "$img/$l/zephyr/zephyr.bin" "$rec" "$l" "$arg" || rc=1
     done <<< "$sel"
+    [ -z "$STOP" ] || echo "mp2-glmark2-dumps: stopped: $STOP; not run:${left:- none}" >&2
     return $rc
 }
 
