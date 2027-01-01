@@ -26,6 +26,8 @@
 # --commit's, for a commit git cannot give the working tree's with one message, and an explicit --table wins.
 # The table and the mustpass list the tools read are the frozen copies under tools/cts/testdata/imx8mp-gles3-e2e/
 # tools/cts/ (the ones the fixture slices ran against), never the live ones.
+# --variant WORD (case 11): variant=WORD in slice.txt in the --out and --campaign forms and a README line, the rest of
+# the output the same bytes as without it; a bad word and a form without slice.txt are refused.
 # Host only, no argument; scratch under $TMPDIR (else the current directory), never /tmp.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -711,6 +713,67 @@ t10 unknown "$unknown"
 	&& grep -q "^slice: table: the working tree's tools/cts/imx8mp-gles3-tree.txt .*${unknown:0:8}" "$tmp/t10.err" \
 	&& ok "table: an unknown commit takes the working tree's table, with one message" \
 	|| bad "table: unknown commit: rc $trc, $(cat "$tmp/t10.err")"
+
+# 11. --variant WORD: an image that is not the default build. Both forms that write slice.txt (--out with the x2 name,
+# --campaign with either name) add variant=WORD there and one README line and change nothing else; slices.py check
+# accepts the result. Without it slice.txt is as before. A word slices.py does not take, and a form that writes no
+# slice.txt, are refused.
+vdiff() { # label plain-slice variant-slice: the only differences are the variant= line and the README's line
+	local f d same=1
+	[ "$(LC_ALL=C ls "$2")" = "$(LC_ALL=C ls "$3")" ] || same=0
+	for f in $(LC_ALL=C ls "$2"); do
+		case "$f" in
+		slice.txt) d=$(diff "$2/$f" "$3/$f" | grep '^[<>]'); [ "$d" = '> variant=msaa-fbo' ] || same=0 ;;
+		README.md) d=$(diff "$2/$f" "$3/$f" | grep '^[<>]')
+			[ "$d" = "$(printf '> The image was not the default build: `variant=msaa-fbo` in `slice.txt`.\n> ')" ] || same=0 ;;
+		*) cmp -s "$2/$f" "$3/$f" || same=0 ;;
+		esac
+	done
+	[ "$same" = 1 ] && ok "variant: $1: only the variant= line and the README line differ" \
+		|| bad "variant: $1: $(diff -r "$2" "$3" | head -20)"
+}
+vchecked() { # label slice
+	grep -qx 'variant=msaa-fbo' "$2/slice.txt" && grep -qF 'The image was not the default build: `variant=msaa-fbo`' "$2/README.md" \
+		&& python3 -I "$here/slices.py" check "$2" > "$tmp/sc11.txt" 2>&1 \
+		&& ok "variant: $1: variant=msaa-fbo written, slices.py check passes" || bad "variant: $1: $(cat "$tmp/sc11.txt" "$2/slice.txt")"
+}
+vn=2026-12-08-x2-gles3-$h8-rows53-54
+xrun() { # out-dir args...: the --out form on the rows53-54 inputs
+	local out=$1
+	shift
+	run --commit $full --rows 53-54 --date 2026-12-08 --lines "$slice/x2-lines.txt" --results "$slice/x2-results.tsv" \
+		--out "$out" "$@"
+}
+xrun "$tmp/v/plain/$vn" > "$tmp/v.log" 2>&1 || bad "variant: plain --out form refused: $(cat "$tmp/v.log")"
+xrun "$tmp/v/with/$vn" --variant msaa-fbo > "$tmp/v.log" 2>&1 || bad "variant: --out form refused: $(cat "$tmp/v.log")"
+vdiff "--out form" "$tmp/v/plain/$vn" "$tmp/v/with/$vn"
+cmp -s "$tmp/v/plain/$vn/slice.txt" <(printf '%s\n' '# SPDX-License-Identifier: Apache-2.0' '# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.' \
+	"# $vn: what ran, against which commit, when (tools/cts/log/README.md, \"The slice format\")" \
+	board=x2 set=gles3 commit=$full date=2026-12-08 result=cases listed=notpass \
+	'scope=rows 53-54 of tools/cts/imx8mp-gles3-tree.txt (entries 52-53), measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL)') \
+	&& ! grep -q 'not the default build' "$tmp/v/plain/$vn/README.md" \
+	&& ok "variant: without the option the --out form's slice.txt is as before" || bad "variant: slice.txt without the option"
+cp "$slice/x2-results.tsv" "$tmp/v/with/$vn/results.tsv"
+python3 -I "$here/slices.py" cases "$tmp/v/with/$vn" > "$tmp/v.log" 2>&1 || bad "variant: slices.py cases: $(cat "$tmp/v.log")"
+vchecked "--out form" "$tmp/v/with/$vn"
+crun "$cg/v/$cname" --variant msaa-fbo > "$tmp/v.log" 2>&1 || bad "variant: --campaign refused: $(cat "$tmp/v.log")"
+vdiff "--campaign form" "$cs" "$cg/v/$cname"
+vchecked "--campaign form" "$cg/v/$cname"
+grep -q '^variant=' "$cs/slice.txt" && bad "variant: a variant= line without the option" \
+	|| ok "variant: without the option the --campaign form writes no variant="
+xn=2026-12-10-x2-gles3-$c8-rows53-54
+crun "$cg/v2/$xn" --variant msaa-fbo > "$tmp/v.log" 2>&1 || bad "variant: --campaign x2 name refused: $(cat "$tmp/v.log")"
+vchecked "--campaign form, x2 name" "$cg/v2/$xn"
+for w in '' MSAA 'msaa fbo' msaa_fbo -msaa $'msaa-fbo\n' $'a\nboard=pi4'; do
+	refuse "variant word $(printf '%q' "$w")" 2 --commit $full --rows 58 --date 2026-11-15 --lines "$tmp/one.txt" "--variant=$w"
+done
+xrun "$tmp/v/bad/$vn" --variant MSAA > /dev/null 2> "$tmp/e.txt"
+[ $? = 2 ] && grep -q 'must be a word' "$tmp/e.txt" && [ ! -e "$tmp/v/bad" ] \
+	&& ok "variant: a bad word in the --out form is refused, nothing written" || bad "variant: bad word: $(cat "$tmp/e.txt")"
+crun "$cg/vbad/$cname" --variant MSAA > /dev/null 2> "$tmp/e.txt"
+[ $? = 2 ] && grep -q 'must be a word' "$tmp/e.txt" && [ ! -e "$cg/vbad" ] \
+	&& ok "variant: a bad word in the --campaign form is refused, nothing written" || bad "variant: bad word: $(cat "$tmp/e.txt")"
+refuse "--variant in a form without slice.txt" 2 --commit $full --rows 58 --date 2026-11-15 --lines "$tmp/one.txt" --variant msaa-fbo
 
 echo "slice-selftest: $nok ok, $nfail failed"
 [ "$nfail" = 0 ]
