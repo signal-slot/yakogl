@@ -734,6 +734,16 @@ fn a_grafted_local_with_a_product_goes_to_its_built_in_whole() {
     programs_are_mesa_s("graft_crossed");
 }
 
+/// tools/mali/testdata/v7/cond_index: `if (u[n].x > dot(vec2(a, b), v.xy))`:
+/// a condition's element at a run-time index is made at the `if`, after the
+/// statements of the other side (nir/from_ir/cf.rs `defer_conds`).
+/// `index_look_up`: a look-up's statement goes ahead of the condition with
+/// its index (`with_operands`; without it the pairs are refused).
+#[test]
+fn a_condition_s_element_is_made_at_the_if() {
+    programs_are_mesa_s("cond_index");
+}
+
 /// tools/mali/testdata/v7/branch_order:
 /// `if (q && h.x > dot(vec2(a, b), v.xy))`, and `||`, `?:`: the right side
 /// is made in the order of the source in its branch: the constructor, the

@@ -128,6 +128,8 @@ fn a_product_s_local_stays_outside_a_constant_choice() {
 /// run-time index is made at the `if`, after the statements of the
 /// constructor, the `?:` or the call on the other side (from_ir/cf.rs
 /// `defer_conds`); a look-up ahead of a call stays ahead of it.
+/// `index_look_up`: a look-up's statement goes ahead of the condition with
+/// its index (`with_operands`; without it the pairs are refused).
 #[test]
 fn a_condition_s_element_is_made_at_the_if() {
     crate::compare_order::programs_are_mesa_s("cond_index");
