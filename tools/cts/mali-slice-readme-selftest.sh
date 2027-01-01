@@ -6,7 +6,8 @@
 #
 # Host-only check of tools/cts/mali-slice-readme.py on the fixture slices in
 # tools/cts/testdata/mali-slice-readme/: clean/ (two done chunks) and faulty/
-# (a crash, a hang with a panthor reset, Lost rows). The printed README must
+# (a crash, a hang with a panthor reset, Lost rows), zephyr/ (an iMX95 slice)
+# and gles3/ (clean/ as a dEQP-GLES3 run writes it). The printed README must
 # equal NAME.expected; --write then --check must agree; --check must exit 1 on
 # a stale or missing README; a slice with an IP address or user@host must be
 # refused. Exits 0 only if every comparison matches and every check line
@@ -28,7 +29,7 @@ bad() { printf '  FAIL  %s\n' "$1"; fail=$((fail + 1)); }
 work=$(mktemp -d "${TMPDIR:-/tmp}/mali-slice-readme.XXXXXX") || exit 1
 trap 'rm -rf "$work"' EXIT
 
-for n in clean faulty zephyr; do
+for n in clean faulty zephyr gles3; do
     got=$(python3 -I "$TOOL" "$DATA/$n" 2>&1)
     if [ "$got" = "$(cat "$DATA/$n.expected")" ]; then ok "$n: output"; else bad "$n: output differs from $n.expected"; fi
 
@@ -43,6 +44,14 @@ for n in clean faulty zephyr; do
     python3 -I "$TOOL" --check "$work/$n" >/dev/null 2>&1; rc=$?
     [ "$rc" = 1 ] && ok "$n: --check exits 1 on a stale README" || bad "$n: --check on a stale README exited $rc"
 done
+
+# A gles3 slice's README names the module in the title and in both commands; a
+# gles2 one names no module.
+g=$DATA/gles3.expected
+if grep -q '^# NanoPC-T6 dEQP-GLES3 ' "$g" && grep -q 'mali-deqp-build.sh --module gles3`' "$g" &&
+   grep -q 'mali-deqp-run.sh --module gles3 --build' "$g" && ! grep -qi 'gles2' "$g" &&
+   ! grep -q -e '--module' "$DATA/clean.expected"
+then ok "gles3: title, build and run command name the module"; else bad "gles3: title, build or run command"; fi
 
 # The faulty slice's README says what went wrong.
 for pat in 'crash' 'hang' 'chunk-crash' 'chunk-hang' 'not-run'; do

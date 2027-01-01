@@ -14,8 +14,9 @@
 # host-deqp-run.sh runs it on a host.
 #
 # --module gles3 builds dEQP-GLES3 instead (deqp-gles3, data/gles3/,
-# tools/cts/gles3-mustpass.txt), the rest as below; mali-deqp-run.sh runs gles2
-# only. The program opens whatever libEGL.so.1 and libGLESv2.so.2 the loader
+# tools/cts/gles3-mustpass.txt), the rest as below; mali-deqp-run.sh
+# --module gles3 runs it, with a --gles-lib pair of panthor-gles/build.sh
+# --es3. The program opens whatever libEGL.so.1 and libGLESv2.so.2 the loader
 # finds, so it is also dEQP for the board's own Mesa (EGL_PLATFORM=surfaceless;
 # tools/mali/panfrost/README.md, "Mesa's own result").
 #
@@ -86,7 +87,7 @@ while [ $# -gt 0 ]; do
 	--gles-lib) gles_lib=${2:?--gles-lib needs a directory}; shift 2 ;;
 	--dry-run) dry=1; shift ;;
 	--allow-dirty) allow_dirty=1; shift ;;
-	-h | --help) sed -n '5,58p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	-h | --help) sed -n '5,59p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	*) echo "$me: unknown argument '$1'" >&2; usage ;;
 	esac
 done

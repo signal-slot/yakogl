@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """Cover check and tally over NanoPC-T6, Verdin iMX95 and Orange Pi Zero 2W
-dEQP-GLES2 slices.
+dEQP-GLES2 or dEQP-GLES3 slices (MUSTPASS is the module's list).
 
   python3 -I tools/cts/mali-deqp-tally.py --check-cover MUSTPASS SLICE...
   python3 -I tools/cts/mali-deqp-tally.py --tally [--markdown] SLICE...
@@ -28,7 +28,7 @@ file, keep the default cause. Without --per-case nothing reads those
 files, so --tally and --check-cover are unchanged.
 dEQP stdout buffering into a file can reorder lines: check the raw order.
 
-A slice is tools/cts/log/<YYYY-MM-DD>-t6-gles2-<session>-<sha8>/ with
+A slice is tools/cts/log/<YYYY-MM-DD>-t6-<gles2|gles3>-<session>-<sha8>/ with
 
   meta.txt     key=value: commit (40 hex), session, rows (<a>-<b>), tree,
                boot_id_before, boot_id_after, kernel, lib, started, ended

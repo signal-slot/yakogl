@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# A gles3 run that hangs in row G1 and loses the board inside row G2.
+dEQP-GLES3.info.vendor	hang
+dEQP-GLES3.functional.prerequisite.read_pixels	lose-ssh

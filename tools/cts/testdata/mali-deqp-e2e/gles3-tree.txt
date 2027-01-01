@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# A four-row tree table over gles3-mustpass.txt, for the gles3 run of
+# tools/cts/mali-deqp-e2e-selftest.sh.
+
+# image E1: 3
+dEQP-GLES3.info.*
+# image E2: 2
+dEQP-GLES3.functional.prerequisite.*
+# image E3: 2
+dEQP-GLES3.functional.attribute_location.*
+# image E4: 1
+dEQP-GLES3.functional.flush_finish.*

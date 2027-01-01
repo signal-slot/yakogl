@@ -29,6 +29,14 @@ dEQP-GLES2 runner `tools/cts/mali-deqp-run.sh` without a board.
   board's kernel log, `lose-ssh`; `-<TAB>nolib` leaves out the loaded line).
 - `tree.txt`: three rows (6, 6 and 5 cases) of the real
   `tools/cts/gles2-mustpass.txt`, in the table form of `mali-gles2-tree.txt`.
+- `gles3-tree.txt`, `scenarios/gles3-*.tsv`: the table and scenarios of the
+  `--module gles3` runs; the self-test renames the build's `deqp-gles2` and
+  `data/gles2/` to `gles3` for them.
+- `gles2-run.expected`: what the clean gles2 run writes into its slice, prints
+  and sends to the board, with what differs from run to run replaced (`@TIME@`
+  and the like). When a change to the runner means to change that, run the
+  self-test with `MALI_DEQP_SELFTEST_KEEP=1` and copy `clean/gles2-run.got`
+  over it.
 
 The host name `board.invalid`, the address `198.51.100.7` (TEST-NET-2) and the MAC
 `02:00:5e:00:53:01` (documentation range) appear in the outputs on purpose:

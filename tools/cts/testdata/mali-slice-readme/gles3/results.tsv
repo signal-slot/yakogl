@@ -1,0 +1,6 @@
+case	status	detail
+dEQP-GLES3.a.one	Pass	Pass
+dEQP-GLES3.a.two	Pass	Pass
+dEQP-GLES3.a.three	Fail	mismatch
+dEQP-GLES3.b.one	Pass	Pass
+dEQP-GLES3.b.two	NotSupported	NotSupported
