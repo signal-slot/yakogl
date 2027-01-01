@@ -154,12 +154,12 @@ nodes=/usbg1 /wdt-reboot /mcu_rdc /soc@0/gpu@38000000 ... (removed from the cont
 
 ### 2.2 The boot chain as found on 2026-12-28 [observe]
 
-Read by a later session that wrote nothing to the board and changed no setting. The files cited here are those of the slice `tools/cts/log/2026-12-28-imx8mn-display-b5b51ed7/`. The board had been set up differently by someone other than that session [`README.md`]. A second read-only session, on 2026-12-30 (issue #35901), read what that slice does not show; it made no slice, and what it found is marked [observe: read-only session of 2026-12-30].
+Read by a later session that wrote nothing to the board and changed no setting. The files cited here are those of the slice `tools/cts/log/2026-12-28-imx8mn-display-b5b51ed7/`. The board had been set up differently by someone other than that session [`README.md`]. A second read-only session, on 2026-12-30 (issue #35901), read what that slice does not show; it made no slice, and what it found is marked [observe: read-only session of 2026-12-30]. A third board session, on 2027-01-01 (the one that read section 3's hashes again), also made no slice; what it read is in section 3, and what else it saw is marked [reported: session of item `bootpart-hashes`, 2027-01-01].
 
 | Stage | What was found | File of the slice |
 |---|---|---|
 | SPL and TF-A | The SPL and BL31 banners are those of the table above: "U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 ...)", "Boot Stage: Primary boot", "BL31: v2.14.1(release):lf-6.18.20-2.0.0-rc1-5-g0779f89a5" | `console.txt` |
-| First U-Boot | "U-Boot 2026.04-g35ccdb119a1d-dirty (Dec 28 2026 - 20:01:39 +0900)", "Loading Environment from <NULL>... OK", no autoboot line | `console.txt` |
+| First U-Boot | "U-Boot 2026.04-g35ccdb119a1d-dirty (Dec 28 2026 - 20:01:39 +0900)", "Loading Environment from <NULL>... OK", no autoboot line. On 2027-01-01 boot partition 1 held a later build, of Dec 29 2026 - 02:54:59 +0900 (section 3) | `console.txt` (the Dec 28 build) |
 | jog image | The first U-Boot loads and starts a Zephyr image ("jog: the Jog Display at 800x800") from `/root/jog-display.bin` on the eMMC's second partition | `README.md` |
 | Way to the second U-Boot | The jog image hands over to it only when a key comes at the right moment; the console then says "jog: full U-Boot" (the first U-Boot's own conditions, read on 2026-12-30, are below) | `README.md`, `console.txt` |
 | Second (full) U-Boot | "U-Boot 2026.04-g35ccdb119a1d-dirty (Dec 28 2026 - 09:30:09 +0900)", "Loading Environment from MMC... Reading from MMC(2)... OK", "Hit any key to stop autoboot: 0" | `console.txt` |
@@ -182,7 +182,11 @@ Read by a later session that wrote nothing to the board and changed no setting. 
 
 **What a reset does.** A power cycle or a reboot with no key sent no longer leads straight to NXP's Linux: the first U-Boot starts the jog image [`README.md`].
 
-**Not shown by either session.** Where on the eMMC the stored environment lies.
+**Where the stored environment lies.** At byte 0x700000 of the eMMC's user area. Neither the slice's session nor that of 2026-12-30 showed this; it was read on 2027-01-01 (section 3, and section 9.1 for a restore). [observe]
+
+**NXP's root filesystem since the survey.** It has been modified since the survey of 2026-12-24 and runs a service whose description starts "Keep the 800x800 HDMI LCD" and concerns the pixel clock PLL and a connector poll. The service is not ours. [reported: session of item `bootpart-hashes`, 2027-01-01]
+
+**Open: U-Boot and BL31 on a warm reboot.** On that session's warm reboot no U-Boot or BL31 banner was printed between SPL and the Zephyr image's own lines. Whether the console was silent or SPL now starts the image directly was not investigated. The table above is what the slice's console showed on 2026-12-28. [reported: session of item `bootpart-hashes`, 2027-01-01]
 
 ## 3. Storage record [observe]
 
