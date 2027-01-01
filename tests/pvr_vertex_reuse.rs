@@ -11,6 +11,12 @@
 //!   column), a list without repeats, and lists that cross a 16-bit piece:
 //!   reading the vertices through the list gives the same bytes in the same
 //!   order as `0..N-1`;
+//! - a list is made in steps ([`yakogl::pvr::vertex_reuse::step`]): on
+//!   terrain's grid every step reads at most `STEP_BYTES` source bytes, each
+//!   byte once, in loads of four or eight bytes, and matches at most
+//!   `STEP_VERTICES` vertices; the steps together give the list one pass
+//!   over the vertices gives;
+//! - arrays off a 4-byte boundary and a copy that is too small are refused;
 //! - a reuse window of 11 entries on terrain's grid runs the vertex shader
 //!   for about a third of the vertices.
 //!
@@ -21,6 +27,21 @@
 //!
 //! - a draw seen again with no write between gets a list, and keeps it;
 //! - a draw longer than one 16-bit list gets one piece by piece;
+//! - a draw of terrain's size gets its list over many frames: no draw does
+//!   more than one step, the frames before the list is whole are drawn in
+//!   order, and the list names the vertices `0..N-1` would;
+//! - the buffer is written, re-specified or deleted while its list is being
+//!   made: what was made is thrown away, no frame is drawn with it, and the
+//!   next list is the new bytes';
+//! - one list is made at a time: a second draw's waits, and takes its turn
+//!   when the first draw has stopped coming (away for more than twice its
+//!   longest pause and `AWAY` draws);
+//! - draws that come more than once a frame (A, A, B, B; A, B, B; A, A, A,
+//!   B; B, A, A; A, B, A, B; three meshes twice each) do not take the turn
+//!   from each other: every list is made, each source byte read once; and
+//!   a draw whose pause grows after its list was started loses the turn at
+//!   most once;
+//! - a long list without repeats is given up before its end;
 //! - the buffer is written (glBufferSubData, glBufferData, a write mapping),
 //!   deleted and made again: the next draw is drawn in order, and a later
 //!   list is the new bytes';
@@ -224,8 +245,119 @@ mod on {
     fn list(streams: &[Stream], n: usize) -> (Vec<u16>, u32) {
         let mut out = vec![0xFFFFu16; n];
         let mut table = vec![0u16; vr::TABLE_SLOTS];
-        let distinct = vr::build(streams, &mut out, &mut table).expect("the streams hold the vertices");
+        let mut copy = vec![0u8; vr::copy_bytes(streams, n)];
+        let distinct = vr::build(streams, &mut out, &mut table, &mut copy).expect("the streams hold the vertices");
         (out, distinct)
+    }
+
+    /// The list one pass over the vertices gives: for each vertex the first
+    /// of its piece with the same bytes.
+    fn first_seen(streams: &[Stream], n: usize) -> Vec<u16> {
+        let mut l = Vec::with_capacity(n);
+        let mut seen = std::collections::HashMap::new();
+        for i in 0..n {
+            let at = i % vr::PIECE as usize;
+            if at == 0 {
+                seen.clear();
+            }
+            let key: Vec<u8> =
+                streams.iter().flat_map(|s| s.bytes[i * s.stride..i * s.stride + s.width].iter().copied()).collect();
+            l.push(*seen.entry(key).or_insert(at as u16));
+        }
+        l
+    }
+
+    #[test]
+    fn terrain_s_list_is_made_in_steps_that_each_read_a_bounded_number_of_bytes_once() {
+        let (pos, uv) = grid(256);
+        let n = pos.len();
+        let streams = [
+            Stream { bytes: as_bytes(&pos), stride: 12, width: 12 },
+            Stream { bytes: as_bytes(&uv), stride: 8, width: 8 },
+        ];
+        let mut out = vec![0xFFFFu16; n];
+        let mut table = vec![0u16; vr::TABLE_SLOTS];
+        let mut copy = vec![0u8; vr::copy_bytes(&streams, n)];
+        let (mut p, mut work) = (vr::Progress::default(), vr::Work::default());
+        let mut steps = 0;
+        loop {
+            let (p0, w0) = (p, work);
+            let whole = vr::step(&streams, &mut out, &mut table, &mut copy, &mut p, &mut work).expect("a step");
+            steps += 1;
+            /* the bound of one step, whatever the list's length */
+            let vertices = p.done - p0.done;
+            assert!(vertices <= vr::STEP_VERTICES, "step {steps}: {vertices} vertices");
+            assert_eq!(work.bytes - w0.bytes, vertices as u64 * 20, "every byte of the step's vertices, once");
+            assert!(work.bytes - w0.bytes <= vr::STEP_BYTES as u64, "step {steps}");
+            assert!(work.loads - w0.loads <= vr::STEP_BYTES as u64 / 4, "step {steps}: loads of 4 or 8 bytes");
+            assert!(work.stores - w0.stores <= vertices as u64, "step {steps}");
+            assert_eq!(work.steps as usize, steps);
+            /* what is done is final, what is not is untouched */
+            assert!(out[p.done..].iter().all(|&x| x == 0xFFFF), "step {steps} wrote past its vertices");
+            assert_eq!(whole, p.done == n);
+            if whole {
+                break;
+            }
+            assert!(vertices > 0, "a step that is not the last goes on");
+        }
+        assert_eq!(steps, n.div_ceil(vr::STEP_BYTES / 20), "as many steps as the bytes ask for");
+        /* the whole source once; nearly all of it eight bytes a load */
+        assert_eq!(work.bytes, n as u64 * 20);
+        assert!(work.loads <= work.bytes / 8 + 4 * n.div_ceil(256) as u64, "{work:?}");
+        assert!(work.stores <= n as u64 / 4 + 6 * n.div_ceil(256) as u64, "{work:?}");
+        same_vertices(&streams, &out);
+        assert_eq!(out, first_seen(&streams, n), "the list one pass gives");
+        assert_eq!(out, list(&streams, n).0, "and `build`, which is the steps");
+        /* a step after the end does nothing */
+        let w = work;
+        assert_eq!(vr::step(&streams, &mut out, &mut table, &mut copy, &mut p, &mut work), Some(true));
+        assert_eq!(work, w);
+    }
+
+    #[test]
+    fn interleaved_arrays_are_read_once_element_by_element() {
+        /* 32 bytes a vertex: a vec3 at 0 and a vec2 at 20 */
+        let n = 3 * 40_000;
+        let v: Vec<[f32; 8]> =
+            (0..n).map(|i| [(i % 9) as f32, 0.0, (i % 4) as f32, -1.0, -2.0, (i % 6) as f32, 1.0, -3.0]).collect();
+        let b = as_bytes(&v);
+        let streams = [Stream { bytes: b, stride: 32, width: 12 }, Stream { bytes: &b[20..], stride: 32, width: 8 }];
+        let mut out = vec![0u16; n];
+        let mut table = vec![0u16; vr::TABLE_SLOTS];
+        let mut copy = vec![0u8; vr::copy_bytes(&streams, n)];
+        let (mut p, mut work) = (vr::Progress::default(), vr::Work::default());
+        while !vr::step(&streams, &mut out, &mut table, &mut copy, &mut p, &mut work).expect("a step") {}
+        assert_eq!(work.bytes, n as u64 * 20, "the bytes of the two arrays, not the gaps");
+        assert!(work.loads <= work.bytes / 4, "{work:?}");
+        assert_eq!(p.distinct, 2 * 36, "lcm(9, 4, 6) distinct vertices a piece, two pieces");
+        assert_eq!(out, first_seen(&streams, n));
+    }
+
+    #[test]
+    fn arrays_off_a_word_boundary_and_a_short_copy_are_refused() {
+        let v = repeating(100, 0);
+        let b = as_bytes(&v);
+        let mut out = vec![0u16; 99];
+        let mut table = vec![0u16; vr::TABLE_SLOTS];
+        let mut copy = vec![0u8; 99 * 16];
+        let mut go = |streams: &[Stream], copy: &mut [u8], table: &mut [u16]| {
+            let (mut p, mut work) = (vr::Progress::default(), vr::Work::default());
+            let r = vr::step(streams, &mut out, table, copy, &mut p, &mut work);
+            assert!(r.is_some() || work == vr::Work::default(), "a refused list reads nothing");
+            r
+        };
+        let ok = Stream { bytes: b, stride: 16, width: 16 };
+        assert_eq!(go(&[ok], &mut copy, &mut table), Some(true));
+        for (what, s) in [
+            ("an address", Stream { bytes: &b[2..], stride: 16, width: 8 }),
+            ("a stride", Stream { bytes: b, stride: 14, width: 8 }),
+            ("a width", Stream { bytes: b, stride: 16, width: 6 }),
+            ("no width", Stream { bytes: b, stride: 16, width: 0 }),
+        ] {
+            assert_eq!(go(&[s], &mut copy, &mut table), None, "{what} off a 4-byte boundary");
+        }
+        assert_eq!(go(&[ok], &mut copy[..99 * 16 - 1], &mut table), None, "a copy one byte short");
+        assert_eq!(go(&[ok], &mut copy, &mut table[..vr::TABLE_SLOTS / 2]), None, "a table too small");
     }
 
     /// Reading `n` vertices through `l` gives the bytes `0..N-1` gives.
@@ -340,7 +472,9 @@ mod on {
         let v = repeating(100, 0);
         let mut out = vec![0u16; 101];
         let mut table = vec![0u16; vr::TABLE_SLOTS];
-        assert_eq!(vr::build(&[Stream { bytes: as_bytes(&v), stride: 16, width: 16 }], &mut out, &mut table), None);
+        let mut copy = vec![0u8; 101 * 16];
+        let short = [Stream { bytes: as_bytes(&v), stride: 16, width: 16 }];
+        assert_eq!(vr::build(&short, &mut out, &mut table, &mut copy), None);
     }
 
     /* ---- the cache ---------------------------------------------------------------- */
@@ -354,6 +488,303 @@ mod on {
             }
         }
         panic!("no list after 8 frames: {:?}", vr::counters());
+    }
+
+    /// The steps a list of `n` vertices of 16 bytes takes.
+    fn steps_of(n: usize) -> usize {
+        n.div_ceil(vr::STEP_VERTICES.min(vr::STEP_BYTES / 16))
+    }
+
+    /// One frame of `v`, which does at most one bounded step of a list.
+    /// Returns the frame and whether it did a step.
+    fn bounded_frame(v: &[Vtx]) -> (Frame, bool) {
+        let w0 = vr::work();
+        let f = frame(v);
+        let w = vr::work();
+        assert!(w.steps - w0.steps <= 1, "one step a draw");
+        assert!(w.bytes - w0.bytes <= vr::STEP_BYTES as u64, "{} bytes in one draw", w.bytes - w0.bytes);
+        assert!(w.loads - w0.loads <= vr::STEP_BYTES as u64 / 4, "{} loads in one draw", w.loads - w0.loads);
+        assert!(w.stores - w0.stores <= vr::STEP_VERTICES as u64, "{} stores in one draw", w.stores - w0.stores);
+        (f, w.steps != w0.steps)
+    }
+
+    /// Frames of `v`, each bounded and in order, while its list is being
+    /// made; then the first frame drawn with the list. Returns how many
+    /// frames did a step.
+    fn made_over_frames(v: &[Vtx]) -> usize {
+        let mut steps = 0;
+        for _ in 0..steps_of(v.len()) + 8 {
+            let (f, stepped) = bounded_frame(v);
+            steps += usize::from(stepped);
+            if !f.in_order() {
+                return steps;
+            }
+        }
+        panic!("no list: {:?} {:?}", vr::counters(), vr::work());
+    }
+
+    /// glmark2 terrain's vertex count (256 x 256 cells, six vertices a cell)
+    /// and 600 more: terrain's own last piece is six vertices, which the
+    /// rig's reading of a frame takes for a quad of the back end.
+    const TERRAIN: usize = 256 * 256 * 6 + 600;
+
+    #[test]
+    fn a_terrain_sized_list_is_made_over_many_frames_one_bounded_step_a_draw() {
+        let _r = start();
+        let v = repeating(TERRAIN, 0);
+        buffer(&v);
+        assert!(frame(&v).in_order(), "the first draw");
+        assert_eq!(vr::work(), vr::Work::default(), "which makes nothing");
+        assert_eq!(made_over_frames(&v), steps_of(TERRAIN), "a step every frame until the list is whole");
+        assert!(steps_of(TERRAIN) >= 24, "many frames");
+        let c = vr::counters();
+        assert_eq!((c.builds, c.rejected, c.dropped), (1, 0, 0));
+        assert_eq!(c.pieces as usize, TERRAIN.div_ceil(PIECE), "only the frame with the whole list counts pieces");
+        let w = vr::work();
+        assert_eq!(w.bytes, TERRAIN as u64 * 16, "every source byte was read once");
+        /* the finished list is kept, and costs nothing more */
+        let f = frame(&v);
+        assert!(f.lists.iter().all(|(_, l)| l.iter().all(|&x| x < 35)), "every piece has its own 35");
+        assert_eq!(f.lists.len(), TERRAIN.div_ceil(PIECE));
+        assert_eq!(vr::work(), w);
+        assert_eq!(vr::counters().builds, 1);
+    }
+
+    #[test]
+    fn a_source_written_respecified_or_freed_while_its_list_is_made_discards_it() {
+        let _r = start();
+        let mut v = repeating(TERRAIN, 0);
+        let b = buffer(&v);
+        /* `k` frames into a list: nothing is finished, nothing is drawn with it */
+        let partly = |v: &[Vtx], k: usize| {
+            let (builds, steps) = (vr::counters().builds, vr::work().steps);
+            let mut first = 0;
+            while vr::work().steps == steps {
+                assert!(bounded_frame(v).0.in_order());
+                first += 1;
+                assert!(first <= 64, "the list is started: {:?}", vr::counters());
+            }
+            for _ in 1..k {
+                assert!(bounded_frame(v).0.in_order(), "a list that is not whole is not drawn with");
+            }
+            assert_eq!(vr::work().steps as usize, steps as usize + k);
+            assert_eq!(vr::counters().builds, builds, "not whole yet");
+        };
+        let dropped = || vr::counters().dropped;
+
+        /* written: glBufferSubData of vertices the steps have already read */
+        partly(&v, 5);
+        v[300..600].copy_from_slice(&distinct(300));
+        // SAFETY: plain GL calls; the slice is live for the upload.
+        unsafe { glBufferSubData(GL_ARRAY_BUFFER, 300 * 16, 300 * 16, v[300..].as_ptr() as *const c_void) };
+        let steps = vr::work().steps;
+        assert!(bounded_frame(&v).0.in_order(), "the draw after the write");
+        assert_eq!((dropped(), vr::work().steps), (1, steps), "the part made is dropped, and no step follows it");
+        /* the next list starts again from the first vertex, and is the new
+         * bytes' (`frame` compares every vertex through it) */
+        assert_eq!(made_over_frames(&v), steps_of(TERRAIN), "a whole list again, from its start");
+        assert_eq!(vr::counters().builds, 1);
+
+        /* written in vertices the steps have not reached yet, by a mapping */
+        // SAFETY: plain GL calls; the vertex is live for the upload.
+        unsafe { glBufferSubData(GL_ARRAY_BUFFER, 0, 16, v.as_ptr() as *const c_void) };
+        assert!(frame(&v).in_order());
+        assert_eq!(dropped(), 2, "the finished list");
+        partly(&v, 3);
+        let last = TERRAIN - 1;
+        // SAFETY: plain GL calls; the mapping holds the last vertex.
+        unsafe {
+            let p = glMapBufferRange(GL_ARRAY_BUFFER, (last * 16) as GLintptr, 16, GL_MAP_WRITE_BIT) as *mut Vtx;
+            assert!(!p.is_null(), "{:?}", logs());
+            v[last] = [9.0, 9.0, 9.0, 9.0];
+            p.write_unaligned(v[last]);
+            assert_eq!(glUnmapBuffer(GL_ARRAY_BUFFER), 1);
+        }
+        assert!(bounded_frame(&v).0.in_order());
+        assert_eq!(dropped(), 3);
+
+        /* re-specified: glBufferData with other bytes */
+        partly(&v, 4);
+        let v = repeating(TERRAIN, 7);
+        // SAFETY: as above.
+        unsafe { glBufferData(GL_ARRAY_BUFFER, bytes(&v).1, bytes(&v).0, GL_STATIC_DRAW) };
+        assert!(bounded_frame(&v).0.in_order());
+        assert_eq!(dropped(), 4);
+
+        /* freed, and another buffer made in its place */
+        partly(&v, 2);
+        // SAFETY: plain GL calls.
+        unsafe { glDeleteBuffers(1, &b) };
+        let v = repeating(TERRAIN, 11);
+        buffer(&v);
+        let steps = vr::work().steps;
+        assert!(bounded_frame(&v).0.in_order(), "the new buffer's first draw");
+        assert_eq!(vr::work().steps, steps, "nothing goes on from the freed buffer's part");
+        made_over_frames(&v);
+        assert!(!frame(&v).in_order(), "the new buffer's list is kept");
+        assert_eq!(gl_error(), GL_NO_ERROR);
+    }
+
+    #[test]
+    fn one_list_is_made_at_a_time_and_a_waiting_draw_takes_its_turn() {
+        let _r = start();
+        let (va, vb) = (repeating(TERRAIN, 1), repeating(TERRAIN, 2));
+        let (a, b) = (buffer(&va), buffer(&vb));
+        /* a frame of both draws */
+        let both = || {
+            let w0 = vr::work();
+            forget();
+            clear();
+            use_vertices(a);
+            super::draw(TERRAIN as u32, PAGE);
+            use_vertices(b);
+            super::draw(TERRAIN as u32, PAGE);
+            // SAFETY: a plain GL call.
+            unsafe { glFinish() };
+            let w = vr::work();
+            assert!(w.steps - w0.steps <= 1, "one step a frame of two draws that both want a list");
+            assert!(w.bytes - w0.bytes <= vr::STEP_BYTES as u64);
+        };
+        for _ in 0..6 {
+            both();
+        }
+        assert_eq!(vr::work().steps, 5, "the first draw's list, a step a frame from the second frame on");
+        /* the first draw stops coming. Its longest pause was the second
+         * draw's pieces and one more; the second draw waits twice that and
+         * AWAY of its own pieces, then its list takes the turn, whole and
+         * from its start */
+        use_vertices(b);
+        let steps = vr::work().steps;
+        let pieces = TERRAIN.div_ceil(PIECE);
+        let waited = (2 * (pieces + 1) + vr::AWAY as usize) / pieces;
+        for k in 0..waited {
+            assert!(bounded_frame(&vb).0.in_order());
+            assert_eq!(vr::work().steps, steps, "frame {k}: the first draw is not yet taken for gone");
+        }
+        assert_eq!(made_over_frames(&vb), steps_of(TERRAIN));
+        assert_eq!(vr::work().steps as usize, steps as usize + steps_of(TERRAIN));
+        assert_eq!(vr::work().bytes, (5 * vr::STEP_VERTICES + TERRAIN) as u64 * 16, "from its first vertex");
+        let c = vr::counters();
+        assert_eq!((c.builds, c.rejected, c.dropped), (1, 0, 0), "a turn taken is not a drop");
+        /* and the first draw, when it comes back, gets its own */
+        use_vertices(a);
+        made_over_frames(&va);
+        assert_eq!(vr::counters().builds, 2);
+        use_vertices(b);
+        assert!(!frame(&vb).in_order(), "the second draw kept its list");
+    }
+
+    /// Frames that draw `pattern` (indices into `meshes`) until every mesh
+    /// has its list, `limit` frames at most; no draw does more than one
+    /// step. Returns the frames drawn. Then each mesh alone: its list is
+    /// kept, and names the vertices `0..N-1` would.
+    fn frames_of(meshes: &[(GLuint, Vec<Vtx>)], pattern: &[usize], limit: usize) -> usize {
+        let mut frames = 0;
+        while (vr::counters().builds as usize) < meshes.len() {
+            assert!(frames < limit, "no list in {limit} frames of {pattern:?}: {:?} {:?}", vr::counters(), vr::work());
+            forget();
+            clear();
+            for &m in pattern {
+                let w0 = vr::work();
+                use_vertices(meshes[m].0);
+                super::draw(meshes[m].1.len() as u32, PAGE);
+                let w = vr::work();
+                assert!(w.steps - w0.steps <= 1, "one step a draw");
+                assert!(w.bytes - w0.bytes <= vr::STEP_BYTES as u64);
+            }
+            assert_eq!(gl_error(), GL_NO_ERROR, "{:?}", logs());
+            // SAFETY: a plain GL call.
+            unsafe { glFinish() };
+            frames += 1;
+        }
+        for (b, v) in meshes {
+            use_vertices(*b);
+            assert!(!frame(v).in_order(), "each mesh is drawn with its list");
+        }
+        frames
+    }
+
+    /// The review's case (two meshes, each drawn twice in a row, every
+    /// frame) and its relatives. While its draw keeps coming the list being
+    /// made keeps its turn: every list is finished, in the frames its steps
+    /// take, and each source byte is read once (nothing made is thrown
+    /// away).
+    #[test]
+    fn draws_repeated_inside_a_frame_do_not_take_the_turn_from_each_other() {
+        const N: usize = 2 * PIECE + 6000;
+        let patterns: [(&[usize], usize, usize); 7] = [
+            (&[0, 0, 1, 1], 2, TERRAIN),
+            (&[0, 0, 1, 1], 2, N),
+            (&[0, 1, 1], 2, N),
+            (&[0, 0, 0, 1], 2, N),
+            (&[1, 0, 0], 2, N),
+            (&[0, 1, 0, 1], 2, N),
+            (&[0, 0, 1, 1, 2, 2], 3, N),
+        ];
+        for (pattern, meshes, n) in patterns {
+            let _r = start();
+            let meshes: Vec<_> = (0..meshes)
+                .map(|m| {
+                    let v = repeating(n, m as u32 + 1);
+                    (buffer(&v), v)
+                })
+                .collect();
+            /* a step a draw at best, so a step a frame is the bound that
+             * holds for every pattern; two frames more for the first sights */
+            let frames = frames_of(&meshes, pattern, meshes.len() * steps_of(n) + 2);
+            let (c, w) = (vr::counters(), vr::work());
+            assert_eq!((c.rejected, c.dropped), (0, 0), "{pattern:?}");
+            assert_eq!(
+                w.steps as usize,
+                meshes.len() * steps_of(n),
+                "{pattern:?}: no step done twice, in {frames} frames"
+            );
+            assert_eq!(w.bytes, (meshes.len() * n * 16) as u64, "{pattern:?}: each source byte read once");
+        }
+    }
+
+    /// The pause of a draw is known only from the draws seen: a mesh drawn
+    /// twice in a row whose list is started at the second draw has a pause
+    /// of one, and a frame of more than `2 + AWAY` other draws then looks
+    /// like its end. It loses the turn once; its pause is the frame's from
+    /// then on, and every list is made.
+    #[test]
+    fn a_draw_whose_pause_grows_loses_its_turn_at_most_once() {
+        const N: usize = 3 * 16384; /* one piece, three steps */
+        let _r = start();
+        let meshes: Vec<_> = (0..3u32)
+            .map(|m| {
+                let v = repeating(N, m + 1);
+                (buffer(&v), v)
+            })
+            .collect();
+        let mut pattern = vec![0, 0, 1, 1];
+        pattern.resize(4 + 2 * vr::AWAY as usize, 2);
+        let frames = frames_of(&meshes, &pattern, 4 * steps_of(N));
+        let (c, w) = (vr::counters(), vr::work());
+        assert_eq!((c.builds, c.rejected, c.dropped), (3, 0, 0), "in {frames} frames");
+        let whole = (3 * N * 16) as u64;
+        assert!(w.bytes > whole, "the turn was lost once");
+        assert!(
+            w.bytes - whole < (N * 16) as u64,
+            "less than one list is made twice: {} bytes over, {} steps",
+            w.bytes - whole,
+            w.steps
+        );
+    }
+
+    #[test]
+    fn a_long_list_without_repeats_is_given_up_before_its_end() {
+        let _r = start();
+        let v = distinct(TERRAIN);
+        buffer(&v);
+        for _ in 0..steps_of(TERRAIN) + 4 {
+            assert!(bounded_frame(&v).0.in_order());
+        }
+        let c = vr::counters();
+        assert_eq!((c.builds, c.rejected, c.pieces), (1, 1, 0));
+        /* given up at the step that passes three quarters of the vertices */
+        assert_eq!(vr::work().steps as usize, steps_of(TERRAIN * 3 / 4 + 1));
     }
 
     #[test]
@@ -377,6 +808,7 @@ mod on {
         let v = repeating(2 * PIECE + 6000, 0);
         buffer(&v);
         assert!(frame(&v).in_order());
+        assert_eq!(made_over_frames(&v), steps_of(v.len()));
         let f = frame(&v);
         assert_eq!(f.lists.iter().map(|l| l.1.len()).collect::<Vec<_>>(), [PIECE, PIECE, 6000]);
         assert!(f.lists.iter().all(|(_, l)| l.iter().all(|&x| x < 35)), "every piece has its own 35");
@@ -594,7 +1026,8 @@ mod on {
             glVertexAttribPointer(1, 4, GL_FLOAT, 0, 0, core::ptr::null());
             glEnableVertexAttribArray(1);
         }
-        assert_eq!(until_reused(&v), 2);
+        /* 32 bytes a vertex */
+        assert_eq!(until_reused(&v), 1 + 6000usize.div_ceil(vr::STEP_BYTES / 32));
         for _ in 0..3 {
             // SAFETY: a plain GL call.
             let f = frame_with(|| unsafe { glDrawArraysInstanced(GL_TRIANGLES, 0, 6000, 2) });
@@ -672,6 +1105,7 @@ mod on {
             let qbo = second_array(ty, normalized, 4, stride, &q);
             use_vertices(vbo);
             assert!(frame(&v).in_order(), "{name}: the first draw");
+            until_reused(&v);
             let f = frame(&v);
             assert!(!f.in_order(), "{name}: an array in place does not stop the list: {:?}", vr::counters());
             let l = &f.lists[0].1;

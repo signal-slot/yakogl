@@ -31,12 +31,42 @@
 //! no longer matches the record a list remembers and is dropped the same
 //! way.
 //!
+//! **Making a list.** The buffers' CPU mapping may be uncached (the AM62P's
+//! carve-out is Normal non-cacheable, driver/src/pvr_fw_boot.c), where every
+//! load is a memory access whatever its width. So the source is read once,
+//! with aligned 64-bit loads, into a copy on the C heap that holds the
+//! piece being matched, and vertices are hashed and compared in that copy
+//! ([`step`]). The list is written with 64-bit stores.
+//!
+//! **A bounded step a draw.** A list is made over several draws of its
+//! vertices: each draw reads at most [`STEP_BYTES`] source bytes and matches
+//! at most [`STEP_VERTICES`] vertices, and is drawn with `0..N-1` until the
+//! list is whole. One list is being made at a time; another draw's waits
+//! its turn. A list being made is thrown away like a finished one when a
+//! source is written or its buffer changes, and as soon as it can no longer
+//! save a quarter of the vertices.
+//!
+//! **A draw that stops coming.** The module sees draws, not frames, so time
+//! is counted in the draws (pieces) it is asked about, and every remembered
+//! draw keeps the longest pause there has been between two of its own. The
+//! draw whose list is being made has stopped when it has been away for more
+//! than twice that pause and [`AWAY`] draws more; only then does a waiting
+//! draw take the turn, and what was made of the first list is given back.
+//! Draws that come several times a frame (a depth pass and a colour pass
+//! of two meshes: A, A, B, B) therefore do not take the turn from each
+//! other: while the first one keeps coming, at whatever place in the frame,
+//! its pause stays inside the longest one seen. A draw whose pause grows
+//! (a frame that gets longer) can lose its turn once; its longest pause is
+//! then the new one.
+//!
 //! **Bounds.** Draws under [`MIN_VERTICES`] or over [`MAX_VERTICES`]
-//! vertices are left alone. A list is made only for a draw seen again with
-//! no write between (so a buffer rewritten every frame never gets one), and
-//! after each drop the number of unwritten draws asked for doubles, up to
-//! 64. A list that saves less than a quarter of the vertices is not kept,
-//! and that is remembered until the next write. [`SLOTS`] lists at most.
+//! vertices are left alone. A list is started only for a draw seen again
+//! with no write between (so a buffer rewritten every frame never gets
+//! one), and after each drop the number of unwritten draws asked for
+//! doubles, up to 64. A list that saves less than a quarter of the vertices
+//! is not kept, and that is remembered until the next write, as is a list
+//! there is no memory for: an array off a 4-byte boundary, or a piece whose
+//! copy would be over [`COPY_MAX`] bytes. [`SLOTS`] lists at most.
 //!
 //! **Draws left alone** (a repeated vertex could be told apart, or its bytes
 //! cannot be compared): a vertex shader that reads `gl_VertexID`; transform
@@ -64,7 +94,7 @@ const _: () = assert!(PIECE.is_multiple_of(3));
 /// Draws of fewer vertices are left alone: nothing to gain.
 pub const MIN_VERTICES: u32 = 3 * 1024;
 /// Draws of more vertices are left alone: the bound on a list's memory
-/// (two bytes a vertex) and on the time to make one.
+/// (two bytes a vertex) and on the draws it takes to make one.
 pub const MAX_VERTICES: u32 = 1 << 20;
 /// Slots of the table [`build`] matches vertices in (a power of two, at
 /// least twice [`PIECE`]).
@@ -72,6 +102,18 @@ pub const TABLE_SLOTS: usize = 1 << 17;
 /// Lists kept at once.
 pub const SLOTS: usize = 4;
 const MAX_STREAMS: usize = 16;
+/// Source bytes one [`step`] reads at most.
+pub const STEP_BYTES: usize = 256 * 1024;
+/// Vertices one [`step`] matches at most.
+pub const STEP_VERTICES: usize = 16384;
+/// The most bytes of one piece's copy: a draw whose piece is larger (a full
+/// piece of more than 64 bytes a vertex) gets no list.
+pub const COPY_MAX: usize = 4 << 20;
+/// Draws (pieces) asked about, beyond twice its longest pause, before the
+/// draw whose list is being made counts as gone ([`make`]).
+pub const AWAY: u32 = 16;
+/// Vertices loaded, matched and stored together inside a step.
+const CHUNK: usize = 256;
 
 /// One array of a draw as [`build`] reads it: vertex `v` is the `width`
 /// bytes at `v * stride`.
@@ -88,30 +130,147 @@ pub fn worth_keeping(count: u32, distinct: u32) -> bool {
     u64::from(distinct) * 4 <= u64::from(count) * 3
 }
 
-fn vertex_hash(streams: &[Stream], v: usize) -> u32 {
-    let mut h = 0x811c_9dc5u32;
-    for s in streams {
-        for &b in &s.bytes[v * s.stride..v * s.stride + s.width] {
-            h = (h ^ u32::from(b)).wrapping_mul(0x0100_0193);
+/// What making lists has cost since the back end started (or [`reset`]).
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct Work {
+    /// Calls of [`step`] that did something.
+    pub steps: u32,
+    /// Loads from the source arrays (4 or 8 bytes each).
+    pub loads: u64,
+    /// Source bytes those loads read.
+    pub bytes: u64,
+    /// Stores into the list (2 or 8 bytes each).
+    pub stores: u64,
+}
+
+/// How far a list is: the vertices done and the distinct ones among them
+/// (summed over the pieces).
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct Progress {
+    pub done: usize,
+    pub distinct: u32,
+}
+
+/// The bytes of the copy [`step`] needs for `count` vertices of `streams`:
+/// one piece of every array.
+pub fn copy_bytes(streams: &[Stream], count: usize) -> usize {
+    count.min(PIECE as usize) * streams.iter().map(|s| s.width).sum::<usize>()
+}
+
+/// `dst.len()` bytes (a multiple of four) from the 4-aligned `src`, each
+/// read once, eight at a time where they lie on an 8-byte boundary. Returns
+/// the loads.
+///
+/// # Safety
+/// `src` must be readable for `dst.len()` bytes and a multiple of four.
+unsafe fn load(src: *const u8, dst: &mut [u8]) -> u64 {
+    let (mut i, mut loads) = (0, 0);
+    while i < dst.len() {
+        // SAFETY: inside the caller's range; `src + i` is 4-aligned, and
+        // 8-aligned where eight bytes are read. Volatile: one load of this
+        // width each, not a library copy of unknown width.
+        unsafe {
+            let at = src.add(i);
+            if (at as usize).is_multiple_of(8) && dst.len() - i >= 8 {
+                dst[i..i + 8].copy_from_slice(&(at as *const u64).read_volatile().to_ne_bytes());
+                i += 8;
+            } else {
+                dst[i..i + 4].copy_from_slice(&(at as *const u32).read_volatile().to_ne_bytes());
+                i += 4;
+            }
         }
+        loads += 1;
     }
-    h ^ (h >> 15)
+    loads
 }
 
-fn vertex_eq(streams: &[Stream], a: usize, b: usize) -> bool {
-    streams
-        .iter()
-        .all(|s| s.bytes[a * s.stride..a * s.stride + s.width] == s.bytes[b * s.stride..b * s.stride + s.width])
+/// `src` to `dst`, four entries a store where they lie on an 8-byte
+/// boundary. Returns the stores.
+///
+/// # Safety
+/// `dst` must be writable for `src.len()` entries.
+unsafe fn store(dst: *mut u16, src: &[u16]) -> u64 {
+    let (mut i, mut stores) = (0, 0);
+    while i < src.len() {
+        // SAFETY: inside the caller's range; `dst + i` is 2-aligned, and
+        // 8-aligned where four entries are written.
+        unsafe {
+            let at = dst.add(i);
+            if (at as usize).is_multiple_of(8) && src.len() - i >= 4 {
+                let mut w = [0u8; 8];
+                for (b, x) in w.as_chunks_mut::<2>().0.iter_mut().zip(&src[i..i + 4]) {
+                    *b = x.to_ne_bytes();
+                }
+                (at as *mut u64).write_volatile(u64::from_ne_bytes(w));
+                i += 4;
+            } else {
+                at.write_volatile(src[i]);
+                i += 1;
+            }
+        }
+        stores += 1;
+    }
+    stores
 }
 
-/// The index list of `out.len()` vertices: `out[i]` is the first vertex of
-/// `i`'s piece whose bytes equal `i`'s in every stream, counted from the
-/// piece's first vertex. `table` is scratch of [`TABLE_SLOTS`] entries.
-/// Returns the distinct vertices (summed over the pieces), or None when a
-/// stream is shorter than the vertices or `table` is too small.
-pub fn build(streams: &[Stream], out: &mut [u16], table: &mut [u16]) -> Option<u32> {
+/// The copy's arrays: array `k` is `room * width` bytes, one after the
+/// other.
+struct Planes<'a> {
+    streams: &'a [Stream<'a>],
+    room: usize,
+}
+
+impl Planes<'_> {
+    /// Vertex `i` of the piece in each array of `copy`.
+    fn vertex<'c>(&self, copy: &'c [u8], i: usize) -> impl Iterator<Item = &'c [u8]> + use<'c, '_> {
+        let mut at = 0;
+        self.streams.iter().map(move |s| {
+            let v = &copy[at + i * s.width..at + (i + 1) * s.width];
+            at += self.room * s.width;
+            v
+        })
+    }
+
+    fn hash(&self, copy: &[u8], i: usize) -> u32 {
+        let mut h = 0x811c_9dc5u32;
+        for v in self.vertex(copy, i) {
+            for w in v.as_chunks::<4>().0 {
+                let w = u32::from_ne_bytes(*w);
+                h = (h.rotate_left(5) ^ w).wrapping_mul(0x9e37_79b1);
+            }
+        }
+        h ^ (h >> 15)
+    }
+
+    fn eq(&self, copy: &[u8], a: usize, b: usize) -> bool {
+        self.vertex(copy, a).eq(self.vertex(copy, b))
+    }
+}
+
+/// One bounded step of the index list of `out.len()` vertices: `out[i]` is
+/// the first vertex of `i`'s piece whose bytes equal `i`'s in every stream,
+/// counted from the piece's first vertex. The step goes on from `p.done`
+/// and stops after [`STEP_BYTES`] source bytes or [`STEP_VERTICES`]
+/// vertices, whichever comes first, or at the list's end.
+///
+/// `table` ([`TABLE_SLOTS`] entries) and `copy` ([`copy_bytes`]) are the
+/// list's scratch: the same two, untouched by others, at every step of one
+/// list. The source is read through aligned loads only, `out` written
+/// through aligned stores only, and both are counted in `work`.
+///
+/// Returns whether the list is whole, or None when it cannot be made: a
+/// stream is shorter than the vertices, is off a 4-byte boundary (address,
+/// stride or width), or `table` or `copy` is too small.
+pub fn step(
+    streams: &[Stream],
+    out: &mut [u16],
+    table: &mut [u16],
+    copy: &mut [u8],
+    p: &mut Progress,
+    work: &mut Work,
+) -> Option<bool> {
     let count = out.len();
-    if table.len() < TABLE_SLOTS || !table.len().is_power_of_two() {
+    if table.len() < TABLE_SLOTS || !table.len().is_power_of_two() || copy.len() < copy_bytes(streams, count) {
         return None;
     }
     for s in streams {
@@ -119,45 +278,90 @@ pub fn build(streams: &[Stream], out: &mut [u16], table: &mut [u16]) -> Option<u
             0 => 0,
             n => (n - 1).checked_mul(s.stride)?.checked_add(s.width)?,
         };
-        if s.bytes.len() < need {
+        let aligned = [s.bytes.as_ptr() as usize, s.stride, s.width].iter().all(|x| x.is_multiple_of(4));
+        if s.bytes.len() < need || !aligned || s.width == 0 {
             return None;
         }
     }
+    let vsize: usize = streams.iter().map(|s| s.width).sum();
+    if vsize == 0 || p.done >= count {
+        return Some(true);
+    }
+    let planes = Planes { streams, room: count.min(PIECE as usize) };
     let mask = table.len() - 1;
-    let mut distinct = 0u32;
-    for (p, piece) in out.chunks_mut(PIECE as usize).enumerate() {
-        let base = p * PIECE as usize;
-        table.fill(0);
-        for i in 0..piece.len() {
-            let mut slot = vertex_hash(streams, base + i) as usize & mask;
-            piece[i] = loop {
+    let end = count.min(p.done + STEP_VERTICES.min(STEP_BYTES / vsize).max(1));
+    work.steps += 1;
+    while p.done < end {
+        let i0 = p.done % PIECE as usize;
+        let base = p.done - i0;
+        if i0 == 0 {
+            table.fill(0); /* a new piece */
+        }
+        let n = CHUNK.min(end - p.done).min(PIECE as usize - i0);
+        /* the chunk's bytes, once, into the copy */
+        let mut at = 0;
+        for s in streams {
+            let dst = &mut copy[at + i0 * s.width..at + (i0 + n) * s.width];
+            // SAFETY: the stream holds vertices `p.done..p.done + n` and is
+            // 4-aligned in address, stride and width (checked above).
+            work.loads += unsafe {
+                let src = s.bytes.as_ptr().add(p.done * s.stride);
+                if s.stride == s.width {
+                    load(src, dst)
+                } else {
+                    dst.chunks_exact_mut(s.width).enumerate().map(|(k, d)| load(src.add(k * s.stride), d)).sum()
+                }
+            };
+            at += planes.room * s.width;
+        }
+        work.bytes += (n * vsize) as u64;
+        /* matched in the copy */
+        let mut idx = [0u16; CHUNK];
+        for (k, x) in idx[..n].iter_mut().enumerate() {
+            let i = i0 + k;
+            let mut slot = planes.hash(copy, i) as usize & mask;
+            *x = loop {
                 match table[slot] {
                     0 => {
                         /* a piece has at most 0xFFFF vertices: i + 1 fits */
                         table[slot] = (i + 1) as u16;
-                        distinct += 1;
+                        p.distinct += 1;
                         break i as u16;
                     }
-                    t if vertex_eq(streams, base + usize::from(t) - 1, base + i) => break t - 1,
+                    t if planes.eq(copy, usize::from(t) - 1, i) => break t - 1,
                     _ => slot = (slot + 1) & mask,
                 }
             };
         }
+        // SAFETY: entries `base + i0..base + i0 + n` of `out`.
+        work.stores += unsafe { store(out.as_mut_ptr().add(base + i0), &idx[..n]) };
+        p.done += n;
     }
-    Some(distinct)
+    Some(p.done == count)
+}
+
+/// The whole index list of `out.len()` vertices, step after step ([`step`];
+/// `table` and `copy` as there). Returns the distinct vertices (summed over
+/// the pieces), or None when the list cannot be made.
+pub fn build(streams: &[Stream], out: &mut [u16], table: &mut [u16], copy: &mut [u8]) -> Option<u32> {
+    let (mut p, mut work) = (Progress::default(), Work::default());
+    while !step(streams, out, table, copy, &mut p, &mut work)? {}
+    Some(p.distinct)
 }
 
 /// What the path has done since the back end started (or [`reset`]).
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub struct Counters {
-    /// Lists made (kept or not).
+    /// Lists made to their end (kept or not) or given up as soon as they
+    /// could not be kept.
     pub builds: u32,
     /// Lists made and not kept: too few repeats.
     pub rejected: u32,
     /// Pieces drawn with a list.
     pub pieces: u32,
-    /// Lists (or the memory of a refusal) dropped: the bytes were written,
-    /// or a buffer was mapped, deleted, moved or taken by another object.
+    /// Lists, finished or being made, (or the memory of a refusal)
+    /// dropped: the bytes were written, or a buffer was mapped, deleted,
+    /// moved or taken by another object.
     pub dropped: u32,
 }
 
@@ -189,7 +393,11 @@ struct Entry {
     /// Draws seen with no write between.
     quiet: u32,
     drops: u32,
+    /// The state's `tick` at its last draw (any piece).
     tick: u32,
+    /// The longest pause between two of its draws, in ticks, since it was
+    /// remembered.
+    pause: u32,
 }
 
 const FREE: Entry = Entry {
@@ -205,26 +413,69 @@ const FREE: Entry = Entry {
     quiet: 0,
     drops: 0,
     tick: 0,
+    pause: 0,
 };
+
+/// The one list being made: entry `owner`'s ([`SLOTS`]: none).
+struct Job {
+    owner: usize,
+    list: OsalGpuMem,
+    /// The C heap block of the table and, after it, the copy.
+    scratch: *mut u8,
+    copy: usize,
+    p: Progress,
+}
+
+const NO_JOB: Job = Job {
+    owner: SLOTS,
+    list: OsalGpuMem::ZERO,
+    scratch: core::ptr::null_mut(),
+    copy: 0,
+    p: Progress { done: 0, distinct: 0 },
+};
+
+impl Job {
+    /// Give the memory back; `free` takes the list.
+    fn end(&mut self, free: fn(&mut OsalGpuMem)) {
+        if !self.list.impl_.is_null() {
+            free(&mut self.list);
+        }
+        if !self.scratch.is_null() {
+            // SAFETY: the block `start` malloc'd; no reference into it is live.
+            unsafe { util::free(self.scratch as *mut c_void) };
+        }
+        *self = NO_JOB;
+    }
+}
 
 struct State {
     e: [Entry; SLOTS],
+    job: Job,
     tick: u32,
     hooked: bool,
     counters: Counters,
+    work: Work,
 }
 
 static STATE: Global<State> = Global::new(State {
     e: [FREE; SLOTS],
+    job: NO_JOB,
     tick: 0,
     hooked: false,
     counters: Counters { builds: 0, rejected: 0, pieces: 0, dropped: 0 },
+    work: Work { steps: 0, loads: 0, bytes: 0, stores: 0 },
 });
 
 /// The counters.
 pub fn counters() -> Counters {
     // SAFETY: single-threaded by contract; no other reference is live.
     unsafe { STATE.get() }.counters
+}
+
+/// What making the lists has read and written.
+pub fn work() -> Work {
+    // SAFETY: single-threaded by contract; no other reference is live.
+    unsafe { STATE.get() }.work
 }
 
 /// [`counters`] for C: the `glmark2-counters:` line's `reuse.*` words. Each
@@ -254,6 +505,7 @@ pub unsafe extern "C" fn pvr_vertex_reuse_counters(
 pub(super) fn reset(free: fn(&mut OsalGpuMem)) {
     // SAFETY: single-threaded by contract; no other reference is live.
     let st = unsafe { STATE.get() };
+    st.job.end(free);
     for e in st.e.iter_mut() {
         if e.used && !e.list.impl_.is_null() {
             free(&mut e.list);
@@ -265,6 +517,7 @@ pub(super) fn reset(free: fn(&mut OsalGpuMem)) {
         st.hooked = false;
     }
     st.counters = Counters::default();
+    st.work = Work::default();
 }
 
 /// [`osal::set_write_hook`]'s observer: a flush that touches a source range
@@ -385,58 +638,103 @@ fn resolve(group: u8, src: &mut [Src], count: u32) -> bool {
     src.iter().all(|s| s.cpu != 0)
 }
 
-fn make(e: &mut Entry, heap: u64, counters: &mut Counters) -> bool {
-    let bytes = e.count as usize * 2;
+/// The memory of `e`'s list and its scratch, or None when there is none
+/// (or the copy of a piece would be over [`COPY_MAX`]).
+fn start(e: &Entry, owner: usize, heap: u64) -> Option<Job> {
+    let vsize: usize = e.src[..e.n as usize].iter().map(|s| s.width as usize).sum();
+    let copy = (e.count.min(PIECE) as usize).checked_mul(vsize).filter(|&b| b <= COPY_MAX)?;
     let mut list = OsalGpuMem::ZERO;
-    if osal::gpu_alloc_now(heap, bytes, OSAL_MEM_DATA, &mut list) != 0 || list.cpu.is_null() {
+    if osal::gpu_alloc_now(heap, e.count as usize * 2, OSAL_MEM_DATA, &mut list) != 0 || list.cpu.is_null() {
         osal::gpu_free_now(&mut list);
-        return false;
+        return None;
     }
-    // SAFETY: util::malloc's block of TABLE_SLOTS u16, checked non-null,
-    // freed below.
-    let table = unsafe { util::malloc(TABLE_SLOTS * 2) } as *mut u16;
-    if table.is_null() {
+    // SAFETY: util::malloc's block, checked non-null, freed by `Job::end`.
+    let scratch = unsafe { util::malloc(TABLE_SLOTS * 2 + copy) } as *mut u8;
+    if scratch.is_null() {
         osal::gpu_free_now(&mut list);
-        return false;
+        return None;
     }
+    Some(Job { owner, list, scratch, copy, p: Progress::default() })
+}
+
+/// One step of `e`'s list. Returns whether the list is whole, or None when
+/// it cannot be made.
+fn advance(e: &Entry, job: &mut Job, work: &mut Work) -> Option<bool> {
     let mut streams = [Stream { bytes: &[], stride: 0, width: 0 }; MAX_STREAMS];
     let n = e.n as usize;
     for (st, s) in streams.iter_mut().zip(&e.src[..n]) {
         let len = (e.count as usize - 1) * s.stride as usize + s.width as usize;
-        // SAFETY: `holds` checked that these bytes lie inside the buffer's
-        // live CPU mapping; nothing writes them during this call.
+        // SAFETY: `holds` checked at this draw that these bytes lie inside
+        // the buffer's live CPU mapping; nothing writes them during this
+        // call.
         let bytes = unsafe { core::slice::from_raw_parts((s.cpu + s.offset as usize) as *const u8, len) };
         *st = Stream { bytes, stride: s.stride as usize, width: s.width as usize };
     }
-    // SAFETY: a fresh, CPU-mapped, allocator-aligned block of count * 2
-    // bytes and the table above; nothing else references either.
-    let (out, tab) = unsafe {
+    // SAFETY: the job's own blocks: a CPU-mapped, allocator-aligned list of
+    // count * 2 bytes, and malloc's block of the table and the copy; nothing
+    // else references either.
+    let (out, table, copy) = unsafe {
         (
-            core::slice::from_raw_parts_mut(list.cpu as *mut u16, e.count as usize),
-            core::slice::from_raw_parts_mut(table, TABLE_SLOTS),
+            core::slice::from_raw_parts_mut(job.list.cpu as *mut u16, e.count as usize),
+            core::slice::from_raw_parts_mut(job.scratch as *mut u16, TABLE_SLOTS),
+            core::slice::from_raw_parts_mut(job.scratch.add(TABLE_SLOTS * 2), job.copy),
         )
     };
-    let distinct = build(&streams[..n], out, tab);
-    // SAFETY: the block malloc'd above.
-    unsafe { util::free(table as *mut c_void) };
-    counters.builds += 1;
-    match distinct {
-        Some(k) if worth_keeping(e.count, k) => {
-            /* the observer is off for this flush: the list is no entry's
-             * source, and the caller holds the state */
-            osal::set_write_hook(None);
-            // SAFETY: the range just written, inside the live allocation.
-            unsafe { osal::cache_flush(list.cpu, bytes) };
-            osal::set_write_hook(Some(written));
-            e.list = list;
-            true
+    let from = job.p.done;
+    let whole = step(&streams[..n], out, table, copy, &mut job.p, work)?;
+    if job.p.done > from {
+        /* the observer is off for this flush: the list is no entry's
+         * source, and the caller holds the state */
+        osal::set_write_hook(None);
+        // SAFETY: the entries just written, inside the live allocation.
+        unsafe { osal::cache_flush((job.list.cpu as *mut u16).add(from) as *mut c_void, (job.p.done - from) * 2) };
+        osal::set_write_hook(Some(written));
+    }
+    Some(whole)
+}
+
+/// Entry `i` is due a list: start it, or take it one step on. At most one
+/// [`step`] a call.
+fn make(st: &mut State, i: usize, heap: u64) {
+    let State { e: entries, job, counters, work, tick, .. } = st;
+    if job.owner != i {
+        if job.owner < SLOTS {
+            /* another list is being made: wait, unless its draw has been
+             * away for more than twice its longest pause and AWAY draws.
+             * Draws repeated inside a frame cannot make that up: the pause
+             * of a draw that still comes once a frame is a frame's. */
+            let o = &entries[job.owner];
+            if tick.wrapping_sub(o.tick) <= o.pause.saturating_mul(2).saturating_add(AWAY) {
+                return;
+            }
+            entries[job.owner].quiet = 0;
+            job.end(osal::gpu_free_now); /* no kick has seen it */
         }
-        _ => {
-            counters.rejected += 1;
-            osal::gpu_free_now(&mut list);
-            false
+        match start(&entries[i], i, heap) {
+            Some(j) => *job = j,
+            None => {
+                entries[i].refused = true;
+                return;
+            }
         }
     }
+    let e = &mut entries[i];
+    let whole = advance(e, job, work);
+    if whole.is_none() {
+        e.refused = true; /* it cannot be made */
+    } else if !worth_keeping(e.count, job.p.distinct) {
+        /* the distinct vertices only grow: it can no longer be kept */
+        counters.builds += 1;
+        counters.rejected += 1;
+        e.refused = true;
+    } else if whole == Some(true) {
+        counters.builds += 1;
+        e.list = core::mem::replace(&mut job.list, OsalGpuMem::ZERO);
+        e.built = true;
+    } else {
+        return; /* more at the next draw */
+    }
+    job.end(osal::gpu_free_now);
 }
 
 /// The GPU address of the index list for vertices `first..first + count` of
@@ -454,7 +752,7 @@ pub(super) fn list_for(
     let group = group()?;
     let total = d.index_count;
     // SAFETY: single-threaded by contract; no other reference is live
-    // (`make` takes the observer away for its flush).
+    // (`advance` takes the observer away for its flush).
     let st = unsafe { STATE.get() };
     let same = |e: &Entry| {
         e.used
@@ -479,6 +777,9 @@ pub(super) fn list_for(
         if st.e[i].used && !st.e[i].list.impl_.is_null() {
             free(&mut st.e[i].list);
         }
+        if st.job.owner == i {
+            st.job.end(osal::gpu_free_now); /* no kick has seen it */
+        }
         st.e[i] = Entry { used: true, group, n: n as u8, src, count: total, tick: st.tick, ..FREE };
         if !st.hooked {
             osal::set_write_hook(Some(written));
@@ -486,12 +787,17 @@ pub(super) fn list_for(
         }
         return None;
     };
+    let making = st.job.owner == i;
     let e = &mut st.e[i];
+    e.pause = e.pause.max(st.tick.wrapping_sub(e.tick));
     e.tick = st.tick;
     /* the buffers are still the ones the entry read */
     let valid = e.src[..n].iter().all(|s| holds(group, s.slot, s, total) == Some(s.cpu));
     if !valid || e.written {
-        if e.built || e.refused {
+        if making {
+            st.job.end(osal::gpu_free_now); /* no kick has seen it */
+        }
+        if e.built || e.refused || making {
             st.counters.dropped += 1;
             e.drops += 1;
         }
@@ -508,13 +814,10 @@ pub(super) fn list_for(
     if first == 0 {
         e.quiet = e.quiet.saturating_add(1);
         if !e.built && !e.refused && e.quiet >= 1 << e.drops.min(6) {
-            if make(e, heap, &mut st.counters) {
-                e.built = true;
-            } else {
-                e.refused = true;
-            }
+            make(st, i, heap);
         }
     }
+    let e = &st.e[i];
     if !e.built {
         return None;
     }
