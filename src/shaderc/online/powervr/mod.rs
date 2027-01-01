@@ -68,6 +68,8 @@ pub mod pack;
 #[cfg(feature = "gpu-powervr")]
 pub mod prepare;
 #[cfg(feature = "gpu-powervr")]
+pub mod scalar_share;
+#[cfg(feature = "gpu-powervr")]
 pub mod sel;
 #[cfg(feature = "gpu-powervr")]
 pub mod select;

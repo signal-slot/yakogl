@@ -16,6 +16,7 @@
 use super::alloc::{allocate, boundary_of, AllocError, Limits};
 use super::assemble::{build_shader, vertex_output_writes, BuildError, OutWrite};
 use super::prepare::{index_high_shared, prepare_fused, share_common_with, PrepareError, PrepareStats};
+use super::scalar_share::share_scalars;
 use super::sel::{SelGroup, VReg};
 use super::select::{select_in, select_unorm, SelectError, Selected, SharedLayout};
 use crate::shaderc::online::arena::Arena;
@@ -848,11 +849,42 @@ fn build_fragment_with<'a>(
     rewrite: Option<SelectedRewrite>,
     multi: Option<&MultiKey>,
 ) -> Result<BuiltFragment<'a>, ChainError> {
-    with_shared_blocks(a, |blocks| {
-        build_fragment_once(m, limits, a, buf, blend_key, targets, layout, rewrite, multi, blocks)
-    })
+    let build = |buf: &mut [u8], scalars: &mut bool| {
+        let merge = *scalars;
+        with_shared_blocks(a, |blocks| {
+            *scalars = merge;
+            build_fragment_once(m, limits, a, buf, blend_key, targets, layout, rewrite, multi, blocks, scalars)
+        })
+    };
+    let size = |b: &Result<BuiltFragment<'a>, ChainError>, buf: &[u8]| {
+        let b = b.as_ref().ok()?;
+        Some((super::decode::for_each_group(buf.get(..b.len)?, |_, _| Ok(())).ok()?, b.temps))
+    };
+    /* The program as it is, then with its repeated scalars merged
+     * (`scalar_share.rs`) if it has any: the merged one is kept when it has
+     * fewer groups and no more temporaries. */
+    let mark = a.used();
+    let mut scalars = false;
+    let plain = build(buf, &mut scalars);
+    if !scalars {
+        return plain;
+    }
+    let was = size(&plain, buf);
+    // SAFETY: of the build only the two numbers in `was` are kept, and what
+    // it was given lies below `mark`.
+    unsafe { a.reset_to(mark) };
+    let merged = build(buf, &mut true);
+    let now = size(&merged, buf);
+    if now.is_some_and(|n| was.is_none_or(|w| n.0 < w.0 && n.1 <= w.1)) {
+        return merged;
+    }
+    // SAFETY: as above, and `merged` is not read again.
+    unsafe { a.reset_to(mark) };
+    build(buf, &mut false)
 }
 
+/// `scalars`: merge the scalars the program repeats; when not, it is left
+/// saying whether any arithmetic is repeated (`share_scalars`).
 #[allow(clippy::too_many_arguments)]
 fn build_fragment_once<'a>(
     m: &'a ir::Module<'a>,
@@ -865,6 +897,7 @@ fn build_fragment_once<'a>(
     rewrite: Option<SelectedRewrite>,
     multi: Option<&MultiKey>,
     blocks: &mut bool,
+    scalars: &mut bool,
 ) -> Result<BuiltFragment<'a>, ChainError> {
     let multi_list = match multi {
         Some(_) if blend_key != 0 || targets.is_some() => {
@@ -1179,6 +1212,15 @@ fn build_fragment_once<'a>(
 
     let invariant = invariant_slots(m, a)?;
     let sel: Selected<'a> = prepare_fused(&sel, a, invariant).map_err(ChainError::Prepare)?.0;
+    let sel = if *scalars {
+        share_scalars(&sel, a).map_err(ChainError::Prepare)?.0
+    } else {
+        let mark = a.used();
+        *scalars = share_scalars(&sel, a).is_ok_and(|(_, merged)| merged > 0);
+        // SAFETY: nothing of the merged program is kept but the count.
+        unsafe { a.reset_to(mark) };
+        sel
+    };
     let sel = share_common_with(&sel, a, blocks).map_err(ChainError::Prepare)?;
     /* The front-face op only when the program still reads it: a
      * gl_FrontFacing whose value nothing used is gone, and pco's record then
