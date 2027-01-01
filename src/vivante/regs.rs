@@ -250,7 +250,7 @@ pub const GC_VS_HALTI5_OUTPUT_COUNT: u32 = 0x00000870;
 pub const GC_VS_NEWRANGE_LOW: u32 = 0x00000874;
 pub const GC_PS_NEWRANGE_LOW: u32 = 0x0000087c;
 pub const GC_VS_HALTI1_UNK00884: u32 = 0x00000884;
-/// VS_HALTI5_UNK008B8: galcore's context buffer writes 0x300 (bits 8|9, smallBatch on); lane-z knob mode 8 only.
+/// VS_HALTI5_UNK008B8: for the DK galcore's context buffer writes 0x330 (bits 4|5|8|9, small batch off); lane-z knob mode 8 only.
 pub const GC_VS_HALTI5_UNK008B8: u32 = 0x000008B8;
 /// GL_USC_CONTROL: galcore writes UNK16 = 2, L1 cache ratio 0, i.e. 0x20000; lane-z knob mode 9 only.
 pub const GC_GL_USC_CONTROL: u32 = 0x00003884;

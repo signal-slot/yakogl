@@ -126,14 +126,21 @@
 //!   shaders compile as under mode 0, and on the ST row
 //!   (`profile::GCNANOULTRA31_VIP2_ST`) the frame's context init writes one
 //!   more state word right after `SH_CONFIG`: mode 8 `VS_HALTI5_UNK008B8`
-//!   (0x08B8) = 0x300, mode 9 `GL_USC_CONTROL` (0x3884) = 0x20000 (UNK16 2,
+//!   (0x08B8) = 0x330, mode 9 `GL_USC_CONTROL` (0x3884) = 0x20000 (UNK16 2,
 //!   L1 cache ratio 0). ST's galcore context buffer (gcnano-binaries
 //!   c981b560, gc_hal_kernel_context.c:2013-2023 and :1909-1926) writes both;
 //!   Mesa and yakogl never do (plan #548's knob-modes-89; issue #29705
 //!   candidates 3 and 4, docs/notes/stm32mp257f-dk-lane-z.md section 6.1).
-//!   Every other row writes the words of mode 0. Diagnostic A/B modes; no
-//!   board run has checked them. Read when the context init is written.
-//!   Pinned in tests/vivante_usc_vs_knob.rs.
+//!   0x330 is the vendor's value for the DK: galcore sets bits 8 and 9
+//!   always, and bits 4 and 5 unless small batch is in use, which needs the
+//!   feature bit SMALLBATCH; both database rows of the DK's GPU have it 0.
+//!   Every other row writes the words of mode 0. Diagnostic A/B modes. The
+//!   GPU keeps both registers and mode 0 writes neither, so a mode 0 arm
+//!   after mode 8 or 9 is not a clean baseline. The board slice
+//!   tools/cts/log/2026-12-30-mp2-gltest-b59d5578-splitsoff ran both modes,
+//!   mode 8 with its former value 0x300; no board run has checked 0x330.
+//!   Read when the context init is written. Pinned in
+//!   tests/vivante_usc_vs_knob.rs.
 //! - [`LANE_Z_FS_DP_SPLIT`] (10, debug name `fs-dp-split`): mode 4, and no
 //!   fragment-shader dot product (`dp2`, `dp3`, `dp4`: GLSL `dot`,
 //!   `length`, `distance`, `normalize`, `vec4 * mat4`) writes lane z or w
@@ -262,7 +269,7 @@ pub const LANE_Z_PS_MSAA_CONFIG_INIT: i32 = 6;
 /// Never a profile's state: a test mode only.
 pub const LANE_Z_FLOP_RESET: i32 = 7;
 /// The compile of [`LANE_Z_LITERALS_PROFILE`], and on the ST row
-/// `VS_HALTI5_UNK008B8` = 0x300 in the context init. A test mode only.
+/// `VS_HALTI5_UNK008B8` = 0x330 in the context init. A test mode only.
 pub const LANE_Z_VS_8B8_INIT: i32 = 8;
 /// The compile of [`LANE_Z_LITERALS_PROFILE`], and on the ST row
 /// `GL_USC_CONTROL` = 0x20000 in the context init. A test mode only.
@@ -293,7 +300,7 @@ pub const fn st_init_word_for(part: &super::profile::ChipProfile, mode: i32) -> 
         return None;
     }
     match mode {
-        LANE_Z_VS_8B8_INIT => Some((0x0000_08B8, 0x0000_0300)),
+        LANE_Z_VS_8B8_INIT => Some((0x0000_08B8, 0x0000_0330)),
         LANE_Z_USC_CONTROL_INIT => Some((0x0000_3884, 0x0002_0000)),
         _ => None,
     }
@@ -550,7 +557,7 @@ pub fn set_mode(mode: i32) -> i32 {
 /// every fragment-shader `mul` and `mad` kept out of lanes z and w, 5 the
 /// dual16 `SH_CONFIG` and `PS_INPUT_COUNT` bits on the ST row, 6 Mesa's
 /// context-init `PS_MSAA_CONFIG` word before yakogl's, 7 the PPU flop-reset
-/// job at every frame's open on the ST row, 8 `VS_HALTI5_UNK008B8` = 0x300 and
+/// job at every frame's open on the ST row, 8 `VS_HALTI5_UNK008B8` = 0x330 and
 /// 9 `GL_USC_CONTROL` = 0x20000 after `SH_CONFIG` on the ST row, 10 mode 4
 /// with every fragment-shader dot product kept out of lanes z and w too, 11
 /// mode 4 with the vertex `mul`/`mad` split too, 12 mode 11 with every
