@@ -657,6 +657,17 @@ fn swizzles_and_constants_in_a_matrix_constructor_are_mesa_s() {
     programs_are_mesa_s("matlane");
 }
 
+/// tools/mali/testdata/v7/es3_matrix_param:
+/// An `in` matrix parameter of a GLSL ES 3.00 function: a uniform of each
+/// matrix type passed in, one that is `const`, one the body writes
+/// (`wrmat`), and a local passed in (`locmat`).
+/// The words of arch 10 are in tests/mali_snir/plain_programs.rs.
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn an_es3_matrix_parameter_is_mesa_s() {
+    programs_are_mesa_s("es3_matrix_param");
+}
+
 /// tools/mali/testdata/v7/matarg:
 /// a matrix constructor of computed arguments, and a function that returns
 /// one

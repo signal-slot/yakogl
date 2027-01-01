@@ -1456,7 +1456,7 @@ pub enum CallParam {
     /// `in` and `inout` copy the argument's variable to it slot by slot
     /// before the body, `out` and `inout` copy it back after.
     Run { first: LocalId, slots: u16, out: bool, inout: bool, word: GlslPrecision },
-    /// An `in` matrix parameter (ES 1.00) in `cols` locals from `first`,
+    /// An `in` matrix parameter in `cols` locals from `first`,
     /// one per column, one variable `param` of the matrix type: the
     /// argument is copied to it whole before the body, its column stores
     /// an assignment to the whole matrix ([`Origin::Column`]).
