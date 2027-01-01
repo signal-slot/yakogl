@@ -238,6 +238,14 @@ fn a_matrix_product_of_a_parameter_is_mesa_s() {
     programs_are_mesa_s("helperproduct");
 }
 
+/// tools/mali/testdata/v7/uniform_overlap: two loads of the uniform block
+/// that share words, in branches, loops and a vertex shader (fau.rs
+/// `push_ubo`).
+#[test]
+fn loads_that_share_uniform_words_are_mesa_s() {
+    programs_are_mesa_s("uniform_overlap");
+}
+
 /// tools/mali/testdata/v7/min_max: mins, maxes and clamps in each other,
 /// which GLSL's `do_minmax_prune` and its saturate rules shorten
 /// (from_ir/minmax.rs).

@@ -2077,11 +2077,9 @@ fn trimmed_arrays<'m>(
 
 /// The uniform block layout of one variant ([`UboLayout::from_loads`]):
 /// the shader's uniform variables by `driver_location`, and the variant's
-/// loads of the block in word order. Two loads that share words are
-/// refused unless one starts with the other: `bi_analyze_ranges` pushes
-/// the longer of two loads of one word (bi_opt_push_ubo.c:78-82) but
-/// pushes two overlapping loads' shared words twice, which the push here
-/// does not model.
+/// loads of the block in word order. Of two loads that start at one word
+/// the longer is kept (`bi_analyze_ranges`, bi_opt_push_ubo.c:78-82); two
+/// that share words otherwise are two loads, each pushed whole.
 pub fn ubo_layout(m: &Module<'_>, sh: &Shader) -> R<UboLayout> {
     const MAX: usize = 128;
     let mut uniforms = [("", 0u16, false); MAX];
@@ -2174,8 +2172,5 @@ pub fn ubo_layout(m: &Module<'_>, sh: &Shader) -> R<UboLayout> {
     }
     /* in word order */
     let mut in_order = loads.iter().enumerate().filter(|l| *l.1 != 0).map(|(w, &n)| (w as u16, u16::from(n)));
-    if in_order.clone().zip(in_order.clone().skip(1)).any(|(a, b)| a.0 + a.1 > b.0) {
-        return refuse_layout("two load_ubo of the uniform block that share words");
-    }
     Ok(UboLayout::from_loads(m, &uniforms[..nu], &mut in_order)?)
 }

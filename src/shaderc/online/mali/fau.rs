@@ -62,8 +62,8 @@ pub const FAU_PAGE_WORDS: usize = 64;
 /// `MAX_UBO_WORDS` (bi_opt_push_ubo.c:37, `65536 / 16`), the words
 /// `bi_analyze_ranges` keeps a range for (:79-80). A word read past them
 /// is [`MaliError::UboRowsFull`]; Mesa skips its load, which then stays an
-/// `LD_PKA`, but the block of a GLES2 program ends within them. The
-/// block's loads share no word, so they are at most this many (select.rs
+/// `LD_PKA`, but the block of a GLES2 program ends within them. One of the
+/// block's loads starts at a word, so they are at most this many (select.rs
 /// `UboLayout::from_loads`).
 pub const UBO_WORDS: usize = 65536 / 16;
 
@@ -122,7 +122,9 @@ impl Layout {
 /// many words as its highest component read plus one (the `load_ubo`'s
 /// channel count after NIR shrinks it), then the uniform block (UBO 0), one
 /// range per load in the same way, the loads and their words named by
-/// `ubo` (select.rs `UboLayout::load_of`). Where a range no longer fits the FAU, Mesa
+/// `ubo` (select.rs `UboLayout::load_of`; `UboLayout::load_at` for the
+/// shader NIR's own, where a word of two loads is pushed with each and read
+/// from its first place, [`Layout::lookup_pushed`]). Where a range no longer fits the FAU, Mesa
 /// stops pushing (`bi_pick_ubo`'s return) and every load from there on
 /// stays what selection made it, `LD_PKA` from uniform buffer 0 at its byte
 /// offset (`bi_opt_push_ubo`'s `ubo_mask |= BITSET_BIT(ubo)`, :183-186):
@@ -175,25 +177,44 @@ pub fn push_ubo(
     /* the uniform block: Mesa's loads ([`super::select::UboLayout::load_of`]),
      * each from its first word up to its last word read, in ascending
      * word order (`range[word]`, then `bi_pick_ubo`); a source names its
-     * word as the base of its lanes and the lane (`base + comp`) */
+     * word as the base of its lanes and the lane (`base + comp`). The
+     * base is the first word of the load it reads with the shader NIR's
+     * layout, whose loads are named by it; a walk's are found by the word */
     const WORDS: usize = UBO_WORDS;
+    let named = |base: u16, comp: u8| usize::from(base) + if ubo.is_shader_nir() { 0 } else { usize::from(comp) };
     let mut read = [false; WORDS];
     for i in p.as_slice() {
         for s in i.srcs() {
             if let Idx::Ubo { base, comp } = s.idx {
-                *read.get_mut(usize::from(base) + usize::from(comp)).ok_or(MaliError::UboRowsFull)? = true;
+                *read.get_mut(named(base, comp)).ok_or(MaliError::UboRowsFull)? = true;
             }
         }
     }
-    /* per word of the block: the FAU word it was pushed to, or, for a
-     * word of a load `bi_pick_ubo` left, [`KEPT`] and that load's first
-     * word; `u16::MAX` for a word no load holds */
+    /* per word of the block, of a load's first word alone with the shader
+     * NIR's layout: the FAU word it was pushed to, or, for a word of a load
+     * `bi_pick_ubo` left, [`KEPT`] and that load's first word; `u16::MAX`
+     * for a word no load holds */
     const KEPT: u16 = 0x8000;
     let mut ubo_at = [u16::MAX; WORDS];
     let mut full = false;
+    if ubo.is_shader_nir() {
+        for w in (0..WORDS).filter(|&w| read[w]) {
+            let n = ubo.load_at(w as u16).ok_or(MaliError::Defect(super::Defect::FauOverflow))?;
+            /* the first load that does not fit ends the push */
+            full |= fau.available() < usize::from(n);
+            if full {
+                ubo_at[w] = KEPT | w as u16;
+                continue;
+            }
+            ubo_at[w] = fau.count as u16;
+            for x in w as u16..w as u16 + n {
+                fau.emit(ubo.fau(x).ok_or(MaliError::Defect(super::Defect::FauOverflow))?)?;
+            }
+        }
+    }
     /* the load being gathered: (first word, last word, a join may grow it) */
     let mut group: Option<(usize, usize, bool)> = None;
-    let mut w = 0;
+    let mut w = if ubo.is_shader_nir() { WORDS } else { 0 };
     loop {
         while w < WORDS && !read[w] {
             w += 1;
@@ -261,11 +282,11 @@ pub fn push_ubo(
             let pushed = match p.ins[i].src[s].idx {
                 Idx::Sysval(sv, c) => first[sysval_index(sv)] + c as u16,
                 Idx::Ubo { base, comp } => {
-                    let at = ubo_at.get(usize::from(base) + usize::from(comp)).copied().unwrap_or(u16::MAX);
+                    let at = ubo_at.get(named(base, comp)).copied().unwrap_or(u16::MAX);
                     if at >= KEPT {
                         continue;
                     }
-                    at
+                    at + if ubo.is_shader_nir() { u16::from(comp) } else { 0 }
                 }
                 _ => continue,
             };
@@ -276,10 +297,13 @@ pub fn push_ubo(
     if !full {
         return Ok(false);
     }
-    /* the load of a word left: its first and last word */
-    let left = |w: u16| {
-        let first = ubo_at.get(usize::from(w)).copied().filter(|&m| m != u16::MAX && m >= KEPT)? & !KEPT;
-        let last = (first..WORDS as u16).take_while(|&x| ubo_at[usize::from(x)] == KEPT | first).last()?;
+    /* the load left that a source reads: its first and last word */
+    let left = |base: u16, comp: u8| {
+        let first = ubo_at.get(named(base, comp)).copied().filter(|&m| m != u16::MAX && m >= KEPT)? & !KEPT;
+        let last = match ubo.load_at(first) {
+            Some(n) => first + n - 1,
+            None => (first..WORDS as u16).take_while(|&x| ubo_at[usize::from(x)] == KEPT | first).last()?,
+        };
         Some((first, last))
     };
     keep_loads(p, ubo, &left, fp16_loads)?;
@@ -287,7 +311,7 @@ pub fn push_ubo(
 }
 
 /// The loads `bi_pick_ubo` did not push (`left`: the first and the last
-/// word of the load that holds a word of Mesa's packed block), each `LD_PKA.i<32 * words>` of uniform buffer 0
+/// word, in Mesa's packed block, of the load a source reads), each `LD_PKA.i<32 * words>` of uniform buffer 0
 /// (the mode descriptor the constant 0) at the constant byte offset `4 *
 /// first`, split into its words (`bi_load_ubo_to`, bifrost_compile.c:
 /// 870-883: the load, then `bi_emit_cached_split`), and each source that
@@ -329,28 +353,29 @@ pub fn push_ubo(
 fn keep_loads(
     p: &mut Prog<'_>,
     ubo: &super::select::UboLayout,
-    left: &dyn Fn(u16) -> Option<(u16, u16)>,
+    left: &dyn Fn(u16, u8) -> Option<(u16, u16)>,
     fp16_loads: bool,
 ) -> Result<(), MaliError> {
-    let word_of = |s: &Src| match s.idx {
-        Idx::Ubo { base, comp } => Some(base + u16::from(comp)),
+    /* the load a source reads, and the word of the block */
+    let load_of = |s: &Src| match s.idx {
+        Idx::Ubo { base, comp } => Some((left(base, comp), base + u16::from(comp))),
         _ => None,
     };
     /* every source still naming a block word is one of `left`'s */
     let mut at = 0;
     while at < p.n {
-        let Some(w) = p.ins[at].srcs().iter().find_map(word_of) else {
+        let Some((load, _)) = p.ins[at].srcs().iter().find_map(load_of) else {
             at += 1;
             continue;
         };
-        let (first, last) = left(w).ok_or(MaliError::Defect(super::Defect::FauOverflow))?;
+        let (first, last) = load.ok_or(MaliError::Defect(super::Defect::FauOverflow))?;
         let words = usize::from(last + 1 - first);
         let plain = (first..=last).all(|x| matches!(ubo.fau(x), Some(FauWord::Uniform { .. })));
         let halves = fp16_loads && (first..=last).all(|x| matches!(ubo.fau(x), Some(FauWord::UniformHalves { .. })));
         /* an odd count of 16-bit components: `.i16` or `.i48` */
         let half = halves && matches!(ubo.fau(last), Some(FauWord::UniformHalves { hi: None, .. }));
         let block = p.ins[at].block;
-        let reads = |i: &Ins| i.srcs().iter().filter_map(word_of).any(|x| x >= first && x <= last);
+        let reads = |i: &Ins| i.srcs().iter().filter_map(load_of).any(|l| l.0 == load);
         let apart = p.as_slice().iter().any(|i| reads(i) && (i.block != block || i.op == Op::Phi));
         if !(plain || halves) || words > 4 || (half && words > 2) || apart {
             return Err(MaliError::UboFallback);
@@ -384,7 +409,7 @@ fn keep_loads(
         }
         for i in at..p.n {
             for s in 0..p.ins[i].ns as usize {
-                if let Some(x) = word_of(&p.ins[i].src[s]).filter(|&x| x >= first && x <= last) {
+                if let Some((_, x)) = load_of(&p.ins[i].src[s]).filter(|l| l.0 == load) {
                     p.ins[i].src[s].idx = Idx::Ssa(lanes[usize::from(x - first)], 0);
                 }
             }

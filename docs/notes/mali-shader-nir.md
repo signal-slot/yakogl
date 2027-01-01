@@ -1180,10 +1180,13 @@ The source tree has no module for the structure compare: it is in
   writes them into the vertex block. Still refused, by name
   (`PassError::Refused` in the layout pass): a cut array of a type other
   than a scalar, vector or matrix, more than 256 rows beside a cut array,
-  more than 128 uniforms or loads, a moved uniform past the block's
-  dwords or past the 256th row, a uniform neither stage declares, and two
-  `load_ubo` that share words. Test: `tests/mali_snir_ubo.rs`, on
-  dEQP-GLES2 programs of each shape against Mesa 26.2.1's words and FAU
+  more than 128 uniforms, a moved uniform past the block's
+  dwords or past the 256th row, and a uniform neither stage declares. Two
+  `load_ubo` may share words (`c = texture2D(s, r.xy) * k` in one branch,
+  `c = r` in the other, `k` declared before `r`): as `bi_opt_push_ubo`
+  does, each is pushed whole, a shared word is in the FAU with each, and
+  every read takes its first place there. Test: `tests/mali_snir_ubo.rs`,
+  on dEQP-GLES2 programs of each shape against Mesa 26.2.1's words and FAU
   values.
 - **Boolean vectors** (`snir-boolvec`; `src/shaderc/online/nir/opcodes.rs`,
   `nir/shader/create.rs`, `mali/snir/rows.rs`). A 1-bit vector operation is left whole by
