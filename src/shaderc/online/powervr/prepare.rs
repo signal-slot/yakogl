@@ -1183,6 +1183,16 @@ fn finish_outputs<'a>(
 /// the same header row of its paint-property block up to four times, each
 /// an `ld` and a wait (issue #29205).
 pub fn share_common<'a>(sel: &Selected<'a>, arena: &'a Arena<'a>) -> Result<Selected<'a>, PrepareError> {
+    share_common_with(sel, arena, &mut true)
+}
+
+/// [`share_common`], sharing the samples' data blocks too when `blocks`
+/// ([`share_sample_data`]); `blocks` is left saying whether any was shared.
+pub(super) fn share_common_with<'a>(
+    sel: &Selected<'a>,
+    arena: &'a Arena<'a>,
+    blocks: &mut bool,
+) -> Result<Selected<'a>, PrepareError> {
     let n = sel.vregs as usize;
     let defs = arena.alloc_filled(n, 0u8)?;
     /* Per value, the width of the group that writes it as the first of its
@@ -1338,9 +1348,197 @@ pub fn share_common<'a>(sel: &Selected<'a>, arena: &'a Arena<'a>) -> Result<Sele
             || alpha_to_one.iter().any(|(a, f)| is(a) || is(f))
             || sel.inputs.iter().any(|(_, c)| c.contains(&Some(v)))
     };
+    read_samples_in_place(out.as_mut_slice(), &side);
+    *blocks = *blocks && share_sample_data(out.as_mut_slice());
     let len = coalesce_run_words(out.as_mut_slice(), &side);
     let groups = &out.into_slice()[..len];
     Ok(Selected { groups, vregs: sel.vregs, outputs, inputs: sel.inputs, discard, alpha_to_one })
+}
+
+/// The most words a sample's data block holds ([`SelOp::sample_data_words`]:
+/// a cube's three coordinates and six gradients, a layer's address, the
+/// lookup word).
+const MAX_DATA_WORDS: usize = 12;
+
+/// A group taken out of the program, until [`coalesce_run_words`] compacts
+/// it: a move with no destination, which nothing else makes.
+const GONE: SelGroup = SelGroup { op: SelOp::Copy, ty: OpType::F32, dst: None, srcs: [None; 3] };
+
+/// The groups that fill the data block of the sample `groups[j]`, by word,
+/// and how many words it has. They sit between the previous sample and this
+/// one (`chain::expand_samples`). `None` when that does not hold: the block
+/// is another sample's, or not a run of virtual registers.
+fn block_writers(groups: &[SelGroup], j: usize) -> Option<([usize; MAX_DATA_WORDS], usize)> {
+    let SelOp::Sample { .. } = groups[j].op else { return None };
+    let Some(SelSrc::Virtual { v: data, .. }) = groups[j].srcs[1] else { return None };
+    let n = groups[j].op.src_width(1) as usize;
+    let mut at = [usize::MAX; MAX_DATA_WORDS];
+    let mut left = n;
+    at.get(..n)?;
+    for i in (0..j).rev() {
+        if matches!(groups[i].op, SelOp::Sample { .. } | SelOp::LoopBegin | SelOp::LoopEnd | SelOp::Pred(_)) {
+            return None;
+        }
+        let Some(SelDst::Virtual(w)) = groups[i].dst else { continue };
+        let Some(k) = w.0.checked_sub(data.0).map(|k| k as usize).filter(|k| *k < n) else { continue };
+        if at[k] != usize::MAX || groups[i].op.dst_width() != 1 {
+            return None;
+        }
+        at[k] = i;
+        left -= 1;
+        if left == 0 {
+            return Some((at, n));
+        }
+    }
+    None
+}
+
+/// Does `g` write a register `s` reads?
+fn clobbers(g: &SelGroup, s: &SelSrc) -> bool {
+    match (g.dst, s) {
+        (Some(SelDst::Virtual(d)), SelSrc::Virtual { v, .. }) => (d.0..d.0 + g.op.dst_width()).contains(&v.0),
+        (Some(SelDst::Fixed { bank: d, reg: r }), SelSrc::Fixed { bank, reg, .. }) => {
+            d == *bank && (u32::from(r)..u32::from(r) + g.op.dst_width()).contains(&u32::from(*reg))
+        }
+        _ => false,
+    }
+}
+
+/// A sample whose coordinates are consecutive iterated varyings reads them
+/// where the iterator put them: pco gives the `smp` the `ditrp`'s registers
+/// too. A fragment input is a fixed temporary (`chain::build_fragment_with`)
+/// that the allocator gives to nothing else, so it holds its value for the
+/// whole program; one that some group writes is left alone. A word may go
+/// through plain moves (`vec2 uv = v_uv;`), which go too when nothing else
+/// reads them. `side` as for [`coalesce_run_words`].
+fn read_samples_in_place(groups: &mut [SelGroup], side: &dyn Fn(VReg) -> bool) {
+    /* the iterated register a plain move ends at, through other moves */
+    let iterated = |groups: &[SelGroup], i: usize| -> Option<u16> {
+        let mut g = groups[i];
+        for _ in 0..4 {
+            match (g.op, g.srcs[0]) {
+                (SelOp::Copy, Some(SelSrc::Fixed { bank: Bank::Temp, reg, mods })) if mods == Mods::default() => {
+                    return Some(reg);
+                }
+                (SelOp::Copy, Some(s @ SelSrc::Virtual { mods, .. })) if mods == Mods::default() => {
+                    let mut defs = groups.iter().filter(|d| clobbers(d, &s));
+                    let (Some(d), None) = (defs.next(), defs.next()) else { return None };
+                    g = *d;
+                }
+                _ => return None,
+            }
+        }
+        None
+    };
+    for j in 0..groups.len() {
+        let Some((at, n)) = block_writers(groups, j) else { continue };
+        let Some(first) = iterated(groups, at[0]) else { continue };
+        if !(1..n).all(|k| iterated(groups, at[k]) == first.checked_add(k as u16)) {
+            continue;
+        }
+        let word = |k: usize| SelSrc::Fixed { bank: Bank::Temp, reg: first + k as u16, mods: Mods::default() };
+        if groups.iter().any(|g| (0..n).any(|k| clobbers(g, &word(k)))) {
+            continue;
+        }
+        groups[j].srcs[1] = Some(word(0));
+        for &i in &at[..n] {
+            /* the block's own move, then each move it read that nothing
+             * reads any more */
+            let mut dead = Some(i);
+            while let Some(i) = dead {
+                let from = groups[i].srcs[0];
+                groups[i] = GONE;
+                dead = match from {
+                    Some(s @ SelSrc::Virtual { v, .. }) if !side(v) && !groups.iter().any(|g| reads_reg(g, v)) => {
+                        groups.iter().position(|d| clobbers(d, &s))
+                    }
+                    _ => None,
+                };
+            }
+        }
+    }
+}
+
+/// Does `g` read the virtual register `v`, a run's later registers included?
+fn reads_reg(g: &SelGroup, v: VReg) -> bool {
+    g.srcs.iter().enumerate().any(|(slot, s)| match s {
+        Some(SelSrc::Virtual { v: x, .. }) => (x.0..x.0 + g.op.src_width(slot)).contains(&v.0),
+        _ => false,
+    })
+}
+
+/// A sample whose data words an earlier sample's block already holds reads
+/// that block, and the groups that filled its own go: the `smp` leaves the
+/// block as it was, and nothing else writes it. Returns whether any sample
+/// was changed.
+///
+/// The earlier block is taken only when
+/// * it has as many words (the allocator places a run at one width) and each
+///   is computed by the same operation from the same sources, and nothing
+///   writes one of those sources between the two;
+/// * it is filled wherever this sample runs: before it in the same arm and
+///   the same loop body, or in one around them. A block filled in the other
+///   arm of an `if`, or in an arm or a loop that is over, is not used;
+/// * when a loop starts between the two, nothing in the program after the
+///   earlier block writes a source: a later pass would read the old words.
+///
+/// The block lives longer, which may cost registers: the chain builds the
+/// program again without this when it then does not fit.
+fn share_sample_data(groups: &mut [SelGroup]) -> bool {
+    use super::sel::PredArm;
+    let mut shared = false;
+    for j in 0..groups.len() {
+        let Some((mine, n)) = block_writers(groups, j) else { continue };
+        let fixed_value = |g: &SelGroup| {
+            (matches!(g.op, SelOp::Alu(_) | SelOp::Copy) || pure_machine(g.op))
+                && !g.srcs.iter().flatten().any(|s| matches!(s, SelSrc::Fixed { bank: Bank::Idx0, .. }))
+        };
+        if !mine[..n].iter().all(|&i| fixed_value(&groups[i])) {
+            continue;
+        }
+        let changes = |g: &SelGroup| mine[..n].iter().any(|&i| groups[i].srcs.iter().flatten().any(|s| clobbers(g, s)));
+        /* how many arms and loops that are over the walk is inside of */
+        let mut over = 0usize;
+        let mut loop_entered = false;
+        let mut found = None;
+        for i in (0..j).rev() {
+            let g = &groups[i];
+            if changes(g) {
+                break;
+            }
+            match g.op {
+                SelOp::LoopEnd | SelOp::Pred(PredArm::End) => over += 1,
+                SelOp::LoopBegin if over == 0 => loop_entered = true,
+                /* this sample is in the else arm: the then arm is skipped */
+                SelOp::Pred(PredArm::Else) if over == 0 => over = 1,
+                SelOp::LoopBegin | SelOp::Pred(PredArm::Then) => over = over.saturating_sub(1),
+                SelOp::Sample { .. } if over == 0 && g.op.src_width(1) as usize == n => {
+                    let Some((theirs, _)) = block_writers(groups, i) else { continue };
+                    let same = theirs[..n].iter().zip(&mine[..n]).all(|(&t, &m)| {
+                        let (t, m) = (&groups[t], &groups[m]);
+                        (t.op, t.ty, t.srcs) == (m.op, m.ty, m.srcs)
+                    });
+                    let first = theirs[..n].iter().copied().min().unwrap_or(i);
+                    if same
+                        && !groups[first..i].iter().any(changes)
+                        && !(loop_entered && groups[first..].iter().any(changes))
+                    {
+                        found = groups[i].srcs[1];
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if found.is_some() {
+            groups[j].srcs[1] = found;
+            for &i in &mine[..n] {
+                groups[i] = GONE;
+            }
+            shared = true;
+        }
+    }
+    shared
 }
 
 /// Write each word of a sample's data block where its value is computed,
@@ -1361,9 +1559,7 @@ pub fn share_common<'a>(sel: &Selected<'a>, arena: &'a Arena<'a>) -> Result<Sele
 /// per-value tables, dEQP's uniform_api.random.83 vertex shader needed
 /// 45 KB more, of the 80 KB it has to spare).
 fn coalesce_run_words(groups: &mut [SelGroup], side: &dyn Fn(VReg) -> bool) -> usize {
-    /* a dropped move, until the program is compacted: a move with no
-     * destination, which nothing else makes */
-    let gone = |g: &SelGroup| g.op == SelOp::Copy && g.dst.is_none();
+    let gone = |g: &SelGroup| *g == GONE;
     let writes = |g: &SelGroup, v: VReg| match g.dst {
         Some(SelDst::Virtual(x)) => (x.0..x.0 + g.op.dst_width()).contains(&v.0),
         _ => false,
@@ -1404,7 +1600,7 @@ fn coalesce_run_words(groups: &mut [SelGroup], side: &dyn Fn(VReg) -> bool) -> u
                 continue;
             }
             groups[d].dst = Some(SelDst::Virtual(w));
-            groups[i] = SelGroup { op: SelOp::Copy, ty: groups[i].ty, dst: None, srcs: [None; 3] };
+            groups[i] = GONE;
         }
         from = j + 1;
     }
