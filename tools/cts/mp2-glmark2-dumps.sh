@@ -33,37 +33,61 @@
 #            Environment as tools/cts/common-images.sh: ZEPHYR_WS, GLMARK2_SRC,
 #            WEST_VENV, ZEPHYR_SDK_INSTALL_DIR, RUSTUP_TOOLCHAIN.
 # run        for each scene, `tools/board.sh stm32mp257f-dk run <img> <records-dir>
-#            <label>` (a record <records-dir>/<YYYYMMDD-HHMM>-<label>-<sha8>/), then
-#            glmark2-fb.py --scene <the glmark2 scene name> on
-#            <record>/console-live.txt (console.txt up to a "board: record" replay
-#            line, if there is one). PNG: <record>/<label>.png. Exit 1 when a dump
-#            is damaged (rows listed): rerun that scene, never patch pixels; a PNG of
-#            a damaged dump is renamed <label>.damaged.png. The console comes from
-#            the environment only: BOARD_UART or BOARD_CONSOLE_LOG (see
-#            tools/board-stm32mp2.sh's header; a file fed from the leased
-#            stm32mp257f-dk-console); the board's address is board.sh's.
+#            <label>` (a record <records-dir>/<YYYYMMDD-HHMM>-<label>-<sha8>/), then,
+#            whatever the board's verdict, glmark2-fb.py --scene <the glmark2 scene
+#            name> on <record>/console-live.txt (console.txt up to a "board: record"
+#            replay line, if there is one). PNG: <record>/<label>.png. Each scene
+#            gets one line with the two results apart, "<label>: picture: <ok |
+#            damaged dump, rerun it | no dump>; board verdict: <word> (rc <n>)
+#            (<record>)": the dump's console time counts in glmark2's own score,
+#            so a slow enough scene rounds to 0 and ends in FAIL with a whole,
+#            right picture. Exit 1 when a picture or a verdict of any scene is bad
+#            (a "<label>: bad: ..." line on stderr names which), and when a run
+#            left no record or no console. A damaged dump has its rows listed:
+#            rerun that scene, never patch pixels; its PNG is renamed
+#            <label>.damaged.png.
+#            Before the first scene, `tools/board.sh stm32mp257f-dk install` (a run
+#            is refused without the U-Boot hook); after the last, `... uninstall`.
+#            The script does neither. The console comes from the environment only:
+#            BOARD_UART or BOARD_CONSOLE_LOG (see tools/board-stm32mp2.sh's header;
+#            a file fed from the leased stm32mp257f-dk-console, which
+#            tools/cts/imx8mp-glmark2-console-relay.py can do from the lease's
+#            serial MCP server); the board's address is board.sh's. Hold the
+#            stm32mp257f-dk and its console leases.
+#            The HDMI picture, if it is to be compared: in an animated scene it is
+#            two frames behind the dump (the dump is read before the scene's last
+#            swap, and a swap shows the frame before the one it submits,
+#            src/gl/egl.rs). It stands only while the dump runs, which may be a few
+#            seconds, and the board resets soon after: ask for screenshots from the
+#            dump's first second, and twice (a KVM reply may hold the frame of the
+#            request before it).
 #            RUN_BOUND (seconds from the reboot to the image's end line, which
 #            board-stm32mp2.sh's default of 120 undercuts) is worked out, unless
 #            RUN_BOUND is set: the console is the DK's usart2, current-speed 115200
 #            in driver/boards/st/stm32mp257f_dk/stm32mp257f_dk_stm32mp257fxx_a35.dts
 #            (read from the checkout; the script takes the number from there). At
 #            8N1 a byte takes 10 bit times, so BAUD/10 bytes a second: 11520. The
-#            dump of an 800x600 window is 600 rows of 800 RGB pixels in base64:
-#            1920000 bytes plus about 20 of row number and crc16, taken as
-#            1935000 bytes: 168 s at 11520 B/s, and the scene waits for it. The
-#            bound is that time plus a quarter (the UART is never saturated) plus
-#            the 120 s default, which holds the boot, the scene's set-up and 10 s,
-#            and the end line: 330 s at 115200. It is under the image's lifetime
+#            rows are run-length coded where that is shorter (the sample's
+#            src/gm_fb_row.h), so a dump of the 800x600 window takes from a few
+#            seconds (flat backgrounds) to about a minute and a half, and longer
+#            where few pixels repeat (terrain: about two and a half minutes); the
+#            scene waits for it. The bound is for the worst case, no row shortened:
+#            600 rows of 800 RGB pixels in base64, 1920000 bytes plus about 20 of
+#            row number and crc16, taken as 1935000 bytes, 168 s at 11520 B/s. It
+#            is that time plus a quarter (the UART is never saturated) plus the
+#            120 s default, which holds the boot, the scene's set-up and 10 s, and
+#            the end line: 330 s at 115200. It is under the image's lifetime
 #            (CONFIG_YAKOGL_STM32MP2_LIFETIME_S=900 in the conf), which resets the
 #            board whatever the run does. A slower console raises it, a faster one
-#            lowers it. Hold the stm32mp257f-dk and its console leases.
+#            lowers it.
 # --src DIR  build: build the images from the checkout DIR (an origin/main
 #            commit's worktree) instead of this one; the commit goes into
 #            <img-dir>/<label>.commit.
 # --dry-run  print what build or run would execute and run nothing.
 #
 # mp2-glmark2-dumps.sh --self-test: scene selection, ranges, the build and run
-# command lines, the RUN_BOUND and the decode (tools/cts/mp2-glmark2-dumps-selftest.sh).
+# command lines and the RUN_BOUND; tools/cts/mp2-glmark2-dumps-selftest.sh adds
+# the run's decode and its two results, with a stand-in board.sh.
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
@@ -209,9 +233,33 @@ decode_live() {
     return $rc
 }
 
+# run_one IMAGE RECORDS LABEL ARG: one board run and its picture, the two results
+# reported apart; 1 when either is bad
+run_one() {
+    local img=$1 rec=$2 l=$3 arg=$4 before r brc=0 prc word picture bad=
+    # only a record this run made: a refused run leaves none, and an older one
+    # of the same scene is not its picture
+    before=$(ls -d "$rec"/*-"$l"-* 2> /dev/null)
+    RUN_BOUND=$(run_bound) "$REPO/tools/board.sh" stm32mp257f-dk run "$img" "$rec" "$l" < /dev/null || brc=$?
+    r=$(ls -d "$rec"/*-"$l"-* 2> /dev/null | grep -vxF -e "${before:-/}" | tail -1)
+    [ -n "$r" ] || { echo "$l: bad: the board run failed (rc $brc) and left no record" >&2; return 1; }
+    [ -s "$r/console.txt" ] || { echo "$l: bad: no console.txt in the record (board rc $brc) ($r)" >&2; return 1; }
+    decode_live "$r" "$l" "$arg"
+    prc=$?
+    case $prc in
+    0) picture=ok ;;
+    2) picture="no dump" bad=picture ;;
+    *) picture="damaged dump, rerun it" bad=picture ;;
+    esac
+    word=$(sed -n 's/^verdict: .* verdict=\([^ ]*\) .*/\1/p' "$r/INDEX.txt" 2> /dev/null | head -1)
+    [ "$brc" = 0 ] || bad="${bad:+$bad and }board verdict"
+    echo "$l: picture: $picture; board verdict: ${word:-unknown} (rc $brc) ($r)"
+    [ -z "$bad" ] || { echo "$l: bad: $bad" >&2; return 1; }
+}
+
 cmd_run() {
     [ $# -ge 2 ] || die "usage: $0 [--dry-run] run <img-dir> <records-dir> [SCENE...]"
-    local img=$1 rec=$2 sel rc=0 l arg r
+    local img=$1 rec=$2 sel rc=0 l arg
     shift 2
     sel=$(selected "$@") || exit 2
     if [ "$DRY" != 1 ] && [ -z "${BOARD_UART:-}" ] && [ -z "${BOARD_CONSOLE_LOG:-}" ]; then
@@ -225,10 +273,7 @@ cmd_run() {
             continue
         fi
         [ -s "$img/$l/zephyr/zephyr.bin" ] || { echo "$l: no image $img/$l/zephyr/zephyr.bin" >&2; rc=1; continue; }
-        RUN_BOUND=$(run_bound) "$REPO/tools/board.sh" stm32mp257f-dk run "$img/$l/zephyr/zephyr.bin" "$rec" "$l" < /dev/null || { echo "$l: board run failed" >&2; rc=1; continue; }
-        r=$(ls -d "$rec"/*-"$l"-* 2> /dev/null | tail -1)
-        [ -s "$r/console.txt" ] || { echo "$l: no console.txt in the record" >&2; rc=1; continue; }
-        decode_live "$r" "$l" "$arg" || { echo "$l: damaged or missing dump, rerun it ($r)" >&2; rc=1; }
+        run_one "$img/$l/zephyr/zephyr.bin" "$rec" "$l" "$arg" || rc=1
     done <<< "$sel"
     return $rc
 }
