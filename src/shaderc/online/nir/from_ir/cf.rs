@@ -1123,8 +1123,9 @@ fn selects_of<'a>(
         return Ok(None);
     }
     /* the branch each instruction of the list is claimed by: (the item of
-     * the select, the branch), the outer selects first */
-    let claim = arena.alloc_filled(list.len(), (u32::MAX, 0u8)).map_err(oom)?;
+     * the select, the branch, how often the branch reads the value), the
+     * outer selects first */
+    let claim = arena.alloc_filled(list.len(), (u32::MAX, 0u8, 0u16)).map_err(oom)?;
     let at = |i: u32| list.iter().position(|l| matches!(*l, L::Instr(x) if x == i));
     for k in (0..list.len()).rev() {
         let L::Instr(v) = list[k] else { continue };
@@ -1152,13 +1153,15 @@ fn selects_of<'a>(
                 let Some(j) = at(y.0) else {
                     return Err(shape("a ?:, && or || operand made outside its statement"));
                 };
-                if claim[j] == (k as u32, b as u8) {
+                /* each read of the value comes by here once */
+                if (claim[j].0, claim[j].1) == (k as u32, b as u8) {
+                    claim[j].2 = claim[j].2.saturating_add(1);
                     continue;
                 }
                 if claim[j].0 != u32::MAX {
                     return Err(shape("a ?:, && or || operand shared with another reader"));
                 }
-                claim[j] = (k as u32, b as u8);
+                claim[j] = (k as u32, b as u8, 1);
                 let mut push = |z: ValueId| {
                     if n == stack.len() {
                         return Err(shape("a ?:, && or || operand of more than 64 values"));
@@ -1189,23 +1192,33 @@ fn selects_of<'a>(
                     }
                     Some(Op::StoreLocal { .. }) => {}
                     Some(Op::LoadLocal { .. } | Op::LoadInput { .. } | Op::LoadUniform { .. }) => {}
+                    /* a uniform array's element at a run-time index */
+                    Some(&Op::LoadUniformIdx { index, .. }) => push(index.val)?,
                     _ => return Err(shape("a ?:, && or || operand of a shape not built")),
-                }
-                /* a built-in's expansion reads its values as it needs
-                 * (call.rs builds Mesa's body from the arguments) */
-                let expansion = matches!(m.origin_of(y), Some(Origin::Step | Origin::Builtin { .. }));
-                if !expansion && !matches!(m.def(y), Some(Op::StoreLocal { .. })) && uses.get(y.0 as usize) != Some(&1)
-                {
-                    return Err(shape("a ?:, && or || operand shared with another reader"));
                 }
             }
         }
     }
+    /* what a branch makes is read there alone. A matrix product reads its
+     * vector once for each column, all in the branch; a built-in's
+     * expansion reads its values as it needs (call.rs builds Mesa's body
+     * from the arguments) */
+    for (l, c) in list.iter().zip(claim.iter()) {
+        let L::Instr(y) = *l else { continue };
+        /* a built-in's whole expansion is one reader in `uses` */
+        if c.0 != u32::MAX
+            && uses.get(y as usize).is_none_or(|&n| n != 1 && n != c.2)
+            && !matches!(m.origin_of(ValueId(y)), Some(Origin::Step | Origin::Builtin { .. }))
+            && !matches!(m.def(ValueId(y)), Some(Op::StoreLocal { .. }))
+        {
+            return Err(shape("a ?:, && or || operand shared with another reader"));
+        }
+    }
     let branch = |k: usize, b: u8| -> Result<&'a [L<'a>], PassError> {
-        let n = claim.iter().filter(|c| **c == (k as u32, b)).count();
+        let n = claim.iter().filter(|c| (c.0, c.1) == (k as u32, b)).count();
         let mut out = AVec::with_capacity(arena, n).map_err(oom)?;
         for (j, l) in list.iter().enumerate() {
-            if claim[j] == (k as u32, b) {
+            if (claim[j].0, claim[j].1) == (k as u32, b) {
                 out.push(arena, *l).map_err(oom)?;
             }
         }
@@ -1945,24 +1958,42 @@ fn cond_roots(c: &Cond<'_>, out: &mut [u32; 8], n: &mut usize) {
 /// ahead of it ([`Tx::cond_retval`]), past the constructor that built-in
 /// reads. A built-in or a look-up with a statement after it is itself one,
 /// made in its place, and the condition reads its result.
-pub(super) fn defer_conds(
+///
+/// A matrix product in the condition is flattened into its own assignment
+/// right before the `if` (`ir_rvalue_visitor` handles the operands of an
+/// `ir_if`'s condition with the `ir_if` as the statement, `base_ir`,
+/// ir_expression_flattening.cpp:62-79): the condition's last value is its
+/// `holder` ([`cond_holder`]), and the tree is made at the `if` after it.
+pub(super) fn defer_conds<'a>(
     m: &Module<'_>,
     uses: &[u16],
     chain: &mut [Chain],
+    holder: &mut ByValue<'a, (u32, u32)>,
     steps: &[Step],
     tree: &[L<'_>],
     selects: &[u32],
+    arena: &Arena<'a>,
 ) -> Result<(), PassError> {
-    defer_conds_of(m, uses, chain, steps, tree, selects, 0)
+    defer_conds_of(m, uses, chain, holder, steps, tree, selects, arena, 0)
 }
 
-fn defer_conds_of(
+/// The value that stands for the condition of the values `roots` as the
+/// holder of its matrix products: the last one, which comes after every
+/// value of the condition.
+fn cond_holder(roots: &[u32]) -> Option<ValueId> {
+    roots.iter().max().map(|&r| ValueId(r))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn defer_conds_of<'a>(
     m: &Module<'_>,
     uses: &[u16],
     chain: &mut [Chain],
+    holder: &mut ByValue<'a, (u32, u32)>,
     steps: &[Step],
     list: &[L<'_>],
     selects: &[u32],
+    arena: &Arena<'a>,
     depth: u32,
 ) -> Result<(), PassError> {
     if depth > MAX_DEPTH {
@@ -1974,94 +2005,240 @@ fn defer_conds_of(
             L::Select { sel, then_, else_, .. } => (Cond::Ir(sel.cond), [then_, else_]),
             L::Loop { body, cont, .. } => (Cond::Flag, [body, cont]),
             L::Call { list, .. } => {
-                defer_conds_of(m, uses, chain, steps, list, selects, depth + 1)?;
+                defer_conds_of(m, uses, chain, holder, steps, list, selects, arena, depth + 1)?;
                 continue;
             }
             L::Instr(_) | L::Run { .. } | L::Break | L::Continue => continue,
             L::SetFlag(_) | L::Return(_) | L::RetSet | L::JumpFlag => continue,
         };
         for x in lists {
-            defer_conds_of(m, uses, chain, steps, x, selects, depth + 1)?;
+            defer_conds_of(m, uses, chain, holder, steps, x, selects, arena, depth + 1)?;
         }
-        let mut roots = [u32::MAX; 8];
-        let mut n = 0;
-        cond_roots(&cond, &mut roots, &mut n);
-        let pos = |v: u32| steps.iter().position(|s| *s == Step::Instr(v));
-        let Some(at) = roots[..n].iter().filter_map(|&r| pos(r)).max() else { continue };
-        /* the last statement or edge before the condition */
-        let store =
-            |x: u32| matches!(m.def(ValueId(x)), Some(Op::StoreLocal { .. } | Op::StoreOutput { .. } | Op::Discard));
-        let prev = (0..at).rev().find(|&p| match steps[p] {
+        defer_cond(m, uses, chain, holder, steps, &cond, selects, arena)?;
+    }
+    Ok(())
+}
+
+/// The value of a condition's tree read once, whose place is the reader's.
+fn own_in_cond(m: &Module<'_>, uses: &[u16], chain: &[Chain], v: ValueId) -> bool {
+    uses.get(v.0 as usize) == Some(&1)
+        && chain.get(v.0 as usize) == Some(&Chain::No)
+        && matches!(
+            m.def(v),
+            Some(
+                Op::Alu(..)
+                    | Op::Tex { .. }
+                    | Op::TexSize { .. }
+                    | Op::LoadUniform { .. }
+                    | Op::LoadUniformIdx { .. }
+                    | Op::LoadInput { .. }
+                    | Op::LoadLocal { index: None, .. }
+            )
+        )
+}
+
+/// [`defer_conds`] of one condition.
+#[allow(clippy::too_many_arguments)]
+fn defer_cond<'a>(
+    m: &Module<'_>,
+    uses: &[u16],
+    chain: &mut [Chain],
+    holder: &mut ByValue<'a, (u32, u32)>,
+    steps: &[Step],
+    cond: &Cond<'_>,
+    selects: &[u32],
+    arena: &Arena<'a>,
+) -> Result<(), PassError> {
+    let mut roots = [u32::MAX; 8];
+    let mut n = 0;
+    cond_roots(cond, &mut roots, &mut n);
+    let roots = &roots[..n];
+    let pos = |v: u32| steps.iter().position(|s| *s == Step::Instr(v));
+    let Some(holds) = cond_holder(roots) else { return Ok(()) };
+    let at = roots.iter().filter_map(|&r| pos(r)).max();
+    /* the last statement or edge before the condition */
+    let store =
+        |x: u32| matches!(m.def(ValueId(x)), Some(Op::StoreLocal { .. } | Op::StoreOutput { .. } | Op::Discard));
+    let prev = at.and_then(|at| {
+        (0..at).rev().find(|&p| match steps[p] {
             Step::Edge | Step::Folded | Step::Pick(_) => true,
             Step::Instr(x) => store(x),
-        });
-        let Some(prev) = prev else { continue };
-        let own = |chain: &[Chain], v: ValueId| {
-            uses.get(v.0 as usize) == Some(&1)
-                && chain.get(v.0 as usize) == Some(&Chain::No)
-                && matches!(
-                    m.def(v),
-                    Some(
-                        Op::Alu(..)
-                            | Op::Tex { .. }
-                            | Op::TexSize { .. }
-                            | Op::LoadUniform { .. }
-                            | Op::LoadUniformIdx { .. }
-                            | Op::LoadInput { .. }
-                            | Op::LoadLocal { index: None, .. }
-                    )
-                )
+        })
+    });
+    /* a built-in or a look-up is a statement of its own, ahead of the
+     * statements after it (a constructor's lanes, a `?:`, a call): it
+     * stays, and the condition reads its `<name>_retval`. The one a
+     * `lowerp` holds is made after them all ([`lowerp_call`]) */
+    let kept = |v: ValueId| {
+        let after = |p: usize| {
+            steps[p..at.unwrap_or(p)].iter().any(|s| match *s {
+                Step::Edge | Step::Pick(_) => true,
+                Step::Folded => false,
+                Step::Instr(x) => store(x),
+            })
         };
-        let mut tree = [ValueId(0); 64];
-        let mut k = 0;
-        for &r in &roots[..n] {
-            if own(chain, ValueId(r)) && k < tree.len() {
-                tree[k] = ValueId(r);
+        matches!(m.origin_of(v), Some(Origin::Builtin { .. })) && !lowerp_call(m, v) && pos(v.0).is_some_and(after)
+    };
+    /* the assignment of a product in the condition is such a statement: it
+     * goes after those of all the built-ins and look-ups, a `lowerp`'s too
+     * (lower_precision runs before the flattening). A call that is the
+     * whole condition is grafted into it ([`cond_marks`]) */
+    let call = |v: ValueId| super::glsl_ir::is_built_in(m, v) && !roots.contains(&v.0);
+    let mut tree = [ValueId(0); 64];
+    let mut k = cond_tree(m, uses, chain, roots, &|v| selects.contains(&v.0) || kept(v), &mut tree)?;
+    let mut reads = Order { rows: [0; 16], n: 0 };
+    let mut products = false;
+    for &v in &tree[..k] {
+        if let Some(op) = m.def(v) {
+            op.for_each_src(|x| products |= is_product(uses, chain, x.val));
+        }
+    }
+    let whole = roots.iter().any(|&r| is_product_read(m, uses, chain, ValueId(r)));
+    if products || whole {
+        k = cond_tree(m, uses, chain, roots, &|v| selects.contains(&v.0) || call(v), &mut tree)?;
+        let mut order = Order { rows: [0; 16], n: 0 };
+        for &r in roots {
+            if is_product_read(m, uses, chain, ValueId(r)) {
+                reads.push(r)?;
+            } else {
+                cond_products(m, uses, chain, ValueId(r), &tree[..k], &call, &mut order, 0)?;
+            }
+        }
+        for (place, &x) in order.rows[..order.n].iter().enumerate() {
+            super::glsl_ir::hold(holder, x as usize, (holds.0, place as u32), arena)?;
+        }
+        for &r in &reads.rows[..reads.n] {
+            super::glsl_ir::graft_held_products(m, uses, chain, holder, holds.0, &[ValueId(r)], arena)?;
+            if let Chain::GraftRead(graft) = chain[r as usize] {
+                chain[r as usize] = Chain::DeferGraft { graft: Id24::new(graft), store: holds.0 };
+            }
+        }
+    } else if !tree[..k].iter().any(|v| pos(v.0).zip(prev).is_some_and(|(p, prev)| p < prev)) {
+        return Ok(());
+    }
+    for &v in &tree[..k] {
+        let stays = if products || whole { call(v) } else { kept(v) };
+        chain[v.0 as usize] = if stays { Chain::Kept { store: roots[0] } } else { Chain::Defer(roots[0]) };
+    }
+    Ok(())
+}
+
+/// The values of the condition of the values `roots`, each read by it alone
+/// ([`own_in_cond`]), into `tree`; what a value `stop` names is made of is
+/// not the condition's. Their count.
+fn cond_tree(
+    m: &Module<'_>,
+    uses: &[u16],
+    chain: &[Chain],
+    roots: &[u32],
+    stop: &dyn Fn(ValueId) -> bool,
+    tree: &mut [ValueId; 64],
+) -> Result<usize, PassError> {
+    let mut k = 0;
+    for &r in roots {
+        if own_in_cond(m, uses, chain, ValueId(r)) {
+            tree[k] = ValueId(r);
+            k += 1;
+        }
+    }
+    let mut j = 0;
+    while j < k {
+        let v = tree[j];
+        j += 1;
+        if stop(v) {
+            continue;
+        }
+        /* an operation's operands, and the index of `u[i]` */
+        let Some(op) = m.def(v) else { continue };
+        let mut full = false;
+        op.for_each_src(|x| {
+            if own_in_cond(m, uses, chain, x.val) && !tree[..k].contains(&x.val) {
+                if k == tree.len() {
+                    full = true;
+                    return;
+                }
+                tree[k] = x.val;
                 k += 1;
             }
+        });
+        if full {
+            return Err(shape("a condition of more than 64 values"));
         }
-        /* a built-in or a look-up is a statement of its own, ahead of the
-         * statements after it (a constructor's lanes, a `?:`, a call): it
-         * stays, and the condition reads its `<name>_retval`. The one a
-         * `lowerp` holds is made after them all ([`lowerp_call`]) */
-        let kept = |v: ValueId| {
-            let after = |p: usize| {
-                steps[p..at].iter().any(|s| match *s {
-                    Step::Edge | Step::Pick(_) => true,
-                    Step::Folded => false,
-                    Step::Instr(x) => store(x),
-                })
-            };
-            matches!(m.origin_of(v), Some(Origin::Builtin { .. })) && !lowerp_call(m, v) && pos(v.0).is_some_and(after)
-        };
-        let mut j = 0;
-        while j < k {
-            let v = tree[j];
-            j += 1;
-            if selects.contains(&v.0) || kept(v) {
-                continue;
+    }
+    Ok(k)
+}
+
+/// The value `v` is a matrix product read once ([`Chain::Root`]).
+fn is_product(uses: &[u16], chain: &[Chain], v: ValueId) -> bool {
+    uses.get(v.0 as usize) == Some(&1) && matches!(chain.get(v.0 as usize), Some(Chain::Root(_)))
+}
+
+/// The value `v` reads a local whose right-hand side GLSL grafts into the
+/// condition, and that one holds a matrix product (`bool b = (m * v).x >
+/// 0.5; if (b)`).
+fn is_product_read(m: &Module<'_>, uses: &[u16], chain: &[Chain], v: ValueId) -> bool {
+    matches!(chain.get(v.0 as usize), Some(Chain::GraftRead(_)))
+        && (0..chain.len()).any(|k| {
+            let mut found = false;
+            if chain[k] == Chain::Graft(v.0) {
+                m.instrs[k].for_each_src(|x| found |= is_product(uses, chain, x.val));
             }
-            /* an operation's operands, and the index of `u[i]` */
-            let Some(op) = m.def(v) else { continue };
-            let mut full = false;
-            op.for_each_src(|x| {
-                if own(chain, x.val) && !tree[..k].contains(&x.val) {
-                    if k == tree.len() {
-                        full = true;
-                        return;
-                    }
-                    tree[k] = x.val;
-                    k += 1;
-                }
-            });
-            if full {
-                return Err(shape("a condition of more than 64 values"));
-            }
+            found
+        })
+}
+
+/// A list of at most 16 values.
+struct Order {
+    rows: [u32; 16],
+    n: usize,
+}
+
+impl Order {
+    fn push(&mut self, v: u32) -> Result<(), PassError> {
+        *self.rows.get_mut(self.n).ok_or(shape("more than 16 matrix products in one statement"))? = v;
+        self.n += 1;
+        Ok(())
+    }
+}
+
+/// The matrix products under the value `v` of a condition's `tree`, in the
+/// order the flattening visitor meets them (ir_rvalue_visitor.cpp): an
+/// operation's operands when it leaves the operation, but one read
+/// through a swizzle (`(m * v).x`) when it leaves that swizzle, a node of
+/// its own.
+#[allow(clippy::too_many_arguments)]
+fn cond_products(
+    m: &Module<'_>,
+    uses: &[u16],
+    chain: &[Chain],
+    v: ValueId,
+    tree: &[ValueId],
+    call: &dyn Fn(ValueId) -> bool,
+    order: &mut Order,
+    depth: u32,
+) -> Result<(), PassError> {
+    if depth > MAX_DEPTH {
+        return Err(shape("a condition nested deeper than 64"));
+    }
+    let Some(&Op::Alu(a, srcs)) = m.def(v) else { return Ok(()) };
+    if !tree.contains(&v) || call(v) {
+        return Ok(());
+    }
+    let srcs = &srcs[..a.arity()];
+    let swizzled = |x: &Src| {
+        let n = usize::from(width(m, x.val));
+        usize::from(width(m, v)) < n || x.swizzle[..n].iter().enumerate().any(|(c, &s)| usize::from(s) != c)
+    };
+    for x in srcs {
+        if !is_product(uses, chain, x.val) {
+            cond_products(m, uses, chain, x.val, tree, call, order, depth + 1)?;
+        } else if swizzled(x) {
+            order.push(x.val.0)?;
         }
-        if tree[..k].iter().any(|v| pos(v.0).is_some_and(|p| p < prev)) {
-            for &v in &tree[..k] {
-                chain[v.0 as usize] = if kept(v) { Chain::Kept { store: roots[0] } } else { Chain::Defer(roots[0]) };
-            }
+    }
+    for x in srcs {
+        if is_product(uses, chain, x.val) && !swizzled(x) {
+            order.push(x.val.0)?;
         }
     }
     Ok(())
@@ -2597,8 +2774,19 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let mut roots = [u32::MAX; 8];
         let mut n = 0;
         cond_roots(cond, &mut roots, &mut n);
+        let at = cond_holder(&roots[..n]);
+        if let Some(at) = at {
+            self.held_products(at)?;
+        }
         for k in 0..self.chain.len() {
             match self.chain[k] {
+                Chain::Root(_) if at.is_some_and(|at| self.holder.get(k).is_some_and(|h| h.0 == at.0)) => {
+                    self.read_temporary(k, self.flat(k))?;
+                }
+                Chain::DeferGraft { graft, store } if at.is_some_and(|at| at.0 == store) => {
+                    self.chain[k] = Chain::GraftRead(graft.get());
+                    self.instr(ValueId(k as u32))?;
+                }
                 Chain::Defer(x) if roots[..n].contains(&x) => {
                     self.chain[k] = Chain::No;
                     self.instr(ValueId(k as u32))?;

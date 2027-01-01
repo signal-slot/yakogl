@@ -1138,7 +1138,7 @@ fn later_lanes(m: &Module<'_>, chain: &mut [Chain], calls: &[Call], l: usize) {
 }
 
 /// The product `root`'s holder and its place in it ([`Tx::holder`]).
-fn hold<'a>(
+pub(super) fn hold<'a>(
     holder: &mut ByValue<'a, (u32, u32)>,
     root: usize,
     by: (u32, u32),
@@ -1153,7 +1153,7 @@ fn hold<'a>(
 /// [`grafts`] left in place ([`arg_product`]): GLSL flattens them after it
 /// grafted, ahead of this statement. Their holder is `store`, in the
 /// order of (their reader, their operand); the count of them.
-fn graft_held_products<'a>(
+pub(super) fn graft_held_products<'a>(
     m: &Module<'_>,
     uses: &[u16],
     chain: &[Chain],

@@ -551,6 +551,23 @@ fn vectors_of_matrix_products_are_mesa_s() {
     programs_are_mesa_s("matvec");
 }
 
+/// tools/mali/testdata/v7/branchmat:
+/// A matrix product in a branch of `?:`, or right of `&&` and `||`, is
+/// made in that branch alone (`arm*`): grafted, read again after, in a
+/// local, in a function's body, argument or `out` parameter, of a uniform
+/// array's element, in nested branches, a loop and built-ins.
+/// `armelement`, `armcolumn`: an element or a matrix's column at a run-
+/// time index there. `if*`: a product in an `if`'s condition, or in a
+/// bool local read by one, is assigned right before the `if`, after the
+/// condition's built-ins and look-ups. `armlocal_m` reads a highp varying
+/// in a mediump one's slot and has our own fragment program
+/// (`armlocal_m.fs.ours`, nir/io_link.rs `unlower_io_to_vars`).
+/// (on arch 10, tests/mali_snir/plain_programs.rs).
+#[test]
+fn a_matrix_product_in_a_branch_stays_in_it() {
+    programs_are_mesa_s("branchmat");
+}
+
 /// tools/mali/testdata/v7/matlane:
 /// a matrix constructor of swizzled, negated and constant arguments
 /// (on arch 10, tests/mali_snir/plain_programs.rs).
