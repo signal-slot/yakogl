@@ -1005,8 +1005,8 @@ fn a_plain_triangle_clips_to_the_target() {
     let clip = o.bcl.iter().rev().find(|p| p.name == "CLIP").expect("a clip window");
     assert_eq!(clip.get("Clip Window Width in pixels"), Some("64"));
     assert_eq!(clip.get("Clip Window Height in pixels"), Some("64"));
-    /* a first job on a surface nothing stored loads nothing */
-    assert!(!o.tiles.iter().any(|p| p.name == "LOAD"));
+    /* nothing cleared the surface: the job loads what it holds */
+    assert!(o.tiles.iter().any(|p| p.name == "LOAD"), "the colour is loaded");
     /* a draw's binning-list bytes stay under the bound the arena is sized by */
     let empty = {
         assert_eq!(backend::draw(&c.clear([0.0; 4])), 0);

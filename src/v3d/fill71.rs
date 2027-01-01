@@ -71,7 +71,7 @@
 //!   clears write alpha 1. For the clear plan, alpha is then a channel the
 //!   mask does not need to hold (a clear of R, G and B is whole).
 //! * A colour target is loaded when the job does not clear it with the tile
-//!   buffer and it holds stored contents ([`History::colors`]); every
+//!   buffer and it holds contents ([`History::colors`]); every
 //!   target with a buffer is stored (v3d_job71 stores them all).
 //! * The Z start value of a job is zskeep71's: the clear value, or 1.0 for an
 //!   undefined plane the job uses (`UNDEFINED_Z_BITS`); a plane the job does
@@ -248,7 +248,9 @@ pub struct Framebuffer<'a> {
 /// What the framebuffer's buffers hold when no job is open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct History {
-    /// Colour attachment n holds stored contents (a job wrote it).
+    /// Colour attachment n holds contents a job must keep, so a job that does
+    /// not clear it whole loads it. The table says so of every attachment
+    /// with a buffer (src/v3d/table71.rs `history`).
     pub colors: [bool; ffi71::V3D_JOB71_MAX_RTS],
     pub z: zskeep71::Known71,
     pub s: zskeep71::Known71,
