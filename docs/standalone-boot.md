@@ -1210,8 +1210,9 @@ For `default <image> 2` it shows `mp2s: default ..., boots left 1`, the image,
 its reset, `boots left 0`, the image, its reset, `mp2s: default used up,
 booting Linux`, then OpenSTLinux. The checks before, between and after these
 commands are in the note's "Board session procedure". `tools/mp2s_session.sh
-<image>` runs a session with a count of 2 as one driver (its header lists the
-environment it needs, `BOARD_UART` among it).
+[--count N] <image>` runs a counted session (N = 1 to 9, default 2) as one
+driver (its header lists the environment it needs, `BOARD_UART` or
+`BOARD_CONSOLE_LOG` among it).
 
 ### Undo
 
@@ -1557,6 +1558,7 @@ person at the power switch. See "NanoPC-T6" above and
 
 ### STM32MP257F-DK
 
-No hook of `board.sh`: the runner is `tools/board-stm32mp2-standalone.sh`.
-The commands, in order, are in "STM32MP257F-DK" above ("A session").
+The runner is `tools/board-stm32mp2-standalone.sh`, also reached as
+`tools/board.sh stm32mp257f-dk default|nodefault`. The commands, in order, are
+in "STM32MP257F-DK" above ("A session").
 `forever` only with **a person** at the board.
