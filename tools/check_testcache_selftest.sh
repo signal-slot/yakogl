@@ -20,7 +20,10 @@
 # red keyed row is never recorded. The gate's own rows are then held to the
 # positive alone: a change to an input they name moves their key. What leaves
 # a key where it is depends on what a row declares, so it is checked on rows
-# this self-test declares in its tree, one for each key function.
+# this self-test declares in its tree, one for each key function, and on
+# fixture rows: there a change to an input a key function names moves the
+# key, and any other change (a document, or the inputs of the other
+# fixtures) leaves it.
 #
 # All of it runs in $work/tree, a git worktree of HEAD with the checkout's
 # uncommitted changes on top, so the keys hold what the checkout's hold (blob
@@ -416,10 +419,81 @@ checks=$((checks + 1))
 [ "$(rows)" -eq 1 ] || { echo "FAIL keyed: a red row was recorded"; fails=$((fails + 1)); }
 rm -f tools/cts/.testcache-selftest-probe
 
+# The key functions of tools/gate/keys.sh, and the release archives' in
+# artefact.sh, on fixture rows: each has its own inputs, and every probe
+# below names all the fixtures whose key it moves, so a key that ignores a
+# declared input fails, and so does one that holds an undeclared one. The
+# fixtures' probes name no live row.
+#
+# The files under git are in $fix; $prog, beside the tree, has the programs
+# and the tables. A function whose inputs are fixed paths (key_prove) has
+# its probes in those paths of this tree.
+fix=testcache_fixture
+prog=../prog
+mkdir -p $fix/{tree,python,cc,cc_python,perf} $prog || exit 2
+for f in $fix/{tree,python,cc,cc_python,perf}/in.txt $fix/tree.txt $prog/{file,exe,tool,rlib,pco_shc,glslang,yakogl-tools,capture}; do
+  echo "a fixture" > "$f"
+done
+chmod +x $prog/{exe,tool,pco_shc,glslang,yakogl-tools,capture}
+echo "// made by yakogl-precompile commit=0123abc" > $prog/table.rs
+mkdir -p build/precompiled
+cp $prog/table.rs build/precompiled/check-powervr.rs
+cp $prog/table.rs build/precompiled/check-gc7000.rs
+# A program and the shared library it loads (key_program).
+library() { echo "int fixture(void) { return $1; }" | cc -shared -fPIC -x c - -o $prog/libfixture.so; }
+library 0 && echo 'int fixture(void); int main(void) { return fixture(); }' |
+  cc -x c - -o $prog/linked -L$prog -lfixture "-Wl,-rpath,\$ORIGIN" ||
+  { echo "check_testcache_selftest: cannot build the fixture program"; exit 2; }
+# <fixture> <key function> <inputs>
+cat > "$work/fixtures" <<EOF2
+tree key_tree $fix/tree $fix/tree.txt
+file key_file $prog/file
+table key_table $prog/table.rs
+exe key_exe tool $prog/exe
+program key_program tool $prog/linked
+toolchain key_toolchain
+python key_python
+python_row key_python_row $fix/python
+cc_row key_host_cc_row $fix/cc
+cc_python_row key_host_cc_python_row $fix/cc_python
+perf_row key_perf_page_row $fix/perf
+prove key_prove gpu-powervr
+mesa key_mesa_table
+spm key_spm_load
+release key_release_archives
+EOF2
+# fixture_keys [VAR=value...]: "<fixture> <key>" for each, sorted, as
+# check.sh makes a row's key (row_key, for the command `true`).
+cat > "$work/fixture_keys.sh" <<'EOF2'
+set -u
+QUICK=0
+for part in step keys artefact; do . "tools/gate/$part.sh" || exit 2; done
+out=$(mktemp -d "$1/keys.XXXXXX") || exit 2
+while read -r name spec; do
+  {
+    if text=$(row_key "$spec" true 2>&1); then
+      echo "$name $(printf '%s\n' "$text" | sha256sum | cut -c1-64)"
+    else
+      echo "$name not made: $(printf '%s\n' "$text" | tail -1)"
+    fi > "$out/$name"
+  } &
+done < "$1/fixtures"
+wait
+cat "$out"/* | sort
+rm -r "$out"
+EOF2
+# The variables a key reads, as the caller may have them, are not the
+# fixtures' (in every run alike).
+no_env=(-u CC -u PYTHONPATH -u PCO_DEBUG -u RUSTFLAGS -u RUSTC_WRAPPER -u YAKOGL_CHECK_INNER_WRAPPER)
+fixture_keys() {
+  env -u YAKOGL_CHECK_INPUT_KEYS "${no_env[@]}" PCO_SHC=$prog/pco_shc PCO_SPM_LOAD_CAPTURE=$prog/capture \
+    GLSLANG=$prog/glslang YAKOGL_TOOLS=$prog/yakogl-tools "$@" bash "$work/fixture_keys.sh" "$work"
+}
+
 # Every row key of the gate, over its declared inputs (YAKOGL_CHECK_INPUT_KEYS:
 # the keys printed, nothing run, the artefacts a key also holds not built).
 row_keys() {
-  env "$@" YAKOGL_CHECK_INPUT_KEYS=1 YAKOGL_CHECK_PATHS=src/gl/draw.rs tools/check.sh --changed HEAD 2>&1 |
+  env "${no_env[@]}" "$@" YAKOGL_CHECK_INPUT_KEYS=1 YAKOGL_CHECK_PATHS=src/gl/draw.rs tools/check.sh --changed HEAD 2>&1 |
     sed 's/\x1b\[[0-9;]*m//g' | sed -n 's/^key   //p' | sort
 }
 # The own rows: one for each key function, declared here in the tree, in the
@@ -447,6 +521,13 @@ mkdir "$own" && echo input > "$own/input" || exit 2
   own_row key_spm_load "" tools/gate/rows/pvr-spm-load.sh
 } > "$own/rows.sh"
 chmod +x "$own/rows.sh" && git add "$own" || exit 2
+# A fixture row declared in a check.rows file has the key fixture_keys makes,
+# so what the probes show of the fixtures holds for a declared row.
+declared_fixtures="tree python_row cc_row cc_python_row"
+for f in $declared_fixtures; do
+  printf 'row: host    testcache fixture %s\nrun: true\nrowkey: %s\n\n' "$f" "$(sed -n "s/^$f //p" "$work/fixtures")"
+done > $fix/check.rows
+git add $fix || exit 2
 k0=$(row_keys)
 want_rows="${own_label}key_python_row
 ${own_label}key_host_cc_row
@@ -470,10 +551,16 @@ while IFS= read -r r; do
   checks=$((checks + 1))
   grep -qF "$r" <<<"$k0" || { echo "FAIL row keys: no key for '$r'"; fails=$((fails + 1)); }
 done <<< "$want_rows"
+# Every row that declares a key gets one, whatever rows there are (a row with
+# a `needs:` file is left out: without the file it is a gap, and its key is
+# not asked for).
 checks=$((checks + 1))
-if grep -q 'not made' <<<"$k0"; then
+unmade=$(awk -F $'\x1f' 'NR == FNR { if ($6 != "") needs[$3 " (not made: "]; next }
+  / \(not made: / { for (l in needs) if (index($0, l) == 1) next; print }' \
+  <(python3 -I tools/check_rows.py --blocks) <(printf '%s\n' "$k0"))
+if [ -n "$unmade" ]; then
   echo "FAIL row keys: a key was not made:"
-  printf '%s\n' "$k0" | grep 'not made' | sed 's/^/    /'
+  printf '%s\n' "$unmade" | sed 's/^/    /'
   fails=$((fails + 1))
 fi
 [ -n "${PCO_SHC-}" ] || echo "check_testcache_selftest: no PCO_SHC; the Mesa table's key was not checked"
@@ -561,5 +648,130 @@ done
 mesa_row=
 grep -q '^gen     tests/reference' <<<"$k0" && mesa_row='^gen     tests/reference'
 moved "PCO_DEBUG" key_mesa_table "$mesa_row" "$(row_keys PCO_DEBUG=probe)"
+
+# The fixtures.
+made=$(fixture_keys)
+for f in $declared_fixtures; do
+  expect "a declared row's key is the fixture's" "^host    testcache fixture $(grep "^$f " <<<"$made")\$" "$k0"
+done
+
+# key_prove asks prove.sh for the tool and the rlib it builds: here a stub
+# that names the fixtures.
+echo "echo $prog/tool $prog/rlib" > tools/precompile/prove.sh
+f0=$(fixture_keys)
+checks=$((checks + 1))
+[ "$(grep -cE '^[a-z_]+ [0-9a-f]{64}$' <<<"$f0")" -eq "$(wc -l < "$work/fixtures")" ] ||
+  { echo "FAIL fixture keys: not one key for each fixture:"; printf '%s\n' "$f0" | sed 's/^/    /'; fails=$((fails + 1)); }
+# moves <label> "<fixture>..." [VAR=value...]: the keys that are not as in
+# f0 are those of exactly these fixtures.
+moves() {
+  local label=$1 want got
+  want=$(tr ' ' '\n' <<<"$2" | sort | xargs)
+  shift 2
+  got=$(comm -13 <(printf '%s\n' "$f0") <(fixture_keys "$@") | cut -d' ' -f1 | sort | xargs)
+  checks=$((checks + 1))
+  [ "$got" = "$want" ] ||
+    { echo "FAIL $label: moved the keys of '$got', expected '$want'"; fails=$((fails + 1)); }
+}
+# added, edited, deleted <path> <label> "<fixture>...": the file so, then
+# as it was.
+added() {
+  mkdir -p "$(dirname "$1")"
+  echo probe > "$1"
+  moves "$2" "$3"
+  rm -f "$1"
+}
+edited() {
+  cp -p "$1" "$work/restore"
+  echo "# probe" >> "$1"
+  moves "$2" "$3"
+  cp -p "$work/restore" "$1"
+}
+deleted() {
+  mv "$1" "$work/restore"
+  moves "$2" "$3"
+  mv "$work/restore" "$1"
+}
+probe=.testcache-selftest-probe
+moves "nothing changed" ""
+added docs/$probe "a document" ""
+added $fix/$probe "a file beside the declared inputs" ""
+# The files a row names: added to a directory, edited, deleted.
+added $fix/tree/$probe "key_tree: a file added" "tree"
+edited $fix/tree.txt "key_tree: a file edited" "tree"
+deleted $fix/tree/in.txt "key_tree: a file deleted" "tree"
+edited $fix/python/in.txt "key_python_row: its file" "python_row"
+edited $fix/cc/in.txt "key_host_cc_row: its file" "cc_row"
+edited $fix/cc_python/in.txt "key_host_cc_python_row: its file" "cc_python_row"
+edited $fix/perf/in.txt "key_perf_page_row: its file" "perf_row"
+# Files, tables and programs outside git, by content.
+edited $prog/file "key_file: the file" "file"
+deleted $prog/file "key_file: no file" "file"
+edited $prog/table.rs "key_table: the table" "table"
+sed -i 's/commit=0123abc/commit=4567def+dirty/' $prog/table.rs
+moves "key_table: the commit in the table's mark" ""
+edited $prog/exe "key_exe: the program" "exe"
+edited $prog/linked "key_program: the program" "program"
+library 1
+moves "key_program: a library the program loads" "program"
+library 0
+# The paths the functions themselves name.
+added tools/yakogl-tools/$probe "the yakogl-tools crate" "perf_row"
+edited Cargo.toml "Cargo.toml" "perf_row release"
+edited Cargo.lock "Cargo.lock" "perf_row release"
+added tools/shaders/$probe "a shader source" "prove mesa release"
+added tests/fixtures/precompile_testcache_probe.txt "a precompile fixture" "prove"
+added tests/fixtures/precompile_counts/$probe "a pinned count" "prove"
+edited tools/precompile/prove.sh "prove.sh" "prove release"
+edited $prog/tool "key_prove: the tool" "prove"
+edited $prog/rlib "key_prove: the rlib" "prove"
+edited tools/glsl2usc.sh "glsl2usc.sh" "mesa"
+edited tests/reference/blobs.rs "the committed Mesa table" "mesa release"
+edited $prog/yakogl-tools "key_mesa_table: yakogl-tools" "mesa"
+edited $prog/pco_shc "key_mesa_table: pco_shc" "mesa"
+edited $prog/glslang "key_mesa_table: glslang" "mesa"
+edited tools/pco_shc/gen_spm_load.py "the load shader's generator" "spm"
+added tools/pco_shc/spm_load/$probe "the committed load shader" "spm"
+edited $prog/capture "key_spm_load: capture_spm_load" "spm"
+added src/$probe "a library source" "release"
+added third_party/mesa-26.2.1/$probe "a C source build.rs compiles" "release"
+edited build/precompiled/check-powervr.rs "the PowerVR table" "release"
+edited build/precompiled/check-gc7000.rs "the GC7000 table" "release"
+# The environment: the toolchain's variables, files and programs, the
+# interpreter's, the Mesa table's.
+toolchain="toolchain perf_row prove release"
+moves "RUSTFLAGS" "$toolchain" RUSTFLAGS=--cfg=testcache_probe
+moves "RUSTC_WRAPPER" "$toolchain" RUSTC_WRAPPER=testcache-probe
+moves "the compiler slots' wrapper" "" RUSTC_WRAPPER="$PWD/tools/check_rustc_slot.py"
+added .cargo/config "a cargo configuration file" "$toolchain"
+moves "PYTHONPATH" "python python_row cc_python_row" PYTHONPATH=/nonexistent
+moves "PCO_DEBUG" "mesa" PCO_DEBUG=probe
+moves "a variable no key names" "" TESTCACHE_PROBE=1
+# another_version <program> "<fixture>...": a program of that name, first in
+# PATH, that gives another version.
+another_version() {
+  mkdir -p "$work/version/$1"
+  printf '#!/bin/sh\necho "testcache probe"\n' > "$work/version/$1/$1"
+  chmod +x "$work/version/$1/$1"
+  moves "another $1" "$2" PATH="$work/version/$1:$PATH"
+}
+another_version rustc "$toolchain"
+another_version cargo "$toolchain"
+another_version clang "$toolchain"
+another_version nm "$toolchain"
+another_version cc "$toolchain cc_row cc_python_row"
+another_version python3 "python python_row cc_python_row"
+another_version rustup "release"
+# A program that is not there is a key not made, never a key without it.
+not_made() {
+  local f=$1
+  shift
+  expect "$f: a program that is not there" "^$f not made: " "$(fixture_keys "$@")"
+}
+not_made mesa PCO_SHC=/nonexistent
+not_made spm PCO_SHC=/nonexistent
+mv $prog/exe "$work/restore"
+not_made exe
+mv "$work/restore" $prog/exe
 echo "check_testcache_selftest: $checks checks run (planned $checks), $fails failed"
 [ "$fails" -eq 0 ]
