@@ -444,8 +444,8 @@ pub fn rs_clear(c: &Clear) -> Result<Words, NotRs> {
 // --- TS fast clear and in-place resolve (W8/W9 groundwork) -------------------
 //
 // Pure word builders for `docs/notes/gc-tiled-wire.md` W8 (colour fast clear),
-// W9 (depth fast clear, RS in-place resolve). Nothing calls them: with the
-// `gc_tiled_rt` knob off they are unreachable and no stream changes. Each
+// W9 (depth fast clear, RS in-place resolve). No draw path calls them (the
+// shadow that did is deleted; `ts_probe.rs` and the host tests do). Each
 // returns the words of one step in Mesa's order (`etnaviv_rs.c:337-387`
 // colour, `:467-480` depth, `:164-181` in place); the TS register run is what
 // the golden stream `tools/vivante/testdata/ts-clear.golden` carries for the

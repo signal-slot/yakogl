@@ -14,7 +14,7 @@
 #
 # The row's command is check.sh's cargo_test_judged: this script reads the
 # tests' output on stdin and cargo_test's status in CARGO_TEST_STATUS.
-# gate-row: row: test    host-test,gpu-vivante,shaderc-online,test-knobs (--lib, 23 knob tests by name)
+# gate-row: row: test    host-test,gpu-vivante,shaderc-online,test-knobs (--lib, 16 knob tests by name)
 # gate-row: run: cargo_test_judged tools/gate/rows/vivante-knob-tests.sh -- --no-fail-fast -p yakogl-vivante -p yakogl-gl --no-default-features
 # gate-row:   --features host-test,gpu-vivante,shaderc-online,test-knobs --lib
 set -u
@@ -26,13 +26,6 @@ tests=(
   vivante::backend::backend_tests::a_multisampled_draw_is_supertiled_and_resolved_like_etnaviv_only_when_on
   vivante::backend::backend_tests::a_4x_rgb565_target_resolves_as_r5g6b5
   vivante::backend::backend_tests::msaa_bit_three_scales_the_viewport_and_clip_to_the_scratch_samples
-  vivante::backend::backend_tests::tiled_rt_tests::a_depth_tested_draw_renders_into_a_tiled_shadow_the_rs_copies_back
-  vivante::backend::backend_tests::tiled_rt_tests::a_draw_into_a_tiled_shadow_takes_early_depth_and_nothing_else_does
-  vivante::backend::backend_tests::tiled_rt_tests::draws_that_do_not_qualify_for_a_shadow_are_drawn_as_before
-  vivante::backend::backend_tests::tiled_rt_tests::a_shadow_draw_that_clears_the_colour_tiles_nothing_in
-  vivante::backend::backend_tests::tiled_rt_tests::a_draw_elsewhere_finds_the_shadow_written_back_and_a_return_needs_no_tile_in
-  vivante::backend::backend_tests::tiled_rt_tests::released_storage_is_never_written_back_by_the_stream
-  vivante::backend::backend_tests::tiled_rt_tests::the_copy_back_survives_a_stream_filled_with_shadow_draws
   vivante::ts_probe::tests::hook_tests::every_arm_reads_yes_on_mesas_ts_semantics
   vivante::ts_probe::tests::hook_tests::a_ts_the_rs_ignores_reads_ignored_and_runs_no_k3
   vivante::ts_probe::tests::hook_tests::a_hang_stops_the_arm

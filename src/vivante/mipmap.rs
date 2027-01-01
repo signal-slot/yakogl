@@ -152,7 +152,7 @@ impl LevelSurf {
 
 /// The draw of level `dst` from level `src`: a RGBA8888 target at the
 /// level's address and pitch (the pixel engine's B,G,R,A write; linear, or
-/// a level of an owned chain, which `backend::trt_takes` renders tiled), one
+/// a level of an owned chain, which `backend::owned_takes` renders tiled), one
 /// quad over the level's extent, no depth or stencil, no blend, every
 /// channel, the quad vertex program and [`mipgen_ps`] with `src` bound as a
 /// one-level linear-filtered CLAMP_TO_EDGE B,G,R,A texture (an owned level is
@@ -379,7 +379,7 @@ fn chain_close(open_kick: bool, base: u64) -> Result<(), &'static str> {
 // untile and no allocation; level 0 is already in the resource.
 // `gc_return_mipmap_chain` is then the wait alone. The table is known to the
 // draw path only while the chain is recorded ([`OWNED`]):
-// `backend::trt_takes` asks [`owned_level_target`],
+// `backend::owned_takes` asks [`owned_level_target`],
 // `texture.rs` `build_descriptor` asks [`tiled_sample`].
 
 /// The owned table a chain is being recorded into: base, layout, layer and

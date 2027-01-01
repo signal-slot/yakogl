@@ -5650,8 +5650,95 @@ fn rendered_depth_is_never_sampled_from_a_cached_surface() {
     assert!(rig.faults().is_empty());
 }
 
-#[path = "backend_tests_tiled_rt.rs"]
-mod tiled_rt_tests;
+/// The depth-surface layouts of `ds_cache.rs` (docs/notes/gc-tiled-wire.md
+/// W3, W12a) and the discard scan, on this file's rig.
+mod ds_layout_tests {
+    use super::*;
+    use crate::vivante::layout::Layout;
+
+    fn select_in(layout: Layout, key: ds_cache::DsKey) -> Result<ds_cache::Selected, i32> {
+        ds_cache::select_in(layout, key, 64, 64, 0, 1, None, |_| false, || 0)
+    }
+
+    /// W3. A depth surface has a layout. A surface with a live plane stays in it:
+    /// another layout is refused, not remapped; one that holds nothing, or a
+    /// whole clear's value (the same in every layout), changes. A plane in a
+    /// surface of another layout is copied to a new surface on the CPU, each
+    /// pixel to its place (W12a groundwork, `ds_cache::copy_plane`).
+    #[test]
+    fn a_depth_surface_keeps_its_layout_while_it_holds_contents() {
+        let rig = Rig::new();
+        let key = ds_key((5, 1), (6, 1));
+        select_in(Layout::Linear, key).expect("a linear surface");
+        assert_eq!(ds_cache::layout_of(key), Layout::Linear);
+        assert!(ds_cache::layout_free(key, Layout::SuperTiled), "it holds nothing yet");
+        ds_cache::drawn(key, 1, false, [true, true], [None, None]);
+        assert!(!ds_cache::layout_free(key, Layout::SuperTiled), "live planes");
+        assert_eq!(select_in(Layout::SuperTiled, key).unwrap_err(), -crate::util::ENOTSUP);
+        assert_eq!(ds_cache::layout_of(key), Layout::Linear);
+
+        /* a whole clear of both planes: nothing but a value to keep */
+        ds_cache::drawn(key, 2, false, [false, false], [Some(1.0f32.to_bits()), Some(0)]);
+        assert!(ds_cache::layout_free(key, Layout::SuperTiled));
+        select_in(Layout::SuperTiled, key).expect("a clear value is layout-free");
+        assert_eq!(ds_cache::layout_of(key), Layout::SuperTiled);
+        assert_eq!(ds_cache::planes_of(key).unwrap()[0].cleared_value(), Some(1.0f32.to_bits()), "the value is kept");
+
+        /* the depth plane (object 5) written in the super-tiled surface moves
+         * into a surface of another layout, converted on the CPU... */
+        ds_cache::drawn(key, 3, false, [true, true], [None, None]);
+        let other = ds_key((5, 1), (7, 1));
+        select_in(Layout::Linear, other).expect("another layout, converted");
+        assert!(ds_cache::planes_of(other).unwrap()[0].is_live());
+        /* ...where it keeps that layout while live... */
+        assert_eq!(select_in(Layout::SuperTiled, other).unwrap_err(), -crate::util::ENOTSUP);
+        /* ...and moves into one of the same layout */
+        let third = ds_key((5, 1), (8, 1));
+        select_in(Layout::Linear, third).expect("the same layout");
+        assert!(rig.faults().is_empty());
+    }
+
+    /// W12a groundwork: a super-tiled surface is read through
+    /// `depth_format::read_super_tiled` (bit-exactness: tests/gc_depth_resolve.rs).
+    #[test]
+    fn a_super_tiled_depth_surface_is_resolved_by_the_cpu() {
+        let rig = Rig::new();
+        let key = ds_key((9, 1), (9, 1));
+        select_in(Layout::SuperTiled, key).expect("a super-tiled surface");
+        ds_cache::drawn(key, 1, false, [true, true], [None, None]);
+        let mut out = [7.0f32; 64 * 64];
+        // SAFETY: 64 rows of 64 floats.
+        let rc = unsafe { ds_cache::resolve_depth(9, out.as_mut_ptr(), 64, 64, 64, 0, |_| 0) };
+        assert_eq!(rc, 0, "read through depth_format");
+        assert!(out.iter().all(|&v| (0.0..=1.0).contains(&v)), "every texel written");
+        assert!(rig.faults().is_empty());
+    }
+
+    #[test]
+    fn only_a_depth_renderbuffer_is_private_to_the_pixel_engine() {
+        let rig = Rig::new();
+        let mut d = rig.draw(3);
+        (d.depth_id, d.stencil_id) = (0x65, 0x65);
+        assert!(ds_cache::pe_private(&d, 1));
+        assert!(!ds_cache::pe_private(&d, 2), "the 4x scratch");
+        (d.depth_id, d.stencil_id) = (0x4000_0065, 0x4000_0065);
+        assert!(!ds_cache::pe_private(&d, 1), "a depth texture");
+        (d.depth_id, d.stencil_id) = (0x65, 0x8000_0065);
+        assert!(!ds_cache::pe_private(&d, 1), "the window's stencil");
+        (d.depth_id, d.stencil_id) = (0, 0);
+        assert!(!ds_cache::pe_private(&d, 1), "no depth");
+    }
+
+    /// The TEXKILL scan finds nothing in the programs the backend runs itself:
+    /// the clear quad's and the mipmap quad's, and a plain program.
+    #[test]
+    fn the_discard_scan_finds_no_discard_in_the_internal_programs() {
+        let rig = Rig::new();
+        assert!(!fs_discards(&rig.fs), "a plain program");
+        assert!(!fs_discards(clear_ps()), "the clear quad's");
+        assert!(!fs_discards(crate::vivante::mipmap::mipgen_ps()), "mipgen.frag's");
+    }
+}
 
 #[path = "backend_tests_depth_clamp.rs"]
 mod depth_clamp_tests;

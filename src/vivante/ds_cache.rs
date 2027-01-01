@@ -104,9 +104,8 @@ struct Surface {
     planes: [Plane; 2],
     /// How the pixel engine lays the surface out: [`Layout::Linear`] (row
     /// after row, what every surface here has been) or [`Layout::SuperTiled`],
-    /// which only a draw into a tiled colour shadow gives it
-    /// ([`shadow_depth_tiled_ok`], `tiled_rt.rs`) or a depth-only pass
-    /// ([`depth_only_tiled_ok`]). A live plane keeps its surface's
+    /// which a draw into an owned colour target gives it
+    /// ([`owned_ds_tiled_ok`]) or a 4x draw. A live plane keeps its surface's
     /// layout ([`select_in`]); [`copy_plane`], [`seed_depth`] and
     /// [`resolve_depth`] read and write a `SuperTiled` one through
     /// `layout::depth_offset` and `depth_format` (W12a groundwork,
@@ -281,29 +280,10 @@ pub fn pe_private(gl: &GlesDraw, scale: u32) -> bool {
         && [gl.depth_id, gl.stencil_id].iter().all(|id| id & (TEXTURE | WINDOW) == 0)
 }
 
-/// May the depth buffer of this draw, a depth-only pass, be laid out
-/// `SuperTiled` (W12a's no-colour arm, docs/notes/gc-tiled-wire.md; glmark2
-/// shadow's depth pass)? No colour surface (`target_gpu` 0: the pixel engine
-/// is given the dummy surface with no components, `ensure_no_colour_surface`
-/// in backend.rs), scale 1, a depth plane, neither plane the window's (bit
-/// 31), and no stencil plane but the depth object's own.
-///
-/// Unlike [`pe_private`] (which stays as it is), a depth texture (bit 30) and depth texels the CPU
-/// wrote are allowed: every CPU path reads and writes a `SuperTiled` surface
-/// through `layout::depth_offset` ([`seed_depth`], [`resolve_depth`],
-/// [`copy_plane`]); a draw that samples the texture has its depth resolved
-/// into the texels first. The backend asks this only with
-/// `gc_tiled_rt` on (`backend::depth_only_tiled`).
-pub fn depth_only_tiled_ok(gl: &GlesDraw, scale: u32) -> bool {
-    gl.target_gpu == 0 && depth_texture_tiled_ok(gl, scale)
-}
-
-/// May the depth buffer of a draw into a tiled colour shadow be laid out
-/// `SuperTiled` (W12a, docs/notes/gc-tiled-wire.md: "its draws are shadow
-/// draws")? A [`pe_private`] one, or one a CPU path may read or the texture
-/// unit sample ([`depth_texture_tiled_ok`]: a depth texture, or depth texels
-/// the CPU wrote). The backend asks this only with `gc_tiled_rt` on
-/// (`backend::tiled_rt_spec`).
+/// May the depth buffer of a draw into a tiled colour target be laid out
+/// `SuperTiled` (W12a, docs/notes/gc-tiled-wire.md)? A [`pe_private`] one,
+/// or one a CPU path may read ([`depth_texture_tiled_ok`]: a depth texture,
+/// or depth texels the CPU wrote). Asked through [`owned_ds_tiled_ok`].
 pub fn shadow_depth_tiled_ok(gl: &GlesDraw, scale: u32) -> bool {
     pe_private(gl, scale) || depth_texture_tiled_ok(gl, scale)
 }
@@ -324,8 +304,7 @@ pub fn owned_ds_tiled_ok(gl: &GlesDraw, scale: u32) -> bool {
         || (scale == 1 && gl.depth_id == 0 && gl.stencil_id != 0 && gl.stencil_id & (TEXTURE | WINDOW) == 0)
 }
 
-/// The rule W12a's two arms share ([`depth_only_tiled_ok`],
-/// [`shadow_depth_tiled_ok`]): scale 1, a depth plane, neither plane the
+/// W12a's rule ([`shadow_depth_tiled_ok`]): scale 1, a depth plane, neither plane the
 /// window's (bit 31), and no stencil plane but the depth object's own. A
 /// depth texture (bit 30) and depth texels the CPU wrote are allowed.
 fn depth_texture_tiled_ok(gl: &GlesDraw, scale: u32) -> bool {
@@ -408,7 +387,7 @@ pub fn select_in(
                 if e.holds_contents() {
                     crate::glog_once!(
                         "vivante: the depth/stencil of object 0x{:x} is live in a {:?} surface and this draw wants \
-                         it {:?}: the draw is refused (gc_tiled_rt)",
+                         it {:?}: the draw is refused",
                         if key.depth_id != 0 { key.depth_id } else { key.stencil_id },
                         e.layout,
                         layout
@@ -601,10 +580,9 @@ pub fn gone(id: u32, pending: impl Fn(u32) -> bool) {
 /// One stride and two layouts (`Linear` and `SuperTiled`, W12a groundwork):
 /// each pixel of the shorter one's rows is copied from its place in one to
 /// its place in the other (`layout::depth_offset`), with the same mask. Reached
-/// only with `gc_tiled_rt` on: no surface leaves `Linear` without it (the
-/// one caller that asks for `SuperTiled` is src/vivante/backend.rs:3374,
-/// behind `tiled_rt_spec`'s `tiled_rt_on()` at src/vivante/backend.rs:744).
-/// With the knob on, a depth renderbuffer live in a super-tiled surface and
+/// when a surface changes layout: the depth beside an owned colour target
+/// and a 4x draw's are `SuperTiled` (`backend::draw_one`).
+/// A depth renderbuffer live in a super-tiled surface and
 /// then attached with another stencil object to a draw drawn linear comes
 /// here; until W12a that draw was refused.
 fn copy_plane(
@@ -839,9 +817,8 @@ fn put_pixel(px: &mut [u8], l: Layout, stride: u32, scale: u32, x: u32, y: u32, 
 /// there (`layout::depth_offset`, the offsets `depth_format::write_super_tiled`
 /// writes, with the same rounding: `depth_unorm24`). Texels come only with
 /// `GlesDraw::depth_texels`, which a `pe_private` draw (above) never carries;
-/// with `gc_tiled_rt` on, a draw into a depth texture, a depth-only pass
-/// ([`depth_only_tiled_ok`]) or one under a tiled colour shadow
-/// ([`shadow_depth_tiled_ok`]), can bring them to a `SuperTiled` surface.
+/// a draw beside an owned colour target ([`owned_ds_tiled_ok`]) can bring
+/// them to a `SuperTiled` surface.
 fn seed_depth(
     c: &mut Cache,
     slot: usize,
@@ -950,14 +927,9 @@ fn seed_depth(
 /// A `SuperTiled` surface (W12a groundwork) is read through
 /// `depth_format::read_super_tiled`: the same floats, bit for bit, as the
 /// linear read of the same words (tests/gc_depth_resolve.rs). A surface
-/// leaves `Linear` only behind `tiled_rt_on()`: one under a tiled colour
-/// shadow ([`shadow_depth_tiled_ok`]), or a depth-only pass's
-/// ([`depth_only_tiled_ok`]);
-/// with `gc_tiled_rt` off no surface reaches this path.
-/// With it on, a depth texture's resolve (`ds_object_id(.., true)` at
-/// src/gl/texture.rs:738, bit 30) does when a depth-only pass drew it
-/// super-tiled ([`depth_only_tiled_ok`]); an ES 3.0 depth blit
-/// from a renderbuffer (src/gl/blit.rs:1035, bit 30 clear) does, and until
+/// leaves `Linear` beside an owned colour target ([`owned_ds_tiled_ok`])
+/// and under a 4x draw; an ES 3.0 depth blit
+/// from a renderbuffer (src/gl/blit.rs:1035, bit 30 clear) reads one, and until
 /// W12a was answered 1 (nothing read). Any other layout answers 1.
 ///
 /// # Safety
