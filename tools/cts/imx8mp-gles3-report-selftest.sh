@@ -253,7 +253,14 @@ PY
 		|| { echo "generator failed" >&2; exit 2; }
 	touch -d 2026-11-01 "$work"/fill/*-rows14-16
 	mapfile -t FILL < <(ls -d "$work"/fill/*/)
-	python3 "$REPORT" --table "$TABLE" --mustpass "$MUST" --campaign all --date 2026-11-10 "${FILL[@]}" "${REAL[@]}" > "$work/real133.out" 2>&1; rc=$?
+	# The frozen 9bc82915 record of e26 is truly short (500 of its 623 mustpass cases began, verdict=done), which
+	# merge.py --check refuses. That is asserted first; the scratch copy is then completed for the rest of the chain.
+	python3 "$REPORT" --table "$TABLE" --mustpass "$MUST" --campaign all --date 2026-11-10 "${FILL[@]}" "${REAL[@]}" > "$work/short.out" 2>&1; rc=$?
+	{ [ "$rc" = 1 ] && grep -q 'e26: begun 500 of 623 mustpass' "$work/short.out"; }; expect "real slices as recorded: exit 1, the short e26 named" $?
+	mkdir "$work/realc"; REALC=()
+	for d in "${REAL[@]}"; do cp -r "$d" "$work/realc/"; REALC+=("$work/realc/$(basename "$d")/"); done
+	awk -F'\t' 'BEGIN { OFS = "\t" } $1 == 26 && $3 == 500 { $3 = 623; $4 += 123 } { print }' "${REAL[1]}results.tsv" > "${REALC[1]}results.tsv"
+	python3 "$REPORT" --table "$TABLE" --mustpass "$MUST" --campaign all --date 2026-11-10 "${FILL[@]}" "${REALC[@]}" > "$work/real133.out" 2>&1; rc=$?
 	expect "real slices completed: exit 0" "$rc"
 	grep -q PARTIAL "$work/real133.out"; [ $? = 1 ]; expect "real slices completed: no PARTIAL although they begin cases outside the list" $?
 	sums_to "$work/real133.out"; expect "real slices completed: the row sums to the $MP mustpass cases" $?
@@ -289,7 +296,7 @@ if [ -n "${MIXED:-}" ]; then
 		printf '\nMeasured on the Armadillo-X2.\n' >> "$r"
 	done
 	mapfile -t MFILL < <(ls -d "$work"/mixfill/*/)
-	python3 "$REPORT" --table "$TABLE" --mustpass "$MUST" --campaign all --date 2026-11-10 "${MFILL[@]}" "${REAL[@]}" > "$work/mix.out" 2>&1; rc=$?
+	python3 "$REPORT" --table "$TABLE" --mustpass "$MUST" --campaign all --date 2026-11-10 "${MFILL[@]}" "${REALC[@]}" > "$work/mix.out" 2>&1; rc=$?
 	expect "mixed complete: exit 0" "$rc"
 	grep -q PARTIAL "$work/mix.out"; [ $? = 1 ]; expect "mixed complete: no PARTIAL (X2 slices are full records)" $?
 	grep -qi 'unknown' "$work/mix.out"; [ $? = 1 ]; expect "mixed complete: no unknown board" $?
@@ -302,7 +309,7 @@ if [ -n "${MIXED:-}" ]; then
 	mkdir "$work/mixv"; cp -r "$work"/mixfill/* "$work/mixv/"
 	for d in "$work"/mixv/*-rows108-133; do sed 's/board\.sh x2/board.sh imx8mp/' "$d/README.md" | grep -v 'Armadillo-X2' > "$d/R"; mv "$d/R" "$d/README.md"; done
 	mapfile -t MV < <(ls -d "$work"/mixv/*/)
-	python3 "$REPORT" --table "$TABLE" --mustpass "$MUST" --campaign all --date 2026-11-10 "${MV[@]}" "${REAL[@]}" > "$work/mixv.out" 2>&1; rc=$?
+	python3 "$REPORT" --table "$TABLE" --mustpass "$MUST" --campaign all --date 2026-11-10 "${MV[@]}" "${REALC[@]}" > "$work/mixv.out" 2>&1; rc=$?
 	sec "$work/mixv.out" 'result' | grep -qF 'entries 0-12, 16-50 and 107-132 on the Verdin iMX8M Plus, 13-15 and 51-106 on the Armadillo-X2,'
 	expect "mixed: the ranges follow each slice's README (entries 107-132 moved to the Verdin)" $?
 	# a mixed campaign with a real gap: the X2 slice of entries 51-106 is missing

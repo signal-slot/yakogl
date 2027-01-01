@@ -46,6 +46,14 @@ cp "$FROZEN/imx8mp-gles3-tree.txt" "$R/tools/cts/" || exit 2
 gzip -dc "$FROZEN/gles3-mustpass.txt.gz" >"$R/tools/cts/gles3-mustpass.txt" || exit 2
 cp -r "$FIX/tools/cts/log" "$R/tools/cts/" || exit 2
 gzip -dc "$FIX/$H.gz" >"$R/$H" || exit 2
+# The frozen 9bc82915 record of e26 is truly short (500 of its 623 mustpass cases began, verdict=done), which
+# merge.py --check refuses. That is asserted first; the scratch copy is then completed for the rest of the chain.
+E26=$R/tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows17-34/results.tsv
+if sh "$R/tools/cts/imx8mp-gles3-finish.sh" --partial --commit 9bc82915 "$O/short" >"$O/short.txt" 2>&1; then
+  echo "FAIL the recorded short e26 passed"; fail=1
+elif grep -q '^FAIL: e26: begun 500 of 623 mustpass' "$O/short/check.txt"; then echo "ok   the recorded short e26 stops the chain"
+else echo "FAIL the short e26 run stopped for another reason"; fail=1; fi
+awk -F'\t' 'BEGIN { OFS = "\t" } $1 == 26 && $3 == 500 { $3 = 623; $4 += 123 } { print }' "$E26" >"$O/e26.tsv" && cp "$O/e26.tsv" "$E26" || exit 2
 # every file of the scratch root but Python's bytecode cache, which importing a tool may write
 snap() { (cd "$R" && find . -name __pycache__ -prune -o -type f -print | LC_ALL=C sort | xargs md5sum); }
 B=$(cd "$ROOT" && git status --porcelain docs 2>/dev/null | md5sum)

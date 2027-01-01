@@ -6,6 +6,7 @@
 # non-clean README verdict lines (M3), Armadillo-X2 three-word rows with begun and noresult "-" (w3 not stored).
 # (f): an accepted-shortfall row of the cause map, honoured only at its commit, for an entry with a record that stopped short.
 # (i)-(k): an entry recorded in parts, replaces= and variant= of slice.txt.
+# (l): a shortfall counted in mustpass cases from cases.tsv, failed by --check unless declared.
 # Then the CLI cases for Armadillo-X2 slice directory names (x2-<sha8>) and mixes with Verdin 9bc82915 slices.
 # Records are written under $TMPDIR (never /tmp) and removed.
 #
@@ -296,6 +297,45 @@ out=$(pm --check var rest); rc=$?
 has "(k) an entry only a variant has is missing" 1 'no record: 1 of 2 entries (0)'
 out=$(pm --check --partial var); rc=$?
 has "(k) nothing but variants is an error" 2 'every input is a variant'
+
+# (l) the shortfall is counted in mustpass cases: LTABLE's entry 0 has 3 mustpass cases and its filter begins
+# more. lslice NAME LISTED CASE=STATUS...: the tally says 4 begun, 4 passed; cases.tsv names the cases.
+LTABLE=$ROOT/ltable.txt LMUST=$ROOT/lmust.txt LL=$ROOT/short-cases
+printf 'dEQP-GLES3.a.*\n' > "$LTABLE"
+printf 'dEQP-GLES3.%s\n' a.0 a.1 a.2 > "$LMUST"
+lslice() {   # NAME LISTED CASE=STATUS...
+    local d=$LL/$1 listed=$2 c; shift 2
+    slice "$d" "$COMMIT" x2 0
+    sed -i "s/^0\t.*/0\tdEQP-GLES3.a.*\t4\t4\t0\t0\t0\t0\t-/" "$d/results.tsv"
+    printf 'listed=%s\n' "$listed" > "$d/slice.txt"
+    printf 'case\tstatus\tvalue\tdetail\n' > "$d/cases.tsv"
+    for c in "$@"; do printf 'dEQP-GLES3.%s\t%s\t-\t\n' "${c%=*}" "${c#*=}" >> "$d/cases.tsv"; done
+}
+lm() { (cd "$LL" && python3 -I "$MERGE" --table "$LTABLE" --mustpass "$LMUST" --causes "$LC" "$@" 2>&1); }
+LC=$ROOT/lcauses-none.tsv; : > "$LC"
+lslice hidden all a.0=Pass a.1=Pass a.x=Pass a.y=Pass
+out=$(lm --check hidden); rc=$?
+has "(l) extra cases do not hide a shortfall: --check exits 1" 1 'FAIL: e0: begun 2 of 3 mustpass: a shortfall that no accepted-shortfall row declares'
+lslice noresult all a.0=Pass a.1=Pass a.2=NoResult a.x=Pass
+out=$(lm --check noresult); rc=$?
+has "(l) a NoResult line is no result: --check exits 1" 1 'FAIL: e0: begun 2 of 3 mustpass'
+out=$(lm --totals hidden); rc=$?
+has "(l) without --check an undeclared shortfall only warns" 0 'WARNING: e0: begun 2 of 3 mustpass (shortfall)'
+hasnt "(l) without --check there is no FAIL line" 'FAIL'
+# declared: the entry stopped, its record says so, the row names entry and commit
+LC=$ROOT/lcauses.tsv
+printf 'accepted-shortfall\te0\tgc-fixture-family\t%s\tfixture: stopped\n' "${COMMIT:0:8}" > "$LC"
+cp -r "$LL/hidden" "$LL/declared"
+sed -i "s/^\(board.sh x2 e00 \)rc=0 verdict=done /\1rc=4 verdict=done_stopped /" "$LL/declared/README.md"
+out=$(lm --check declared); rc=$?
+has "(l) a declared shortfall passes, though extra cases fill the tally" 0 'accepted shortfall: e0 (gc-fixture-family)' '1 entries with a record: OK (1 accepted shortfall: e0 gc-fixture-family)' 'WARNING: e0: begun 2 of 3'
+hasnt "(l) a declared shortfall has no FAIL line" 'FAIL:'
+# listed=notpass names only what did not pass: an absent case passed
+LC=$ROOT/lcauses-none.tsv
+lslice notpass notpass a.1=NotSupported
+out=$(lm --check notpass); rc=$?
+has "(l) listed=notpass: an absent case is no shortfall" 0 '1 entries with a record: OK'
+hasnt "(l) listed=notpass: no shortfall warning" '(shortfall)'
 
 echo "merge-selftest x2 names:$([ $FAILS = 0 ] && echo OK || echo "FAILED ($FAILS)")"
 [ $FAILS = 0 ]

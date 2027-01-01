@@ -48,6 +48,12 @@ cp -r "$FIX/." "$T/" || exit 2
 gzip -dc "$FIX/tools/cts/gles3-mustpass.txt.gz" >"$T/tools/cts/gles3-mustpass.txt" || exit 2
 rm -f "$T/tools/cts/gles3-mustpass.txt.gz"
 cd "$T" || exit 2
+# The frozen 9bc82915 record of e26 is truly short (500 of its 623 mustpass cases began, verdict=done), which
+# merge.py --check refuses. That is asserted first; the scratch copy is then completed for the rest of the chain.
+R17=tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows17-34
+out=$(py tools/cts/imx8mp-gles3-merge.py --check --partial $R17 2>&1); rc=$?
+[ $rc -eq 1 ] && grep_text "$out" -q 'FAIL: e26: begun 500 of 623 mustpass' || fail "the recorded short e26 passed --check (rc=$rc)"
+awk -F'\t' 'BEGIN { OFS = "\t" } $1 == 26 && $3 == 500 { $3 = 623; $4 += 123 } { print }' $R17/results.tsv >results.e26 && mv results.e26 $R17/results.tsv || exit 2
 py tools/cts/imx8mp-gles3-synth.py "$T" || { echo "FAIL synth"; exit 1; }
 C=tools/cts
 D=$(ls -d $C/log/*-imx8mp-gles3-9bc82915-rows*)

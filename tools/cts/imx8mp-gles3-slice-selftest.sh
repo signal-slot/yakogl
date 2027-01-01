@@ -49,6 +49,9 @@ nok=0 nfail=0
 ok() { echo "ok: $*"; nok=$((nok + 1)); }
 bad() { echo "FAIL: $*" >&2; nfail=$((nfail + 1)); }
 run() { python3 -I "$tool" --table "$TABLE" --mustpass "$MUST" "$@"; }
+# The frozen 9bc82915 record of e26 is truly short (500 of its 623 mustpass cases began, verdict=done), which
+# merge.py --check refuses; complete_e26 makes a scratch copy of it whole for the checks of the slice's form.
+complete_e26() { awk -F'\t' 'BEGIN { OFS = "\t" } $1 == 26 && $3 == 500 { $3 = 623; $4 += 123 } { print }' "$1" > "$1.e26" && mv "$1.e26" "$1"; }
 vlines() { grep -E '^board\.sh imx8mp e[0-9]+ rc=' "$1"; }
 
 # 1. the fixture rows17-34 slice (entries 16-33), rebuilt. Its README quotes e26 a second time (the rerun, with
@@ -79,12 +82,16 @@ grep -q '^| e18 | 0 | done | absent | 54s | 25s | 2 | ' "$tmp/a/slice/README.md"
 	&& ok "per-entry row: back_after, uptime, 2 pages" || bad "per-entry row of e18"
 grep -q '^Records (gitignored): `records/imx8mp/runs`\.$' "$tmp/a/slice/README.md" \
 	&& ok "records named by their last component" || bad "records line"
-python3 -I "$merge" --table "$TABLE" --mustpass "$MUST" --check --partial "$tmp/a/slice" > "$tmp/m.txt" 2>&1 \
-	&& ok "merge --check --partial passes" || bad "merge --check: $(cat "$tmp/m.txt")"
 python3 -I "$merge" --table "$TABLE" --mustpass "$MUST" --notpass --partial "$tmp/a/slice" > "$tmp/n1.txt" 2>/dev/null
 python3 -I "$merge" --table "$TABLE" --mustpass "$MUST" --notpass --partial "$slice" > "$tmp/n2.txt" 2>/dev/null
 [ -s "$tmp/n1.txt" ] && cmp -s "$tmp/n1.txt" "$tmp/n2.txt" \
 	&& ok "merge --notpass equals the committed slice's" || bad "merge --notpass differs from the committed slice's"
+python3 -I "$merge" --table "$TABLE" --mustpass "$MUST" --check --partial "$tmp/a/slice" > "$tmp/m.txt" 2>&1
+[ $? = 1 ] && grep -q '^FAIL: e26: begun 500 of 623 mustpass' "$tmp/m.txt" \
+	&& ok "merge --check refuses the recorded short e26" || bad "merge --check passed a short e26: $(cat "$tmp/m.txt")"
+complete_e26 "$tmp/a/slice/results.tsv"
+python3 -I "$merge" --table "$TABLE" --mustpass "$MUST" --check --partial "$tmp/a/slice" > "$tmp/m.txt" 2>&1 \
+	&& ok "merge --check --partial passes" || bad "merge --check: $(cat "$tmp/m.txt")"
 python3 -I "$redact" --check "$tmp/a/slice/README.md" > "$tmp/r.txt" 2>&1 \
 	&& ok "redact --check passes" || bad "redact --check: $(cat "$tmp/r.txt")"
 ls -A "$tmp/a/slice" | grep -q '^\.\|\.part$' && bad "scratch left beside the README" || ok "no scratch left"
@@ -98,7 +105,7 @@ run --commit $full --rows 17-34 --date 2026-11-15 --lines - --results "$slice/re
 sed -n 's/^\(board\.sh imx8mp\) e16 /\1 e57 /p' "$tmp/lines.txt" > "$tmp/one.txt"
 mkdir -p "$tmp/b"
 awk -F'\t' 'BEGIN { OFS = "\t" } /^#/ { print; next }
-	{ if ($1 == 57) print $1, $2, 5, 4, 1, 0, 0, 0, "dEQP-GLES3.x.y"; else print $1, $2, "-", "-", "-", "-", "-", "-", "-" }' \
+	{ if ($1 == 57) print $1, $2, 134, 133, 1, 0, 0, 0, "dEQP-GLES3.x.y"; else print $1, $2, "-", "-", "-", "-", "-", "-", "-" }' \
 	"$slice/results.tsv" > "$tmp/b/results.tsv"
 run --commit $full --rows 58 --date 2026-11-15 --lines "$tmp/one.txt" --results "$tmp/b/results.tsv" --out "$tmp/b" \
 	> "$tmp/b.log" 2>&1 && ok "rows58 written" || bad "rows58 refused: $(cat "$tmp/b.log")"
@@ -191,6 +198,7 @@ grep -q '3 `ok` lines, `preflight: all ok`' "$d" && ok "preflight result" || bad
 grep -q 'TREE_ROWS=16-33 TREE_IMAGE=\$IMX8MP_OUT/es3-9bc82915/' "$d" && ok "commands with knob names" || bad "commands"
 grep -qF "$pre" "$d" && bad "a path was copied" || ok "no path copied"
 python3 -I "$redact" --check "$d" > "$tmp/r.txt" 2>&1 && ok "new-options draft passes redact --check" || bad "redact: $(cat "$tmp/r.txt")"
+complete_e26 "$tmp/d/results.tsv"
 python3 -I "$merge" --table "$TABLE" --mustpass "$MUST" --check --partial "$tmp/d" > "$tmp/m.txt" 2>&1 && ok "new-options draft: merge --check passes" \
 	|| bad "new-options merge --check: $(cat "$tmp/m.txt")"
 refuse "bad window" 2 --commit $full --rows 58 --date 2026-11-15 --lines "$tmp/one.txt" --window 25:00/26:00

@@ -64,7 +64,12 @@ entry made of parts and per slice that replaces another.
            modes and imx8mp-gles3-report.py give one figure; otherwise from the record's tally.
 --check    exit 1 when two inputs cover the same entry (no parts, no replaces=), the inputs name different commits
            (or none), a row does not fit the table (index, filter), or a case is listed twice. The other modes print the same
-           problems on stderr and go on. Also exit 1 when an entry has no record ('no record: N of M entries
+           problems on stderr and go on.
+           A record, or a part of one, that has fewer mustpass cases with a result than it selects is a shortfall
+           (Merge.part_begun): counted from the slice's cases.tsv where it lists the entry's cases (a NoResult line and,
+           unless listed=notpass, an absent case have none), else from the tally's begun, which also counts the cases
+           outside the mustpass that the filter began. Every mode warns `WARNING: eNN: begun N of M mustpass
+           (shortfall)` on stderr; --check also fails one that no accepted-shortfall row (below) declares. Also exit 1 when an entry has no record ('no record: N of M entries
            (span)'; --partial allows it, for one slice alone), when a slice README has no verdict lines, or
            when an entry's `board.sh <board> e<NN> rc=.. verdict=.. resets=..` line is not verdict=done with
            resets absent or 0 (done_with_resets, done_lossy, done_stopped, died_after=..., ...).
@@ -634,13 +639,20 @@ class Merge:
             missing.append('verdict is not %s' % SHORTFALL_VERDICT)
         if resets not in ('absent', '0'):
             missing.append('resets is not 0')
-        if self.part_counts(part)[6] == 0:
+        if self.part_counts(part)[6] == 0 and self.part_begun(part) >= len(part['cases']):
             missing.append('no case of the mustpass is without a result')
         if missing:
             self.problems.append('e%d: verdict=%s resets=%s rc=%s is not a clean done and not the accepted shortfall '
                                  'declared (%s): %s (%s)' % (i, verdict, resets, rc, family, '; '.join(missing), part['dir']))
             return
         self.accepted[i] = (family, verdict, rc, reason)
+
+    def check_shortfalls(self):
+        """--check: a shortfall that the campaign commit's accepted-shortfall rows do not declare is a problem."""
+        for i, b, n, d in self.begun_short():
+            if i not in self.declared:
+                self.problems.append('e%d: begun %d of %d mustpass%s: a shortfall that no %s row declares' % (
+                    i, b, n, ' in the part %s' % d if d else '', SHORTFALL_ID))
 
     def check_declared(self):
         """--check without --partial: every declaration of the campaign commit names an entry with a record."""
@@ -749,9 +761,7 @@ class Merge:
 
     def part_slice_counts(self, part):
         i, d, cases = part['entry'], part['dir'], part['cases']
-        if d not in self.slice_status:
-            self.slice_status[d] = read_slice_cases(d)
-        got = self.slice_status[d]
+        got = self.slice_cases(d)
         if got is None:
             return None
         listed, st = got
@@ -771,6 +781,28 @@ class Merge:
             p = cnt['Pass']
         return m, b, p, f, s, o, max(0, m - p - f - s - o)
 
+    def slice_cases(self, d):
+        """read_slice_cases(d), read once."""
+        if d not in self.slice_status:
+            self.slice_status[d] = read_slice_cases(d)
+        return self.slice_status[d]
+
+    def part_begun(self, part):
+        """How many mustpass cases of a part (with a usable tally) began. A slice cases.tsv that lists every case
+        (listed=all) and has any of the part's says which have a result; a case outside the mustpass never stands
+        in for one of them. Otherwise only the tally's begun is known, which counts those too; a listed=notpass
+        cases.tsv leaves the passed cases out, so its NoResult lines only lower that figure."""
+        cases, b = part['cases'], part['tally'][0]
+        got = self.slice_cases(part['dir'])
+        if got is None:
+            return b
+        listed, st = got
+        if listed == 'notpass':
+            return min(b, len(cases) - sum(st.get(c) == 'NoResult' for c in cases))
+        if not any(c in st for c in cases):
+            return b
+        return sum(st.get(c, 'NoResult') != 'NoResult' for c in cases)
+
     def extras(self):
         """[(entry, extra count, names)] of entries that began more cases than their mustpass has."""
         out = []
@@ -782,11 +814,11 @@ class Merge:
         return out
 
     def begun_short(self):
-        """[(entry, begun, mustpass, dir of the part or None)] of the records that began fewer cases than they
-        have, each part of an entry on its own."""
-        return [(i, p['tally'][0], len(p['cases']), p['dir'] if len(r['parts']) > 1 else None)
-                for i, r in sorted(self.rec.items()) if r['tally'] is not None
-                for p in r['parts'] if p['tally'][0] < len(p['cases'])]
+        """[(entry, begun, mustpass, dir of the part or None)] of the records that began (part_begun) fewer cases
+        than they have, each part of an entry on its own."""
+        short = [(i, self.part_begun(p), len(p['cases']), p['dir'] if len(r['parts']) > 1 else None)
+                 for i, r in sorted(self.rec.items()) if r['tally'] is not None for p in r['parts']]
+        return [x for x in short if x[1] < x[2]]
 
     def input_notes(self):
         """The lines that say which slices replace others and which entries are made of parts."""
@@ -1049,6 +1081,7 @@ def run(argv, out=None):
         if missing and not a.partial:
             m.problems.append('no record: %d of %d entries (%s), %d mustpass cases' % (
                 len(missing), len(table), span(missing), sum(len(m.per[i]) for i in missing)))
+        m.check_shortfalls()
         if not a.partial:
             m.check_declared()
         for p in m.problems:
@@ -1142,12 +1175,14 @@ def selftest():
         F_rows = [(3, entries[3], 1, 1, 0, 0, 0, 0, '-')]
         A = slice_('a', c1, A_rows)
         B = slice_('b', c1[:8], B_rows)
+        whole2 = (2, entries[2], 5, 5, 0, 0, 0, 0, '-')
+        BW = slice_('b-whole', c1[:8], [whole2, B_rows[1]])                           # B with entry 2 complete
         F = slice_('f', c1, F_rows)                                                    # entry 3, a real row
         # board.sh tally form: a row for every entry, '-' fields for the ones the slice did not run
         def dash(i):
             return (i, entries[i], '-', '-', '-', '-', '-', '-', '-')
         BA = slice_('board-a', c1, [A_rows[0], A_rows[1], dash(2), dash(3)])
-        BB = slice_('board-b', c1, [dash(0), dash(1), B_rows[0], F_rows[0]])
+        BB = slice_('board-b', c1, [dash(0), dash(1), whole2, F_rows[0]])
         RS = slice_('resets', c1, A_rows, {1: ('done_with_resets', '2')})
         DA = slice_('died', c1, A_rows, {1: ('died_after=gpu_init_done', 'absent')})
         NV = slice_('noverdict', c1, A_rows, lines=False)
@@ -1158,7 +1193,7 @@ def selftest():
         XR = slice_('x2-counted', c1, A_rows, {1: ('done_with_resets', '27')}, board='x2')
         # a slice made with an older table: entry 1 had another filter then
         old = 'dEQP-GLES3.b.*'
-        OD = slice_('oldtable-dash', c1, [A_rows[0], (1, old) + dash(1)[2:], B_rows[0], F_rows[0]])
+        OD = slice_('oldtable-dash', c1, [A_rows[0], (1, old) + dash(1)[2:], whole2, F_rows[0]])
         OR = slice_('oldtable-run', c1, [A_rows[0], (1, old) + A_rows[1][2:]])
         D = slice_('dup', c1, [(1, entries[1], 4, 4, 0, 0, 0, 0, '-')])               # entry 1 again
         X = slice_('mixed', c2, [(2, entries[2], 5, 5, 0, 0, 0, 0, '-')])             # other commit
@@ -1180,9 +1215,9 @@ def selftest():
             expect('shortfall rows: a repeat of one entry and commit (%s) is refused' % name,
                    len(rows) == 1 and len(probs) == 1 and 'e1 is declared twice for commit' in probs[0])
 
-        rc, out, _ = call(*base_args, '--check', '--partial', A, B)
+        rc, out, _ = call(*base_args, '--check', '--partial', A, BW)
         expect('check --partial accepts disjoint slices of one commit (full and 8-char hash)', rc == 0)
-        rc, out, _ = call(*base_args, '--check', A, B, F)
+        rc, out, _ = call(*base_args, '--check', A, BW, F)
         expect('check accepts the complete set (every entry recorded)', rc == 0)
         rc, out, _ = call(*base_args, '--check', A, B)
         expect('check fails when entries are missing, naming them',
@@ -1200,7 +1235,7 @@ def selftest():
                rc == 1 and 'no record: 2 of 4 entries (2-3)' in out)
         rc, out, _ = call(*base_args, '--notpass', BA)
         expect('notpass: a dash-only entry is NoResult', 'e3:NoResult dEQP-GLES3.e.0' in out)
-        rc, out, _ = call(*base_args, '--check', R0, B, F)
+        rc, out, _ = call(*base_args, '--check', R0, BW, F)
         expect('check accepts resets=0', rc == 0)
         rc, out, _ = call(*base_args, '--check', '--partial', RS)
         expect('check fails on done_with_resets, naming entry and verdict',
@@ -1237,7 +1272,7 @@ def selftest():
         expect('--campaign matching no input is an error', rc == 2 and 'matches no input' in err)
         rc, out, err = call(*base_args, '--check', '--partial', '--campaign', 'aaaa', A, X)
         expect('--campaign needs 8 hex digits', rc == 2)
-        rc, out, err = call(*base_args, '--check', '--partial', A, B)
+        rc, out, err = call(*base_args, '--check', '--partial', A, BW)
         expect('one commit: no campaign line', 'campaign' not in err)
 
         b0, b1 = 'dEQP-GLES3.b.0', 'dEQP-GLES3.b.1'
@@ -1380,7 +1415,7 @@ def selftest():
                '# boards: a: Verdin iMX8M Plus (entries 0-1); x2-fail: Armadillo-X2 (i.MX 8M Plus, GC7000UL) (entries 2)' in out.splitlines()
                and xl not in out)
         # one commit measured on both boards: Verdin entries 0-1, X2 (board name x2-console) entries 2-3
-        XC = slice_('x2-console', c1, [(2, entries[2], 1, 1, 0, 0, 0, 0, '-'), F_rows[0]], board='x2-console')
+        XC = slice_('x2-console', c1, [whole2, F_rows[0]], board='x2-console')
         rc, out, _ = call(*base_args, '--check', A, XC)
         ls = out.splitlines()
         expect('mixed boards: a Verdin and an x2-console slice of one commit pass --check', rc == 0 and 'FAIL' not in out)
@@ -1413,12 +1448,13 @@ def selftest():
             rc, out, _ = call(*base_args, mode, *(['--partial'] if mode == '--check' else []), A, B)
             expect('x2 label: a Verdin-only %s names no board' % mode,
                    'Armadillo' not in out and 'measured on' not in out and 'boards:' not in out)
-        # shortfall warning: stderr only; stdout and exit status unchanged
+        # shortfall: a warning on stderr; --check also fails an undeclared one
         rc, out, err = call(*base_args, '--check', '--partial', A, B)
         expect('shortfall: entry 2 began 3 of 5 warns on stderr',
                'WARNING: e2: begun 3 of 5 mustpass (shortfall)' in err and 'e0:' not in err and 'e1:' not in err)
-        expect('shortfall: --check stdout and exit status carry no warning',
-               rc == 0 and 'WARNING' not in out and out.startswith('checked 2 inputs'))
+        expect('shortfall: --check fails the undeclared one, naming it',
+               rc == 1 and 'FAIL: e2: begun 3 of 5 mustpass: a shortfall that no accepted-shortfall row declares' in out
+               and 'WARNING' not in out)
         rc, out, err = call(*base_args, '--notpass', '--skip-noresult', A, B)
         expect('shortfall: --notpass stdout has no warning', rc == 0 and 'WARNING' not in out and 'WARNING: e2:' in err)
         rc, out, err = call(*base_args, '--check', '--partial', A)
