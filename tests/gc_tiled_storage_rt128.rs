@@ -14,8 +14,7 @@
 //! `etna_resource_level_second_plane_offset`). The texture unit reads the
 //! planes there; a draw into such a level renders there too, each plane as
 //! its own G32R32F pixel-engine target, as Mesa's etnaviv splits a 128-bit
-//! render target into two 64-bit ones. No shadow is made
-//! (`vivante::wide_target`'s counters stay put).
+//! render target into two 64-bit ones. No shadow is made.
 //!
 //! For RGBA32UI, RGBA16F and RGBA32F, attached as level 1 of a mipmapped 2D
 //! texture, a face of a cube and a layer of a 2D array, this file draws a
@@ -452,11 +451,6 @@ fn level_layers(a: Attach) -> u32 {
     a.shape().2
 }
 
-/// The stand-in's untiled/tiled byte counters of the 64-bit shadows.
-fn shadow_counts() -> (u64, u64) {
-    yakogl::vivante::wide_target::counts()
-}
-
 fn align(v: u32, a: u32) -> u32 {
     v.div_ceil(a) * a
 }
@@ -476,12 +470,10 @@ fn an_owned_rgba32ui_level_renders_both_planes_in_place() {
             assert!(bytes >= layout(f, a).bytes as usize, "{what}: storage of the owned layout's size");
             assert_eq!(base % u64::from(owned::WIDE_BASE_ALIGN), 0, "{what}: the owned storage starts on a page");
             let refused0 = (gc_refused_draws(), yakogl::backend::draws_refused());
-            let shadows0 = shadow_counts();
             let (e, w) = draw(f.fs, size);
             assert_eq!(e, GL_NO_ERROR, "{what}: the draw is taken");
             assert!(!w.is_empty(), "{what}: the draw is recorded and submitted");
             assert_eq!((gc_refused_draws(), yakogl::backend::draws_refused()), refused0, "{what}: nothing refused");
-            assert_eq!(shadow_counts(), shadows0, "{what}: no shadow tiled in or untiled");
 
             let (plane0, pitch) = layer_place(f, a, base);
             let (lw, lh) = size;
@@ -537,12 +529,10 @@ fn an_owned_rgba16f_level_renders_in_place() {
             assert!(bytes >= layout(f, a).bytes as usize, "{what}: storage of the owned layout's size");
             assert_eq!(base % u64::from(owned::WIDE_BASE_ALIGN), 0, "{what}: the owned storage starts on a page");
             let refused0 = (gc_refused_draws(), yakogl::backend::draws_refused());
-            let shadows0 = shadow_counts();
             let (e, w) = draw(f.fs, size);
             assert_eq!(e, GL_NO_ERROR, "{what}: the draw is taken");
             assert!(!w.is_empty(), "{what}: the draw is recorded and submitted");
             assert_eq!((gc_refused_draws(), yakogl::backend::draws_refused()), refused0, "{what}: nothing refused");
-            assert_eq!(shadow_counts(), shadows0, "{what}: no shadow tiled in or untiled");
 
             let (place, pitch) = layer_place(f, a, base);
             assert_eq!(pitch, align(size.0, 16) * 8, "{what}: an 8-byte row of a 16-padded level");

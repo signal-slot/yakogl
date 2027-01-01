@@ -281,11 +281,6 @@ fn last(w: &[(u32, u32)], reg: u32) -> Option<u32> {
     w.iter().rev().find(|(r, _)| *r == reg).map(|(_, v)| *v)
 }
 
-/// Bytes untiled out of shadows since init.
-fn untiled() -> u64 {
-    yakogl::vivante::wide_target::counts().1
-}
-
 /// SINGLE_BUFFER of the stream's PE_LOGIC_OP.
 fn single_buffer(w: &[(u32, u32)]) -> u32 {
     let logic = last(w, GC_PE_LOGIC_OP).expect("PE_LOGIC_OP");
@@ -476,7 +471,6 @@ fn execute(s: &Spec) {
             assert_eq!(err(), GL_NO_ERROR, "{name}: glDrawBuffers");
             glViewport(0, 0, w as GLsizei, h as GLsizei);
             kicks0 = with_platform(|p| p.kicks.len());
-            let untiled0 = untiled();
             glDrawArrays(GL_POINTS, 0, n as GLsizei);
             let e = err();
             assert_ne!(e, GL_INVALID_OPERATION, "{name}: the draw is refused (the X2 'Error in draw')");
@@ -491,7 +485,6 @@ fn execute(s: &Spec) {
             for (rt, &rb) in rbs.iter().enumerate() {
                 assert_eq!(target_addr(&ws, rt as u32), storage(rb), "{name}: RT{rt} renders into its storage");
             }
-            assert_eq!(untiled(), untiled0, "{name}: no shadow");
             /* the read back of each location, RGBA_INTEGER / UNSIGNED_INT */
             let mut px = vec![0xdead_beefu32; (w * h * 4) as usize];
             for l in 0..locations {

@@ -12,8 +12,8 @@
 //! target of R rows (`getRenderbufferFormatForOutput`: RG32UI for two rows,
 //! RGBA32UI for three and four). The mat4x2, mat4x3 and mat4 results of
 //! `transpose`, `outerProduct` and `matrixCompMult` therefore need draw
-//! buffers 0-3: four RG32UI targets (four 64-bit tiled shadows,
-//! `vivante::wide_target`), or four RGBA32UI ones, each two 64-bit planes,
+//! buffers 0-3: four RG32UI targets (four owned 64-bit TILED levels,
+//! `vivante::owned`), or four RGBA32UI ones, each two 64-bit planes,
 //! eight hardware targets with the B,A planes at companion outputs 4-7
 //! (`backend::hw_target_list`, docs/notes/gc-128bit-render-targets.md).
 //! tests/es3_draw_buffers4_gc.rs pins that locations 0-3 link and program

@@ -3,7 +3,7 @@
 //! GC7000UL (i.MX8MP): the 64-bit integer render targets (RGBA16I/UI,
 //! RG32I/UI) in MRT framebuffers, at sizes that are not tile-aligned, with
 //! `glClearBuffer{i,ui}v` and `glReadPixels` (item int-rt-mrt-test;
-//! docs/es3/int-rt-gc.md, `src/vivante/wide_target.rs`). The single-target
+//! docs/es3/int-rt-gc.md). The single-target
 //! 16x16 case is tests/es3_int_rt_gc.rs; this file is its neighbour and uses
 //! the same stand-in OSAL and the same way of reading the submitted streams.
 //!
@@ -11,8 +11,7 @@
 //!
 //! - A colour renderbuffer is one owned TILED resource (`vivante::owned`),
 //!   and the pixel engine renders into it in place: the address is the
-//!   storage's, the stride the row padded to 16 pixels, SINGLE_BUFFER(2), and
-//!   no byte is tiled into or out of a shadow (`vivante::wide_target`). At
+//!   storage's, the stride the row padded to 16 pixels, SINGLE_BUFFER(2). At
 //!   17x13 a 64-bit target's row is 256 bytes.
 //! - A 64-bit integer target **beside another draw buffer**, a 32-bit one or
 //!   a second 64-bit one, is drawn the same way, each target into its own
@@ -140,7 +139,7 @@ unsafe extern "C" fn p_cache(_cpu: *mut c_void, _n: usize) {}
 
 /// Byte offset of pixel (x, y) in a 4x4-tiled surface `tw` pixels wide at 8
 /// bytes a pixel: written here from the hardware's layout, not taken from
-/// `wide_target.rs`, so that a wrong copy there shows.
+/// the back end's own code, so that a wrong copy there shows.
 fn tiled_byte(x: u32, y: u32, tw: u32) -> usize {
     tiled_byte_bpp(x, y, tw, 8)
 }
@@ -432,11 +431,6 @@ fn draw(fs: &str, w: u32, h: u32) -> (GLenum, Vec<(u32, u32)>) {
 
 fn last(w: &[(u32, u32)], reg: u32) -> Option<u32> {
     w.iter().rev().find(|(r, _)| *r == reg).map(|(_, v)| *v)
-}
-
-/// Bytes untiled out of shadows since init.
-fn untiled() -> u64 {
-    yakogl::vivante::wide_target::counts().1
 }
 
 /// Did the draw reach the pixel engine at all?
@@ -774,7 +768,7 @@ fn assert_targets(what: &str, ws: &[(u32, u32)], rbs: &[(GLuint, bool)], w: u32,
 /// Tile-aligned or not, a one-target draw's surface words into renderbuffer
 /// `rb`: its storage, the padded row, SINGLE_BUFFER(2), and no byte copied out
 /// of a shadow.
-fn assert_in_place(name: &str, w: &[(u32, u32)], rb: GLuint, (width, height): (u32, u32), copied_back: u64) {
+fn assert_in_place(name: &str, w: &[(u32, u32)], rb: GLuint, (width, height): (u32, u32)) {
     let stride = last(w, rnndb("VIVS_PE_COLOR_STRIDE")).expect("PE_COLOR_STRIDE");
     assert_eq!(stride, width.next_multiple_of(16) * 8, "{name} {width}x{height}: the padded row");
     let addr = last(w, pe_pipe_color_addr(0)).expect("PE_PIPE_COLOR_ADDR(0)");
@@ -783,7 +777,6 @@ fn assert_in_place(name: &str, w: &[(u32, u32)], rb: GLuint, (width, height): (u
     assert_eq!(single_buffer(w), 2, "{name}: SINGLE_BUFFER(2)");
     let tiled = rnndb("VIVS_PE_COLOR_FORMAT_SUPER_TILED") | rnndb("VIVS_PE_COLOR_FORMAT_SUPER_TILED_NEW");
     assert_eq!(last(w, GC_PE_COLOR_FORMAT).unwrap() & tiled, 0, "{name}: no SUPER_TILED bit");
-    assert_eq!(copied_back, 0, "{name}: no shadow");
 }
 
 /// Sizes that are not multiples of the 4x4 tile or of the 16-pixel padding,
@@ -802,10 +795,9 @@ fn a_draw_into_a_64_bit_target_of_any_size_reads_back() {
                 let rb = renderbuffer(t.internal, w, h);
                 framebuffer(&[rb]);
                 with_platform(|p| p.model = Some((w, h, t.pattern())));
-                let untiled0 = untiled();
                 let (e, ws) = draw(&t.fs(), w, h);
                 assert_eq!(e, GL_NO_ERROR, "{name} {w}x{h}: drawn");
-                assert_in_place(name, &ws, rb, (w, h), untiled() - untiled0);
+                assert_in_place(name, &ws, rb, (w, h));
                 t.assert_read_back(w, h);
             });
         }
@@ -826,14 +818,7 @@ fn a_second_draw_keeps_what_the_first_wrote_at_a_size_with_padding() {
             assert_eq!(draw(&t.fs(), w, h).0, GL_NO_ERROR);
             t.assert_read_back(w, h);
             with_platform(|p| p.model = None);
-            let tiled0 = yakogl::vivante::wide_target::counts().0;
             assert_eq!(draw(&t.fs(), w, h).0, GL_NO_ERROR);
-            assert_eq!(
-                yakogl::vivante::wide_target::counts().0,
-                tiled0,
-                "{}: nothing tiled into a shadow",
-                gles_surf_name(t.surf)
-            );
             t.assert_read_back(w, h);
         });
     }
@@ -852,7 +837,6 @@ fn a_clear_of_a_64_bit_target_at_an_unaligned_size_is_drawn_in_place() {
                 framebuffer(&[rb]);
                 with_platform(|p| p.model = Some((w, h, t.pattern())));
                 let kicks0 = with_platform(|p| p.kicks.len());
-                let untiled0 = untiled();
                 let bits: [u32; 4] = [0x8000_0001, 7, 0xffff_fff0, 0x1234_5678];
                 // SAFETY: four values; plain GL calls.
                 unsafe {
@@ -866,7 +850,7 @@ fn a_clear_of_a_64_bit_target_at_an_unaligned_size_is_drawn_in_place() {
                 }
                 let ws: Vec<(u32, u32)> = with_platform(|p| p.kicks[kicks0..].iter().flat_map(|k| writes(k)).collect());
                 assert!(last(&ws, GC_PE_COLOR_FORMAT).is_some(), "{name} {w}x{h}: the clear reached the PE");
-                assert_in_place(name, &ws, rb, (w, h), untiled() - untiled0);
+                assert_in_place(name, &ws, rb, (w, h));
                 let ps: Vec<u32> = ws
                     .iter()
                     .filter(|(r, _)| (GC_SH_HALTI5_UNIFORMS_PS..GC_SH_HALTI5_UNIFORMS_PS + 0x2000).contains(r))
@@ -894,7 +878,6 @@ fn clear_one_attachment_beside_a_64_bit_one(slot: u32) {
         let cleared = [narrow(GL_RGBA8UI, pattern_n32b), wide(GL_RGBA16UI).att(pattern16b)];
         model_mrt(&[&cleared[0], &cleared[1]], w, h);
         let kicks0 = with_platform(|p| p.kicks.len());
-        let untiled0 = untiled();
         let bits: [u32; 4] = [1, 2, 3, 255];
         // SAFETY: four values; plain GL calls.
         unsafe {
@@ -905,7 +888,7 @@ fn clear_one_attachment_beside_a_64_bit_one(slot: u32) {
         }
         let ws: Vec<(u32, u32)> = with_platform(|p| p.kicks[kicks0..].iter().flat_map(|k| writes(k)).collect());
         let what = format!("clear of attachment {slot}");
-        assert_tiled_mrt(&what, GL_NO_ERROR, &ws, untiled0);
+        assert_tiled_mrt(&what, GL_NO_ERROR, &ws);
         assert_targets(&what, &ws, &[(rbs[0], false), (rbs[1], false)], w, h);
         let other = 1 - slot;
         assert_att_reads_back(&what, slot, &cleared[slot as usize], w, h);
@@ -952,13 +935,11 @@ fn single_buffer(w: &[(u32, u32)]) -> u32 {
     (logic & mask) >> mask.trailing_zeros()
 }
 
-/// An MRT draw: drawn, it reached the PE with SINGLE_BUFFER(2), and no byte
-/// came out of a shadow since `untiled0`.
-fn assert_tiled_mrt(what: &str, e: GLenum, ws: &[(u32, u32)], untiled0: u64) {
+/// An MRT draw: drawn, and it reached the PE with SINGLE_BUFFER(2).
+fn assert_tiled_mrt(what: &str, e: GLenum, ws: &[(u32, u32)]) {
     assert_eq!(e, GL_NO_ERROR, "{what}: drawn");
     assert!(reached_pe(ws), "{what}: the draw reached the pixel engine");
     assert_eq!(single_buffer(ws), 2, "{what}: SINGLE_BUFFER(2), every target tiled");
-    assert_eq!(untiled(), untiled0, "{what}: no shadow");
 }
 
 /// Draw `atts` as attachments 0.. of one framebuffer at `w` x `h`, the
@@ -970,9 +951,8 @@ fn draw_mrt_and_read_back(what: &str, atts: &[&Att], w: u32, h: u32) -> Vec<GLui
     framebuffer(&rbs);
     let outs: Vec<(u32, &str)> = atts.iter().enumerate().map(|(k, a)| (k as u32, a.ty)).collect();
     model_mrt(atts, w, h);
-    let untiled0 = untiled();
     let (e, ws) = draw(&mrt_fs(&outs), w, h);
-    assert_tiled_mrt(what, e, &ws, untiled0);
+    assert_tiled_mrt(what, e, &ws);
     let targets: Vec<(GLuint, bool)> = rbs.iter().map(|&rb| (rb, false)).collect();
     assert_targets(what, &ws, &targets, w, h);
     assert_each_reads_back(what, atts, w, h);
@@ -1104,14 +1084,13 @@ fn a_64_bit_target_beside_an_undrawn_attachment_is_a_one_target_draw() {
                 };
                 framebuffer_with(&rbs, &bufs);
                 with_platform(|p| p.model = Some((w, h, t.pattern())));
-                let untiled0 = untiled();
                 let fs = format!(
                     "#version 300 es\nlayout(location = {loc}) out highp {} o;\nvoid main() {{ o = {}(1); }}\n",
                     t.ty, t.ty
                 );
                 let (e, ws) = draw(&fs, w, h);
                 assert_eq!(e, GL_NO_ERROR, "{name} wide_at_1={wide_at_1}");
-                assert_in_place(name, &ws, wide, (w, h), untiled() - untiled0);
+                assert_in_place(name, &ws, wide, (w, h));
                 /* read the 64-bit attachment */
                 // SAFETY: a plain GL call.
                 unsafe { glReadBuffer(GL_COLOR_ATTACHMENT0 + loc as u32) };
@@ -1169,14 +1148,12 @@ fn rgba32_integer_is_drawn_alone_and_beside_another_target() {
                     };
                     let rbs: Vec<GLuint> = targets.iter().map(|&(rb, _)| rb).collect();
                     framebuffer(&rbs);
-                    let untiled0 = untiled();
                     let (e, ws) = draw(&mrt_fs(&outs), w, h);
                     if other.is_none() {
                         assert_eq!(e, GL_NO_ERROR, "{what}");
                         assert!(reached_pe(&ws), "{what}: drawn");
-                        assert_eq!(untiled(), untiled0, "{what}: no shadow");
                     } else {
-                        assert_tiled_mrt(&what, e, &ws, untiled0);
+                        assert_tiled_mrt(&what, e, &ws);
                     }
                     assert_targets(&what, &ws, &targets, w, h);
                 });

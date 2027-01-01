@@ -230,7 +230,7 @@ unsafe extern "C" fn p_cache(_cpu: *mut c_void, _n: usize) {}
 
 /// Byte offset of pixel (x, y) in a 4x4-tiled surface `tw` pixels wide at 8
 /// bytes a pixel: written here from the hardware's layout, not taken from
-/// `wide_target.rs`, so that a wrong copy there shows.
+/// the back end's own code, so that a wrong copy there shows.
 fn tiled_byte(x: u32, y: u32, tw: u32, bpp: u32) -> usize {
     (((y / 4) * (tw / 4) + x / 4) * 16 + (y % 4) * 4 + x % 4) as usize * bpp as usize
 }
@@ -850,7 +850,7 @@ mod shapes {
 
     /// Byte offset of pixel (x, y) in a 4x4-tiled surface `tw` pixels wide at 8
     /// bytes a pixel: written here from the hardware's layout, not taken from
-    /// `wide_target.rs`, so that a wrong copy there shows.
+    /// the back end's own code, so that a wrong copy there shows.
     fn tiled_byte(x: u32, y: u32, tw: u32, bpp: u32) -> usize {
         (((y / 4) * (tw / 4) + x / 4) * 16 + (y % 4) * 4 + x % 4) as usize * bpp as usize
     }

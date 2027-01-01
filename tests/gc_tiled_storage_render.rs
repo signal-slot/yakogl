@@ -486,7 +486,6 @@ fn render_then_sample(t: &Tex, depth: bool) {
     let (kicks0, waits0) = with_platform(|p| (p.kicks.len(), p.waits));
     let finishes0 = yakogl::vivante::backend::gc_finishes();
     let refused0 = yakogl::vivante::backend::gc_refused_draws();
-    let wide0 = yakogl::vivante::wide_target::counts();
 
     quad(fill, lw, lh);
     // SAFETY: plain GL calls.
@@ -568,7 +567,6 @@ fn render_then_sample(t: &Tex, depth: bool) {
     for reg in [GC_RS_SOURCE_ADDR, GC_RS_DEST_ADDR] {
         assert!(find(&s, 0, reg, in_storage).is_none(), "an RS copy names the storage (0x{reg:x})");
     }
-    assert_eq!(yakogl::vivante::wide_target::counts(), wide0, "no 64-bit shadow tiled or untiled");
     /* the second round (programs, depth surface and stream made by the
      * first) allocates nothing: no copy of any kind is made per frame */
     let allocs1 = allocations();

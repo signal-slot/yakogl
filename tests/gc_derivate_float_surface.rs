@@ -9,8 +9,8 @@
 //! did not render RGBA32I/UI (`GC_INTEGER_RT_FORMATS`).
 //!
 //! The back end now draws a 128-bit attachment as Mesa's etnaviv does: two
-//! 64-bit `G32R32F` planes, two hardware targets, in the two-plane tiled
-//! shadow of `src/vivante/wide_target.rs`, and clears it in two passes, one a
+//! 64-bit `G32R32F` planes, two hardware targets, in place in the owned
+//! level's two planes (`src/vivante/owned.rs`), and clears it in two passes, one a
 //! plane (docs/notes/gc-derivate-float-surface.md). This file drives the
 //! case's GL calls through the GL core and the Vivante back end on a stand-in
 //! OSAL that keeps every submitted stream (as tests/es3_int_rt_gc.rs) and
@@ -61,8 +61,8 @@ use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::backend::gc_refused_draws;
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
+use yakogl::vivante::pe_target::{plane_offset, stride};
 use yakogl::vivante::regs::*;
-use yakogl::vivante::wide_target::{plane_offset, stride};
 
 /* ---- the stand-in OSAL: host memory, and every stream submitted ---------- */
 
@@ -491,7 +491,6 @@ fn the_planes_round_trip_bit_exact() {
             glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, POS.as_ptr() as *const c_void);
             glEnableVertexAttribArray(1);
             glVertexAttribPointer(1, 4, GL_FLOAT, 0, 0, COORD.as_ptr() as *const c_void);
-            let untiled0 = yakogl::vivante::wide_target::counts().1;
             glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, INDICES.as_ptr() as *const c_void);
             assert_eq!(glGetError(), GL_NO_ERROR, "the draw into the RGBA32UI texture");
             glFinish();
@@ -507,13 +506,7 @@ fn the_planes_round_trip_bit_exact() {
             );
             assert_eq!(glGetError(), GL_NO_ERROR, "the integer read-back");
             /* the texture's storage is the back end's own two-plane layout
-             * (owned storage): the draw renders both planes in place, and
-             * no shadow is untiled into it */
-            assert_eq!(
-                yakogl::vivante::wide_target::counts().1 - untiled0,
-                0,
-                "an owned RGBA32UI level is rendered in place, not through a shadow"
-            );
+             * (owned storage): the draw renders both planes in place */
             let first_bad = px.iter().zip(&texels).position(|(a, b)| a != b);
             assert_eq!(first_bad, None, "word {first_bad:?} changed on the way through the planes");
         }

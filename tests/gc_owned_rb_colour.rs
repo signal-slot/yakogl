@@ -15,8 +15,7 @@
 //! - the storage: at least the owned layout's bytes, on its alignment;
 //! - a clear and a draw: taken, nothing refused, the pixel engine's colour
 //!   address the renderbuffer's storage, TILED (not super-tiled) at the
-//!   layout's row pitch, and no 64-bit shadow tiled in or out
-//!   (`vivante::wide_target::counts()` stays as it was);
+//!   layout's row pitch;
 //! - glReadPixels, glCopyTexImage2D, and glBlitFramebuffer from the
 //!   renderbuffer into a texture and from the texture into a second
 //!   renderbuffer: the same pixels after each step, and the second
@@ -529,13 +528,12 @@ fn transfers(f: Format) -> Seen {
 /* ---- the cases ----------------------------------------------------------- */
 
 /// Each format's renderbuffer storage is the owned layout's, and a clear
-/// and a draw render into it in place, TILED, with no shadow.
+/// and a draw render into it in place, TILED.
 #[test]
 fn an_owned_colour_renderbuffer_is_rendered_in_place() {
     for f in FORMATS {
         on_gc7000(|| {
             let what = f.name;
-            let shadows0 = yakogl::vivante::wide_target::counts();
             let (rb, _) = rb_fbo(f);
             let (m, pitch) = rb_storage(rb);
             let l = f.layout(W, H);
@@ -590,8 +588,6 @@ fn an_owned_colour_renderbuffer_is_rendered_in_place() {
                 let plane1 = m.gpu + u64::from(l.second_plane_offset(0).expect("two planes"));
                 assert_eq!(last(&w, pe_rt_addr_8_pipe(1, 0)), Some(plane1 as u32), "{what}: RT1 is plane 1");
             }
-            assert_eq!(yakogl::vivante::wide_target::counts(), shadows0, "{what}: no shadow tiled in or out");
-            assert_eq!(shadows0, (0, 0), "{what}: no shadow before either");
         });
     }
 }
@@ -603,11 +599,7 @@ fn an_owned_colour_renderbuffer_is_rendered_in_place() {
 #[test]
 fn owned_colour_renderbuffers_read_copy_and_blit() {
     for f in FORMATS {
-        let (seen, shadows) = on_gc7000(|| {
-            let s0 = yakogl::vivante::wide_target::counts();
-            let seen = transfers(f);
-            (seen, (s0, yakogl::vivante::wide_target::counts()))
-        });
+        let seen = on_gc7000(|| transfers(f));
         let what = f.name;
         assert_eq!(seen.read.0, GL_NO_ERROR, "{what}: glReadPixels");
         /* glCopyTexImage2D: the GL core copies the normalized formats texel
@@ -632,7 +624,5 @@ fn owned_colour_renderbuffers_read_copy_and_blit() {
             assert!(seen.blit_out == seen.read, "{what}: the blit into the second renderbuffer");
             assert!(seen.second == f.pattern(W, H), "{what}: the second renderbuffer's texels are the first's");
         }
-        assert_eq!(shadows.1, shadows.0, "{what}: no shadow tiled in or out");
-        assert_eq!(shadows.0, (0, 0), "{what}: no shadow before either");
     }
 }

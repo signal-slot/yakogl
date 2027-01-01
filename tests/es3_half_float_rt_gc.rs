@@ -537,7 +537,7 @@ fn draw_colour(f: &Float, w: u32, h: u32, blend: bool) -> (GLenum, Vec<(u32, u32
 /// `w` x `h`: the colour format word, OUTPUT_MODE0, no saturate, and the
 /// surface: the storage itself, TILED (SINGLE_BUFFER 3 or 2) at the row padded
 /// to 16 pixels, with no byte copied out of a shadow (`copied_back`).
-fn assert_pipeline(f: &Float, is_clear: bool, ws: &[(u32, u32)], rb: GLuint, (w, h): (u32, u32), copied_back: u64) {
+fn assert_pipeline(f: &Float, is_clear: bool, ws: &[(u32, u32)], rb: GLuint, (w, h): (u32, u32)) {
     let name = f.name;
     let color = last(ws, GC_PE_COLOR_FORMAT).unwrap_or_else(|| panic!("{name}: nothing reached the PE"));
     assert_eq!(color, f.color_format_word(is_clear, false), "{name}: PE_COLOR_FORMAT {color:#010x}");
@@ -559,7 +559,6 @@ fn assert_pipeline(f: &Float, is_clear: bool, ws: &[(u32, u32)], rb: GLuint, (w,
     assert_eq!(single, if f.bytes <= 2 { 3 } else { 2 }, "{name}: tiled");
     assert_eq!(stride, w.next_multiple_of(16) * f.bytes, "{name} {w}x{h}: the padded row");
     assert_eq!(u64::from(addr), storage(rb), "{name} {w}x{h}: the storage itself");
-    assert_eq!(copied_back, 0, "{name}: no shadow");
 }
 
 /// Every pixel reads back as GL's channels of `COLOUR`, then 0 and alpha 1.
@@ -650,10 +649,9 @@ fn a_draw_into_each_emits_its_words_and_reads_back() {
             on_gc7000(|| {
                 let rb = target(f, w, h);
                 with_platform(|p| p.model = Some((w, h, f.bytes, f.pixel())));
-                let untiled0 = yakogl::vivante::wide_target::counts().1;
                 let (e, ws) = draw_colour(f, w, h, false);
                 assert_eq!(e, GL_NO_ERROR, "{} {w}x{h}", f.name);
-                assert_pipeline(f, false, &ws, rb, (w, h), yakogl::vivante::wide_target::counts().1 - untiled0);
+                assert_pipeline(f, false, &ws, rb, (w, h));
                 assert_eq!(last(&ws, GC_PE_ALPHA_CONFIG), Some(0), "{}: GL_BLEND is off", f.name);
                 assert_read_back(f, w, h);
             });
@@ -671,7 +669,6 @@ fn a_clear_of_each_is_the_quad_and_reads_back() {
             on_gc7000(|| {
                 let rb = target(f, w, h);
                 with_platform(|p| p.model = Some((w, h, f.bytes, f.pixel())));
-                let untiled0 = yakogl::vivante::wide_target::counts().1;
                 let (e, ws) = clear(COLOUR);
                 assert_eq!(e, GL_NO_ERROR, "{} {w}x{h}", f.name);
                 assert!(
@@ -679,7 +676,7 @@ fn a_clear_of_each_is_the_quad_and_reads_back() {
                     "{}: a float clear is not a resolve-engine fill",
                     f.name
                 );
-                assert_pipeline(f, true, &ws, rb, (w, h), yakogl::vivante::wide_target::counts().1 - untiled0);
+                assert_pipeline(f, true, &ws, rb, (w, h));
                 assert_read_back(f, w, h);
             });
         }

@@ -6,13 +6,8 @@
 //! issue #24).
 //!
 //! A draw of several targets with a 64-bit one among them renders every
-//! target into a 4x4-tiled shadow of its own and untiles each into its
-//! storage when the kick retires (`src/vivante/wide_target.rs`). It takes
-//! that path only with a CPU view of every attachment
-//! (`backend::attachment_view`): attachment 0 through
-//! `GlesDraw::target_cpu`, attachments 1.. through `GlesDraw::target_cpus`,
-//! in production builds as in the back end's unit tests. Without the view
-//! the draw stays LINEAR, where the board's PE misplaces 64-bit pixels.
+//! target 4x4-tiled: drawn LINEAR, the board's PE misplaces 64-bit pixels,
+//! and one switch (PE_LOGIC_OP SINGLE_BUFFER) tiles every target of a draw.
 //! tests/gc_16f_array_targets.rs pins the dEQP shape (three renderbuffers);
 //! this file pins two targets, as renderbuffers and as texture attachments
 //! that start past the start of their memory (attachment 0 a 2D texture's
@@ -23,8 +18,8 @@
 //! The rig runs on the back end's owned storage
 //! (vivante/owned.rs, issue #24): the RGBA16F texture
 //! level and array layer are then levels of owned TILED layouts, and they
-//! render in place at their own addresses with the 16-padded stride, not
-//! into shadows (`backend::owned_mrt`). The renderbuffers are owned too (one
+//! render in place at their own addresses with the 16-padded stride
+//! (`backend::owned_mrt`). The renderbuffers are owned too (one
 //! TILED 2D level each, `framebuffer::rb_owned_layout`, item
 //! owned-rb-colour) and render in place in their own storage the same way.
 //!
@@ -152,7 +147,7 @@ fn pixel(rt: u32, x: u32, y: u32) -> [u8; 8] {
 
 /// Byte offset of pixel (x, y) in a 4x4-tiled surface `tw` pixels wide at 8
 /// bytes a pixel: written here from the hardware's layout, not taken from
-/// `wide_target.rs`, so that a wrong copy there shows.
+/// the back end's own code, so that a wrong copy there shows.
 fn tiled_byte(x: u32, y: u32, tw: u32) -> usize {
     (((y / 4) * (tw / 4) + x / 4) * 16 + (y % 4) * 4 + x % 4) as usize * 8
 }
@@ -490,7 +485,7 @@ fn two_rgba16f_targets_render_tiled_in_place() {
                         surface(&ws, rt).unwrap_or_else(|| panic!("{storage:?} {w}x{h}: RT{rt} is named"));
                     assert_eq!(stride, pw * 8, "{storage:?} {w}x{h}: RT{rt} at the 16-padded 8-byte row");
                     let old = before.iter().any(|&(g, n)| addr >= g && addr < g + n as u64);
-                    assert!(old, "{storage:?} {w}x{h}: RT{rt} renders in its owned storage, no shadow");
+                    assert!(old, "{storage:?} {w}x{h}: RT{rt} renders in its owned storage");
                     assert!(!seen.contains(&addr), "{storage:?} {w}x{h}: RT{rt} has a place of its own");
                     seen.push(addr);
                 }

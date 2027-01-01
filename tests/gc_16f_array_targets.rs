@@ -6,14 +6,11 @@
 //!
 //! The pixel engine misplaces 64-bit pixels in a LINEAR surface (the X2 trace:
 //! the columns of every attachment come back permuted `[0,1,6,7,2,3,4,5]` in
-//! each run of 8 pixels), so the back end renders a 64-bit target into a
-//! 4x4-tiled shadow and untiles it into the storage when the kick retires
-//! (`src/vivante/wide_target.rs`). A draw of several targets takes that path
-//! only with a CPU view of each target's storage
-//! (`backend::wide_targets_of`); the GL core handed one over for the frame's
-//! own target only, so the three-target draw stayed linear on the board
-//! while the single-target `fragment_out.basic.float.rgba16f_*` passed. The
-//! GL core now hands each attachment's view over in `GlesDraw::target_cpus`.
+//! each run of 8 pixels), so a 64-bit target is rendered 4x4-tiled. The
+//! three-target draw once stayed linear on the board while the
+//! single-target `fragment_out.basic.float.rgba16f_*` passed. Every colour
+//! renderbuffer is now one owned TILED level (`vivante::owned`), and a draw
+//! of several renders each in place (`backend::owned_mrt`).
 //!
 //! What it pins, through the GL API on a stand-in OSAL whose PE model stores
 //! each target's 64-bit pixels 4x4-tiled when the draw tiles
@@ -23,7 +20,7 @@
 //! - the draw is GL_NO_ERROR and renders all three targets tiled:
 //!   SINGLE_BUFFER(2), RT0 (PE_PIPE_COLOR_ADDR / PE_COLOR_STRIDE) and RT1,
 //!   RT2 (the 8-RT bank's address and RT_CONFIG) each at a page-aligned
-//!   shadow of its own, at the padded 8-byte stride, A16B16G16R16F;
+//!   storage of its own, at the padded 8-byte stride, A16B16G16R16F;
 //! - every pixel of every attachment reads back (glReadBuffer, glReadPixels
 //!   GL_RGBA / GL_FLOAT) as the value the model stored for it, at a
 //!   tile-aligned size and at one that pads the tile and the row.
@@ -146,7 +143,7 @@ fn pixel(rt: u32, x: u32, y: u32) -> [u8; 8] {
 
 /// Byte offset of pixel (x, y) in a 4x4-tiled surface `tw` pixels wide at 8
 /// bytes a pixel: written here from the hardware's layout, not taken from
-/// `wide_target.rs`, so that a wrong copy there shows.
+/// the back end's own code, so that a wrong copy there shows.
 fn tiled_byte(x: u32, y: u32, tw: u32) -> usize {
     (((y / 4) * (tw / 4) + x / 4) * 16 + (y % 4) * 4 + x % 4) as usize * 8
 }

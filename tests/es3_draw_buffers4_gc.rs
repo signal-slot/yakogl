@@ -716,7 +716,6 @@ fn table() -> *const YakoglBackend {
         // SAFETY: the table is plain data (pointers, function pointers and
         // integers, no Drop); the copy is a second table of the same entries.
         let mut t: YakoglBackend = unsafe { core::ptr::read(&yakogl::vivante::backend::yakogl_backend_vivante) };
-        t.name = c"es3-draw-buffers4-gc".as_ptr() as *const c_char;
         t.draw = Some(t_draw);
         Box::leak(Box::new(t)) as *const YakoglBackend as usize
     }) as *const YakoglBackend
