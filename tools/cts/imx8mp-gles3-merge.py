@@ -1095,8 +1095,9 @@ def run(argv, out=None):
         if m.accepted:
             acc = ' (%d accepted shortfall%s: %s)' % (len(m.accepted), '' if len(m.accepted) == 1 else 's', ', '.join(
                 'e%d %s' % (i, m.accepted[i][0]) for i in sorted(m.accepted)))
-        print('checked %d inputs, %d entries with a record: %s%s' % (
-            len(a.dirs), len(m.rec), 'FAILED' if m.problems else 'OK', acc))
+        none = '; %d of %d entries have none' % (len(missing), len(table)) if a.partial else ''
+        print('checked %d inputs, %d entries with a record: %s%s%s' % (
+            len(a.dirs), len(table) - len(missing), 'FAILED' if m.problems else 'OK', acc, none))
         for l in m.input_notes():
             print('info:', l)
         for i, n, names in m.extras():
