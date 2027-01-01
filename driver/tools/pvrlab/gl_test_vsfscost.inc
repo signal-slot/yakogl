@@ -34,9 +34,8 @@
  * bytes the GPU read from memory, HI READ_BYTES8 times 8) are those of the
  * repetition with the shortest busy time; wall is the shortest of all. A
  * draw of this case reads far less than the 4 GiB that rd holds. PASS when no
- * GL error is raised; the numbers
- * are a log only. GC7000UL (Zephyr) only, SKIP elsewhere. Not in the set; by
- * number.
+ * GL error is raised; the numbers are a log only. GC7000UL (Zephyr) only, SKIP
+ * elsewhere. Not in the set; by number.
  * ------------------------------------------------------------------------- */
 #if defined(GL_TEST_VIVANTE) && defined(__ZEPHYR__)
 #include <gc_render.h>
