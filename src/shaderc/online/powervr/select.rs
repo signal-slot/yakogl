@@ -6403,8 +6403,9 @@ fn select_with<'a>(
     let attribs_read = super::abi::attribs_placed(m).unwrap_or(0);
     let id_regs = super::abi::vs_id_regs(m);
     /* Loops first: expanded into their iterations (`unroll.rs`), so
-     * nothing below meets one. */
-    let (m, trips) = match super::unroll::unroll(m, arena) {
+     * nothing below meets one. Here alone a uniform array read at an index
+     * that is then known is a direct read: the V3D keeps its own rules. */
+    let (m, trips) = match super::unroll::unroll_with(m, arena, super::unroll::Rules::KnownIndex) {
         Ok(Some(u)) => (u.module, u.trips),
         Ok(None) => (m, &[][..]),
         Err(e) => return Err(SelectError::Unsupported(e.message())),

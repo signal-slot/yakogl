@@ -33,7 +33,10 @@
 //! constant bound; iterations after a break run and change nothing. The
 //! expansion schedule (the loop index) is evaluated as if no flag were set,
 //! which is sound because nothing a flagged iteration does is kept; a local
-//! a guarded store wrote is not known after the loop.
+//! a guarded store wrote is not known after the loop. For the PowerVR
+//! ([`Rules::KnownIndex`]) the schedule and what is known at the next pass
+//! are what every way into that pass agrees on, a `continue` on data
+//! included.
 //!
 //! Every iteration's instructions are copies with fresh value ids, so each
 //! value is still defined once; the locals carry what crosses iterations,
@@ -122,6 +125,58 @@ struct Frame {
     guarded_from: usize,
 }
 
+/// What the locals hold on the ways out of a pass that a flag stands for,
+/// met together ([`Rules::KnownIndex`]): one list per kind of way.
+struct Ways<'a> {
+    known: AVec<'a, Known>,
+    /// Whether any way was met in yet.
+    any: bool,
+}
+
+impl<'a> Ways<'a> {
+    fn none() -> Self {
+        Ways { known: AVec::new(), any: false }
+    }
+
+    /// One more way, on which the locals hold `env`.
+    fn add(&mut self, a: &Arena<'a>, env: &[Known]) -> Result<(), UnrollError> {
+        if self.any {
+            agree(self.known.as_mut_slice(), env);
+        } else {
+            self.known.truncate(0);
+            self.known.extend_from_slice(a, env)?;
+            self.any = true;
+        }
+        Ok(())
+    }
+
+    /// `env` after these ways and, when `on`, the one it describes. A local
+    /// made since a way was met is a flag, which is never known.
+    fn join(&self, env: &mut [Known], on: bool) {
+        if !self.any {
+            return;
+        }
+        if on {
+            agree(env, self.known.as_slice());
+        } else {
+            for (e, k) in env.iter_mut().zip(self.known.as_slice()) {
+                *e = *k;
+            }
+        }
+    }
+}
+
+/// Keep in `x` only what `y` holds too.
+fn agree(x: &mut [Known], y: &[Known]) {
+    for (x, y) in x.iter_mut().zip(y) {
+        for (l, r) in x.iter_mut().zip(y) {
+            if *l != *r {
+                *l = None;
+            }
+        }
+    }
+}
+
 struct Unroll<'a> {
     m: &'a ir::Module<'a>,
     a: &'a Arena<'a>,
@@ -139,6 +194,10 @@ struct Unroll<'a> {
     locals: AVec<'a, ir::VarDecl<'a>>,
     /// The loops being expanded, innermost last.
     frames: AVec<'a, Frame>,
+    /// [`Rules::KnownIndex`]: the ways the innermost loop's pass has ended
+    /// by a `continue` on data, and those the loop was left by on data.
+    continued: Ways<'a>,
+    left: Ways<'a>,
     /// Locals a guarded store wrote, per loop (see `Frame::guarded_from`):
     /// not known once that loop ends.
     guarded: AVec<'a, ir::LocalId>,
@@ -217,9 +276,20 @@ pub struct Unrolled<'a> {
 /// Which loops the pass expands, and what it makes of the others.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Rules {
-    /// The PowerVR's and the V3D's ([`unroll`]): every loop is expanded or
-    /// kept as one loop with its exits as flags and its count in a [`Trip`].
+    /// The V3D's ([`unroll`]), and the base of the PowerVR's: every loop is
+    /// expanded or kept as one loop with its exits as flags and its count in
+    /// a [`Trip`].
     Shared,
+    /// The PowerVR's (powervr/select.rs `select_with`): [`Rules::Shared`],
+    /// and a uniform array read at an index the pass knows becomes the read
+    /// of that element, clamped to the array as the run-time read clamps: no
+    /// clamp, no index register, no copy (issue #1199).
+    ///
+    /// An index trusted that far must be known on every way into a pass, so
+    /// what a local holds at the next pass is what the way that goes on and
+    /// every `continue` on data agree on, and after the loop what every way
+    /// out of it agrees on. `Shared` follows the way that goes on alone.
+    KnownIndex,
     /// The GC7000's (select.rs `unrolled`): only a constant `for` loop of 1
     /// to `max` passes (its count from `loop_count::constant_loop_entries`)
     /// that leaves by its head test alone is expanded. Every other loop is
@@ -258,6 +328,8 @@ pub fn unroll_with<'a>(
         env: AVec::new(),
         locals: AVec::new(),
         frames: AVec::new(),
+        continued: Ways::none(),
+        left: Ways::none(),
         guarded: AVec::new(),
         epoch: 0,
         covered: 0,
@@ -382,6 +454,11 @@ impl<'a> Unroll<'a> {
                                 return Err(UnrollError::ReturnInLoop);
                             }
                             out.push(self.a, Node::If { cond: c, then_: t, else_: e })?;
+                            /* Both arms left: what follows runs on no way,
+                             * and must not step the index once more. */
+                            if self.follows_ways() && tf == Flow::Flagged && ef == Flow::Flagged {
+                                return Ok(Flow::Flagged);
+                            }
                         }
                         /* Not known: both arms, for selection to convert.
                          * Neither may leave the loop, and what each stores
@@ -428,7 +505,10 @@ impl<'a> Unroll<'a> {
                 Node::Break | Node::Continue => {
                     let brk = matches!(n, Node::Break);
                     let Some(f) = self.frame() else { return Err(UnrollError::DataDependentExit) };
-                    if f.on_data == 0 {
+                    /* A `break` every instance still here takes is on data
+                     * too when others have gone on to the next pass. */
+                    let split = brk && self.follows_ways() && self.continued.any;
+                    if f.on_data == 0 && !split {
                         return Ok(if brk { Flow::Break } else { Flow::Continue });
                     }
                     /* On data: set this loop's flag, made on first use. The
@@ -454,6 +534,10 @@ impl<'a> Unroll<'a> {
                             x
                         }
                     };
+                    if self.follows_ways() {
+                        let ways = if brk { &mut self.left } else { &mut self.continued };
+                        ways.add(self.a, self.env.as_slice())?;
+                    }
                     self.set(flag, true, out)?;
                     self.epoch += 1;
                     return Ok(Flow::Flagged);
@@ -475,6 +559,8 @@ impl<'a> Unroll<'a> {
         self.depth += 1;
         let frame = Frame { brk: None, cnt: None, on_data: 0, guarded_from: self.guarded.len() };
         self.frames.push(self.a, frame)?;
+        let outer =
+            (core::mem::replace(&mut self.continued, Ways::none()), core::mem::replace(&mut self.left, Ways::none()));
         /* Where the loop's flags are cleared, once it is known
          * which it made (see the `Break | Continue` arm). */
         let entry = out.len();
@@ -489,12 +575,20 @@ impl<'a> Unroll<'a> {
             if let Some(f) = self.frame().and_then(|f| f.cnt) {
                 self.set(f, false, out)?;
             }
-            match self.into(body, out)? {
+            let flow = self.into(body, out)?;
+            match flow {
                 Flow::Break => break,
                 Flow::Return => return Err(UnrollError::ReturnInLoop),
+                /* every way out of this pass left the loop */
+                Flow::Flagged if self.follows_ways() && !self.continued.any => break,
                 Flow::Normal | Flow::Continue | Flow::Flagged => {}
             }
+            self.continued.join(self.env.as_mut_slice(), flow != Flow::Flagged);
+            self.continued.any = false;
         }
+        self.left.join(self.env.as_mut_slice(), true);
+        core::mem::replace(&mut self.continued, outer.0).known.release(self.a);
+        core::mem::replace(&mut self.left, outer.1).known.release(self.a);
         /* What a guarded store wrote depends on data. */
         let from = self.frame().map_or(0, |f| f.guarded_from);
         for i in from..self.guarded.len() {
@@ -692,6 +786,10 @@ impl<'a> Unroll<'a> {
         self.rolled += 1;
         let frame = Frame { brk: Some(brk), cnt, on_data: 1, guarded_from: self.guarded.len() };
         self.frames.push(self.a, frame)?;
+        /* What the body stores is forgotten as a whole (`forget_stores`):
+         * its ways out are not asked for. */
+        let outer =
+            (core::mem::replace(&mut self.continued, Ways::none()), core::mem::replace(&mut self.left, Ways::none()));
         let mut here: AVec<'a, Node> = AVec::new();
         if let Some(c) = cnt {
             self.set(c, false, &mut here)?;
@@ -700,6 +798,8 @@ impl<'a> Unroll<'a> {
         self.epoch += 1;
         let flow = self.into(body, &mut here)?;
         self.covered = saved;
+        core::mem::replace(&mut self.continued, outer.0).known.release(self.a);
+        core::mem::replace(&mut self.left, outer.1).known.release(self.a);
         let first = self.nodes.len() as u32;
         let len = here.len() as u32;
         self.nodes.extend_from_slice(self.a, here.as_slice())?;
@@ -734,6 +834,7 @@ impl<'a> Unroll<'a> {
         }
         let mut env: AVec<'a, Known> = AVec::new();
         env.extend_from_slice(self.a, self.env.as_slice())?;
+        let mut ways = Ways::none();
         let mut count = 0;
         let result = loop {
             if count >= MAX_ITERATIONS {
@@ -749,12 +850,22 @@ impl<'a> Unroll<'a> {
                     .ok_or(UnrollError::DataDependentExit);
             }
             count += 1;
-            match self.sim(body, vals.as_mut_slice(), env.as_mut_slice()) {
-                Ok(Flow::Break) => break Ok(count),
-                Ok(_) => {}
+            match self.sim(body, vals.as_mut_slice(), env.as_mut_slice(), &mut ways) {
+                Ok(Flow::Break) if !ways.any => break Ok(count),
+                Ok(Flow::Flagged) if self.follows_ways() && !ways.any => break Ok(count),
+                Ok(flow) => {
+                    /* Instances a `continue` took to the next pass do not
+                     * leave with the ones that `break`. */
+                    if flow == Flow::Break {
+                        self.data_break.set(true);
+                    }
+                    ways.join(env.as_mut_slice(), matches!(flow, Flow::Normal | Flow::Continue));
+                    ways.any = false;
+                }
                 Err(e) => break Err(e),
             }
         };
+        ways.known.release(self.a);
         env.release(self.a);
         vals.release(self.a);
         result
@@ -763,8 +874,15 @@ impl<'a> Unroll<'a> {
     /// One pass of `r` for [`Unroll::trip_count`]: what `vals` (by original
     /// value) and `env` (by local) are known to hold afterwards, and how it
     /// ended. A `break` under a condition not known is a flag, and the walk
-    /// follows the arm that goes on.
-    fn sim(&self, r: ir::Range, vals: &mut [Known], env: &mut [Known]) -> Result<Flow, UnrollError> {
+    /// follows the arm that goes on; what a `continue` under one leaves in
+    /// `env` goes to `ways` ([`Rules::KnownIndex`]).
+    fn sim(
+        &self,
+        r: ir::Range,
+        vals: &mut [Known],
+        env: &mut [Known],
+        ways: &mut Ways<'a>,
+    ) -> Result<Flow, UnrollError> {
         for n in self.m.nodes_of(r) {
             match *n {
                 Node::Instr(id) => {
@@ -790,7 +908,7 @@ impl<'a> Unroll<'a> {
                 Node::If { cond, then_, else_ } => {
                     match vals.get(cond.val.0 as usize).and_then(|l| l[cond.swizzle[0] as usize & 3]) {
                         Some(x) => {
-                            let f = self.sim(if x != 0 { then_ } else { else_ }, vals, env)?;
+                            let f = self.sim(if x != 0 { then_ } else { else_ }, vals, env, ways)?;
                             if f != Flow::Normal {
                                 return Ok(f);
                             }
@@ -803,12 +921,18 @@ impl<'a> Unroll<'a> {
                              * loop before a single iteration was emitted. */
                             let mut before: AVec<'a, Known> = AVec::new();
                             before.extend_from_slice(self.a, env)?;
-                            let tf = self.sim(then_, vals, env)?;
+                            let tf = self.sim(then_, vals, env, ways)?;
+                            if self.follows_ways() && tf == Flow::Continue {
+                                ways.add(self.a, env)?;
+                            }
                             let mut after_then: AVec<'a, Known> = AVec::new();
                             after_then.extend_from_slice(self.a, env)?;
                             env.copy_from_slice(before.as_slice());
                             before.release(self.a);
-                            let ef = self.sim(else_, vals, env)?;
+                            let ef = self.sim(else_, vals, env, ways)?;
+                            if self.follows_ways() && ef == Flow::Continue {
+                                ways.add(self.a, env)?;
+                            }
                             if tf == Flow::Break || ef == Flow::Break {
                                 self.data_break.set(true);
                             }
@@ -1026,6 +1150,12 @@ impl<'a> Unroll<'a> {
         })
     }
 
+    /// Whether a pass starts from what every way into it agrees on
+    /// ([`Rules::KnownIndex`]).
+    fn follows_ways(&self) -> bool {
+        self.rules == Rules::KnownIndex
+    }
+
     fn frame(&self) -> Option<Frame> {
         self.frames.as_slice().last().copied()
     }
@@ -1039,13 +1169,7 @@ impl<'a> Unroll<'a> {
     /// After an `if` on data: what each arm stored is known only where
     /// the two agree.
     fn meet(&mut self, after_then: &[Known]) {
-        for (x, y) in self.env.as_mut_slice().iter_mut().zip(after_then.iter()) {
-            for (l, r) in x.iter_mut().zip(y) {
-                if *l != *r {
-                    *l = None;
-                }
-            }
-        }
+        agree(self.env.as_mut_slice(), after_then);
     }
 
     /// An instruction the expansion makes, with a fresh id.
@@ -1138,11 +1262,11 @@ impl<'a> Unroll<'a> {
             Op::Alu(o, a) => Op::Alu(o, [s(self, a[0]), s(self, a[1]), s(self, a[2])]),
             Op::LoadUniformIdx { base_dw, stride_dw, len, index, comps } => {
                 let index = s(self, index);
-                /* Rules::Counted: an index the walk knows (a loop's, once the
-                 * loop is expanded) reads its element, clamped to the array
-                 * as the run-time read is. */
+                /* Rules::Counted and Rules::KnownIndex: an index the walk
+                 * knows (a loop's, once the loop is expanded) reads its
+                 * element, clamped to the array as the run-time read is. */
                 let element = match (self.rules, self.lane(index, 0)) {
-                    (Rules::Counted { .. }, Some(k)) if len > 0 => {
+                    (Rules::Counted { .. } | Rules::KnownIndex, Some(k)) if len > 0 => {
                         let k = (k as i32).clamp(0, i32::from(len) - 1) as u32;
                         u16::try_from(u32::from(base_dw) + k * u32::from(stride_dw)).ok()
                     }
