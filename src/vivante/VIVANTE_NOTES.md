@@ -93,7 +93,7 @@ Files:
   the viewport and the target, and `SE_DEPTH_SCALE`/`SE_DEPTH_BIAS` for
   `glPolygonOffset`.
 - **Vertex input.** `NFE_GENERIC_ATTRIB_CONFIG0/1` and
-  `NFE_VERTEX_STREAMS_*`, one stream per attribute. Byte, short and fixed
+  `NFE_VERTEX_STREAMS_*`; interleaved arrays share a stream. Byte, short and fixed
   arrays are fetched in their own format: the backend advertises them in
   `yakogl_backend.native_attrib_formats`, and the GL core stops converting
   them to float32. An array narrower than its shader input (a packed

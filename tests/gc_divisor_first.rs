@@ -3,7 +3,8 @@
 //! GC7000 (i.MX8MP): a mixed-divisor glDrawArraysInstanced with `first != 0`
 //! (ES 3.0 2.9.3: an array with a divisor is fetched at instance / divisor,
 //! whatever `first` is). `build_vertex_input` and `emit_streams` in
-//! src/vivante/backend.rs program one stream an attribute: the base address
+//! src/vivante/backend.rs program these three arrays, which
+//! are not interleaved, as one stream each: the base address
 //! (`nfe_vertex_streams_base_addr`) is the array's buffer address plus its
 //! offset, the divisor word is 0 or the divisor, and `first` goes only to the
 //! third word of the DRAW_INSTANCED (the start vertex); the GL core folds it

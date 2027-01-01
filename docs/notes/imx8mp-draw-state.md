@@ -131,12 +131,20 @@ arrays again: the staged arrays of one divisor and one row count share one
 stream, laid out in element order into one per-draw copy in the frame arena,
 each at its offset in the vertex, and the elements follow etnaviv's
 START/END/NONCONSECUTIVE rule. The reproducer's draw then has Mesa's stream
-and element words. An array of a buffer object fetched in place, and a disabled
-array's constant (stride 0), keep a stream of their own, as before: Mesa would
-merge interleaved buffer arrays too, but the hang was only seen with staged
-arrays, and `tests/gc_divisor_shared.rs` pins the unmerged buffer layout. A
-shared stream stops growing before its stride would pass 255.
+and element words. A disabled array's constant (stride 0) keeps a stream of
+its own. A shared stream stops growing before its stride would pass 255.
 `tests/gc_vs_outputs_14.rs` holds the layout and the unchanged VS words.
+
+Arrays of one buffer object, fetched in place, share a stream too when they
+have one stride and one divisor and lie less than a stride apart. The stream's
+base is the lowest array's address and START the distance from it, so every
+element is read from the address it has in the buffer. They stay apart when
+START or END would pass 255 or the distance is not whole dwords (Mesa's
+etnaviv asks for 4-byte vertex input alignment). Two streams over one buffer
+draw the same picture, but on the STM32MP257F-DK a long draw with a long
+vertex program read much more memory through them than the same vertices
+through one (`tools/cts/log/2027-01-01-mp2-glmark2-c3d1894e-refract-streams`).
+`tests/gc_divisor_shared.rs` holds this layout.
 
 The gc-vs-outputs-14 cases pass on the Armadillo-X2 with this layout. The
 points cases with ten streams had passed on the board before it.
