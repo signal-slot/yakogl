@@ -406,9 +406,10 @@ fwu_check() {
 # boot_listing OUT: the sha256 listing of every file under /boot, taken on the
 # board, made a manifest on the host
 boot_listing() {
-    # find -exec, not xargs -0: the DK's xargs is BusyBox's, which has no -0,
-    # and the pipeline then lists nothing with exit 0
-    bfile "$T/listing.txt" "${SU}sh -c 'cd /boot && find . -type f -exec sha256sum -- {} + | LC_ALL=C sort -k 2'" || die "cannot list /boot"
+    # find -exec, not xargs -0: the DK's xargs is BusyBox's, which has no -0.
+    # The listing is held and then sorted: a pipe's status would be sort's,
+    # and a file that cannot be read would only be missing from the listing
+    bfile "$T/listing.txt" "${SU}sh -c 'cd /boot && l=\$(find . -type f -exec sha256sum -- {} +) && [ -n \"\$l\" ] && printf \"%s\\n\" \"\$l\" | LC_ALL=C sort -k 2'" || die "cannot list /boot"
     if [ "$DRY" = 1 ]; then host "${PY[@]}" "$MANIFEST" record --from listing.txt -o "${1##*/}"; return 0; fi
     grep -q '^[0-9a-f]\{64\}  \./boot\.scr\.uimg$' "$T/listing.txt" || die "REFUSED: the /boot listing is empty or has no ./boot.scr.uimg: the listing command failed on the board"
     "${PY[@]}" "$MANIFEST" record --from "$T/listing.txt" -o "$1" || die "mp2s_boot_manifest.py could not read the /boot listing"
