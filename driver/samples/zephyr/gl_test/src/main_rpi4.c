@@ -25,6 +25,7 @@
 
 #include "osal_internal.h" /* struct osal_zephyr_v3d_init */
 #include "rpi_mbox.h"
+#include "rpi_arm_clock.h"
 #include "fbcon.h"
 #include "rpi_wdog.h"
 
@@ -206,6 +207,7 @@ static int parse_list(const char *s, int *out, unsigned max)
 static void run(void)
 {
 	int ret = rpi_mbox_init();
+	const bool have_mbox = ret == 0;
 	if (ret == 0)
 		ret = rpi_fb_alloc(FB_W, FB_H, &fb);
 	if (ret) {
@@ -242,6 +244,8 @@ static void run(void)
 		ret = rpi_clock_set_rate(RPI_FW_CLK_V3D, max_hz);
 		printk("V3D clock %u -> %u Hz (%d)\n", hz, max_hz, ret);
 	}
+	if (have_mbox)
+		rpi_arm_clock_request_max();
 
 #ifdef CONFIG_V3D_GL_TEST_MSAA
 	{
@@ -279,6 +283,9 @@ static void run(void)
 	int64_t t0 = k_uptime_get();
 	int rc = gl_test_run(gl_case, 0, 0, 0, 0, 0);
 	int64_t ms = k_uptime_get() - t0;
+
+	if (have_mbox)
+		rpi_arm_clock_print("at the end of the run");
 
 	/* a single case does not go through the walker's hook */
 	if (CONFIG_V3D_GL_TEST_CASE >= 0 && results == 0)

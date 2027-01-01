@@ -24,7 +24,7 @@ if ! command -v "$cc" >/dev/null 2>&1; then
   echo "gap: CC (no C compiler '$cc')"
   exit 77
 fi
-for f in $t/rpi_mbox_mock.c $b/rpi4/rpi_mbox.c $b/rpi4/rpi_mbox.h; do
+for f in $t/rpi_mbox_mock.c $b/rpi4/rpi_mbox.c $b/rpi4/rpi_mbox.h $b/rpi4/rpi_arm_clock.h; do
   [ -f "$f" ] || { echo "$name: $f missing, 1 failed"; exit 1; }
 done
 
