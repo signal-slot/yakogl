@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-am62p-glmark2-9e5ac328: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=glmark2
+commit=9e5ac3285bd6ff5766bb5f4bb21c9a6aa5d4f244
+date=2027-01-01
+result=cases
+value=ms
+scope=glmark2-es2 800x600, the 33 default scenes, standalone boot from the board's eMMC (BOARD_BOOT=uboot-mmc); arm B (all five fixes) of the PowerVR compiler-fixes session; GPU resets in the run: 0
