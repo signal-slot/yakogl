@@ -78,11 +78,11 @@ reinterpreted.
 status for those the RS can address (`etna_resource_can_use_ts`,
 `etnaviv_resource.c:148-170`; no TS for 128-bit only). `PE_LOGIC_OP.SINGLE_BUFFER`
 is 2 for any tiled target above 16 bits a pixel, 3 at 16 bits, 1 if a target
-is linear (`etnaviv_state.c:533-539`). We render LINEAR for 4-byte targets (R32I/UI;
-the measured path of every RGBA8 draw) and a 4x4-tiled shadow for 8-byte ones
-(RG32I/UI), because the PE misplaces 64-bit pixels in a linear target (gl_test
-case 44; `src/vivante/wide_target.rs:8-22`, `docs/es3/int-rt-gc.md` section 1).
-So the two classes differ in layout, and only the second needs the shadow.
+is linear (`etnaviv_state.c:533-539`). We render both classes TILED: every
+single-sampled renderbuffer and uncompressed texture is an owned TILED image
+(`vivante::owned`), drawn in place. For the 8-byte class it has to be, because
+the PE misplaces 64-bit pixels in a linear target (gl_test case 44;
+`docs/es3/int-rt-gc.md` section 1).
 
 ## 2. What the shader output and blend state need
 
@@ -133,12 +133,8 @@ So the two classes differ in layout, and only the second needs the shadow.
   format, so the integers are stored (`docs/es3/int-rt-gc.md` "Clears";
   `emit_clear`, `src/vivante/backend.rs:2651`, pinned by
   `tests/es3_int32_rt_gc.rs::a_clear_of_each_emits_its_words_and_reads_back_bit_exact`).
-  R32I/UI works alone; for RG32I/UI it is the single-target shadow draw. A clear
-  of an R32 or RG32 attachment **beside another attachment** is a mixed draw:
-  R32 beside a 32-bit target is fine (linear, `clear_takes` zeroes the others'
-  mask, `backend.rs:547-550`); RG32 beside anything is refused
-  (`gc-int64-mixed-targets.md` section 1, two `#[ignore]`d tests in
-  `tests/es3_int_rt_mrt_gc.rs`).
+  An R32 or RG32 attachment clears alone or beside other attachments
+  (`clear_takes` zeroes the others' mask), in place.
 - **RS clear instead of the quad** is possible for R32 (the RS clears raw
   32-bit words, the same value the quad would store) but not needed: the quad
   already stores them and handles the mask, scissor and sub-rectangle. Not an
@@ -148,11 +144,11 @@ So the two classes differ in layout, and only the second needs the shadow.
 
 ## 4. glReadPixels, blit and copy
 
-- **Read-back.** Integer `glReadPixels` reads the storage on the CPU: linear
-  for R32, through `wide_target::retire` (untile) for RG32. R is the low word,
-  the order the GL core keeps (`backend::gles_surf_int_layout`,
-  `src/core/backend.rs:462-480`); no swap. Bit-exact on the host through the
-  stand-in GPU (`tests/es3_int32_rt_gc.rs`), not a measurement of the PE.
+- **Read-back.** Integer `glReadPixels` reads the storage on the CPU, which
+  untiles the owned image (`storage::gc_read_texels`). R is the low word, the
+  order the GL core keeps (`backend::gles_surf_int_layout`,
+  `src/core/backend.rs`); no swap. Bit-exact on the host through the stand-in
+  GPU (`tests/es3_int32_rt_gc.rs`), not a measurement of the PE.
 - **Blit and copy in Mesa.** A same-format blit of the integer class cannot
   use a named RS or BLT format; `etna_try_rs_blit` first tries the exact
   format, then, when only converting layout (no MSAA downsample), a
@@ -164,12 +160,12 @@ So the two classes differ in layout, and only the second needs the shadow.
   `:953`; tile size `blocksize * 16`). The RS only accepts the same
   source and destination format (`etnaviv_rs.c:730-737`), so no conversion
   between R32I and R32F happens there.
-- **Ours.** The GL core blits and copies on the CPU, in
-  `src/gl/blit.rs` (`blit_framebuffer`, `:1092`; integer to integer saturates
-  to the destination's range, `:1857`). Nothing goes through the RS, so a
-  tiled RG32 storage must be retired (untiled) before a CPU blit reads it:
-  `kick_pending` and `retire_wide_targets`, as for RGBA16F today. No new
-  hardware blit is needed or planned.
+- **Ours.** The GL core blits and copies on the CPU (`src/gl/blit.rs`,
+  `blit_framebuffer`; integer to integer saturates to the destination's
+  range). Nothing goes through the RS: an owned source is untiled into a
+  scratch and an owned destination written back (`owned_scratch`,
+  `owned_write_back`), after the kicks that write it. No new hardware blit is
+  needed or planned.
 - **Tile status.** We use none. Mesa's TS clear would apply to the 32-bit
   class on a core that has FAST_CLEAR; not planned here.
 
@@ -180,15 +176,11 @@ So the two classes differ in layout, and only the second needs the shadow.
   board says about RG32I/UI (bits kept, tiling, mask) says the same about
   each RGBA32 plane, so one board probe serves both: run the RG32 questions of
   section 7 first.
-- RG32I/UI mixed with other targets needs the multi-target shadow of
-  `gc-int64-mixed-targets.md` steps 1 to 7; RGBA32 needs the same shadow, with
-  a plane split on top (`gc-128bit-render-targets.md` "Implementation
-  sequence", step 2, already done inert in `wide_target.rs`). The shadow work
-  is one item, not two; this note does not duplicate it.
-- R32I/UI is the only class of the four with no gap in a mixed draw once the
-  slot-0 blend rule lands, because it stays linear. **But** SINGLE_BUFFER is
-  one switch: an R32 target beside an RG32/RGBA16 one is in a tiled draw, so
-  R32 must then be tiled in the shadow too (`gc-int64-mixed-targets.md` section 2).
+- RG32I/UI and RGBA32I/UI beside other targets are drawn with every target an
+  owned image in place (`gc-int64-mixed-targets.md` section 2;
+  `gc-128bit-render-targets.md` section 4).
+- SINGLE_BUFFER is one switch: every target of such a draw is tiled, R32
+  included.
 - Texture attachment: an R32/RG32 texture is an FBO colour attachment since
   `6c5b004f` (`integer_texture_surface`); `glGenerateMipmap` on them is not
   defined for integer formats, so no render path is needed.
@@ -197,16 +189,14 @@ So the two classes differ in layout, and only the second needs the shadow.
 
 Single-target draw, clear and read-back, all four formats, on the host: the PE
 words `0x14000710` / `0x15000710` (draw), `0x14010f10` / `0x15010f10` (clear),
-UIF32, no saturate, no blend, linear storage for R32, the shadow for RG32,
-renderbuffer and texture attachments complete (`tests/es3_int32_rt_gc.rs`,
+UIF32, no saturate, no blend, owned tiled storage drawn in place, beside other
+targets too, renderbuffer and texture attachments complete (`tests/es3_int32_rt_gc.rs`,
 `docs/es3/int-rt-gc.md`). The GL core's name lists contain them
 (`GC_INTEGER_RT_FORMATS`, `src/vivante/backend.rs:366-369`; `rt_format_drawable`,
 `src/core/backend.rs:577-`). **Not** done, and why:
 
 | Gap | Cause | Owner note |
 |---|---|---|
-| RG32I/UI beside another target | SINGLE_BUFFER tiles every target; shadow serves one target (`draw_one` refusal, `backend.rs:3197-3213`) | `gc-int64-mixed-targets.md` |
-| R32I/UI beside a 64-bit target | same switch: the R32 target needs a shadow too | same |
 | Slot-0 blend with RT0 integer | `PE_ALPHA_CONFIG` from the whole-draw `blend` | `gc-int64-mixed-targets.md` step 5 |
 | Mask words of a `G32R32F` slot | meaning of the four bits unknown | board |
 | UIF32 keeps 32 bits on this core | Mesa's assumption, no record | board |
@@ -219,9 +209,8 @@ renderbuffer and texture attachments complete (`tests/es3_int32_rt_gc.rs`,
    (above 2^24 and negative), drawn and cleared, read back raw. A `0x01000000`
    for `0x01000001` is a 24-bit float path (UIF32 not raw). The RG32 case is
    the probe `gc-128bit-render-targets.md` already specifies, with one plane.
-2. **RG32 tiling and the 64-bit pixel placement** in the shadow
-   (gl_test 44's fault again if wrong). The measured single-target path is
-   `wide_target.rs`'s header; the board record is gl_test 44 only for RGBA16F.
+2. **RG32 tiling and the 64-bit pixel placement** in the owned image
+   (gl_test 44's fault again if wrong; that record is for RGBA16F).
 3. **Colour-mask component bits** of both formats: masks `0x1`, `0x2`, `0x3`,
    `0xf`, each with the masked channels preserved.
 4. **Blend off with `GL_BLEND` on** beside a float target in RT1, once the
@@ -232,8 +221,7 @@ renderbuffer and texture attachments complete (`tests/es3_int32_rt_gc.rs`,
 
 ## Implementation items
 
-Each is one host-tested item unless it says board. The shadow items are the
-two other notes' work; listed for ordering, not to be done twice.
+Each is one host-tested item unless it says board.
 
 1. **Board probe, one gl_test case per class** (R32I, R32UI, RG32I, RG32UI),
    draw and clear, bit-exact against the constants of section 7.1. Files:
@@ -245,33 +233,23 @@ two other notes' work; listed for ordering, not to be done twice.
    `src/vivante/backend_tests.rs` or `tests/es3_int_rt_mrt_gc.rs` (RT0 RGBA8UI or
    R32UI, RT1 RGBA8, `GL_BLEND` on: RT0 no blend enable, RT1 blended). Same step
    as `gc-int64-mixed-targets.md` step 5; do it once.
-3. **Multi-target shadow** (RG32I/UI beside anything, R32 beside a 64-bit
-   target): `gc-int64-mixed-targets.md` steps 1 to 4 and 7, the work of
-   `gc-rt128-shadow` (inert, `src/vivante/wide_target.rs`) and
-   `gc-rt128-hwtargets` (`src/vivante/backend.rs`, `hw_targets`, `mrt_targets`).
-   Files: `src/vivante/wide_target.rs`, `src/vivante/backend.rs` (`wide_target`,
-   `draw_one` refusal at `:3197-3213`, `emit_pe_state`), `src/core/backend.rs` (a CPU
-   view and pitch for every target, `GlesDraw::new`), `src/gl/draw.rs` (fill
-   `targets[]`; plan #361's file, put this edit in its own item),
-   `tests/es3_int_rt_mrt_gc.rs` (the refusal tests turn into draw tests, the two
-   `#[ignore]`d clear tests run), `docs/es3/int-rt-gc.md`. Opt-in until item 1
-   and the mixed-target probe say yes.
+3. History: this item was the multi-target shadow (`wide_target.rs`, deleted
+   since). A draw of several targets renders each owned image in place
+   (`owned_mrt`); nothing is left of it.
 4. **Mask words for `R32F`/`G32R32F` slots**: pin what the code writes for masks
    `0x1`, `0x3`, `0x5`, `0xf` per format with the hypothesis stated; no default
    change. Files: `src/vivante/backend.rs` (`emit_pe_state`, mask block), a test
    in `src/vivante/backend_tests.rs`. Board confirms through item 1's masked
    variant.
-5. **Tests for the clear of R32/RG32 beside another attachment** (R32 beside
-   RGBA8UI now; RG32 beside any after item 3): `glClearBuffer`, `glClear` and a
-   masked clear, the other attachment's pixels surviving. Files:
-   `tests/es3_int_rt_mrt_gc.rs` (new cases, not ignored for R32), or a new
+5. **Tests for the clear of R32/RG32 beside another attachment**:
+   `glClearBuffer`, `glClear` and a masked clear, the other attachment's
+   pixels surviving. Files: `tests/es3_int_rt_mrt_gc.rs` (new cases), or a new
    test file modelled on `tests/es3_int32_rt_gc.rs`.
-6. **CPU blit/copy of a tiled RG32 storage**: pin that `glBlitFramebuffer`,
-   `glCopyTexSubImage2D` and `glReadPixels` of an RG32I/UI attachment see
-   the shadow's untiled bytes after a kick (`kick_pending` then `retire`), by a
-   host test with the stand-in GPU of `tests/es3_int32_rt_gc.rs`. Files: a new
-   test file (never committed); no code unless it fails
-   (`src/vivante/wide_target.rs`, `src/gl/blit.rs`).
+6. **CPU blit/copy of a tiled RG32 image**: pin that `glBlitFramebuffer`,
+   `glCopyTexSubImage2D` and `glReadPixels` of an RG32I/UI attachment see the
+   drawn bytes after a kick, by a host test with the stand-in GPU of
+   `tests/es3_int32_rt_gc.rs`. Files: a new test file; no code unless it fails
+   (`src/gl/blit.rs`).
 7. **Docs after the board**: `docs/es3/int-rt-gc.md` (the 32-bit-channel
    paragraph "for the board to confirm" turns into the record), RC1 and RC2 rows
    of `docs/es3-cts-failures.md`, `docs/es3/backend-caps.md` only if the class

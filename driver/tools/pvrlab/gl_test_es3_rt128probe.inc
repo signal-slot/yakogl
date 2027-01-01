@@ -15,8 +15,8 @@
  *
  * A 16x4 RGBA32UI renderbuffer, a constant colour from a uniform (no
  * immediates), one full-window quad, read back with glReadPixels
- * (GL_RGBA_INTEGER, GL_UNSIGNED_INT) through the back end's two-plane shadow
- * (wide_target.rs: untile and join). Three draws:
+ * (GL_RGBA_INTEGER, GL_UNSIGNED_INT) from the two planes of its owned tiled
+ * storage (src/vivante/owned.rs, read_rect: untile and join). Three draws:
  *
  *   A  (R,G,B,A) = 80000000 ffffffff 01000001 deadbeef  (above 2^24, "negative")
  *   B  (R,G,B,A) = 7fffffff 00000000 ffffff01 12345678
@@ -26,7 +26,7 @@
  * All 64 pixels of each must equal the expected words bit for bit.
  *
  * The library draws RGBA32I/UI colour targets this way by default (the GC
- * back end's two-plane path, src/vivante/wide_target.rs and hw_target_list
+ * back end's two-plane path, src/vivante/owned.rs and hw_target_list
  * in src/vivante/backend.rs), so the case needs no knob: it runs the
  * library as every application gets it. On the other GPUs and in an ES 2.0
  * library it is SKIP by name. Not in the regression set; by number.

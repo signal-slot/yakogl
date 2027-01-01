@@ -238,10 +238,9 @@ R11, 8x for the others.
   On the GC7000UL the 8/16-bit integer targets work (`tests/es3_int_rt_gc.rs`)
   and `R32I/UI`, `RG32I/UI` draw as colour targets on the host back end, as
   renderbuffers and, since `6c5b004f` (`integer_texture_surface` rows), as
-  texture attachments (`tests/es3_int32_rt_gc.rs`, `dafc866c`); `RGBA32I/UI` stays refused by
-  name: the tiled shadow's 16-byte plane split and join, the plane masks and
-  clear words are inert, tested functions (`src/vivante/wide_target.rs`,
-  `docs/notes/gc-128bit-render-targets.md`, `gc-128bit-rt-shader.md`; a
+  texture attachments (`tests/es3_int32_rt_gc.rs`, `dafc866c`); `RGBA32I/UI` is drawn
+  as two `G32R32F` planes of its owned tiled image (`docs/es3/int-rt-gc.md`
+  section 2; `docs/notes/gc-128bit-render-targets.md`, `gc-128bit-rt-shader.md`; a
   64-bit target beside another: `gc-int64-mixed-targets.md`). The fourth
   render target is host-tested (`tests/es3_mrt4_gc.rs`, `53e6189c`), but
   `DRAW_TARGETS` stays 3 for `gpu-vivante` until a board draws four

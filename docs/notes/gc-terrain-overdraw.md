@@ -185,6 +185,10 @@ Further results:
 
 ## How session A confirms or refutes this
 
+History: the `gc_tiled_rt` knob and its tiled shadow are deleted since, so
+the session cannot be run as written. Early depth now follows Mesa's rule on
+owned colour targets without a knob (`src/vivante/backend.rs`, `tiled_ez`).
+
 Session A (`gc-tiled-wire.md:1007`, "Session A: the run sheet") runs terrain from one commit with
 `gc_tiled_rt` off and then on. The knob switches W4 (the tiled shadow with
 its RS tile-in and copy-backs) and W5 (early depth) together. So the session

@@ -54,8 +54,8 @@ a separate register (`:117-123`; section 4).
 
 ## 3. Where it does not apply
 
-- The two tiled paths (`mipmap::tiled_sample`, `backend::tiled_rt_sample`)
-  only take a binding whose base level is 0, so their BASELOD base stays 0.
+- `mipmap::tiled_sample` (a level draw of an owned mip chain) takes only a
+  one-level binding (`mip_levels <= 1`), so its BASELOD base stays 0.
 - A binding sampled from its tiled copy (`tiled_copy::lookup`: a vertex-stage
   or 64-bit-texel texture) has only `mip_levels` levels in the copy. With
   GL_TEXTURE_MAX_LEVEL below the base level the copy has no base level, and

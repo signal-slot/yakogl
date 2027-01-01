@@ -230,11 +230,9 @@ two registers is a clear shader writing both outputs. Two ways:
    serves it. `clear_takes` extends to "the planes of an attachment follow
    its target bit" (bit `n` selects the pair), and `clear_color_mask`
    splits as the colour mask does. One mechanism for clear and draw.
-2. A CPU/shadow clear of the tiled shadow (`wide_target.rs`), as the shadow
-   already holds the pixels; no second variant of the clear shader. That is
-   what `docs/notes/gc-128bit-render-targets.md` ("Implementation sequence"
-   step 2) describes for the shadow's 16-byte split and join, and it covers
-   `glClearBuffer*` for free.
+2. A CPU clear of the tiled shadow the back end then kept (history:
+   `wide_target.rs`, deleted since). It would have covered `glClearBuffer*`
+   with no second variant of the clear shader.
 
 Implemented: neither as written. The clear is a GPU operation, the clear quad
 drawn in two passes, `(R,G,B,A)` then `(B,A,B,A)` into the B,A planes alone,
@@ -279,8 +277,8 @@ PS_OUTPUT_REG tests at `:3689-3808`) and `tests/es3_int_rt_gc.rs`.
 5. **Mask and clear**: `(mask >> 2) & 3` on the plane for each of the 16 user
    masks; a `glClearBuffer` of attachment 1 in a three-attachment framebuffer
    clears planes `1` and its companion and nothing else (`clear_target_mask`);
-   the tiled-shadow 16-byte split and join round trip
-   (`wide_target.rs`, plan #335 gc-rt128-planes).
+   the 16-byte split and join round trip
+   (`tiled_texels::tile_rect_planes` / `untile_rect_planes`).
 6. **End to end on the host back end** (`tests/es3_int_rt_gc.rs`,
    `tests/es3_rgba32_int_rt_gc.rs`): draws into RGBA32I/UI, their register
    words and what is read back.
@@ -301,8 +299,7 @@ All are done; the numbers are kept because code and other notes cite them.
 4. **The back end's target list** (`src/vivante/backend.rs`, `shader.rs`):
    `hw_target_list` with plane tags, the second `PS_OUTPUT_REG` word,
    `RT_COUNT`, output mode, the plane colour mask; tests 2, 4, 5.
-5. **Clear** (section 4): two passes of the clear quad, and the shadow's split
-   and join for a linear storage; test 5.
+5. **Clear** (section 4): two passes of the clear quad; test 5.
 6. **The board probe**: gl_test case 255
    (`docs/notes/gc-128bit-render-targets.md`, "The board probe").
 7. **The flip**: `rt_format_drawable` and `refuse_undrawable_targets` let

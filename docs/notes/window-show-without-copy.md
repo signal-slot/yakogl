@@ -154,9 +154,9 @@ picture stays until the first new frame. What the GPU leaves alone:
 - V3D: the tile store ends at `image_width_pixels` and the job's height
   (`driver/src/v3d/v3d_job.c`).
 - GC7000UL: the pixel engine is scissored to the target. The resolve engine
-  takes only targets that are exact multiples of its 16x4 unit
-  (`src/vivante/tiled_rt.rs`, `spec_of`; `src/vivante/rs_clear.rs`,
-  `aligned`), so it writes no padding.
+  fills a colour target (`src/vivante/backend.rs`, `rs_clear_of`) or resolves
+  a 4x window only when its width is a multiple of 16 and its height of 4,
+  so it writes no padding.
 
 On the X2 the console is a UART, so a ring takes no text off the screen.
 

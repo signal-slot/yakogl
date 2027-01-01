@@ -340,9 +340,9 @@ plus the contract's item 9 (CPU copy of `rb.mem`). Mesa's etnaviv always pairs a
 (`etna_try_rs_blit`, window in source samples) or, for a blit it cannot do, a
 shader; yakogl has no tile status and no shader resolve, and does not need one
 for item 7.
-**Owner.** `src/vivante/**` is #328's (most of it) and `backend.rs` /
+**Owner (history: at the design's writing).** `src/vivante/**` is #328's (most of it) and `backend.rs` /
 `backend_tests.rs` #333's: item `gc-msaa-fbo` waits. #335 holds
-`src/vivante/texture.rs`, `wide_target.rs`, `src/core/backend.rs` and
+`src/vivante/texture.rs`, `wide_target.rs` (deleted since), `src/core/backend.rs` and
 `tests/es3_*gc*.rs`.
 
 ### (c4) Mali (Valhall G610, NanoPC-T6, `src/mali`)
