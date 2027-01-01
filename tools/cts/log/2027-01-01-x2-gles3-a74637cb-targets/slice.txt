@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-x2-gles3-a74637cb-targets: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=x2
+set=gles3
+commit=a74637cb41fcfa23a0cc69acda9a3f5d8b28ed12
+date=2027-01-01
+result=cases
+listed=all
+scope=rows 7-10, 19-21 of tools/cts/imx8mp-gles3-tree.txt (entries 6-9, 18-20), measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL) in place of the Verdin i.MX8MP: fragment_out, fbo.color, fbo.depth, fbo.msaa, fbo.completeness, the fbo.invalidate unbind_blit cases and the other cases of those rows, without src/vivante/wide_target.rs and src/vivante/tiled_rt.rs (issue #24)
