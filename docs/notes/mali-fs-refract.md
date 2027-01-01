@@ -416,7 +416,11 @@ coordinate after the `pow`, as Mesa's tree grafting of `c` does.
   walks only: the shader NIR path compiles the three, byte-equal to their
   references gm2_refrarith_1..3.
 - A coordinate through a refract whose ratio is not a constant, or a
-  `refract` of `vec2` or `vec4`: no reference.
+  `refract` of `vec2` or `vec4`, and an operation beside the look-ups that
+  no coordinate reads. On the old walks only for the three that have a
+  reference, which the shader NIR path compiles byte-equal: the uniform
+  ratio (gm2_refrtex_5), the `vec2` (gm2_refrtex_6) and the operation
+  (gm2_refrtex_7). The `vec4` has no reference.
 - A cube map or a projected look-up beside another: unchanged (the
   `TexCount` of `selection.rs`).
 
