@@ -542,6 +542,15 @@
  *               verdict line a form with the wrong pixels and how many hold
  *               the previous frame's value. Every GPU. Not in the set; by
  *               number (README.md, "Case 273")
+ * 283 parkedjob  jobs parked behind a running one (V3D 4.2, issue #1209): a
+ *               slow render into a mipmapped texture, glGenerateMipmap, a
+ *               render that samples levels 1 to 4, a render to the window
+ *               that samples that one, nothing waiting in between; colours
+ *               change every frame and every window pixel is compared. On
+ *               the V3D 4.2 also the driver's counts of queued TFU chains
+ *               and, with CONFIG_YAKOGL_V3D_SELF_START, of the jobs the
+ *               interrupt started. Every GPU. Not in the set; by number
+ *               (README.md, "Case 283")
  * 274 fetchgang  can several texture fetches share one wait? (PowerVR)
  *               Fragment programs of generated words with five trilinear
  *               fetches and a wait after each, after two, after all five, or
@@ -8936,6 +8945,7 @@ static const char *const case_names[] = {
 	[271] = "prvariants",
 	[272] = "ditrpwide",
 	[273] = "vtxorder",
+	[283] = "parkedjob",
 	[274] = "fetchgang",
 	[275] = "ms3live", [276] = "msmrt", [277] = "imgdepth",
 	[278] = "streams16",
@@ -25513,6 +25523,350 @@ out:
 	return ok ? 0 : -1;
 }
 
+/* ---- case 283: V3D jobs parked behind a running one (parkedjob) ------------
+ *
+ * The V3D's OSAL runs one job and keeps one more, and the TFU jobs queued
+ * behind them, waiting; with CONFIG_YAKOGL_V3D_SELF_START the interrupt starts
+ * what waits (src/osal/v3d_self_start.h). Each frame here makes that certain:
+ *   1. a slow render (a loop a pixel, layers that add zero, then the picture)
+ *      into a 256x256 texture;
+ *   2. glGenerateMipmap of it: a TFU chain queued behind the slow render;
+ *   3. a 64x64 render that samples levels 1 to 4 of the chain, one texel a
+ *      pixel: submitted while the slow render runs, so it is parked;
+ *   4. a render to the window that samples the 64x64 one, read back whole.
+ * Nothing before the read-back waits. The picture is 8x8 cells of one colour,
+ * so every level down to 4 holds the cells' colours; the colours change every
+ * frame, and level 0 alone has a one-texel checkerboard on them. A job that
+ * starts before the one it reads from gives black or the previous frame's
+ * colour, and a draw that reads level 0 gives the checkerboard.
+ *
+ * The layer count is doubled until the slow render takes PJ_MS, far longer
+ * than the CPU needs to submit the rest of the frame.
+ *
+ * The lines and what they mean: README.md, "Case 283". Plain GL, every GPU.
+ * tests/v3d_parked_job_case.rs builds this part (from here to "parkedjob:
+ * end") on the host and runs it on the V3D back end. */
+#define PJ_TEX    256u /* the slow render's side */
+#define PJ_CELL   32u  /* a cell's side in it */
+#define PJ_CELLS  (PJ_TEX / PJ_CELL)
+#define PJ_OUT    64u  /* the second render's side and the window's */
+#define PJ_CHECK  16u  /* the checkerboard of level 0, in bytes */
+#define PJ_WARM   4u   /* frames compared but not counted: a back end lays the chain out in them */
+#define PJ_FRAMES 30u
+#define PJ_MS     20u
+#define PJ_LAYERS_MAX 512u
+
+static const char pj_cells_vs[] =
+	"attribute vec2 a_pos;\n"
+	"attribute vec4 a_col;\n"
+	"varying vec4 v_col;\n"
+	"void main() { v_col = a_col; gl_Position = vec4(a_pos, 0.0, 1.0); }\n";
+static const char pj_cells_fs[] =
+	"precision mediump float;\n"
+	"uniform float u_check;\n"
+	"varying vec4 v_col;\n"
+	"void main() {\n"
+	"float odd = fract((floor(gl_FragCoord.x) + floor(gl_FragCoord.y)) * 0.5);\n"
+	"gl_FragColor = vec4(v_col.rgb + vec3((odd * 4.0 - 1.0) * u_check), 1.0);\n"
+	"}\n";
+static const char pj_tex_vs[] =
+	"attribute vec2 a_pos;\n"
+	"attribute vec2 a_uv;\n"
+	"varying vec2 v_uv;\n"
+	"void main() { v_uv = a_uv; gl_Position = vec4(a_pos, 0.0, 1.0); }\n";
+static const char pj_tex_fs[] =
+	"precision mediump float;\n"
+	"uniform sampler2D u_tex;\n"
+	"varying vec2 v_uv;\n"
+	"void main() { gl_FragColor = texture2D(u_tex, v_uv); }\n";
+
+/* The second render: squares of `size` pixels at (x, y) that show `level` of
+ * the chain one texel a pixel, from cell (cx, cy) on. They cover the target. */
+static const struct pj_square {
+	uint8_t x, y, size, level, cx, cy;
+} pj_squares[] = {
+	{ 0, 0, 32, 1, 3, 2 },	 { 32, 0, 32, 2, 2, 3 },  { 0, 32, 32, 3, 0, 0 },  { 32, 32, 16, 4, 0, 0 },
+	{ 48, 32, 16, 4, 0, 0 }, { 32, 48, 16, 4, 0, 0 }, { 48, 48, 16, 4, 0, 0 },
+};
+#define PJ_SQUARES (sizeof(pj_squares) / sizeof(pj_squares[0]))
+
+/* Channel c (0 red) of cell (cx, cy) in frame f: 32..223, so the checkerboard
+ * never clamps; far from the previous frame's and the neighbours'. */
+static uint32_t pj_value(uint32_t f, uint32_t cx, uint32_t cy, uint32_t c)
+{
+	static const uint8_t step[3][4] = { { 37, 29, 53, 11 }, { 59, 71, 17, 90 }, { 83, 41, 97, 170 } };
+
+	return 32u + (f * step[c][0] + cx * step[c][1] + cy * step[c][2] + step[c][3]) % 192u;
+}
+
+/* The window's pixel (x, y) from the bottom left in frame f, 0xAABBGGRR. */
+static uint32_t pj_want(uint32_t f, uint32_t x, uint32_t y)
+{
+	for (uint32_t i = 0; i < PJ_SQUARES; i++) {
+		const struct pj_square *q = &pj_squares[i];
+		uint32_t cx, cy;
+
+		if (x < q->x || y < q->y || x >= (uint32_t)q->x + q->size || y >= (uint32_t)q->y + q->size)
+			continue;
+		cx = q->cx + ((x - q->x) << q->level) / PJ_CELL;
+		cy = q->cy + ((y - q->y) << q->level) / PJ_CELL;
+		return pj_value(f, cx, cy, 0) | pj_value(f, cx, cy, 1) << 8 | pj_value(f, cx, cy, 2) << 16 |
+		       0xff000000u;
+	}
+	return 0;
+}
+
+static bool pj_near(uint32_t got, uint32_t want)
+{
+	for (uint32_t s = 0; s < 32; s += 8) {
+		const uint32_t g = (got >> s) & 255u, w = (want >> s) & 255u;
+
+		if (g > w + 1u || w > g + 1u)
+			return false;
+	}
+	return true;
+}
+
+/* What the driver counts of the path since its start. */
+struct pj_path {
+	uint32_t queued;       /* TFU chains queued behind a running job */
+	uint32_t started, tfu; /* by the interrupt: parked jobs started, queued TFU jobs run */
+	bool self_start;       /* the image has CONFIG_YAKOGL_V3D_SELF_START */
+};
+
+#if defined(GL_TEST_V3D) && !defined(CONFIG_YAKOGL_GPU_V3D71)
+#define PJ_HAS_PATH true
+/* src/v3d/backend.rs; no C header declares it */
+void v3d_mip_counters(uint32_t *refused, uint32_t *queued, uint32_t *queue_full);
+
+static void pj_path_read(struct pj_path *p)
+{
+	memset(p, 0, sizeof(*p));
+	v3d_mip_counters(NULL, &p->queued, NULL);
+	p->self_start = osal_v3d_self_start_counts(&p->started, &p->tfu);
+}
+#else
+#define PJ_HAS_PATH false
+static void pj_path_read(struct pj_path *p) { memset(p, 0, sizeof(*p)); }
+#endif
+
+struct pj_vertex {
+	float pos[2];
+	uint8_t col[4];
+};
+
+struct pj_gl {
+	GLuint tex[2], fbo[2]; /* the slow render's (mipmapped), the second one's */
+	GLuint slow, cells, show;
+	GLuint full, squares; /* vertex buffers: pos and uv */
+};
+
+/* A draw of `n` vertices (pos, uv) of `vbo` with the sampling program. */
+static void pj_show(const struct pj_gl *g, GLuint tex, GLuint vbo, GLsizei n)
+{
+	const GLuint pos = (GLuint)glGetAttribLocation(g->show, "a_pos");
+	const GLuint uv = (GLuint)glGetAttribLocation(g->show, "a_uv");
+
+	glClear(GL_COLOR_BUFFER_BIT);
+	glUseProgram(g->show);
+	glBindTexture(GL_TEXTURE_2D, tex);
+	glBindBuffer(GL_ARRAY_BUFFER, vbo);
+	glVertexAttribPointer(pos, 2, GL_FLOAT, GL_FALSE, 16, (const void *)0);
+	glVertexAttribPointer(uv, 2, GL_FLOAT, GL_FALSE, 16, (const void *)8);
+	glEnableVertexAttribArray(pos);
+	glEnableVertexAttribArray(uv);
+	glDrawArrays(GL_TRIANGLES, 0, n);
+	glDisableVertexAttribArray(pos);
+	glDisableVertexAttribArray(uv);
+	glBindTexture(GL_TEXTURE_2D, 0);
+}
+
+/* The slow render of frame f into the texture: black but for the last draw. */
+static void pj_slow(const struct pj_gl *g, uint32_t layers, uint32_t f)
+{
+	static struct pj_vertex v[PJ_CELLS * PJ_CELLS * 6u];
+	static const uint8_t corner[6][2] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 0 }, { 1, 1 }, { 0, 1 } };
+	GLuint pos = (GLuint)glGetAttribLocation(g->slow, "a_pos"), col;
+
+	for (uint32_t i = 0; i < PJ_CELLS * PJ_CELLS * 6u; i++) {
+		const uint32_t cx = i / 6u % PJ_CELLS, cy = i / 6u / PJ_CELLS;
+
+		v[i].pos[0] = (float)(cx + corner[i % 6u][0]) * 2.0f / PJ_CELLS - 1.0f;
+		v[i].pos[1] = (float)(cy + corner[i % 6u][1]) * 2.0f / PJ_CELLS - 1.0f;
+		for (uint32_t c = 0; c < 3; c++)
+			v[i].col[c] = (uint8_t)pj_value(f, cx, cy, c);
+		v[i].col[3] = 255;
+	}
+	glBindFramebuffer(GL_FRAMEBUFFER, g->fbo[0]);
+	glViewport(0, 0, PJ_TEX, PJ_TEX);
+	glClear(GL_COLOR_BUFFER_BIT);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_ONE, GL_ONE);
+	glUseProgram(g->slow);
+	glUniform4f(glGetUniformLocation(g->slow, "u_col"), 0.0f, 0.0f, 0.0f, 0.0f);
+	glUniform1f(glGetUniformLocation(g->slow, "u_zero"), 0.0f);
+	glUniform1f(glGetUniformLocation(g->slow, "u_one"), 1.0f);
+	glBindBuffer(GL_ARRAY_BUFFER, g->full);
+	glVertexAttribPointer(pos, 2, GL_FLOAT, GL_FALSE, 16, (const void *)0);
+	glEnableVertexAttribArray(pos);
+	for (uint32_t i = 0; i < layers; i++)
+		glDrawArrays(GL_TRIANGLES, 0, 6);
+	glDisableVertexAttribArray(pos);
+
+	pos = (GLuint)glGetAttribLocation(g->cells, "a_pos");
+	col = (GLuint)glGetAttribLocation(g->cells, "a_col");
+	glUseProgram(g->cells);
+	glUniform1f(glGetUniformLocation(g->cells, "u_check"), (float)PJ_CHECK / 255.0f);
+	glBindBuffer(GL_ARRAY_BUFFER, 0);
+	glVertexAttribPointer(pos, 2, GL_FLOAT, GL_FALSE, sizeof(v[0]), v[0].pos);
+	glVertexAttribPointer(col, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(v[0]), v[0].col);
+	glEnableVertexAttribArray(pos);
+	glEnableVertexAttribArray(col);
+	glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(PJ_CELLS * PJ_CELLS * 6u));
+	glDisableVertexAttribArray(pos);
+	glDisableVertexAttribArray(col);
+	glDisable(GL_BLEND);
+}
+
+static int case_parkedjob(void)
+{
+	static const float full[24] = { -1, -1, 0, 0, 1, -1, 1, 0, 1, 1, 1, 1, -1, -1, 0, 0, 1, 1, 1, 1, -1, 1, 0, 1 };
+	static float sq[PJ_SQUARES * 24u];
+	static uint32_t px[PJ_OUT * PJ_OUT];
+	struct pj_gl g;
+	struct pj_path p0, p1;
+	uint32_t layers = 8, ms = 0, wrong = 0, stale = 0;
+	bool ok;
+
+	memset(&g, 0, sizeof(g));
+	free_all_objects();
+	g.slow = link_program(vor_slow_vs, vor_slow_fs);
+	g.cells = link_program(pj_cells_vs, pj_cells_fs);
+	g.show = link_program(pj_tex_vs, pj_tex_fs);
+	if (!g.slow || !g.cells || !g.show)
+		return -1;
+
+	for (uint32_t i = 0; i < PJ_SQUARES * 6u; i++) {
+		const struct pj_square *q = &pj_squares[i / 6u];
+		const float *c = &full[i % 6u * 4u + 2u]; /* the corner, 0 or 1 */
+
+		sq[i * 4u] = ((float)q->x + c[0] * q->size) * 2.0f / PJ_OUT - 1.0f;
+		sq[i * 4u + 1u] = ((float)q->y + c[1] * q->size) * 2.0f / PJ_OUT - 1.0f;
+		sq[i * 4u + 2u] = (float)q->cx / PJ_CELLS + c[0] * (float)((uint32_t)q->size << q->level) / PJ_TEX;
+		sq[i * 4u + 3u] = (float)q->cy / PJ_CELLS + c[1] * (float)((uint32_t)q->size << q->level) / PJ_TEX;
+	}
+	g.full = upload_vbo(full, sizeof(full));
+	g.squares = upload_vbo(sq, sizeof(sq));
+	glGenTextures(2, g.tex);
+	glGenFramebuffers(2, g.fbo);
+	ok = true;
+	for (int i = 0; i < 2; i++) {
+		const GLsizei side = i ? PJ_OUT : PJ_TEX;
+
+		glBindTexture(GL_TEXTURE_2D, g.tex[i]);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, side, side, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, i ? GL_NEAREST : GL_NEAREST_MIPMAP_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		glBindFramebuffer(GL_FRAMEBUFFER, g.fbo[i]);
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g.tex[i], 0);
+		ok &= glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+	}
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+	ok &= check_gl_error("parkedjob setup");
+	if (!ok) {
+		pr_err("gl_test: parkedjob: the targets could not be set up\n");
+		goto out;
+	}
+
+	/* the layers that make the slow render alone PJ_MS long */
+	for (;;) {
+		uint32_t t0;
+
+		pj_slow(&g, layers, 0);
+		glFinish();
+		t0 = now_ms();
+		pj_slow(&g, layers, 0);
+		glFinish();
+		ms = now_ms() - t0;
+		if (ms >= PJ_MS || layers >= PJ_LAYERS_MAX)
+			break;
+		layers *= 2u;
+	}
+	pr_info("gl_test: parkedjob: slow render: %u layers, %u ms alone\n", (unsigned)layers, (unsigned)ms);
+
+	pj_path_read(&p0);
+	for (uint32_t f = 1; f <= PJ_WARM + PJ_FRAMES; f++) {
+		if (f == PJ_WARM + 1u)
+			pj_path_read(&p0);
+		pj_slow(&g, layers, f);
+		glBindTexture(GL_TEXTURE_2D, g.tex[0]);
+		glGenerateMipmap(GL_TEXTURE_2D);
+		glBindFramebuffer(GL_FRAMEBUFFER, g.fbo[1]);
+		glViewport(0, 0, PJ_OUT, PJ_OUT);
+		pj_show(&g, g.tex[0], g.squares, (GLsizei)(PJ_SQUARES * 6u));
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		pj_show(&g, g.tex[1], g.full, 6);
+		memset(px, 0, sizeof(px));
+		glReadPixels(0, 0, PJ_OUT, PJ_OUT, GL_RGBA, GL_UNSIGNED_BYTE, px);
+		for (uint32_t i = 0; i < PJ_OUT * PJ_OUT; i++) {
+			const uint32_t x = i % PJ_OUT, y = i / PJ_OUT, want = pj_want(f, x, y);
+
+			if (pj_near(px[i], want))
+				continue;
+			if (!wrong)
+				pr_info("gl_test: parkedjob: first wrong: frame %u at (%u,%u) from the bottom left: got 0x%08x want 0x%08x (AABBGGRR), the previous frame's 0x%08x\n",
+					(unsigned)f, (unsigned)x, (unsigned)y, (unsigned)px[i], (unsigned)want,
+					(unsigned)pj_want(f - 1u, x, y));
+			wrong++;
+			stale += pj_near(px[i], pj_want(f - 1u, x, y));
+		}
+	}
+	pj_path_read(&p1);
+	pr_info("gl_test: parkedjob: pixels: %s: %u of %u wrong, %u of them the previous frame's (%u frames)\n",
+		wrong ? "FAIL" : "PASS", (unsigned)wrong, (unsigned)((PJ_WARM + PJ_FRAMES) * PJ_OUT * PJ_OUT),
+		(unsigned)stale, (unsigned)(PJ_WARM + PJ_FRAMES));
+	ok &= !wrong && check_gl_error("parkedjob");
+
+	if (!PJ_HAS_PATH) {
+		pr_info("gl_test: parkedjob: path: no counters on this GPU\n");
+	} else {
+		const uint32_t queued = p1.queued - p0.queued, started = p1.started - p0.started, tfu = p1.tfu - p0.tfu;
+
+		pr_info("gl_test: parkedjob: path: %u frames: %u TFU chains queued behind a running job\n",
+			(unsigned)PJ_FRAMES, (unsigned)queued);
+		if (!p1.self_start) {
+			pr_info("gl_test: parkedjob: path: CONFIG_YAKOGL_V3D_SELF_START off: the CPU's next look starts a parked job\n");
+		} else {
+			/* a pass with the option on says the interrupt did it */
+			const bool used = started >= PJ_FRAMES && tfu >= PJ_FRAMES;
+
+			pr_info("gl_test: parkedjob: path: %s: the interrupt started %u parked jobs and ran %u queued TFU jobs%s\n",
+				used ? "USED" : "FAIL NOT USED", (unsigned)started, (unsigned)tfu,
+				used ? "" : " (one of each a frame expected; the image needs CONFIG_YAKOGL_V3D_TFU=y)");
+			ok &= used;
+		}
+	}
+out:
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glBindBuffer(GL_ARRAY_BUFFER, 0);
+	glDeleteBuffers(1, &g.full);
+	glDeleteBuffers(1, &g.squares);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glDeleteFramebuffers(2, g.fbo);
+	glDeleteTextures(2, g.tex);
+	glUseProgram(0);
+	glDeleteProgram(g.slow);
+	glDeleteProgram(g.cells);
+	glDeleteProgram(g.show);
+	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+	glViewport(0, 0, TW, TH);
+	return ok ? 0 : -1;
+}
+/* ---- parkedjob: end ------------------------------------------------------- */
+
 #ifdef GL_TEST_PVR
 /* ---- case 174: the lost FWCCB command, reproduced (PowerVR) ----------------
  *
@@ -30981,6 +31335,7 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 		if (rc == -3)
 			return -3; /* skipped by name: fewer than 2 vertex texture units */
 		break;
+	case 283: rc = case_parkedjob(); break;
 	case 243: rc = case_divmix(); break;
 	case 245:
 		rc = case_es3mrt4();

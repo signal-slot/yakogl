@@ -953,6 +953,23 @@ void osal_v3d_mem_used(uint32_t *used, uint32_t *high, uint32_t *total)
 		*total = heap * GRANULE;
 }
 
+bool osal_v3d_self_start_counts(uint32_t *started, uint32_t *tfu_ran)
+{
+	uint32_t n_started = 0, n_tfu = 0;
+	bool on = false;
+
+#ifdef CONFIG_YAKOGL_V3D_SELF_START
+	on = true;
+	n_started = ss.isr_started;
+	n_tfu = ss.tfu_ran;
+#endif
+	if (started)
+		*started = n_started;
+	if (tfu_ran)
+		*tfu_ran = n_tfu;
+	return on;
+}
+
 void osal_v3d_diag_print(void)
 {
 	if (diag_baseline.taken)
