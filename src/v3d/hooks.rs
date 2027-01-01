@@ -18,7 +18,7 @@ pub static yakogl_gl_backend_hooks: BackendHooks = BackendHooks {
     narrow_la_texels: hook_narrow_la_texels,
     samples_rendered_depth: hook_samples_rendered_depth,
     defers_depth_storage: crate::v3d::backend::v3d_defers_depth_storage,
-    storage_current: crate::v3d::backend::v3d_storage_current,
+    storage_current: hook_storage_current,
     window_msaa: crate::v3d::backend::msaa_on,
     owned_layout: crate::gl::hooks::owns_no_layout,
     write_texels: crate::gl::hooks::no_texels_written,
@@ -44,6 +44,17 @@ fn hook_samples_rendered_depth(id: u32, w: u32, h: u32) -> bool {
         return crate::v3d::table71::depth_sampled(id, w, h);
     }
     crate::v3d::backend::v3d_depth_sampled(id, w, h)
+}
+
+/// `storage_current`: the table of the build writes level 0 back, the 7.1
+/// one from a target's tiled image (src/v3d/table71tex.rs) or the 4.2 one
+/// from its render image, each nothing while it is not initialised.
+fn hook_storage_current(b: &GlesTextureBind) {
+    #[cfg(feature = "gpu-v3d71")]
+    if crate::v3d::table71::inited() {
+        return crate::v3d::table71::storage_current(b);
+    }
+    crate::v3d::backend::v3d_storage_current(b)
 }
 
 /// `rig_reset`: the V3D has no switch a rig puts back.
