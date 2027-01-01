@@ -277,10 +277,10 @@ drawn by the GPU, the cluster of `examples/slint`, is shown there too through
 it is upright, not mirrored, moving, whole inside the round panel, with red and
 blue not swapped and no torn picture seen, while small text and exact colours
 were not judged and it is not compared pixel by pixel
-(`tools/cts/log/2027-01-01-imx8mn-display-bbe9c628-gpu/`); one whole dEQP-GLES2
-tree is recorded (`python3 -I tools/cts/slices.py state --board imx8mn --set
-gles2` prints its result), and the family rules in
-`tools/cts/imx8mn-gles2-families/` name its not-pass cases. The current
+(`tools/cts/log/2027-01-01-imx8mn-display-bbe9c628-gpu/`); whole dEQP-GLES2
+trees are recorded (`python3 -I tools/cts/slices.py state --board imx8mn --set
+gles2` prints the newest result), and the family rules in
+`tools/cts/imx8mn-gles2-families/` name the not-pass cases. The current
 glmark2-es2 record is two slices from one commit, the whole scene list at
 800x600 (the same command with `--set glmark2`) and, in a separate run that
 sends the frames over the console, every scene's picture looked at by eye; for
