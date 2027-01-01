@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-mp2-gltest-228d5024-tsprobe: one line per arm and boot, read from the console files; Pass = the arm ran to its end
+case	status	value	detail
+gl_test.246.tsprobe arm=0	Pass	-	
+gl_test.246.tsprobe arm=1	Pass	-	
+gl_test.246.tsprobe arm=2	Pass	-	
+gl_test.246.tsprobe arm=3 boot=1	Pass	-	
+gl_test.246.tsprobe arm=3 boot=2	Pass	-	
