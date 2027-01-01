@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-am62p-gltest-484e27be-pr-depth: AM62P partial render of a depth-only frame and from a kept scratch slot (gl_test case 271, arms h and i), with case 217 as the control
+board=am62p
+set=gltest
+commit=484e27be0fc3fc94e2cd13ddc6b5024189aec7bf
+date=2027-01-01
+result=none
