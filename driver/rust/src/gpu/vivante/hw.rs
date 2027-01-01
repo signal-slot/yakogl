@@ -447,6 +447,19 @@ pub struct HwOptions {
     /// both default n). It holds for every later `yd_gc_hw_init`, a
     /// recovery's and a power cycle's included.
     pub rev6203_gating: Rev6203Gating,
+    /// The first of those choices on the i.MX8MP's GC7000UL revision 0x6204,
+    /// which hangs in the same list with the same stall shape (issue #36745):
+    /// [`init_with`] also sets PM_MODULE_CONTROLS bit 22, as NXP's galcore
+    /// does there by the same rule as on 0x6203. A diagnostic, not a known
+    /// fix. It acts only when [`HwOptions::clock_gate_part`] is model 0x7000
+    /// revision 0x6204. Off (the default): the write sequence is what it
+    /// always was.
+    ///
+    /// From C: `yd_gc_rev6204_gpipe_cg_off` (ffi/vivante.rs) in the board
+    /// layer's `gc_board_gpu_powered` (imx8mp/gc_diag_imx8mp.c, Kconfig
+    /// `YAKOGL_IMX8MP_GC_GPIPE_CG_OFF`, default n). It holds for every later
+    /// `yd_gc_hw_init`, a recovery's and a power cycle's included.
+    pub rev6204_gpipe_cg_off: bool,
 }
 
 /// [`HwOptions::rev6203_gating`]'s choices; each holds without the other.
@@ -646,7 +659,9 @@ fn wr_sync(m: &impl Mmio, regs: usize, off: u32, v: u32) {
 /// MODULE_CONTROLS bits (0x004300e0 in all), writes AXI_CONFIG only on older
 /// parts, and does not set the pulse eater's INTERNAL_DFS without gcdDVFS
 /// (it clears bit 16 and sets bit 17 instead). This is the init every board
-/// run since 2026-09-20 has used.
+/// run since 2026-09-20 has used. On the i.MX 8M Nano (0x6203) NXP's driver
+/// 6.4.11.p4 was read to hold 0x00140021 in 0x100 and 0x00430080 in 0x104
+/// while rendering (issue #36961).
 pub fn init(m: &impl Mmio, regs: usize, env: &impl Env) {
     init_with(m, regs, env, HwOptions::default())
 }
@@ -668,6 +683,9 @@ pub fn init_with(m: &impl Mmio, regs: usize, env: &impl Env, opts: HwOptions) {
             if opts.rev6203_gating.module_cg_off {
                 ppc &= !VIVS_PM_POWER_CONTROLS_ENABLE_MODULE_CLOCK_GATING;
             }
+        }
+        if (model, rev) == (DB_IMX8MP.chip_id, DB_IMX8MP.board_revision) && opts.rev6204_gpipe_cg_off {
+            pmc |= VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_GPIPE;
         }
     }
     if opts.sh_eu_cg_off && st_part(m, regs) {

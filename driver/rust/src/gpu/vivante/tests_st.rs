@@ -314,6 +314,7 @@ const OFF: hw::HwOptions = hw::HwOptions {
     sh_eu_cg_off: false,
     clock_gate_part: None,
     rev6203_gating: hw::Rev6203Gating { gpipe_cg_off: false, module_cg_off: false },
+    rev6204_gpipe_cg_off: false,
 };
 const ON: hw::HwOptions = hw::HwOptions { flop_reset: true, ..OFF };
 
