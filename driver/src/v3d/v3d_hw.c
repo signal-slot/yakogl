@@ -374,18 +374,23 @@ void v3d_caches_invalidate(const struct v3d_regs *r)
 	CORE_WR(r, V3D_CTL_0_SLCACTL, V3D_CTL_0_SLCACTL_ALL);
 }
 
-int v3d_caches_clean(const struct v3d_regs *r)
+int v3d_caches_clean_within(const struct v3d_regs *r, uint32_t step_us)
 {
 	/* What the GPU wrote, out to memory for the CPU: the TMU's write
 	 * combiner into the L2T, then the L2T cleaned (mode 2), each waited
 	 * for; Mesa's v3d_flush_caches (v3d_flush_l1td, v3d_flush_l2t). */
 	CORE_WR(r, V3D_CTL_0_L2TCACTL, V3D_CTL_0_L2TCACTL_TMUWCF_SET);
-	if (poll32(r->core + V3D_CTL_0_L2TCACTL, V3D_CTL_0_L2TCACTL_TMUWCF_SET, 0, 100000))
+	if (poll32(r->core + V3D_CTL_0_L2TCACTL, V3D_CTL_0_L2TCACTL_TMUWCF_SET, 0, step_us))
 		return -ETIMEDOUT;
 	CORE_WR(r, V3D_CTL_0_L2TCACTL, V3D_CTL_0_L2TCACTL_L2TFLS_SET | (V3D_CACHE_FLUSH_MODE_CLEAN << V3D_CTL_0_L2TCACTL_L2TFLM_LSB));
-	if (poll32(r->core + V3D_CTL_0_L2TCACTL, V3D_CTL_0_L2TCACTL_L2TFLS_SET, 0, 100000))
+	if (poll32(r->core + V3D_CTL_0_L2TCACTL, V3D_CTL_0_L2TCACTL_L2TFLS_SET, 0, step_us))
 		return -ETIMEDOUT;
 	return 0;
+}
+
+int v3d_caches_clean(const struct v3d_regs *r)
+{
+	return v3d_caches_clean_within(r, 100000);
 }
 
 void v3d_irq_quiesce(const struct v3d_regs *r)
@@ -518,14 +523,8 @@ int v3d_wait_bin(const struct v3d_regs *r, uint32_t timeout_us, struct v3d_stall
 	return wait_bits(r, V3D_CTL_0_INT_STS_INT_FLDONE_SET, timeout_us, stall, ov);
 }
 
-int v3d_tfu_run(const struct v3d_regs *r, const struct v3d_tfu_job *j, uint32_t timeout_us,
-		struct v3d_tfu_status *st)
+int v3d_tfu_start(const struct v3d_regs *r, const struct v3d_tfu_job *j, struct v3d_tfu_status *st)
 {
-	struct v3d_tfu_status none;
-	const uint32_t mmu_bits = V3D_HUB_CTL_INT_STS_INT_MMU_WRV_SET | V3D_HUB_CTL_INT_STS_INT_MMU_PTI_SET | V3D_HUB_CTL_INT_STS_INT_MMU_CAP_SET;
-
-	if (!st)
-		st = &none;
 	*st = (struct v3d_tfu_status){ 0 };
 	/* the 7.1 TFU is elsewhere (0x700) with a register more (IOC): this
 	 * job's 0x400 block is the 4.2 one, so nothing is touched on 7.1 */
@@ -550,8 +549,33 @@ int v3d_tfu_run(const struct v3d_regs *r, const struct v3d_tfu_job *j, uint32_t 
 	HUB_WR(r, V3D_TFU_IOS, j->ios);
 	HUB_WR(r, V3D_TFU_COEF0, j->coef0 & ~V3D_TFU_COEF0_USECOEF_SET);
 	HUB_WR(r, V3D_TFU_ICFG, j->icfg | V3D_TFU_ICFG_IOC_SET);
+	return 0;
+}
 
-	int rc = -ETIMEDOUT;
+int v3d_tfu_end(const struct v3d_regs *r, int rc, struct v3d_tfu_status *st)
+{
+	st->cs_after = HUB_RD(r, V3D_TFU_CS);
+	HUB_WR(r, V3D_HUB_CTL_INT_CLR, V3D_HUB_CTL_INT_STS_INT_TFUC_SET | V3D_HUB_CTL_INT_STS_INT_TFUF_SET);
+	if (rc != 0)
+		return rc; /* TFURST is not used: the caller resets the whole GPU */
+	if (((V3D_TFU_CS_CVTCT_GET(st->cs_after) - V3D_TFU_CS_CVTCT_GET(st->cs_before)) & 0xff) != 1)
+		return -EIO;
+	return 0;
+}
+
+int v3d_tfu_run(const struct v3d_regs *r, const struct v3d_tfu_job *j, uint32_t timeout_us,
+		struct v3d_tfu_status *st)
+{
+	struct v3d_tfu_status none;
+	const uint32_t mmu_bits = V3D_HUB_CTL_INT_STS_INT_MMU_WRV_SET | V3D_HUB_CTL_INT_STS_INT_MMU_PTI_SET | V3D_HUB_CTL_INT_STS_INT_MMU_CAP_SET;
+
+	if (!st)
+		st = &none;
+	int rc = v3d_tfu_start(r, j, st);
+
+	if (rc)
+		return rc; /* -ENOTSUP, -EBUSY: nothing written */
+	rc = -ETIMEDOUT;
 	for (uint32_t t = 0;; t++) {
 		uint32_t sts = HUB_RD(r, V3D_HUB_CTL_INT_STS);
 
@@ -569,12 +593,5 @@ int v3d_tfu_run(const struct v3d_regs *r, const struct v3d_tfu_job *j, uint32_t 
 			break;
 		k_busy_wait(1);
 	}
-	st->cs_after = HUB_RD(r, V3D_TFU_CS);
-	HUB_WR(r, V3D_HUB_CTL_INT_CLR, V3D_HUB_CTL_INT_STS_INT_TFUC_SET | V3D_HUB_CTL_INT_STS_INT_TFUF_SET);
-	if (rc != 0)
-		return rc; /* TFURST is not used: the caller resets the whole GPU */
-	if (rc == 0 &&
-	    ((V3D_TFU_CS_CVTCT_GET(st->cs_after) - V3D_TFU_CS_CVTCT_GET(st->cs_before)) & 0xff) != 1)
-		return -EIO;
-	return rc;
+	return v3d_tfu_end(r, rc, st);
 }

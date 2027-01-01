@@ -91,7 +91,10 @@ struct osal_v3d_job_us {
 	 * V3D_BIN_IRQS). 0: the OSAL waited for FRDONE, so render is the
 	 * render's start (the FLDONE interrupt) to its end within the wait's
 	 * poll. bin is from the bin's submit to the FLDONE interrupt either
-	 * way. */
+	 * way. With CONFIG_YAKOGL_V3D_SELF_START the render's end is an
+	 * interrupt too: always 0, render is the render, and these are the
+	 * times of the last job the OSAL took from the interrupt (they are not
+	 * zeroed when the next job starts). */
 	uint32_t render_late;
 };
 void osal_v3d_last_job_us(struct osal_v3d_job_us *out);
@@ -112,7 +115,10 @@ void osal_v3d_last_completed_job_us(struct osal_v3d_job_us *out);
  * end is the OSAL's look, so the real gap is longer. tfu_jobs and tfu: the TFU
  * jobs run since the previous job completed (glGenerateMipmap) and their
  * time; for a queued TFU job total includes it. Returns the entries written
- * (at most max). */
+ * (at most max). With CONFIG_YAKOGL_V3D_SELF_START every stamp is the
+ * interrupt's: idle is measured when the job starts and is the real gap, and
+ * tfu is the start of each TFU job to its TFUC interrupt
+ * (docs/notes/v3d-jobs-readout.md). */
 #define OSAL_V3D_RECENT_JOBS 16
 struct osal_v3d_recent_job_us {
 	uint32_t fence;

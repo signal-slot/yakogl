@@ -68,7 +68,11 @@ static inline void v3d_frees_drain(struct v3d_frees *f, uint32_t completed, v3d_
 /* The newest completed fence after looking at the job in flight without
  * blocking (zephyr_v3d.c: finish_inflight(true), FRDONE read once). FRDONE
  * has no interrupt, so the OSAL learns that a job completed only when it
- * looks: in wait(), completed() or the next submit. Between a glmark2
+ * looks: in wait(), completed() or the next submit. (With
+ * CONFIG_YAKOGL_V3D_SELF_START the interrupt ends the job, but a fence still
+ * completes only when the thread takes the ended job at such a look,
+ * v3d_self_start.h: the rule here is the same, and a free never goes back
+ * earlier.) Between a glmark2
  * scene's teardown and the next scene's setup nothing looks, and on the Pi
  * 4 the torn-down scene's frees stayed held (31.8 MB after terrain), the
  * next setup allocated around them and refract never found 7.7 MB in one
