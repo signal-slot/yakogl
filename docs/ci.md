@@ -1711,8 +1711,22 @@ check.
   Beside the job-built entries it makes the boards' trees that gate rows
   name (`deps-env.sh --build-image`: the i.MX8M Nano deqp image row's
   `DEQP_STAGE1`), and it fails, so that its machine is not captured, when one
-  is not made. A job that checks builds none of them: its warm check names a
-  missing one in a warning, and the row is a gap.
+  is not made. The captured machine is the new image only on the server that
+  ran the job (issue #33911). A job that checks builds none of these trees:
+  its warm check names a missing one in a warning, and the row is a gap. The
+  one exception is the next point.
+- **Temporary: the full run on main builds the boards' trees itself
+  (2027-01-01).** The nightly and a run started by hand on main mostly land on
+  a server whose image lacks `DEQP_STAGE1`, so the run had a gap and could not
+  be green. Job `check` therefore passes `board-trees` to
+  `.github/actions/gate-env` for these two, which runs the same
+  `deps-env.sh --build-image` before check.sh: nothing when the trees are
+  there, a build of minutes when they are not. The warm check runs before it
+  and may still warn. A failed build leaves the row a gap. Pull-request, push
+  and main-watch runs build no board's tree. This is an emergency workaround,
+  not the cure. It goes (the input, its step and this point) when every gate
+  server's image holds the trees: the image rebuilt with
+  `tools/env/gate-image.sh`, then the per-server warming of issue #33911.
 - **Readers of the run list.** Most push runs end as cancelled, many a day.
   A script that looks for the nightly among the newest runs of `gate.yml`
   asks by event (`fetch_reads_record.py`, `red_main_issue.py`), or the

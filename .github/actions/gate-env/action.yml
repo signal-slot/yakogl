@@ -24,6 +24,9 @@
 #      The image job (warm-check: after) also builds the boards' trees that
 #      gate rows name (`deps-env.sh --build-image`), so that the machine it
 #      leaves to be captured holds them.
+#   3. temporary (board-trees: 'true', gate.yml's full run on main only): the
+#      same `deps-env.sh --build-image` in the job that runs the rows; the
+#      step says why, and when it goes.
 name: the gate's environment
 description: warm check, the job-built dependencies, and the exports to later steps
 
@@ -41,6 +44,13 @@ inputs:
       rows name among them, and the warm check runs last, as the image job
       needs (its purpose is to make the machine warm for the next job).
     default: before
+  board-trees:
+    description: >-
+      Temporary (issue #33911). 'true': build the boards' trees the gate rows
+      name when the machine lacks them, before the rows run. gate.yml's job
+      `check` passes it for the run of every row on main; everywhere else it
+      is 'false' (default) and a missing tree stays a gap.
+    default: 'false'
 
 runs:
   using: composite
@@ -75,6 +85,27 @@ runs:
         [ -d "$deps/hosttools/bin" ] && echo "$deps/hosttools/bin" >> "$GITHUB_PATH"
         for d in /usr/lib/llvm/23/bin /usr/lib/llvm-21/bin; do [ -d "$d" ] && echo "$d" >> "$GITHUB_PATH"; done
         true
+    # TEMPORARY, an emergency workaround (main is red; CLAUDE.md, "No stopgap
+    # fixes"). The image job's machine becomes the new image only on the
+    # server that ran the job (issue #33911), so the full run on main usually
+    # starts on a machine without DEQP_STAGE1, its row is a gap and the run
+    # cannot be green. Until the images hold the trees, that run builds the
+    # missing ones here; a tree that is there is not touched.
+    # It goes, with the input board-trees, when every gate server's image
+    # holds the trees: the image rebuilt with tools/env/gate-image.sh, then
+    # the per-server warming of issue #33911.
+    # The warm check above runs first, so its warning "gate image lacks a
+    # row's tree" still appears in a run that then builds the tree here: it
+    # speaks of the image. Nothing is exported for the trees: check.sh finds
+    # DEQP_STAGE1 at its place in the layout, where this builds it.
+    # A build that fails does not stop the job: the row is then a gap, which
+    # keeps the run red, and every other row still gets its verdict.
+    - name: the boards' trees the gate rows name, when the machine lacks them (temporary, issue 33911; the full run on main)
+      if: inputs.warm-check != 'after' && inputs.board-trees == 'true'
+      shell: bash
+      run: |
+        tools/cts/deps-env.sh --build-image ||
+          echo "::error title=a row's tree was not built::tools/cts/deps-env.sh --build-image failed (its output is above): the gate rows that name the tree are a gap in this run"
     - name: the boards' trees the gate rows name (the image job; deps-env.sh --build-image)
       if: inputs.warm-check == 'after'
       shell: bash
