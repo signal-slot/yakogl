@@ -3946,13 +3946,18 @@ fn frame_submit() -> i32 {
     }
 
     let kick = GcKick { magic: GC_KICK_MAGIC, stream_bytes: f.w.used * 4, stream_gpu: f.cmd.gpu };
+    /* A stream that does not reach the GPU leaves GL_VARYING_COMPONENT_USE
+     * as the kick before it did, not as recorded: unknown, so the next draw
+     * writes it. */
     let Some(submit) = osal::ops().and_then(|o| o.submit) else {
+        g.component_use_marked = true;
         return -1;
     };
     // SAFETY: `kick` is a live GcKick of the size passed.
     let fence = unsafe { submit(&kick as *const GcKick as *const c_void, core::mem::size_of::<GcKick>()) };
     if fence < 0 {
         glog_once!("yakogl/vivante: submit failed ({})", fence as i32);
+        g.component_use_marked = true;
         return -1;
     }
     f.fence = fence;
