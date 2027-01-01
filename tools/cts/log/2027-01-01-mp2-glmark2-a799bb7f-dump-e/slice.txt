@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-mp2-glmark2-a799bb7f-dump-e: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=a799bb7fbc9b40d16e948112a864d43749c995de
+date=2027-01-01
+result=cases
+value=ms
+variant=framedump
+scope=glmark2-es2 default-list scenes 12-22 as tools/cts/mp2-glmark2-dumps.sh numbers them (rows 11-21 counted from 0), one scene a boot at 800x600 on the STM32MP257F-DK's HDMI output, one image a scene, built from a clean worktree of the commit by mp2-glmark2-dumps.sh --src <worktree> build (-DYAKOGL_WERROR=ON -DCONFIG_GLMARK2_SIZE="800x600" -DCONFIG_GLMARK2_FRAME_DUMP=y -DCONFIG_GLMARK2_ARGS="-b <scene>", nothing else changed from the commit's default) and run by mp2-glmark2-dumps.sh run from a checkout of 235be6988. All 11 dumps came back whole at the first run (600 of 600 rows, crc32 and the picture line agree). Each scene is judged twice by eye: the decoded console dump, and a NanoKVM frame of the HDMI output (1920x1080 JPEG, the window its top left 800x600) taken while that dump was sent and the picture stood still. The frame on the screen is two frames older than the dumped one, not one: the dump is read from frame N before its swap, and a swap shows the frame before the one it submits (src/gl/egl.rs), so N-2 is on the screen; fitting the scene's own geometry to both pictures gives 33 ms for pulsar and 33-37 ms for the three buffer scenes at 16.7 ms a frame. Colours of the KVM frames are the capture's: black reads as 16, white as 235, and flat colours follow BT.709 coded, BT.601 decoded; JPEG thins the colour of 1-pixel lines.
