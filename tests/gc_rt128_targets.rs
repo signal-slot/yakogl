@@ -30,9 +30,9 @@ use yakogl::vivante::backend::{
     hw_target_list, hw_target_mask, hw_target_surface, mrt_targets, HwTarget, GC_INTEGER_RT_FORMATS, GC_INT_RT_PLANES,
     GC_MAX_HW_TARGETS,
 };
+use yakogl::vivante::pe_target::{padded, plane_offset, stride};
 use yakogl::vivante::regs::*;
 use yakogl::vivante::shader::ps_target_words;
-use yakogl::vivante::wide_target::{padded, plane_offset, stride};
 
 const W: u32 = 20;
 const H: u32 = 10;

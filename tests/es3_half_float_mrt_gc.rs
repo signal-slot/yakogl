@@ -2,16 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000UL (i.MX8MP): an RGBA16F colour target (GL_EXT_color_buffer_half_float)
 //! alone and beside another draw buffer (plan #360, item gc-mrt16f-test).
-//! `src/vivante/wide_target.rs`, `src/vivante/backend.rs` (`wide_target`,
-//! `draw_one`). Same stand-in OSAL and stream reading as
+//! `src/vivante/backend.rs` (`owned_mrt`, `draw_one`). Same stand-in OSAL and stream reading as
 //! tests/es3_int_rt_mrt_gc.rs.
 //!
 //! What the back end does today, which these tests pin:
 //!
 //! - A colour renderbuffer is one owned TILED resource (`vivante::owned`),
 //!   and the pixel engine renders into it in place: the colour address is the
-//!   storage's, the stride the row padded to 16 pixels, and no byte is tiled
-//!   into or out of a shadow (`vivante::wide_target::counts`).
+//!   storage's, the stride the row padded to 16 pixels.
 //! - An RGBA16F target that is the only hardware target takes
 //!   SINGLE_BUFFER(2). A draw buffer set to GL_NONE beside it leaves one
 //!   hardware target: the same.
@@ -320,11 +318,6 @@ fn single_buffer(w: &[(u32, u32)]) -> u32 {
     (logic & mask) >> mask.trailing_zeros()
 }
 
-/// (bytes tiled into shadows, bytes untiled out of them) since init.
-fn counts() -> (u64, u64) {
-    yakogl::vivante::wide_target::counts()
-}
-
 const FS_ONE: &str = "#version 300 es\nprecision highp float;\nlayout(location = 0) out vec4 o;\nvoid main() { o = vec4(0.25, 0.5, 1.0, 2.0); }\n";
 const FS_TWO: &str = "#version 300 es\nprecision highp float;\nlayout(location = 0) out vec4 o0;\nlayout(location = 1) out vec4 o1;\nvoid main() { o0 = vec4(0.25, 0.5, 1.0, 2.0); o1 = vec4(1.0, 0.0, 0.0, 1.0); }\n";
 
@@ -344,13 +337,11 @@ fn target_addr(w: &[(u32, u32)], rt: u32) -> u64 {
     u64::from(last(w, reg).expect("the target's address"))
 }
 
-/// An RGBA16F draw of `w` x `h` into renderbuffer `rb` alone: in place, and
-/// no byte through a shadow since `before` ([`counts`]).
-fn assert_in_place(ws: &[(u32, u32)], rb: GLuint, (w, h): (u32, u32), before: (u64, u64)) {
+/// An RGBA16F draw of `w` x `h` into renderbuffer `rb` alone: in place.
+fn assert_in_place(ws: &[(u32, u32)], rb: GLuint, (w, h): (u32, u32)) {
     let stride = w.next_multiple_of(16) * 8;
     assert_eq!(last(ws, rnndb("VIVS_PE_COLOR_STRIDE")), Some(stride), "{w}x{h}: the padded row");
     assert_eq!(single_buffer(ws), 2, "{w}x{h}: SINGLE_BUFFER(2)");
-    assert_eq!(counts(), before, "{w}x{h}: no shadow");
     assert_eq!(target_addr(ws, 0), storage(rb), "{w}x{h}: the storage itself");
 }
 
@@ -361,10 +352,9 @@ fn an_rgba16f_target_alone_is_drawn_in_place() {
         on_gc7000(|| {
             let rb = renderbuffer(GL_RGBA16F, w, h);
             framebuffer_with(&[rb], &[GL_COLOR_ATTACHMENT0]);
-            let before = counts();
             let (e, ws) = draw(FS_ONE, w, h);
             assert_eq!(e, GL_NO_ERROR, "{w}x{h}: drawn");
-            assert_in_place(&ws, rb, (w, h), before);
+            assert_in_place(&ws, rb, (w, h));
         });
     }
 }
@@ -378,16 +368,15 @@ fn an_rgba16f_target_beside_a_none_draw_buffer_is_drawn_in_place() {
         let a = renderbuffer(GL_RGBA16F, w, h);
         let b = renderbuffer(GL_RGBA8, w, h);
         framebuffer_with(&[a, b], &[GL_COLOR_ATTACHMENT0, GL_NONE]);
-        let before = counts();
         let (e, ws) = draw(FS_ONE, w, h);
         assert_eq!(e, GL_NO_ERROR, "drawn");
-        assert_in_place(&ws, a, (w, h), before);
+        assert_in_place(&ws, a, (w, h));
     });
 }
 
 /// RGBA16F + RGBA8 as two draw buffers, in either order: the draw is
 /// accepted and renders each target into its own storage (SINGLE_BUFFER(2),
-/// both TILED), with no shadow.
+/// both TILED).
 #[test]
 fn an_rgba16f_target_beside_another_draw_buffer_renders_both_in_place() {
     for (first, second) in [(GL_RGBA16F, GL_RGBA8), (GL_RGBA8, GL_RGBA16F)] {
@@ -396,13 +385,11 @@ fn an_rgba16f_target_beside_another_draw_buffer_renders_both_in_place() {
             let a = renderbuffer(first, w, h);
             let b = renderbuffer(second, w, h);
             framebuffer_with(&[a, b], &[GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT0 + 1]);
-            let before = counts();
             let (e, ws) = draw(FS_TWO, w, h);
             assert_eq!(e, GL_NO_ERROR, "0x{first:x} + 0x{second:x}: accepted, not refused");
             assert_eq!(single_buffer(&ws), 2, "0x{first:x} + 0x{second:x}: SINGLE_BUFFER(2), both tiled");
             assert_eq!(target_addr(&ws, 0), storage(a), "RT0: the first attachment's storage");
             assert_eq!(target_addr(&ws, 1), storage(b), "RT1: the second attachment's storage");
-            assert_eq!(counts(), before, "no shadow");
         });
     }
 }

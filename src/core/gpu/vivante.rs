@@ -41,20 +41,19 @@ pub const GC_MAX_SAMPLERS: usize = 16;
 ///
 /// The 64-bit ones (`GC_INT_RT_64BPP`: RGBA16I/UI, RG32I/UI) are drawn as
 /// RGBA16F is: the PE misplaces 64-bit pixels in a LINEAR target (gl_test
-/// case 44, record `got 0x20000004 want 0x00c2073e`), so a single-target draw
-/// into one renders into a 4x4-tiled shadow (`wide_target.rs`, chosen by
-/// pixel size, not format) with PE_LOGIC_OP SINGLE_BUFFER(2). A draw with
-/// one of them beside other draw buffers, of any pixel size, renders every
-/// target into a shadow of its own (`wide_targets_of` in the back end); when the shadows
-/// cannot serve it, it would keep the linear path (`wide_target.rs`, "Not
-/// covered"), so `draw_one` refuses it.
+/// case 44, record `got 0x20000004 want 0x00c2073e`), so every such target
+/// is an owned 4x4-tiled level (`vivante/owned.rs`) and a draw into one
+/// renders it in place with PE_LOGIC_OP SINGLE_BUFFER(2). A draw with one
+/// of them beside other draw buffers, of any pixel size, renders every
+/// target in place in its owned level (`owned_mrt` in the back end); a draw
+/// with such a target in linear storage is refused by `draw_one`.
 ///
 /// The 128-bit ones ([`GC_INT_RT_PLANES`]: RGBA32I/UI), which the pixel
 /// engine has no format for, are drawn as Mesa's etnaviv draws them: two
-/// 64-bit `G32R32F` planes, two hardware targets, in the two-plane tiled
-/// shadow of `wide_target.rs` (docs/notes/gc-128bit-render-targets.md,
-/// docs/notes/gc-derivate-float-surface.md). A draw the shadows cannot
-/// serve is refused by `draw_one`.
+/// 64-bit `G32R32F` planes, two hardware targets, in the two planes of
+/// the owned level (docs/notes/gc-128bit-render-targets.md,
+/// docs/notes/gc-derivate-float-surface.md). One in linear storage is
+/// refused by `draw_one`.
 pub const GC_INTEGER_RT_FORMATS: u32 = (1u32 << (GLES_SURF_INT_LAST - GLES_SURF_INT_FIRST + 1)) - 1;
 
 #[doc(hidden)]

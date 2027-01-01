@@ -387,8 +387,8 @@ use yakogl_core::gpu::vivante::int_rt_bit;
 
 pub use yakogl_core::gpu::vivante::GC_INT_RT_PLANES;
 
-/// The 64-bit integer surfaces, drawn through the tiled shadow (see
-/// [`GC_INTEGER_RT_FORMATS`]).
+/// The 64-bit integer surfaces, drawn in place in their owned TILED level
+/// (see [`GC_INTEGER_RT_FORMATS`]).
 pub const GC_INT_RT_64BPP: u32 = int_rt_bit(GLES_SURF_RGBA16I)
     | int_rt_bit(GLES_SURF_RGBA16UI)
     | int_rt_bit(GLES_SURF_RG32I)
@@ -541,10 +541,9 @@ fn owned_one(gl: &GlesDraw) -> bool {
 }
 
 /// Why a draw into an owned target cannot render it in place, or `None`
-/// when it can: one colour attachment, or several that all render tiled
-/// ([`owned_mrt`]: each owned level in place, a 128-bit one as its two
-/// planes, each linear one in a tiled shadow of its own), not drawn
-/// bottom-up. A single 128-bit attachment is its two planes, two hardware
+/// when it can: one colour attachment, or several that are all owned
+/// levels ([`owned_mrt`]: each in place, a 128-bit one as its two planes),
+/// not drawn bottom-up. A single 128-bit attachment is its two planes, two hardware
 /// targets, each rendered in place in the owned layout
 /// ([`owned_plane1_offset`]).
 ///
@@ -570,9 +569,7 @@ fn owned_target_refusal(gl: &GlesDraw) -> Option<&'static str> {
         return None;
     }
     if hw_target_list(gl).n != 1 && !owned_one(gl) && owned_mrt(gl).is_none() {
-        return Some(
-            "an owned texture level beside a colour target with no tiled place (no CPU view, or one storage twice)",
-        );
+        return Some("an owned colour target beside one with no tiled place (linear storage, or one storage twice)");
     }
     if negative_stride(gl.flip_y) {
         return Some("an owned texture level drawn bottom-up (a negative stride does not flip a TILED surface)");
@@ -728,9 +725,9 @@ pub fn mrt_targets(gl: &GlesDraw) -> usize {
 /// R,G plane in the attachment's own place, its B,A plane (`plane` 1)
 /// appended after every ordinary target, in the order the 128-bit
 /// attachments appear, so up to eight (docs/notes/gc-128bit-rt-shader.md
-/// sections 3 and 4). Both planes render into the two-plane tiled shadow of
-/// the attachment ([`wide_targets_of`]); `draw_one` refuses a draw the
-/// shadows cannot serve.
+/// sections 3 and 4). Both planes render in place in the attachment's owned
+/// two-plane level ([`owned_plane1_offset`]); `draw_one` refuses a 128-bit
+/// attachment in linear storage.
 pub fn hw_target_list(gl: &GlesDraw) -> HwTargets {
     if one_target(gl) {
         return HwTargets { t: [HwTarget::ZERO; GC_MAX_HW_TARGETS], n: 1 };
@@ -741,7 +738,7 @@ pub fn hw_target_list(gl: &GlesDraw) -> HwTargets {
 /// Is the draw's target list slot 0 alone without walking it? At most one
 /// draw buffer, and no 128-bit colour surface bound there to add its B,A
 /// plane. A draw asks for the list about a dozen times, and
-/// [`wide_targets`] and [`owned_mrt`] have no answer for such a draw.
+/// [`owned_mrt`] has no answer for such a draw.
 fn one_target(gl: &GlesDraw) -> bool {
     gl.num_targets <= 1 && !(gl.target_gpu != 0 && is_128bpp_target(gl.target_format))
 }
@@ -832,25 +829,26 @@ pub fn is_128bpp_target(format: u8) -> bool {
 /// The colour write mask of hardware target `t` from the draw's 4-bit RGBA
 /// mask (bit 0 R .. bit 3 A): unchanged for an ordinary target, the low two
 /// bits for a 128-bit attachment's R,G plane and `(mask >> 2) & 3` for its
-/// B,A plane (etnaviv_blend.c:153-163; `wide_target::plane_masks`).
+/// B,A plane (etnaviv_blend.c:153-163; `pe_target::plane_masks`).
 pub fn hw_target_mask(gl: &GlesDraw, t: HwTarget, mask: u32) -> u32 {
     if !is_128bpp_target(attachment_format(gl, t.slot)) {
         return mask;
     }
-    let (rg, ba) = super::wide_target::plane_masks((mask & 0xf) as u8);
+    let (rg, ba) = super::pe_target::plane_masks((mask & 0xf) as u8);
     u32::from(if t.plane == 0 { rg } else { ba })
 }
 
 /// Hardware target `t`'s bank words: its address, PE_RT_CONFIG stride and
-/// PE format. An ordinary target is its attachment's linear storage, as
-/// before. A 128-bit attachment's plane is a 64-bit `G32R32F` target (its
-/// integers stored as the register's bits under UIF32,
-/// `shader::ps_color_output_mode`) in the two-plane image of
-/// `wide_target.rs`: the B,A plane at `plane_offset` of the padded size,
-/// the stride of an 8-byte tiled row. The base is the attachment's address
-/// until the draw binds the image's shadow (docs/notes/gc-128bit-render-targets.md,
-/// "Implementation sequence" step 1, `bind_targets`); a draw binds it
-/// ([`hw_target_bound`]), and `draw_one` refuses one it cannot bind.
+/// PE format. An ordinary target is its attachment's storage at the
+/// pair-padded linear pitch; a draw of several owned levels takes each
+/// level's own row instead ([`hw_target_bank_surface`]). A 128-bit
+/// attachment's plane is a 64-bit `G32R32F` target (its integers stored as
+/// the register's bits under UIF32, `shader::ps_color_output_mode`): the
+/// B,A plane of an owned level at the same layer of the level's second
+/// plane ([`owned_plane1_offset`]), else at `plane_offset` of the padded
+/// size (`pe_target.rs`, the layout of one level and layer; `draw_one`
+/// refuses that draw), with the stride of an 8-byte tiled row
+/// (docs/notes/gc-128bit-render-targets.md).
 pub fn hw_target_surface(gl: &GlesDraw, t: HwTarget) -> (u64, u32, u32) {
     let (gpu, w, h, format) = if t.slot == 0 {
         (gl.target_gpu, gl.target_w, gl.target_h, gl.target_format)
@@ -864,11 +862,11 @@ pub fn hw_target_surface(gl: &GlesDraw, t: HwTarget) -> (u64, u32, u32) {
     /* an owned level's B,A plane: the same layer of the level's second
      * plane, in place (the stride is the owned layout's 8-byte row too) */
     if let (1, Some(off)) = (t.plane, owned_plane1_offset(gl, t.slot)) {
-        return (gpu + off, super::wide_target::stride(w), GC_PE_FORMAT_G32R32F);
+        return (gpu + off, super::pe_target::stride(w), GC_PE_FORMAT_G32R32F);
     }
-    let (pw, ph) = super::wide_target::padded(w, h);
-    let base = if t.plane == 1 { gpu + super::wide_target::plane_offset(pw, ph) as u64 } else { gpu };
-    (base, super::wide_target::stride(w), GC_PE_FORMAT_G32R32F)
+    let (pw, ph) = super::pe_target::padded(w, h);
+    let base = if t.plane == 1 { gpu + super::pe_target::plane_offset(pw, ph) as u64 } else { gpu };
+    (base, super::pe_target::stride(w), GC_PE_FORMAT_G32R32F)
 }
 
 /// Does this draw select the flat shade model? When a fragment input the
@@ -891,119 +889,21 @@ pub fn msaa_extras(gl: &GlesDraw) -> bool {
     ms_scale(gl) > 1 && (msaa_bits() & 2 != 0 || fbo_draw(gl))
 }
 
-/// Does this draw render into the tiled shadow of its colour target
-/// (`wide_target.rs`)? One hardware target with 64-bit pixels, drawn
-/// straight (not through the 4x scratch, not bottom-up).
-fn wide_target(gl: &GlesDraw) -> bool {
-    !owned_target(gl)
-        && super::wide_target::wanted(gl, hw_target_list(gl).n == 1, !ms_via_scratch(gl) && !negative_stride(gl.flip_y))
-}
-
-/// The colour targets of a draw with more than one hardware target, at
-/// least one of 64-bit or 128-bit pixels, when all of them render into tiled
-/// shadows of their own (`wide_target.rs`, [`wide_target::prepare_targets`]),
-/// one per attachment in hardware order: `t[..n]`, `t[rt]` hardware target
-/// `rt` for every target but a 128-bit attachment's B,A plane, which is
-/// listed after them and shares its attachment's entry ([`hw_target_bound`]).
-///
-/// [`wide_target::prepare_targets`]: super::wide_target::prepare_targets
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct WideTargets {
-    pub t: [super::wide_target::Target; super::wide_target::MAX_TARGETS],
-    pub n: usize,
-}
-
-impl WideTargets {
-    /// The targets, in hardware order.
-    pub fn list(&self) -> &[super::wide_target::Target] {
-        &self.t[..self.n]
-    }
-}
-
-/// [`wide_targets`] with the CPU view of each GL slot's storage asked of
-/// `view`: `(cpu, row pitch in bytes)`, `None` when the slot has none.
-///
-/// Taken when the draw has two to four hardware targets, at least one an
-/// attachment of 8 bytes a pixel (RGBA16F, which RG16F and RGB16F are stored
-/// as, and RGBA16I/UI, RG32I/UI), none of them a 128-bit plane, each with a
-/// CPU view and a storage of its own, drawn straight (not through the 4x
-/// scratch, not bottom-up). The PE writes 64-bit pixels into a LINEAR
-/// surface at the wrong places (gl_test case 44, `wide_target.rs`), and
-/// PE_LOGIC_OP SINGLE_BUFFER switches every target of a draw at once (the
-/// 8-RT bank's RT_CONFIG has no tiled bit), so such a draw must render every
-/// target tiled: the 1-, 2- and 4-byte targets beside the 64-bit one too
-/// (dEQP `fragment_out`: RG32I + R8I + RGB8), each in a shadow of its own
-/// pixel size that the CPU tiles in and untiles as it does the 64-bit one's
-/// (docs/notes/gc-int64-mixed-targets.md).
-///
-/// `None` is what the shadows cannot serve: a target without a CPU view, a
-/// draw through the 4x scratch (a multisampled framebuffer) or bottom-up (a
-/// negative stride), two targets that are one storage. Such a draw keeps the
-/// linear path, and `draw_one` refuses it when it has a 64-bit integer
-/// target.
-pub fn wide_targets_of(gl: &GlesDraw, view: impl Fn(u8) -> Option<(*mut u8, u32)>) -> Option<WideTargets> {
-    use super::wide_target::{wanted_targets, Target, MAX_TARGETS};
-    let hw = hw_target_list(gl);
-    /* an owned level has no linear storage to tile in: [`owned_mrt`] */
-    if owned_any(gl) {
-        return None;
-    }
-    /* one entry per attachment: the B,A planes, listed last, share their
-     * attachment's entry ([`hw_target_bound`]) */
-    let attachments = hw.list().iter().filter(|t| t.plane == 0).count();
-    if hw.n < 2 || attachments > MAX_TARGETS {
-        return None;
-    }
-    let straight = !ms_via_scratch(gl) && !negative_stride(gl.flip_y);
-    let mut out = WideTargets { t: [super::wide_target::target_of(gl); MAX_TARGETS], n: attachments };
-    for (rt, ht) in hw.list()[..attachments].iter().enumerate() {
-        let (gpu, w, h, format) = if ht.slot == 0 {
-            (gl.target_gpu, gl.target_w, gl.target_h, gl.target_format)
-        } else {
-            let a = gl.targets[ht.slot as usize];
-            (a.gpu, a.w, a.h, a.format)
-        };
-        let bpp = gles_surf_bytes_per_pixel(format);
-        let (cpu, pitch) = view(ht.slot)?;
-        out.t[rt] = Target { gpu, cpu, w, h, pitch, bpp };
-    }
-    wanted_targets(out.list(), straight).then_some(out)
-}
-
-/// The draw's targets on the multi-target tiled shadow path
-/// ([`wide_targets_of`] with [`attachment_view`]), or `None` when the draw
-/// keeps the one-target shadow ([`wide_target`]) or the linear path.
-fn wide_targets(gl: &GlesDraw) -> Option<WideTargets> {
-    if one_target(gl) {
-        return None;
-    }
-    wide_targets_of(gl, |slot| attachment_view(gl, slot))
-}
-
-/// Hardware target `rt`'s shadow from what [`wide_target::bind_targets`]
-/// gave the draw's attachments (`bound`, one per [`WideTargets`] entry): its
-/// own entry, or for a 128-bit attachment's B,A plane its attachment's
-/// entry with the plane-1 address (`Bound::plane1`).
-///
-/// [`wide_target::bind_targets`]: super::wide_target::bind_targets
+/// Hardware target `rt`'s place from the draw's attachments (`bound`, one
+/// per attachment in hardware order, [`OwnedMrt::own`]): its own entry, or
+/// for a 128-bit attachment's B,A plane its attachment's entry with the
+/// plane-1 address (`Bound::plane1`).
 pub fn hw_target_bound(
     hw: &HwTargets,
-    bound: &[super::wide_target::Bound; super::wide_target::MAX_TARGETS],
+    bound: &[super::pe_target::Bound; super::pe_target::MAX_TARGETS],
     rt: usize,
-) -> super::wide_target::Bound {
+) -> super::pe_target::Bound {
     let t = hw.t[rt];
     if t.plane == 0 {
         return bound[rt];
     }
     let i = hw.list().iter().position(|o| o.plane == 0 && o.slot == t.slot).unwrap_or(0);
-    super::wide_target::Bound { gpu: bound[i].plane1, ..bound[i] }
-}
-
-/// Does this draw render into tiled shadows, of one 64-bit target
-/// ([`wide_target`]) or of several targets with a 64-bit one among them
-/// ([`wide_targets`])?
-fn wide_any(gl: &GlesDraw) -> bool {
-    wide_target(gl) || wide_targets(gl).is_some() || owned_mrt(gl).is_some()
+    super::pe_target::Bound { gpu: bound[i].plane1, ..bound[i] }
 }
 
 /// Is GL slot `slot` of the draw a level of an owned layout
@@ -1024,72 +924,41 @@ fn owned_any(gl: &GlesDraw) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OwnedMrt {
     /// Attachment `i`'s owned level, rendered TILED in place: its address
-    /// and the 16-padded row of the owned layout (`owned_stride`); `None`
-    /// for a linear attachment, which renders into a tiled shadow.
-    pub own: [Option<super::wide_target::Bound>; super::wide_target::MAX_TARGETS],
-    /// The linear attachments, in hardware order, each with a tiled shadow
-    /// of its own (`wide_target::prepare_targets`).
-    pub shadows: WideTargets,
+    /// and the 16-padded row of the owned layout (`owned_stride`), with the
+    /// B,A plane's address for a 128-bit one.
+    pub own: [super::pe_target::Bound; super::pe_target::MAX_TARGETS],
     pub n: usize,
     /// PE_LOGIC_OP SINGLE_BUFFER of the draw: 3 when a target has pixels of
-    /// 16 bits or fewer, else 2 (`wide_target::single_buffer_of`).
+    /// 16 bits or fewer, else 2 (`pe_target::single_buffer_of`).
     pub single: u32,
 }
 
-impl OwnedMrt {
-    /// Where each attachment renders, as [`wide_target::bind_targets`]
-    /// gives it for a draw of shadows: the owned level itself, or the
-    /// shadow, marked as written by `kick`.
-    ///
-    /// [`wide_target::bind_targets`]: super::wide_target::bind_targets
-    fn bind(&self, kick: u32) -> Option<[super::wide_target::Bound; super::wide_target::MAX_TARGETS]> {
-        let b = super::wide_target::bind_targets(self.shadows.list(), kick)?;
-        let mut out = [super::wide_target::Bound::ZERO; super::wide_target::MAX_TARGETS];
-        let mut k = 0;
-        for (i, o) in out.iter_mut().enumerate().take(self.n) {
-            *o = match self.own[i] {
-                Some(own) => own,
-                None => {
-                    k += 1;
-                    b[k - 1]
-                }
-            };
-        }
-        Some(out)
-    }
-}
-
-/// The targets of a draw of several hardware targets with at least one
-/// owned level among them, or `None` when the draw has one target, no owned
-/// level, or cannot render every target tiled.
+/// The targets of a draw of several hardware targets, every one an owned
+/// level, or `None` when the draw has one target or cannot render every
+/// target tiled in place.
 ///
 /// PE_LOGIC_OP SINGLE_BUFFER is one switch for every target of a draw and
 /// the 8-RT bank's RT_CONFIG has no tiled bit (Mesa's etnaviv gives every
 /// colour buffer of a framebuffer one layout, etnaviv_state.c
 /// `target_linear`), so the PE cannot write an owned level TILED and a
-/// linear partner LINEAR in one draw. Every target renders tiled instead:
-/// an owned level in place at its own address and 16-padded row (the
-/// single-target case's [`owned_stride`]), a linear one (a renderbuffer, a
-/// texture the back end does not own) in a tiled shadow of its own that the
-/// CPU tiles in and untiles back when the kick retires (`wide_target.rs`,
-/// the path of a draw with a 64-bit target among several).
+/// linear partner LINEAR in one draw. Every target is an owned level,
+/// rendered in place at its own address and 16-padded row (the
+/// single-target case's [`owned_stride`]).
 ///
 /// A 128-bit attachment (RGBA32I/UI) is two 64-bit `G32R32F` hardware
 /// targets, as Mesa's etnaviv draws one (`etna_fb_expand_128bit`): its R,G
 /// plane at the attachment's place in the list, its B,A plane after every
 /// ordinary target ([`hw_target_list`]). Both planes share their
-/// attachment's entry ([`hw_target_bound`], as on the shadow path of
-/// [`wide_targets`]): an owned level renders both in place, plane 0 at the
-/// layer's address and plane 1 at the same layer of the level's second
-/// plane ([`owned_plane1_offset`], Mesa's
+/// attachment's entry ([`hw_target_bound`]): plane 0 at the layer's address
+/// and plane 1 at the same layer of the level's second plane
+/// ([`owned_plane1_offset`], Mesa's
 /// `etna_resource_level_second_plane_offset`), each with the 16-padded row
-/// of one 8-byte plane, as the owned single-target case
-/// ([`owned_stride`]); a linear one renders into a two-plane shadow
-/// (`wide_target.rs`).
+/// of one 8-byte plane, as the owned single-target case ([`owned_stride`]).
 ///
-/// `None` (the draw is refused) for a linear attachment without a CPU
-/// view, two targets that are one storage, and a draw through the 4x
-/// scratch or bottom-up.
+/// `None` (the draw is refused, [`owned_target_refusal`]) for a target in
+/// linear storage beside an owned one (an EGLImage's; the GL core answers
+/// GL_FRAMEBUFFER_UNSUPPORTED for it first), two targets that are one
+/// storage, and a draw through the 4x scratch or bottom-up.
 fn owned_mrt(gl: &GlesDraw) -> Option<OwnedMrt> {
     if one_target(gl) {
         return None;
@@ -1099,7 +968,7 @@ fn owned_mrt(gl: &GlesDraw) -> Option<OwnedMrt> {
 
 /// [`owned_mrt`] of any draw.
 fn walk_owned_mrt(gl: &GlesDraw) -> Option<OwnedMrt> {
-    use super::wide_target::{Bound, Target, MAX_TARGETS};
+    use super::pe_target::{Bound, MAX_TARGETS};
     let hw = hw_target_list(gl);
     /* one entry per attachment: the B,A planes, listed last, share their
      * attachment's entry ([`hw_target_bound`]) */
@@ -1110,19 +979,14 @@ fn walk_owned_mrt(gl: &GlesDraw) -> Option<OwnedMrt> {
     if !hw.list().iter().any(|t| slot_owned(gl, t.slot)) {
         return None;
     }
-    let mut out = OwnedMrt {
-        own: [None; MAX_TARGETS],
-        shadows: WideTargets { t: [super::wide_target::target_of(gl); MAX_TARGETS], n: 0 },
-        n: attachments,
-        single: 2,
-    };
+    let mut out = OwnedMrt { own: [Bound::ZERO; MAX_TARGETS], n: attachments, single: 2 };
     let mut seen = [0u64; MAX_TARGETS];
     for (i, ht) in hw.list()[..attachments].iter().enumerate() {
-        let (gpu, w, h, format) = if ht.slot == 0 {
-            (gl.target_gpu, gl.target_w, gl.target_h, gl.target_format)
+        let (gpu, w, format) = if ht.slot == 0 {
+            (gl.target_gpu, gl.target_w, gl.target_format)
         } else {
             let a = gl.targets[ht.slot as usize];
-            (a.gpu, a.w, a.h, a.format)
+            (a.gpu, a.w, a.format)
         };
         if gpu == 0 || seen[..i].contains(&gpu) {
             return None;
@@ -1136,102 +1000,26 @@ fn walk_owned_mrt(gl: &GlesDraw) -> Option<OwnedMrt> {
         if bpp <= 2 {
             out.single = 3;
         }
-        if slot_owned(gl, ht.slot) {
-            if wide {
-                let stride = super::layout::stride(Layout::Tiled, w, 8, true);
-                let plane1 = gpu + owned_plane1_offset(gl, ht.slot)?;
-                out.own[i] = Some(Bound { gpu, plane1, stride });
-            } else {
-                let stride = super::layout::stride(Layout::Tiled, w, bpp, true);
-                out.own[i] = Some(Bound { gpu, plane1: 0, stride });
-            }
-        } else {
-            let (cpu, pitch) = attachment_view(gl, ht.slot)?;
-            let k = out.shadows.n;
-            out.shadows.t[k] = Target { gpu, cpu, w, h, pitch, bpp };
-            out.shadows.n += 1;
+        /* a target in linear storage beside an owned one: the PE cannot
+         * write one TILED and the other LINEAR in one draw */
+        if !slot_owned(gl, ht.slot) {
+            return None;
         }
+        out.own[i] = if wide {
+            let stride = super::layout::stride(Layout::Tiled, w, 8, true);
+            Bound { gpu, plane1: gpu + owned_plane1_offset(gl, ht.slot)?, stride }
+        } else {
+            Bound { gpu, plane1: 0, stride: super::layout::stride(Layout::Tiled, w, bpp, true) }
+        };
     }
     Some(out)
 }
 
-/// The CPU view of GL slot `slot`'s storage and its row pitch in bytes.
-/// Slot 0 is the colour surface (`target_cpu`, `draw_pitch`). A later slot
-/// is `GlesDraw::target_cpus[slot]`, which the GL core fills for each
-/// attachment it hands over (`gl/draw.rs` `resolve_targets`), at the row
-/// pitch `GlesDraw::target_pitches[slot]` names, 0 being the pair-padded
-/// pitch the linear bank surface ([`hw_target_surface`]) assumes. Without it a draw of several targets
-/// with a 64-bit one among them would keep the linear path, where the PE
-/// misplaces the 64-bit pixels (dEQP `fragment_out.array.float.rgba16f_*`,
-/// gc-16f-target). The unit tests may supply views through `test_views`
-/// instead.
-fn attachment_view(gl: &GlesDraw, slot: u8) -> Option<(*mut u8, u32)> {
-    if slot == 0 {
-        if gl.target_cpu.is_null() {
-            return None;
-        }
-        let bpp = gles_surf_bytes_per_pixel(gl.target_format);
-        return Some((gl.target_cpu as *mut u8, crate::backend::draw_pitch(gl) * bpp));
-    }
-    let a = gl.targets[slot as usize];
-    let bpp = gles_surf_bytes_per_pixel(a.format);
-    let pitch = match gl.target_pitches[slot as usize] {
-        0 => target_pitch(a.w, bpp),
-        px => px * bpp,
-    };
-    let cpu = gl.target_cpus[slot as usize] as *mut u8;
-    if !cpu.is_null() {
-        return Some((cpu, pitch));
-    }
-    #[cfg(test)]
-    {
-        test_views::get(a.gpu).map(|cpu| (cpu, pitch))
-    }
-    #[cfg(not(test))]
-    {
-        None
-    }
-}
-
-/// The unit tests' CPU views of attachments 1.., by GPU address, for a
-/// draw built without `GlesDraw::target_cpus` ([`attachment_view`]).
-#[cfg(test)]
-pub(super) mod test_views {
-    use std::sync::Mutex;
-    use std::vec::Vec;
-
-    struct View(u64, *mut u8);
-    // SAFETY: a test's own buffer, touched by the test's own thread only
-    // (the TestGl guard serialises the tests).
-    unsafe impl Send for View {}
-
-    static VIEWS: Mutex<Vec<View>> = Mutex::new(Vec::new());
-
-    /// The CPU view of the storage at `gpu`.
-    pub fn set(gpu: u64, cpu: *mut u8) {
-        let mut v = VIEWS.lock().unwrap_or_else(|e| e.into_inner());
-        v.retain(|w| w.0 != gpu);
-        v.push(View(gpu, cpu));
-    }
-
-    pub fn get(gpu: u64) -> Option<*mut u8> {
-        VIEWS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|w| w.0 == gpu).map(|w| w.1)
-    }
-
-    pub fn clear() {
-        VIEWS.lock().unwrap_or_else(|e| e.into_inner()).clear();
-    }
-}
-
-/// Hardware target `rt`'s bank words ([`hw_target_surface`]), or the tiled
-/// shadow `bound` (the multi-target path, [`wide_targets`]) when it renders
-/// into one: the shadow's address and the stride of its padded rows, in the
-/// target's own PE format.
-pub fn hw_target_bank_surface(
-    gl: &GlesDraw,
-    ht: HwTarget,
-    bound: Option<&super::wide_target::Bound>,
-) -> (u64, u32, u32) {
+/// Hardware target `rt`'s bank words ([`hw_target_surface`]), or the owned
+/// level `bound` of a draw of several owned targets ([`owned_mrt`]): the
+/// level's address and the stride of its padded rows, in the target's own
+/// PE format.
+pub fn hw_target_bank_surface(gl: &GlesDraw, ht: HwTarget, bound: Option<&super::pe_target::Bound>) -> (u64, u32, u32) {
     match bound {
         Some(b) => (b.gpu, b.stride, pe_color_format(attachment_format(gl, ht.slot)).0),
         None => hw_target_surface(gl, ht),
@@ -1347,7 +1135,6 @@ pub(super) fn owned_depth(gl: &GlesDraw) -> Option<OwnedDepth> {
 fn tiled_rt_spec(gl: &GlesDraw, depth_super: bool) -> Option<Spec> {
     if !tiled_rt_on()
         || owned_target(gl)
-        || wide_target(gl)
         || hw_target_list(gl).n != 1
         || ms_via_scratch(gl)
         || negative_stride(gl.flip_y)
@@ -1377,7 +1164,7 @@ pub(super) fn depth_only_tiled(gl: &GlesDraw, depth_super: bool) -> bool {
     tiled_rt_on()
         && gl.target_gpu == 0
         && hw_target_list(gl).n == 1
-        && !wide_any(gl)
+        && owned_mrt(gl).is_none()
         && !ms_via_scratch(gl)
         && ms_scale(gl) == 1
         && (gl.depth_test || depth_super)
@@ -1456,10 +1243,8 @@ fn tiled_ez(d: &GcDraw) -> Option<EarlyZ> {
 /// Does an owned MRT draw ([`owned_mrt`]) take Mesa's early-depth rule as a
 /// single owned target does? Mesa reads the layout of the first bound
 /// colour target only (`etnaviv_state.c:1010-1023`, "Stop after the first
-/// render target"); here that is the first hardware target, and it must be
-/// an owned level, TILED in place. A linear attachment first in the list
-/// (rendered in a tiled shadow of its own) is left at "never" until a board
-/// measurement says otherwise (early-depth-study).
+/// render target"); here that is the first hardware target, an owned
+/// level, TILED in place, as every target of such a draw is.
 ///
 /// The depth surface must be super-tiled as well, as every depth surface
 /// is beside a TILED colour target in Mesa and as a single owned target's
@@ -1468,9 +1253,7 @@ fn tiled_ez(d: &GcDraw) -> Option<EarlyZ> {
 /// row-linear here, a state Mesa never has and no board has run with early
 /// depth, the draw stays at "never".
 fn owned_mrt_ez(gl: &GlesDraw) -> bool {
-    g().depth_layout == Layout::SuperTiled
-        && owned_mrt(gl).is_some()
-        && hw_target_list(gl).list().first().is_some_and(|t| t.plane == 0 && slot_owned(gl, t.slot))
+    g().depth_layout == Layout::SuperTiled && owned_mrt(gl).is_some()
 }
 
 /// The factor each side of this draw's owned depth/stencil image
@@ -1597,7 +1380,7 @@ fn fs_discards(fs: &ShcShader) -> bool {
 }
 
 /// PE_LOGIC_OP's SINGLE_BUFFER field for this draw. 2 for a draw into a
-/// tiled 64-bit shadow (`wide`): Mesa's value for a tiled target of more
+/// tiled colour target (`wide`): Mesa's value for a tiled target of more
 /// than 16 bits a pixel on a SINGLE_BUFFER core (etnaviv_state.c:536-539).
 /// 2 as well with no colour target in any slot and a super-tiled depth surface
 /// ([`depth_only_super`]), as Mesa, whose dummy target is not linear
@@ -2837,7 +2620,7 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
     /* A draw into a tiled shadow takes Mesa's early-depth rule, both halves
      * of it (EARLY_Z, and DISABLE_ZS when nothing is left for the late
      * stage); every other draw is "never" (`draw_ez`). */
-    let trt = if wide_any(gl) || ms_via_scratch(gl) { None } else { trt_takes(gl.target_gpu) };
+    let trt = if owned_mrt(gl).is_some() || ms_via_scratch(gl) { None } else { trt_takes(gl.target_gpu) };
     pe_depth |= match tiled_ez(d) {
         Some(ez) => ez.pe_bits & (GC_PE_DEPTH_EARLY_Z | GC_PE_DEPTH_DISABLE_ZS),
         None => draw_early_z(d.fs.viv.ps_depth_out_reg != SHC_VIV_NO_REG).pe_bits & GC_PE_DEPTH_EARLY_Z,
@@ -3035,23 +2818,14 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
         pe_color |= GC_PE_COLOR_FORMAT_SUPER_TILED | GC_PE_COLOR_FORMAT_SUPER_TILED_NEW;
     }
     c.state(GC_PE_COLOR_FORMAT, pe_color);
-    /* a 64-bit target: its tiled shadow, TILED (no SUPER_TILED bit); a
-     * draw of several 64-bit targets: one shadow each, `bound[rt]` hardware
-     * target rt's ([`wide_targets`]) */
-    let wide_n = wide_targets(gl);
-    /* several targets with an owned level among them: each owned level in
-     * place, each linear one in its shadow ([`owned_mrt`]) */
+    /* several targets, every one an owned level drawn in place, `bound[rt]`
+     * hardware target rt's ([`owned_mrt`]) */
     let owned_n = owned_mrt(gl);
-    let bound = wide_n
-        .and_then(|w| super::wide_target::bind_targets(w.list(), gc_kick_id()))
-        .or_else(|| owned_n.and_then(|o| o.bind(gc_kick_id())));
-    let shadow = if wide_target(gl) { super::wide_target::bind(gl, gc_kick_id()) } else { bound.map(|b| b[0].gpu) };
+    let bound = owned_n.map(|o| o.own);
     let pitch = if ms {
         ms_pitch(gl.target_w, gles_surf_bytes_per_pixel(gl.target_format))
     } else if let Some(b) = bound {
         b[0].stride
-    } else if shadow.is_some() {
-        super::wide_target::stride(gl.target_w)
     } else if trt.is_some() && owned_target(gl) {
         owned_stride(gl)
     } else if trt.is_some() {
@@ -3078,16 +2852,16 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
      * and one blend state for every draw buffer, so each target takes RT0's,
      * the blend factors read with the target's own alpha (`blend_word`).
      * Linear, like RT0 here (no SUPER_TILED: RT_CONFIG has no linear bit),
-     * or, for a draw of several targets with a 64-bit one among them, each
-     * in its own tiled shadow under the draw's one SINGLE_BUFFER value
-     * ([`wide_targets`]); the stride is the shadow's row as it is, as Mesa
-     * gives RT_CONFIG `level->stride` (etnaviv_state.c:329-330).
+     * or, for a draw of several owned levels, each TILED in place under the
+     * draw's one SINGLE_BUFFER value ([`owned_mrt`]); the stride is the
+     * level's row as it is, as Mesa gives RT_CONFIG `level->stride`
+     * (etnaviv_state.c:329-330).
      * RT_COUNT (PS_CONTROL, shader.rs) is what enables them; nothing is
      * written for a single-target draw. A slot with no target (`gpu` 0) is
      * skipped and the slots after it move down ([`hw_target_list`]); the
      * colour mask is still the GL slot's, since glClearBuffer names draw
      * buffers, and a 128-bit attachment's plane takes its half of it
-     * ([`hw_target_mask`]), its B,A plane in its attachment's shadow
+     * ([`hw_target_mask`]), its B,A plane in its attachment's second plane
      * ([`hw_target_bound`]). A clear of a 128-bit attachment is two passes,
      * one a plane ([`emit_clear`], `GcDraw::clear_planes`). */
     let hw = hw_target_list(gl);
@@ -3138,8 +2912,6 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
         g().no_colour.gpu as u32
     } else if ms_via_scratch(gl) {
         g().ms_dest_scratch as u32
-    } else if let Some(gpu) = shadow {
-        gpu as u32
     } else if let Some(gpu) = trt {
         gpu as u32
     } else if upward {
@@ -3154,15 +2926,11 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
 
     c.state(GC_PE_STENCIL_CONFIG_EXT, pe_stencil_ref_back(ref_back));
     /* SINGLE_BUFFER(1) is what a linear colour surface needs; the 4x
-     * scratch, a tiled shadow, an owned target and a super-tiled depth
-     * surface with no colour target need another ([`single_buffer`]). A draw of several shadows
-     * with a 16-bit-or-narrower target among them takes Mesa's 3
-     * (`wide_target::single_buffer_of`). */
-    let single = match (&wide_n, &bound) {
-        (Some(w), Some(_)) => super::wide_target::single_buffer_of(w.list()),
-        (None, Some(_)) if owned_n.is_some() => owned_n.map_or(2, |o| o.single),
-        _ => single_buffer(gl, shadow.is_some() || trt.is_some()),
-    };
+     * scratch, an owned target and a super-tiled depth surface with no
+     * colour target need another ([`single_buffer`]). A draw of several
+     * owned levels with a 16-bit-or-narrower target among them takes
+     * Mesa's 3 ([`OwnedMrt::single`]). */
+    let single = owned_n.map_or_else(|| single_buffer(gl, trt.is_some()), |o| o.single);
     let unk24 = if msaa_extras(gl) { pe_logic_op_unk24(5) } else { 0 };
     c.state(
         GC_PE_LOGIC_OP,
@@ -3492,12 +3260,11 @@ fn raster_key(k: &mut dedup::Key, d: &GcDraw) -> bool {
     true
 }
 
-/// `emit_pe_state`'s inputs. None for a draw into a 64-bit target's tiled
-/// shadow: its writer also marks the shadow as used by the open kick
-/// (`wide_target::bind`), so it runs every time.
+/// `emit_pe_state`'s inputs. None for a draw of several owned targets
+/// ([`owned_mrt`]), whose bank words the key does not hold.
 fn pe_key(k: &mut dedup::Key, d: &GcDraw, depth_stride: u32, depth_addr: u32) -> bool {
     let gl = d.gl;
-    if wide_any(gl) {
+    if owned_mrt(gl).is_some() {
         return false;
     }
     /* the early-Z rule's inputs (emit_pe_state): the program's, and whether
@@ -3594,8 +3361,7 @@ fn pe_key(k: &mut dedup::Key, d: &GcDraw, depth_stride: u32, depth_addr: u32) ->
         depth_stride,
         depth_addr,
         single_buffer(gl, trt.is_some()),
-        /* an owned 128-bit target is drawn in place, not through a shadow
-         * (which `wide_any` keeps out of the cache): its B,A plane's address
+        /* an owned 128-bit target is drawn in place: its B,A plane's address
          * follows the level's layers, and its clear is two passes, one a plane */
         u32::from_le_bytes([gl.target_tiled, d.clear_planes, 0, 0]),
         l0,
@@ -4314,7 +4080,7 @@ fn rs_fill_rgb(format: u8, rgb: [f32; 3]) -> u32 {
 }
 
 fn rs_clear_of(gl: &GlesDraw, ds: (u32, u32, u32)) -> Option<rs_clear::Clear> {
-    if gl.scissor || ms_via_scratch(gl) || wide_any(gl) {
+    if gl.scissor || ms_via_scratch(gl) || owned_mrt(gl).is_some() {
         return None;
     }
     let colour = if gl.do_clear {
@@ -4703,7 +4469,6 @@ pub extern "C" fn gc_shutdown() {
             osal::gpu_free(&mut f.extra);
         }
     }
-    super::wide_target::release_all();
     tiled_rt::release_all();
     super::ds_cache::release_all();
     if !g.clear_vs_code.impl_.is_null() {
@@ -5264,19 +5029,15 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
     /* An integer surface this back end does not draw
      * ([`GC_INTEGER_RT_FORMATS`]); the GL core refuses it by name before it
      * gets here (`backend::rt_format_drawable`), and this is the back end's
-     * own word. A 128-bit one (RGBA32I/UI) is two planes in a tiled shadow
-     * ([`wide_targets`]) and is refused when the shadows cannot serve it,
-     * as a 64-bit one beside others is. A 64-bit integer target ([`GC_INT_RT_64BPP`]) beside another
-     * draw buffer, 64-bit or narrower (RG32I + R8I + RGB8), is drawn when
-     * every target of the draw renders into a tiled shadow of its own
-     * ([`wide_targets`]). What the shadows cannot serve stays refused: a
-     * target the GL core gave no CPU view of (the shadow is tiled in and
-     * written back on the CPU), a draw bottom-up with a negative stride or
-     * through the 4x scratch of a multisampled framebuffer, two targets
-     * that are one storage. Such a draw would keep the linear path, where
-     * the PE misplaces 64-bit pixels (gl_test case 44, `wide_target.rs`
-     * "Not covered"): refused instead of storing garbage. */
-    let multi_wide = n > 1 && (wide_targets(gl).is_some() || owned_mrt(gl).is_some());
+     * own word. A 128-bit one (RGBA32I/UI) is the two planes of an owned
+     * level, alone or beside other owned levels ([`owned_mrt`]). A 64-bit
+     * integer target ([`GC_INT_RT_64BPP`]) beside another draw buffer,
+     * 64-bit or narrower (RG32I + R8I + RGB8), is drawn when every target
+     * of the draw is an owned level ([`owned_mrt`]). What that cannot serve
+     * stays refused: a draw bottom-up with a negative stride or through the
+     * 4x scratch of a multisampled framebuffer, two targets that are one
+     * storage. */
+    let multi_wide = n > 1 && owned_mrt(gl).is_some();
     if hw.list().iter().any(|&HwTarget { slot: s, .. }| {
         let (gpu, f) = if s == 0 {
             (gl.target_gpu, gl.target_format)
@@ -5291,6 +5052,25 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
             || (n > 1 && !multi_wide && GC_INT_RT_64BPP & bit != 0)
             || (!multi_wide && !owned_target(gl) && GC_INT_RT_PLANES & bit != 0)
     }) {
+        return -crate::util::ENOTSUP;
+    }
+    /* A colour target of 64 bits a pixel or more in linear storage (an
+     * RGBA16F, RGBA16I/UI, RG32I/UI or RGBA32I/UI surface the back end does
+     * not own): the PE writes 64-bit pixels into a LINEAR surface at the
+     * wrong places (gl_test case 44: it moves 16-byte pixel pairs inside a
+     * row), and Mesa never renders one (its render targets are tiled).
+     * The GL core allocates every such texture and renderbuffer as an owned
+     * TILED level (`hooks::owned_layout`), so only a back end's own caller
+     * gets here; refused by name instead of storing garbage. */
+    if hw.list().iter().any(|&HwTarget { slot: s, .. }| {
+        let (gpu, f) = if s == 0 {
+            (gl.target_gpu, gl.target_format)
+        } else {
+            (gl.targets[s as usize].gpu, gl.targets[s as usize].format)
+        };
+        gpu != 0 && !slot_owned(gl, s) && gles_surf_bytes_per_pixel(f) >= 8
+    }) {
+        glog_once!("yakogl/vivante: draw refused: a colour target of 64 bits a pixel or more in linear storage (the pixel engine misplaces such pixels in a LINEAR surface)");
         return -crate::util::ENOTSUP;
     }
     let ms = ms_scale(gl);
@@ -5398,40 +5178,6 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
     }
 
     clock.lap(Step::BackRest);
-    /* A 64-bit colour target is rendered into its tiled shadow
-     * (wide_target.rs), made current now: the PE writes 64-bit pixels into a
-     * LINEAR surface at the wrong places (#6), so without the shadow the
-     * draw is refused. A draw of several targets with a 64-bit one among
-     * them takes one shadow each ([`wide_targets`]), none pushing out
-     * another.
-     *
-     * A narrower target of such a draw has its newest pixels in its shadow
-     * until its kick retires, and its storage is used in place by every
-     * other draw (sampled by the texture unit, rendered into linear), which
-     * nothing announces as the readers of a 64-bit storage are. So a draw
-     * that does not render into that shadow lets the kicks complete first,
-     * which writes it back (`wide_target::narrow_newer`); and so does a
-     * draw about to tile such a storage into its shadow, since a linear
-     * draw into it may still be in a kick (`wide_target::narrow_due`). */
-    /* a draw of several targets with an owned level among them: the linear
-     * ones take a shadow each in the same way ([`owned_mrt`]) */
-    let wide_n = wide_targets(gl).or_else(|| owned_mrt(gl).map(|o| o.shadows));
-    let own = wide_n.as_ref().map_or(&[][..], |w| w.list());
-    if (super::wide_target::narrow_newer(own) || super::wide_target::narrow_due(own)) && finish() != 0 {
-        return -1;
-    }
-    if wide_target(gl) || wide_n.is_some() {
-        let rc = match wide_n {
-            Some(w) => super::wide_target::prepare_targets(w.list(), finish),
-            None => super::wide_target::prepare(gl, finish),
-        };
-        if rc != 0 {
-            return -ENOMEM;
-        }
-        if gl.depth_test || gl.stencil || gl.do_clear_depth || gl.do_clear_stencil {
-            glog_once!("yakogl/vivante: a draw into a tiled 64-bit target uses depth or stencil: their surface's layout in that mode is unmeasured (wide_target.rs)");
-        }
-    }
     clock.lap(Step::BackTextures);
 
     /* A stream with no room left, an arena that cannot take this draw's
@@ -5956,7 +5702,6 @@ pub(super) fn finish() -> i32 {
             return rc;
         }
     }
-    retire_wide_targets();
     0
 }
 
@@ -5982,14 +5727,12 @@ pub extern "C" fn gc_finish_previous() -> i32 {
     let newest = g.frames[(g.cur + GC_FRAMES - 1) % GC_FRAMES].fence;
     let prev = core::mem::replace(&mut g.swap_fence, newest);
 
-    let rc = if prev <= 0 || completed_fence() >= prev {
+    if prev <= 0 || completed_fence() >= prev {
         0
     } else {
         g.waits += 1;
         wait_fence(prev)
-    };
-    retire_wide_targets();
-    rc
+    }
 }
 
 /// The kick being recorded: the id the frame now open will be submitted
@@ -6013,9 +5756,8 @@ pub extern "C" fn gc_kick_pending(kick_id: u32) -> bool {
 
 /// [`gc_kick_pending`] for Rust callers, which hand it on as a closure-free `Fn`.
 pub(super) fn kick_pending_retired(kick_id: u32) -> bool {
-    /* whoever learns that a kick completed may read what it rendered: the
-     * 64-bit targets it rendered are back in their storage first */
-    retire_wide_targets();
+    /* nothing is written back when a kick completes any more: a colour
+     * target is drawn in place in its own storage */
     kick_pending(kick_id)
 }
 
@@ -6059,16 +5801,9 @@ fn kick_pending(kick_id: u32) -> bool {
     false /* too old to still be in flight */
 }
 
-/// Write every 64-bit target whose rendering kicks have completed back into
-/// its linear storage (`wide_target.rs`).
-fn retire_wide_targets() {
-    super::wide_target::retire(kick_pending);
-}
-
-/// The GL core drops the storage `[base, base + bytes)`: the tiled shadow of
-/// a 64-bit target in it goes too (`wide_target.rs`).
+/// The GL core drops the storage `[base, base + bytes)`: what the back end
+/// keeps by its address goes too.
 pub extern "C" fn gc_texture_released(base: u64, bytes: u64) {
-    super::wide_target::released(base, bytes);
     tiled_rt_released(base, bytes);
     /* and the kept samples of a 4x target in it (msaa_fbo.rs) */
     super::msaa_fbo::released(base, bytes);
@@ -6153,7 +5888,6 @@ pub static yakogl_backend_vivante: YakoglBackend = YakoglBackend {
     kick_pending: Some(gc_kick_pending),
     heap_base: Some(gc_heap_base),
     counters: Some(gc_counters),
-    /* the tiled shadow of a 64-bit colour target (wide_target.rs) */
     texture_released: Some(gc_texture_released),
     /* depth/stencil stay in the GL core's hands across a swap */
     surface_swapped: None,

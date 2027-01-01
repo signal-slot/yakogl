@@ -484,11 +484,6 @@ fn last(w: &[(u32, u32)], reg: u32) -> Option<u32> {
     w.iter().rev().find(|(r, _)| *r == reg).map(|(_, v)| *v)
 }
 
-/// Bytes untiled out of shadows since init.
-fn untiled() -> u64 {
-    yakogl::vivante::wide_target::counts().1
-}
-
 /// The whole `w` x `h` target read back as GL_RGBA_INTEGER, the one integer
 /// read format ES 3.0 always takes, as INT or UNSIGNED_INT.
 fn read(t: &Int32, w: u32, h: u32) -> Vec<u32> {
@@ -520,7 +515,7 @@ fn storage(rb: GLuint) -> u64 {
 /// saturate, no blend, and the surface: the storage itself, TILED
 /// (SINGLE_BUFFER(2)) at the row padded to 16 pixels, with no byte copied out
 /// of a shadow (`copied_back`).
-fn assert_words(t: &Int32, is_clear: bool, ws: &[(u32, u32)], rb: GLuint, w: u32, copied_back: u64) {
+fn assert_words(t: &Int32, is_clear: bool, ws: &[(u32, u32)], rb: GLuint, w: u32) {
     let name = t.name();
     let color = last(ws, GC_PE_COLOR_FORMAT).unwrap_or_else(|| panic!("{name}: nothing reached the PE"));
     let field = |mask: &str, v: u32| (v << rnndb(mask).trailing_zeros()) & rnndb(mask);
@@ -550,7 +545,6 @@ fn assert_words(t: &Int32, is_clear: bool, ws: &[(u32, u32)], rb: GLuint, w: u32
     assert_eq!(single, 2, "{name}: SINGLE_BUFFER(2), tiled");
     assert_eq!(stride, w.next_multiple_of(16) * t.bytes(), "{name} {w}: the padded row");
     assert_eq!(u64::from(addr), storage(rb), "{name}: the storage itself");
-    assert_eq!(copied_back, 0, "{name}: no shadow");
 }
 
 /// Tile-aligned, and a size that pads both the 4x4 tile and the shadow's
@@ -653,10 +647,9 @@ fn a_draw_into_each_emits_its_words_and_reads_back_bit_exact() {
                 assert_eq!(framebuffer(rb), GL_FRAMEBUFFER_COMPLETE);
                 let c = t.colour();
                 with_platform(|p| p.model = Some((w, h, t.bytes(), t.pixel(c))));
-                let untiled0 = untiled();
                 let (e, ws) = draw(&t.fs(), w, h);
                 assert_eq!(e, GL_NO_ERROR, "{} {w}x{h}: drawn", t.name());
-                assert_words(t, false, &ws, rb, w, untiled() - untiled0);
+                assert_words(t, false, &ws, rb, w);
                 assert_read_back(t, w, h, c);
             });
         }
@@ -681,10 +674,9 @@ fn a_clear_of_each_emits_its_words_and_reads_back_bit_exact() {
                     let rb = renderbuffer(t.internal, w, h);
                     assert_eq!(framebuffer(rb), GL_FRAMEBUFFER_COMPLETE);
                     with_platform(|p| p.model = Some((w, h, t.bytes(), t.pixel(c))));
-                    let untiled0 = untiled();
                     let (e, ws) = clear(t, c);
                     assert_eq!(e, GL_NO_ERROR, "{name} {w}x{h}: glClearBuffer");
-                    assert_words(t, true, &ws, rb, w, untiled() - untiled0);
+                    assert_words(t, true, &ws, rb, w);
                     let ps: Vec<u32> = ws
                         .iter()
                         .filter(|(r, _)| (GC_SH_HALTI5_UNIFORMS_PS..GC_SH_HALTI5_UNIFORMS_PS + 0x2000).contains(r))
@@ -712,10 +704,7 @@ fn a_draw_that_stores_nothing_keeps_the_cleared_colour() {
             with_platform(|p| p.model = Some((w, h, t.bytes(), t.pixel(c))));
             assert_eq!(clear(t, c).0, GL_NO_ERROR);
             with_platform(|p| p.model = None);
-            let tiled0 = yakogl::vivante::wide_target::counts().0;
             assert_eq!(draw(&t.fs(), w, h).0, GL_NO_ERROR);
-            let tiled_in = yakogl::vivante::wide_target::counts().0 - tiled0;
-            assert_eq!(tiled_in, 0, "{}: nothing tiled into a shadow", t.name());
             assert_read_back(t, w, h, c);
         });
     }

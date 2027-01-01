@@ -506,7 +506,7 @@ struct gles_draw {
 	 * FBO's colour buffer, or the default surface), NULL when the storage
 	 * has none or there is no colour target: for a backend that renders
 	 * into a copy of its own and writes it back on the CPU (the GC7000's
-	 * 64-bit targets, src/vivante/wide_target.rs). */
+	 * padded 4x resolve, src/vivante/msaa_fbo.rs). */
 	void    *target_cpu;
 	/* Depth the depth plane of depth_id takes before this draw, or NULL.
 	 * The CPU wrote the R32F texels of the depth texture at the depth
@@ -585,8 +585,8 @@ struct gles_draw {
 	 * the pair-padded tex_pitch(targets[k].w), as target_pitch is for the
 	 * frame's own target ([0] is target_pitch); 0: the packed pitch, which
 	 * every attachment the linear 8-RT bank draws has. For the back end
-	 * that reads a target through target_cpus (the GC7000's tiled
-	 * shadows). After target_cpus. */
+	 * that reads a target through target_cpus (none today). After
+	 * target_cpus. */
 	uint32_t target_pitches[GLES_MAX_TARGETS];
 	/* For each targets[k] that target_tiled names: the layers of the
 	 * attached level of its texture (1 for a 2D texture, 6 for a cube, the
