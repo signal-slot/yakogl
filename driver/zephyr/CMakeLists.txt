@@ -233,6 +233,11 @@ if(CONFIG_YAKOGL_DRV_DISPLAY_RUST OR CONFIG_YAKOGL_DRV_GPU_PVR_RUST OR CONFIG_YA
   if(CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES)
     list(APPEND _yd_features pvr-kick-times)
   endif()
+  # A render kick waits on the GPU for the transfer-queue mipmap chain
+  # before it: gpu::pvr::render::submit reads the kick's tq_after.
+  if(CONFIG_YAKOGL_DRV_GPU_PVR_TQ_FENCE)
+    list(APPEND _yd_features pvr-tq-fence)
+  endif()
   if(CONFIG_YAKOGL_DRV_GPU_PVR_GROW_SCENE)
     list(APPEND _yd_features pvr-grow-scene)
   endif()

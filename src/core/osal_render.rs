@@ -168,10 +168,19 @@ pub struct PvrRenderKick {
     /// while the context lives (`gl::context::current_id`; 0: none named).
     /// The driver keeps it beside the kick's post time, and its HWPerf drain
     /// prints it on each kick line, so the GPU time splits by context. It
-    /// fills what was padding before `geom`: the size stays 352.
+    /// fills what was padding before `geom`: no offset moved.
     pub ctx: u32,
     pub geom: PvrRenderGeomRegs,
     pub frag: PvrRenderFragRegs,
     /// The partial-render block (zero today: nothing fills or reads it).
     pub frag_pr: PvrRenderFragPr,
+    /// The transfer queue's fence the kick's FRAGMENT commands wait for on
+    /// the GPU (0: none): the last blit of the newest mipmap chain queued
+    /// before the kick ([`crate::osal::OsalPvrTqChain`]'s `fence`). The
+    /// driver tests it with a FENCE; the CPU does not wait. Filled with the
+    /// feature `pvr-tq-fence` only.
+    pub tq_after: u32,
+    /// Not 0: the kick's GEOMETRY waits for `tq_after` too (a vertex shader
+    /// of the kick samples a chain still on the transfer queue).
+    pub tq_geom: u32,
 }

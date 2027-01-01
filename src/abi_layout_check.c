@@ -124,7 +124,7 @@ _Static_assert(offsetof(struct pvr_render_frag_pr, eot_pds_data) == 80, "struct 
 _Static_assert(offsetof(struct pvr_render_frag_pr, eot_pds_data_bytes) == 84, "struct pvr_render_frag_pr.eot_pds_data_bytes");
 _Static_assert(offsetof(struct pvr_render_frag_pr, pds_pr_bgnd) == 88, "struct pvr_render_frag_pr.pds_pr_bgnd");
 _Static_assert(offsetof(struct pvr_render_frag_pr, isp_zlsctl) == 112, "struct pvr_render_frag_pr.isp_zlsctl");
-_Static_assert(sizeof(struct pvr_render_kick) == 352, "struct pvr_render_kick");
+_Static_assert(sizeof(struct pvr_render_kick) == 360, "struct pvr_render_kick");
 _Static_assert(offsetof(struct pvr_render_kick, width) == 0, "struct pvr_render_kick.width");
 _Static_assert(offsetof(struct pvr_render_kick, height) == 4, "struct pvr_render_kick.height");
 _Static_assert(offsetof(struct pvr_render_kick, samples) == 8, "struct pvr_render_kick.samples");
@@ -132,6 +132,8 @@ _Static_assert(offsetof(struct pvr_render_kick, ctx) == 12, "struct pvr_render_k
 _Static_assert(offsetof(struct pvr_render_kick, geom) == 16, "struct pvr_render_kick.geom");
 _Static_assert(offsetof(struct pvr_render_kick, frag) == 32, "struct pvr_render_kick.frag");
 _Static_assert(offsetof(struct pvr_render_kick, frag_pr) == 232, "struct pvr_render_kick.frag_pr");
+_Static_assert(offsetof(struct pvr_render_kick, tq_after) == 352, "struct pvr_render_kick.tq_after");
+_Static_assert(offsetof(struct pvr_render_kick, tq_geom) == 356, "struct pvr_render_kick.tq_geom");
 _Static_assert(sizeof(struct shc_varying) == 36, "struct shc_varying");
 _Static_assert(offsetof(struct shc_varying, location) == 0, "struct shc_varying.location");
 _Static_assert(offsetof(struct shc_varying, components) == 1, "struct shc_varying.components");

@@ -417,6 +417,19 @@ pub const TQ_CHAIN_MAX_JOBS: u32 = 12;
 /// still holds `after` whenever the firmware looks). `fence_out` is the last
 /// job's number, what [`wait`] takes for the chain.
 ///
+/// With the feature `pvr-tq-fence` the caller may instead queue the next
+/// render kick at once, naming `fence_out` in it
+/// (`PvrRenderKick::tq_after`), and the equality stays valid: that kick's
+/// fragment commands are behind a FENCE on this context's fence word
+/// holding `fence_out` ([`super::render::submit`], "the chain's fence"),
+/// which the chain's last UPDATE writes. So the kick cannot finish, and so
+/// cannot write the render fence word, before the whole chain has run, and
+/// no later kick can either: the fragment CCB runs its commands in order.
+/// The render fence word therefore holds `after` from the moment kick
+/// `after` completes until this chain's last job has. What the caller must
+/// keep is that EVERY render kick it submits while a chain may not have
+/// started names the newest chain's fence.
+///
 /// A mapping made since the last render kick is new to the firmware: the MMU
 /// caches are invalidated first, acknowledged, as before a render kick.
 ///
@@ -485,6 +498,9 @@ pub fn submit_chain(
         ring_put(k, ring, &mut wo, CCB_CMD_TYPE_FENCE, tq.seq.wrapping_add(1), &ufo_of(fufo_fa, after));
     }
     let tq_ufo_fa = k.heap_fwaddr(tq.ufo_off);
+    // the word a render kick that follows the chain on the GPU tests
+    #[cfg(feature = "pvr-tq-fence")]
+    super::render::set_tq_fence_word(tq_ufo_fa);
     for body in bodies.chunks_exact(body_bytes as usize) {
         tq.seq = tq.seq.wrapping_add(1);
         ring_put(k, ring, &mut wo, CCB_CMD_TYPE_TQ_3D, tq.seq, body);

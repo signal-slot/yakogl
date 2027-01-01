@@ -115,7 +115,7 @@ const _: () = assert!(offset_of!(crate::osal::render::PvrRenderFragPr, eot_pds_d
 const _: () = assert!(offset_of!(crate::osal::render::PvrRenderFragPr, eot_pds_data_bytes) == 84);
 const _: () = assert!(offset_of!(crate::osal::render::PvrRenderFragPr, pds_pr_bgnd) == 88);
 const _: () = assert!(offset_of!(crate::osal::render::PvrRenderFragPr, isp_zlsctl) == 112);
-const _: () = assert!(size_of::<crate::osal::render::PvrRenderKick>() == 352);
+const _: () = assert!(size_of::<crate::osal::render::PvrRenderKick>() == 360);
 const _: () = assert!(offset_of!(crate::osal::render::PvrRenderKick, width) == 0);
 const _: () = assert!(offset_of!(crate::osal::render::PvrRenderKick, height) == 4);
 const _: () = assert!(offset_of!(crate::osal::render::PvrRenderKick, samples) == 8);
@@ -123,6 +123,8 @@ const _: () = assert!(offset_of!(crate::osal::render::PvrRenderKick, ctx) == 12)
 const _: () = assert!(offset_of!(crate::osal::render::PvrRenderKick, geom) == 16);
 const _: () = assert!(offset_of!(crate::osal::render::PvrRenderKick, frag) == 32);
 const _: () = assert!(offset_of!(crate::osal::render::PvrRenderKick, frag_pr) == 232);
+const _: () = assert!(offset_of!(crate::osal::render::PvrRenderKick, tq_after) == 352);
+const _: () = assert!(offset_of!(crate::osal::render::PvrRenderKick, tq_geom) == 356);
 const _: () = assert!(size_of::<crate::shaderc::ShcVarying>() == 36);
 const _: () = assert!(offset_of!(crate::shaderc::ShcVarying, location) == 0);
 const _: () = assert!(offset_of!(crate::shaderc::ShcVarying, components) == 1);

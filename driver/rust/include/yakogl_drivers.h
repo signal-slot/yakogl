@@ -2783,8 +2783,9 @@ struct yd_pvr_render {
 	struct yd_pvr_pr_dump pr_dump;         /* zero without cfg.partial_render */
 };
 
-/* kick: a struct pvr_render_kick (driver/src/pvr_render.h; 352 bytes: the
- * frag regs at 32, the partial-render block frag_pr at 232, 120 bytes). */
+/* kick: a struct pvr_render_kick (driver/src/pvr_render.h; 360 bytes: the
+ * frag regs at 32, the partial-render block frag_pr at 232, 120 bytes, the
+ * transfer fence tq_after and tq_geom at 352). */
 void yd_pvr_render_ctx_init(struct yd_pvr_km *km, struct yd_pvr_render *r);
 int yd_pvr_render_submit(struct yd_pvr_km *km, struct yd_pvr_render *r, const void *kick,
 			 uint32_t *fence_out);
