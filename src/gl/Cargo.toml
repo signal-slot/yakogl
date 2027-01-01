@@ -53,7 +53,7 @@ mali-bifrost = ["mali-shader-nir", "yakogl-shaderc-mali?/mali-bifrost"]
 vivante-st = ["gpu-vivante", "yakogl-core/vivante-st", "yakogl-shaderc/vivante-st"]
 vivante-imx8mn = ["gpu-vivante", "yakogl-core/vivante-imx8mn", "yakogl-shaderc/vivante-imx8mn"]
 # The test knobs: the GC7000's kick-diff target, the draw's test state.
-test-knobs = ["yakogl-core/test-knobs"]
+test-knobs = ["yakogl-core/test-knobs", "yakogl-shaderc/test-knobs"]
 # Host tests: std, and the test hooks the back ends' tests and tests/ read.
 host-test = ["yakogl-core/host-test", "yakogl-shaderc/host-test", "yakogl-shaderc-mali?/host-test"]
 # The host tests' rig as a module other crates' tests take (`testutil`):

@@ -4,9 +4,16 @@
 //! on the GC7000UL the loop arm's vertex program has a backward branch and
 //! the control arm's has none. The case asks on the board whether the GPU
 //! hang of glmark2's [loop] scenes (issue #36745) needs a vertex loop; this
-//! test is what makes its two arms an answer about that.
+//! test is what makes its arms an answer about that.
 //!
-//! The shaders are the case's own strings, read from the .inc file, and the
+//! The two arms a build can add: `loop-1pass` runs the loop arm's program,
+//! word for word, with a limit of 1; `loop-noguard` is the loop compiled
+//! under `gc_debug_set_loop_unguarded`, which still branches backward but has
+//! no hidden counter and two jumps fewer. With the knob off again the loop
+//! arm's words are the ones from before.
+//!
+//! The shaders and the table of arms are the case's own, read from the .inc
+//! file, and the
 //! target, state and calls of a frame repeat `ls_arm`. The vertex program is
 //! read from the memory the draw's own stream points the GPU at. The test
 //! also holds the shape of a frame: one submit with one draw of 6144
@@ -21,10 +28,12 @@
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online
 //! gate: test host-test,vivante-imx8mn,shaderc-online
+//! gate: test host-test,gpu-vivante,shaderc-online,test-knobs
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_loop_stress
 //! cargo test --no-default-features --features host-test,vivante-imx8mn,shaderc-online --test gc_loop_stress
+//! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_loop_stress
 //! ```
 
 #![cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online"))]
@@ -46,6 +55,7 @@ use yakogl::gl::texture::*;
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::{glEnableVertexAttribArray, glVertexAttribPointer};
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
+use yakogl::shaderc::online::select::{loop_unguarded, LOOP_CAP};
 use yakogl::shaderc::online::vivante::{decode, listing};
 use yakogl::vivante::backend::yakogl_backend_vivante;
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
@@ -313,37 +323,104 @@ fn vertex_program(state: &BTreeMap<u32, u32>) -> Vec<[u32; 4]> {
     })
 }
 
-/// The program's branches as (instruction, target), its listing printed.
-fn branches(arm: &str, program: &[[u32; 4]]) -> Vec<(usize, usize)> {
-    println!("{arm}: {} instructions", program.len());
-    let mut out = Vec::new();
-    for (i, dw) in program.iter().enumerate() {
-        let ins = decode::decode_instr(dw).expect("decodes");
-        let mut text = String::new();
-        listing::instr_text(&mut text, i, &ins).expect("lists");
-        println!("  {text}");
-        if ins.op().name.starts_with("branch") {
-            out.push((i, ins.get("TARGET").expect("a branch has a target") as usize));
+/// An arm of the case: its line in `ls_arms`.
+struct Arm {
+    bit: &'static str,
+    name: &'static str,
+    vs: &'static str,
+    passes: GLint,
+    unguarded: bool,
+}
+
+/// The case's table of arms, one `{ LS_ARM_..., "name", shader, passes, unguarded },` a line.
+fn case_arms() -> Vec<Arm> {
+    CASE.lines()
+        .filter_map(|l| l.trim().strip_prefix("{ LS_ARM_")?.strip_suffix(" },"))
+        .map(|l| {
+            let f: Vec<&str> = l.split(", ").collect();
+            let [bit, name, vs, passes, unguarded] = f[..] else { panic!("an arm of five fields: {l}") };
+            let passes = match passes {
+                "LS_PASSES" => {
+                    let at = CASE.split("#define LS_PASSES ").nth(1).expect("LS_PASSES");
+                    at.lines().next().unwrap().trim().parse().expect("a number")
+                }
+                n => n.parse().expect("a number"),
+            };
+            Arm { bit, name: name.trim_matches('"'), vs, passes, unguarded: unguarded == "true" }
+        })
+        .collect()
+}
+
+/// An arm's vertex program as the draw points the GPU at it.
+struct Program {
+    words: Vec<[u32; 4]>,
+    listing: Vec<String>,
+    /// (instruction, target)
+    branches: Vec<(usize, usize)>,
+    /// The draw's vertex constants, by state address.
+    constants: BTreeMap<u32, u32>,
+}
+
+impl Program {
+    fn new(arm: &str, words: Vec<[u32; 4]>, state: &BTreeMap<u32, u32>) -> Program {
+        println!("{arm}: {} instructions", words.len());
+        let (mut list, mut branches) = (Vec::new(), Vec::new());
+        for (i, dw) in words.iter().enumerate() {
+            let ins = decode::decode_instr(dw).expect("decodes");
+            let mut text = String::new();
+            listing::instr_text(&mut text, i, &ins).expect("lists");
+            println!("  {}", text.trim_end());
+            list.push(text);
+            if ins.op().name.starts_with("branch") {
+                branches.push((i, ins.get("TARGET").expect("a branch has a target") as usize));
+            }
         }
+        let constants =
+            state.range(GC_SH_HALTI5_UNIFORMS_VS..GC_SH_HALTI5_UNIFORMS_PS).map(|(&a, &w)| (a, w)).collect();
+        Program { words, listing: list, branches, constants }
     }
-    out
+
+    fn backward(&self) -> usize {
+        self.branches.iter().filter(|(at, to)| to <= at).count()
+    }
+
+    /// The guard's tests: compares against the cap plus one.
+    fn guards(&self) -> usize {
+        let past = format!(" {}:s20", LOOP_CAP + 1);
+        self.listing.iter().filter(|t| t.contains("cmp.ge.s32") && t.contains(&past)).count()
+    }
+
+    /// The integer increments: the source's `n++`, and the guard's counter.
+    fn increments(&self) -> usize {
+        self.listing.iter().filter(|t| t.contains("add.s32")).count()
+    }
+}
+
+/// Set the knob as the case does: by its C setter where the build has it.
+fn set_unguarded(on: bool) -> bool {
+    #[cfg(feature = "test-knobs")]
+    return loop_unguarded::gc_debug_set_loop_unguarded(i32::from(on)) != 0;
+    #[cfg(not(feature = "test-knobs"))]
+    loop_unguarded::set(on)
 }
 
 /// Draw `FRAMES` frames of an arm as `ls_arm` does, hold each frame's shape,
-/// and return the vertex program's branches.
-fn arm(dpy: EGLDisplay, pb: EGLSurface, name: &str, vs: &str) -> Vec<(usize, usize)> {
+/// and return the vertex program.
+fn arm(dpy: EGLDisplay, pb: EGLSurface, arm: &Arm) -> Program {
+    let name = arm.name;
+    assert!(!set_unguarded(arm.unguarded), "{name}: the knob was off");
     let identity: [f32; 16] = core::array::from_fn(|i| if i % 5 == 0 { 1.0 } else { 0.0 });
     // SAFETY: plain GL calls with live pointers.
     let u_mvp = unsafe {
         let p = glCreateProgram();
-        glAttachShader(p, shader(GL_VERTEX_SHADER, &case_string(vs)));
+        glAttachShader(p, shader(GL_VERTEX_SHADER, &case_string(arm.vs)));
         glAttachShader(p, shader(GL_FRAGMENT_SHADER, &case_string("ls_fs")));
         glLinkProgram(p);
         let mut ok: GLint = 0;
         glGetProgramiv(p, GL_LINK_STATUS, &mut ok);
         assert_eq!(ok, 1, "{name}: link failed");
         glUseProgram(p);
-        glUniform1i(glGetUniformLocation(p, c"u_passes".as_ptr()), 5);
+        glUniform1i(glGetUniformLocation(p, c"u_passes".as_ptr()), arm.passes);
         let a_pos = glGetAttribLocation(p, c"a_pos".as_ptr()) as GLuint;
         glVertexAttribPointer(a_pos, 3, GL_FLOAT, 0, 12, core::ptr::null());
         glEnableVertexAttribArray(a_pos);
@@ -376,12 +453,18 @@ fn arm(dpy: EGLDisplay, pb: EGLSurface, name: &str, vs: &str) -> Vec<(usize, usi
     for (draws, _) in &frames {
         assert_eq!(draws, &[VERTICES], "{name}: one draw a submit");
     }
-    branches(name, &vertex_program(&frames[0].1))
+    set_unguarded(false);
+    Program::new(name, vertex_program(&frames[0].1), &frames[0].1)
 }
 
 #[test]
-fn only_the_loop_arm_branches_backward() {
-    let (looped, control) = with_pbuffer(|dpy, pb| {
+fn each_arm_of_the_case_is_the_program_it_says() {
+    let arms = case_arms();
+    let names: Vec<_> = arms.iter().map(|a| (a.bit, a.name)).collect();
+    let want = [("LOOP", "loop"), ("ONE_PASS", "loop-1pass"), ("NO_GUARD", "loop-noguard"), ("CONTROL", "control")];
+    assert_eq!(names, want);
+    assert!(CASE.contains("#define LOOPSTRESS_ARMS (LS_ARM_LOOP | LS_ARM_CONTROL)\n"), "the arms of a plain build");
+    let (programs, again) = with_pbuffer(|dpy, pb| {
         // SAFETY: plain GL calls; glBufferData copies the array.
         unsafe {
             let (mut tex, mut fbo, mut ds, mut vbo) = (0, 0, 0, 0);
@@ -411,9 +494,29 @@ fn only_the_loop_arm_branches_backward() {
             glClearColor(0.0, 0.0, 0.0, 1.0);
         }
         no_error("the setup");
-        (arm(dpy, pb, "loop", "ls_vs_loop"), arm(dpy, pb, "control", "ls_vs_control"))
+        let programs: Vec<Program> = arms.iter().map(|a| arm(dpy, pb, a)).collect();
+        (programs, arm(dpy, pb, &arms[0]))
     });
-    let backward = |b: &[(usize, usize)]| b.iter().filter(|(at, to)| to <= at).count();
-    assert!(backward(&looped) > 0, "the loop arm's vertex program loops: {looped:?}");
-    assert_eq!(backward(&control), 0, "the control arm's vertex program does not: {control:?}");
+    let [looped, one_pass, no_guard, control] = &programs[..] else { panic!("four arms") };
+    assert_eq!(looped.backward(), 1, "the loop arm's vertex program loops: {:?}", looped.branches);
+    assert_eq!(looped.guards(), 1, "and has the guard");
+    assert_eq!(control.branches, [], "the control arm's vertex program has no branch");
+
+    assert_eq!(one_pass.words, looped.words, "one pass: the loop arm's program");
+    let changed: Vec<_> = looped
+        .constants
+        .iter()
+        .filter(|(a, w)| one_pass.constants.get(a) != Some(w))
+        .map(|(a, &w)| (w, one_pass.constants.get(a).copied()))
+        .collect();
+    assert_eq!(changed, [(arms[0].passes as u32, Some(1))], "one pass: the limit alone differs");
+
+    assert_eq!(no_guard.backward(), 1, "no guard: it still loops: {:?}", no_guard.branches);
+    assert_eq!(no_guard.guards(), 0, "no guard: no compare against the cap");
+    assert_eq!((looped.increments(), no_guard.increments()), (2, 1), "no guard: only the source's own counter");
+    assert_eq!(no_guard.branches.len() + 2, looped.branches.len(), "no guard: two jumps fewer");
+    assert_eq!(no_guard.words.len() + 5, looped.words.len(), "no guard: its five instructions are gone");
+    assert_eq!(no_guard.constants, looped.constants, "no guard: the same constants");
+
+    assert_eq!(again.words, looped.words, "the knob off again: the loop arm's words as before");
 }
