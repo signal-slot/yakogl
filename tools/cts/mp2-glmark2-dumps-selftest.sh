@@ -6,7 +6,8 @@
 # config (board stm32mp257f_dk, frame dump, 800x600, one scene, no --off-screen),
 # the build and run command lines for a scene and the RUN_BOUND worked out from
 # the console's baud, without a board and without a build. The run's decode and
-# its two results (the picture, the board's verdict) with a stand-in board.sh.
+# its two results (the picture, the board's verdict) with a stand-in board.sh,
+# and which of the board's exit codes stop the run.
 # gate-row: row: tools   mp2-glmark2-dumps-selftest.sh (the DK frame-dump image config and command lines, dry run)
 # gate-row: run: no_board_env tools/cts/mp2-glmark2-dumps-selftest.sh
 set -uo pipefail
@@ -46,7 +47,8 @@ grep -qF -- "-DYAKOGL_DIR=$REPO" <<< "$d" || fail "--src not in the build line: 
 # a range names its scenes, in order
 [ "$("$T" --dry-run build /nonexistent-img 1-3 | wc -l)" = 3 ] || fail "range 1-3"
 # run: the script in a copy of the tree, where tools/board.sh is a stand-in that
-# makes a record from $FAKE_CONSOLE (none when empty) and exits $FAKE_RC
+# makes a record from $FAKE_CONSOLE (none when empty) and exits $FAKE_RC (with
+# FAKE_AT set, only for that label; 0 for the others); FAKE_CALLS logs the labels
 tmp=$(mktemp -d) || fail "mktemp"
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/tree/tools/cts" "$tmp/img/gm01-build/zephyr"
@@ -54,6 +56,8 @@ cp "$T" "$HERE/glmark2-fb.py" "$HERE/glmark2-pictures.txt" "$tmp/tree/tools/cts/
 echo image > "$tmp/img/gm01-build/zephyr/zephyr.bin"
 cat > "$tmp/tree/tools/board.sh" <<'STUB'
 #!/bin/bash
+[ -z "${FAKE_CALLS:-}" ] || echo "$5" >> "$FAKE_CALLS"
+[ -z "${FAKE_AT:-}" ] || [ "$5" = "$FAKE_AT" ] || { FAKE_RC=0 FAKE_VERDICT=done; }
 [ -n "${FAKE_CONSOLE:-}" ] || exit "$FAKE_RC"
 r=$4/20270101-0000-$5-deadbeef
 mkdir -p "$r"
@@ -113,6 +117,46 @@ KEEP=1 one_run "" "" 2
 [ "$code" = 1 ] || fail "no record: rc $code: $out"
 has 'the board run failed (rc 2) and left no record'
 [ ! -e "$rd/gm01-build.png" ] || fail "no record: an older record was decoded"
+
+# several scenes: which of the board's exit codes stop the run
+for l in gm02-build gm03-texture; do
+    mkdir -p "$tmp/img/$l/zephyr" && echo image > "$tmp/img/$l/zephyr/zephyr.bin" || fail "image $l"
+done
+# three_runs CONSOLE VERDICT RC AT: scenes 1-3, the board's VERDICT and RC at
+# scene AT only; the labels the board ran, on one line, in $calls
+three_runs() {
+    rm -rf "$tmp/rec" "$tmp/calls"
+    code=0
+    out=$(FAKE_CONSOLE=${1:+$tmp/$1.txt} FAKE_VERDICT=$2 FAKE_RC=$3 FAKE_AT=$4 FAKE_CALLS=$tmp/calls \
+        RUN_BOUND=1 BOARD_CONSOLE_LOG=$tmp/console \
+        "$tmp/tree/tools/cts/mp2-glmark2-dumps.sh" run "$tmp/img" "$tmp/rec" 1-3 2>&1) || code=$?
+    calls=$(paste -sd' ' "$tmp/calls")
+}
+for stop in '5 not_back the board did not come back' '7 needs_person a person is needed'; do
+    read -r n word why <<< "$stop"
+    three_runs whole "$word" "$n" gm02-build
+    [ "$code" = 1 ] || fail "rc $n: exit $code: $out"
+    [ "$calls" = 'gm01-build gm02-build' ] || fail "rc $n: the board ran '$calls': $out"
+    has "gm02-build: picture: ok; board verdict: $word (rc $n)"
+    [ -s "$tmp/rec/20270101-0000-gm02-build-deadbeef/gm02-build.png" ] || fail "rc $n: no PNG"
+    has "stopped: gm02-build: board rc $n,"
+    has "$why"
+    grep -q '; not run: gm03-texture$' <<< "$out" || fail "rc $n: the scenes not run: $out"
+    # no record either: the run still stops
+    three_runs "" "" "$n" gm01-build
+    [ "$code" = 1 ] && [ "$calls" = gm01-build ] || fail "rc $n, no record: exit $code, ran '$calls': $out"
+    has "the board run failed (rc $n) and left no record"
+    grep -q '; not run: gm02-build gm03-texture$' <<< "$out" || fail "rc $n, no record: the scenes not run: $out"
+    # at the last scene there is none left
+    three_runs whole "$word" "$n" gm03-texture
+    grep -q '; not run: none$' <<< "$out" || fail "rc $n at the last scene: $out"
+done
+# a plain failed verdict goes on to the next scene
+three_runs whole failed 4 gm01-build
+[ "$code" = 1 ] || fail "failed verdict, three scenes: exit $code: $out"
+[ "$calls" = 'gm01-build gm02-build gm03-texture' ] || fail "failed verdict: the board ran '$calls': $out"
+has 'gm01-build: picture: ok; board verdict: failed (rc 4)'
+if grep -q 'stopped:' <<< "$out"; then fail "failed verdict stopped the run: $out"; fi
 
 # no address, UART path or credential is written in the scripts
 if grep -En '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+|/dev/tty' "$T" "$HERE/mp2-glmark2-dumps-selftest.sh" | grep -v 'selftest.sh:.*grep -En'; then fail "an address or UART path in a file"; fi
