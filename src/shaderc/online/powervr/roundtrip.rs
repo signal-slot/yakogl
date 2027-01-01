@@ -2517,6 +2517,10 @@ fn uvsw_writes_immediate_address_never_overlaps_within_a_shader() {
     assert!(not_tiled.is_empty(), "a shader writes the same output dword twice, which an address would not do");
 }
 
+/// The console of gl_test case 270 (`uniinplace`) on the AM62P: which slots
+/// read a shared register where it is.
+const UNIINPLACE: &str = concat!(repo_root!(), "/tools/cts/log/2026-12-31-am62p-gltest-b4639cc2/GT.console.txt");
+
 /// Every register file `prepare::attested_banks` lets an operation read in a
 /// slot is one some single-operation group of that operation reads there in
 /// the corpus -- and, the other direction, the table names every file the
@@ -2526,10 +2530,16 @@ fn uvsw_writes_immediate_address_never_overlaps_within_a_shader() {
 /// which pco_shc build-new emits for a flat varying (`fragment::flat_group`)
 /// and the corpus, compiled before any flat varying, never shows.
 ///
+/// `shared` in an `fmad` or `fmul` slot has no corpus group either, in any
+/// slot: there the table must name exactly the slots whose form passed
+/// gl_test case 270 on the AM62P, read from the board's own console lines
+/// ([`UNIINPLACE`]).
+///
 /// The table was written from a scratch count (usc-backend, 2026-09-23); this
 /// is that count, kept.
 #[test]
 fn every_attested_bank_occurs_in_the_corpus() {
+    let record = std::fs::read_to_string(UNIINPLACE).expect("the case 270 record");
     use super::isa::ops_for;
     use super::operands::srcs;
     use super::prepare::attested_banks;
@@ -2571,6 +2581,12 @@ fn every_attested_bank_occurs_in_the_corpus() {
                 let claimed = attested_banks(op, slot).contains(&b);
                 if (op, slot, b) == ("mbyp", 0, Bank::Coeff) {
                     assert!(claimed && n == 0, "mbyp from coeff: now in the corpus ({n}); drop the exception");
+                    continue;
+                }
+                if b == Bank::Shared && matches!(op, "fmad" | "fmul") && slot < if op == "fmad" { 3 } else { 2 } {
+                    let passed = record.contains(&std::format!("uniinplace: {op} slot {slot}: PASS: 0 of "));
+                    assert_eq!(claimed, passed, "{op} slot {slot} shared: table says {claimed}, the board {passed}");
+                    assert_eq!(n, 0, "{op} slot {slot} shared: now in the corpus; drop the exception");
                     continue;
                 }
                 assert_eq!(claimed, n > 0, "{op} slot {slot} {}: table says {claimed}, corpus has {n}", b.isa_name());
