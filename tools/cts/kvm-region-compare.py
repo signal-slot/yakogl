@@ -18,6 +18,19 @@ measured on all of them) is the one judged, and it is printed.
 Formats: 8-bit PNG (read with glmark2-picdiff.py's reader) and P6 PPM, stdlib
 only. The KVM's JPEG screenshots need Pillow (the other tools/cts picture
 tools use none); without it a JPEG is bad input: convert it to PNG first.
+(A PNG made from a JPEG no longer says how it was subsampled, so it is
+compared as a PNG.)
+
+Chroma subsampling: a 4:2:0 or 4:2:2 JPEG holds one colour value per 2x2 or
+2x1 pixels, so a right picture differs from the reference at coloured edges.
+The capture's sampling factors are read from its JPEG header, and the
+reference, placed where it is judged in the capture's frame (so the chroma
+blocks fall where the capture's fall), is saved with the same subsampling at
+quality 100 and decoded again; the capture is compared with that. The pixels
+around the region, which share a chroma block with its edge, are the
+capture's own. The capture's quantisation is not applied. A PNG, PPM or 4:4:4
+JPEG is compared with the reference as it is. Other subsamplings are bad
+input.
 
 Tolerance (both must hold for Pass), defaults chosen for the KVM's JPEG at
 about quality 80 plus a scaler that is exact at 1:1 (the 1080p capture of a
@@ -34,7 +47,10 @@ Both are options, so a session with different content tightens or loosens
 them, and the printed numbers are what a person reads.
 
 Output: one line
-  kvm-region <Pass|Fail> mae=<m> over=<share> dx=<dx> dy=<dy> origin=<x>,<y> (limits mae<=A over<=B thr=T)
+  kvm-region <Pass|Fail> mae=<m> over=<share> dx=<dx> dy=<dy> origin=<x>,<y> sub=<s> qmean=<q> (limits mae<=A over<=B thr=T)
+where sub is the capture's chroma subsampling (4:4:4, 4:2:2, 4:2:0; none for
+a PNG, PPM or grey JPEG) and qmean the mean step of each component's JPEG
+quantisation table, in Y,Cb,Cr order (1 is the finest; - if not read),
 and with --tsv-row a second line, a cases.tsv row of tools/cts/slices.py
 (case, status, value = mean |diff|, detail), case --case (default
 kvm.region.800x800).
@@ -44,6 +60,7 @@ not 800x800, region outside the screenshot).
 """
 import argparse
 import importlib.util
+import io
 import os
 import sys
 
@@ -91,18 +108,58 @@ def read_ppm(path, data):
     return w, h, [bytes(body[y * w * 3:(y + 1) * w * 3]) for y in range(h)]
 
 
+SUBSAMPLING = {"4:2:2": 1, "4:2:0": 2}  # Pillow's values for those that lose chroma
+
+
+def jpeg_header(path, im):
+    """-> (subsampling name, quantisation summary) of an opened, not yet converted JPEG"""
+    layer = getattr(im, "layer", None) or []
+    tables = getattr(im, "quantization", None) or {}
+    try:
+        qmean = ",".join("%.1f" % (sum(tables[c[3]]) / len(tables[c[3]])) for c in layer) or "-"
+    except (KeyError, IndexError, ZeroDivisionError):
+        qmean = "-"
+    if len(layer) == 1:
+        return "none", qmean
+    factors = [(c[1], c[2]) for c in layer]
+    if len(factors) == 3:
+        if factors[0] == factors[1] == factors[2]:
+            return "4:4:4", qmean
+        if factors[1:] == [(1, 1), (1, 1)] and factors[0] == (2, 1):
+            return "4:2:2", qmean
+        if factors[1:] == [(1, 1), (1, 1)] and factors[0] == (2, 2):
+            return "4:2:0", qmean
+    raise BadInput("%s: unsupported JPEG sampling factors %s" % (path, factors))
+
+
+def subsampled_ref(shot, sw, sh, ref, ox, oy, sub):
+    """The reference at ox,oy of the capture's frame after the subsampling round trip."""
+    from PIL import Image
+    # The window starts on a 16-pixel boundary, so its chroma blocks are the
+    # frame's, and reaches past every pixel the decoder's upsampling reads.
+    x0, y0 = max(0, ox // 16 * 16 - 16), max(0, oy // 16 * 16 - 16)
+    x1, y1 = min(sw, (ox + SIZE + 15) // 16 * 16 + 16), min(sh, (oy + SIZE + 15) // 16 * 16 + 16)
+    frame = Image.frombytes("RGB", (x1 - x0, y1 - y0),
+                            b"".join(shot[y][x0 * 3:x1 * 3] for y in range(y0, y1)))
+    frame.paste(Image.frombytes("RGB", (SIZE, SIZE), b"".join(ref)), (ox - x0, oy - y0))
+    buf = io.BytesIO()
+    frame.save(buf, "JPEG", quality=100, subsampling=SUBSAMPLING[sub])
+    raw = Image.open(buf).convert("RGB").crop((ox - x0, oy - y0, ox - x0 + SIZE, oy - y0 + SIZE)).tobytes()
+    return [raw[y * SIZE * 3:(y + 1) * SIZE * 3] for y in range(SIZE)]
+
+
 def read_picture(path):
-    """-> (w, h, rows of w*3 RGB bytes)"""
+    """-> (w, h, rows of w*3 RGB bytes, subsampling name, quantisation summary)"""
     try:
         with open(path, "rb") as f:
             data = f.read()
     except OSError as e:
         raise BadInput("%s: %s" % (path, e.strerror))
     if data[:2] == b"P6":
-        return read_ppm(path, data)
+        return read_ppm(path, data) + ("none", "-")
     if data[:8] == b"\x89PNG\r\n\x1a\n":
         try:
-            return _picdiff().read_png(path)
+            return tuple(_picdiff().read_png(path)) + ("none", "-")
         except Exception as e:  # picdiff.BadInput
             raise BadInput(str(e))
     if data[:2] == b"\xff\xd8":
@@ -111,12 +168,16 @@ def read_picture(path):
         except ImportError:
             raise BadInput("%s: JPEG needs Pillow, which is not installed; convert it to PNG" % path)
         try:
-            im = Image.open(path).convert("RGB")
+            im = Image.open(io.BytesIO(data))
+            sub, qmean = jpeg_header(path, im)
+            im = im.convert("RGB")
+        except BadInput:
+            raise
         except Exception as e:
             raise BadInput("%s: %s" % (path, e))
         w, h = im.size
         raw = im.tobytes()
-        return w, h, [raw[y * w * 3:(y + 1) * w * 3] for y in range(h)]
+        return w, h, [raw[y * w * 3:(y + 1) * w * 3] for y in range(h)], sub, qmean
     raise BadInput("%s: not a PNG, P6 PPM or JPEG" % path)
 
 
@@ -163,8 +224,8 @@ def main(argv):
     try:
         if a.search < 0:
             raise BadInput("--search must be >= 0")
-        sw, sh, shot = read_picture(a.screenshot)
-        rw, rh, ref = read_picture(a.reference)
+        sw, sh, shot, sub, qmean = read_picture(a.screenshot)
+        rw, rh, ref = read_picture(a.reference)[:3]
         if (rw, rh) != (SIZE, SIZE):
             raise BadInput("reference is %dx%d, not %dx%d" % (rw, rh, SIZE, SIZE))
         offs = [(dx, dy) for dy in range(-a.search, a.search + 1) for dx in range(-a.search, a.search + 1)
@@ -174,12 +235,19 @@ def main(argv):
     except BadInput as e:
         print("kvm-region: bad input: %s" % e, file=sys.stderr)
         return 2
-    best = min(offs, key=lambda o: (sampled_mae(shot, ref, a.x + o[0], a.y + o[1]), abs(o[0]) + abs(o[1])))
-    mae, over = full_compare(shot, ref, a.x + best[0], a.y + best[1], a.threshold)
+    def expected(o):
+        if sub not in SUBSAMPLING:
+            return ref
+        return subsampled_ref(shot, sw, sh, ref, a.x + o[0], a.y + o[1], sub)
+
+    best = min(offs, key=lambda o: (sampled_mae(shot, expected(o), a.x + o[0], a.y + o[1]), abs(o[0]) + abs(o[1])))
+    mae, over = full_compare(shot, expected(best), a.x + best[0], a.y + best[1], a.threshold)
     ok = mae <= a.mae and over <= a.over_share
     st = "Pass" if ok else "Fail"
-    print("kvm-region %s mae=%.3f over=%.4f dx=%d dy=%d origin=%d,%d (limits mae<=%g over<=%g thr=%d)"
-          % (st, mae, over, best[0], best[1], a.x + best[0], a.y + best[1], a.mae, a.over_share, a.threshold))
+    print("kvm-region %s mae=%.3f over=%.4f dx=%d dy=%d origin=%d,%d sub=%s qmean=%s"
+          " (limits mae<=%g over<=%g thr=%d)"
+          % (st, mae, over, best[0], best[1], a.x + best[0], a.y + best[1], sub, qmean,
+             a.mae, a.over_share, a.threshold))
     if a.tsv_row:
         print("%s\t%s\t%.3f\tover=%.4f dx=%d dy=%d" % (a.case, st, mae, over, best[0], best[1]))
     return 0 if ok else 1
