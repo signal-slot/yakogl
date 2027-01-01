@@ -77,13 +77,15 @@ Three fixes in a row added gate machinery around it before it was removed
 ## Common failures and how to avoid them
 
 - **Two green pull requests, red main.** Each pull request's CI checks it
-  against the main it was based on. On 2026-10-14 #787 added two fields to
-  `YakoglBackend` (`generate_mipmap`, `return_mipmap_chain`) while #772 and
-  #782 had just added `tests/es3_caps.rs` and `tests/es3_blit_ds.rs` with
-  struct literals that lacked them: main then failed to compile those tests
-  in 5 rows of `--quick`. When you add a field to a table struct, grep
-  `tests/` for every literal of it (`grep -rl 'YakoglBackend {' tests src`)
-  and recheck against the latest main before merging.
+  merged onto main as it is when the job runs, not with what lands later,
+  and a merge does not wait for that run (docs/ci.md, section 10). On
+  2026-10-14 #787 added two fields to `YakoglBackend` (`generate_mipmap`,
+  `return_mipmap_chain`) while #772 and #782 had just added
+  `tests/es3_caps.rs` and `tests/es3_blit_ds.rs` with struct literals that
+  lacked them: main then failed to compile those tests in 5 rows of
+  `--quick`. When you add a field to a table struct, grep `tests/` for every
+  literal of it (`grep -rl 'YakoglBackend {' tests src`) and recheck against
+  the latest main before merging.
 - Bare `cargo clippy --all-targets` fails with hundreds of errors: the crate
   needs a feature set. The CI gate supplies them; locally use the feature
   sets named in the test's header.

@@ -8,10 +8,12 @@
 #               does the tree build? Minutes.
 #   main-watch  (main-watch.yml) a few times a day: the rows main's change
 #               reaches. Up to 90 minutes.
-#   gate        (gate.yml) on pull requests and nightly: every row.
+#   gate        (gate.yml) on every push to main, one run at a time: the
+#               rows the landings reach (docs/ci.md, section 10); nightly:
+#               every row. Also on pull requests. Hours.
 #
-# Why: no run used to complete on main's tip. gate.yml does not run on a
-# push, and main-watch's runs were cut at their limit (issue #30776), so
+# Why: no run used to complete on main's tip. gate.yml did not run on a
+# push then, and main-watch's runs were cut at their limit (issue #30776), so
 # connected, which takes main's colour from the push runs on main, knew
 # none for yakogl, and its "stop landing while main is red" did nothing.
 # On 2026-12-21 two pull requests, each green, together broke the Mali
