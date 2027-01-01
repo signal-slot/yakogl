@@ -10,6 +10,17 @@
 > storage are `tests/gc_tiled_storage_reuse.rs`, and `tests/gc_tiled_sample.rs`
 > (W10), which has no successor. Where the text below names either file, it is
 > history.
+>
+> Removed code: `src/vivante/tiled_rt.rs`, the 32-bit tiled shadow of W4 with
+> the tile-status tables of W7 to W9, is deleted with its knob `gc_tiled_rt`
+> (`gc_debug_set_tiled_rt`), `backend_tests_tiled_rt.rs` and the functions of
+> `backend.rs` that served it (`tiled_rt_spec`, `tiled_rt_enter`,
+> `trt_ts_clear`, the `ds_ts_*` family, `depth_only_tiled`, `depth_only_arm`;
+> issue #24). What this note says of them, the "Status" sections included, is
+> history. What stays: an owned target drawn in place with early depth
+> (`backend::owned_takes`, `tiled_ez`), SINGLE_BUFFER 2 for a draw with only a
+> super-tiled depth surface (`backend::depth_only_super`), and the pure word
+> builders of `rs_clear.rs` and `ts.rs`, which no draw path calls.
 
 Plan #328, item tiled-wire-design (issue #1204). Design only: no code was
 changed and no board was run. It turns steps 2 to 5 of
@@ -1755,27 +1766,24 @@ uncompressed colour texture, and a single-sampled colour renderbuffer, is
 owned TILED storage with 16x4 padding (`vivante::owned`,
 `gc-tiled-storage.md`). Its draws carry `GlesDraw::target_tiled` bit 0 and
 `backend::owned_target` is true: the back end renders in place
-(`g.owned_rt`, found by `trt_takes` as its third arm) and the texture is
-sampled in place. `tiled_rt_spec` returns `None` for such a target, and no
-shadow means no tile-in, no copy back, no W8 fast clear and no W9 depth TS.
+(`g.owned_rt`, found by `backend::owned_takes`) and the texture is
+sampled in place. There is no shadow, and no shadow means no tile-in, no
+copy back, no W8 fast clear and no W9 depth TS.
 The draw still gets a super-tiled depth surface (`owned_ds`), and early depth
 follows from that surface, so what is lost is the shadow and what hangs off
 it, not every tiled path. There is no twin and no switch.
 
-**So `gc_tiled_rt`, `gc_tiled_sample` and `gc_tiled_chain` reach none of an
-owned target.** The tests that pin what those knobs do run on linear storage,
-which no product build has: `gc_scenes::linear_storage()`
-(`tests/common/gc_scenes.rs`) installs a copy of the table under another
-name, and they go with the code they pin (`tiled_rt.rs`, issue #24). A
-session that turns one of the knobs on and sees no change says nothing about
-the idea: the path is missing for owned targets.
+**So `gc_tiled_rt`, `gc_tiled_sample` and `gc_tiled_chain` reached none of an
+owned target**, and they are deleted with the code they switched and the
+tests that pinned it on linear storage (`tiled_rt.rs`, issue #24).
 
-**What is open.** `tiled_rt.rs` and its knobs are to be deleted as a derived
-copy (issue #24). If W7 to W9's tile status is wanted, it would be wired to
-the owned level itself: a `Track` entry whose address is the texture's
-storage, no tile-in and no copy back, and a TS buffer of the owned layout's
-size (16x4 padding, not the shadow's 4x4), with `owned_target_refusal`'s
-refusals kept. The W4 half of the shadow's gain disappears with owned storage
+**What is open.** If W7 to W9's tile status is wanted, it would be wired to
+the owned level itself: the texture's storage as the surface, no tile-in and
+no copy back, and a TS buffer of the owned layout's size (16x4 padding, not
+the shadow's 4x4), with `owned_target_refusal`'s refusals kept. A draw with
+no colour target gets SINGLE_BUFFER 2 but not early depth: the
+`ColorLayout::Absent` arm of `early_z.rs` has no caller since the knob went
+(W12a's no-colour arm took it only with the knob on). The W4 half of the shadow's gain disappears with owned storage
 by design.
 
 ## What this note does not settle

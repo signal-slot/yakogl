@@ -26,7 +26,7 @@
 //! | [`narrow_rt`] | an R8 or RG8 texture held as RGBA8888: the green and blue it lacks stay 0 under draws and clears |
 //! | [`dedup`] | the state groups as the open stream last wrote them: a draw writes only the ones that differ |
 //! | [`depth_format`] | the depth surface format, size and clear word per GL depth attachment (not yet used) |
-//! | [`early_z`] | the early-depth rule: whether a draw may use it and the PE_DEPTH_CONFIG and RA_EARLY_DEPTH words for it (a draw into a tiled shadow, `gc_tiled_rt`; every other draw keeps "never") |
+//! | [`early_z`] | the early-depth rule: whether a draw may use it and the PE_DEPTH_CONFIG and RA_EARLY_DEPTH words for it (a draw into an owned tiled target; every other draw keeps "never") |
 //! | [`shader`] | the register wiring of the two stages, the instruction cache, the uniforms |
 //! | [`storage`] | the Vivante arms of `backend::storage_current` (nothing to write back) and `read_texels` (an owned texture read back from its TILED resource) |
 //! | [`texture`] | texture descriptors and sampler state |
@@ -41,7 +41,6 @@
 //! | [`tiled_texels`] | pure CPU tiling and untiling of a sub-rectangle of a 4x4-tiled level (1 to 16-byte texels, the 128-bit two-plane split), and the layout formulas of a tiled chain |
 //! | [`owned`] | the layout of a texture this back end owns as one TILED resource (Mesa's setup_miptree, 16x4 or 4x4 padding, the 128-bit two planes) and the CPU write and read of a rectangle of one layer of one level in it (issue #24; nothing calls it yet) |
 //! | [`pe_target`] | the pure helpers of a tiled colour target (padded size, stride, the 128-bit target's second plane and write masks, `Bound`) |
-//! | [`tiled_rt`] | the tiled shadow of a 32-bit colour target, resolved back by the resolve engine in the same stream (`gc_tiled_rt`, off by default) |
 //! | [`knobs_lane_z`] | the lane-z literal knob (`gc_debug_set_lane_z_literals`, `test-knobs`; the profile's placement by default): float literals forced into f20 immediates or the constant file, for the STM32MP257F's A/B run |
 //! | [`knob_colorout_t1`] | the colour-output knob (`gc_debug_set_colorout_t1`, `test-knobs`, off by default): a fragment shader's colour output tries `t1` first, for the STM32MP257F's A/B run |
 //! | [`knob_vs_out_quarter`] | the vertex-output quarter knob (`gc_debug_set_vs_out_quarter`, `test-knobs`, off by default): `VS_HALTI5_UNK008A0`'s quarter word on the STM32MP257F, for its A/B run |
@@ -94,7 +93,6 @@ pub mod storage;
 pub mod tex_geom;
 pub mod tex_layout;
 pub mod texture;
-pub mod tiled_rt;
 pub mod tiled_texels;
 pub mod ts;
 pub mod ts_probe;

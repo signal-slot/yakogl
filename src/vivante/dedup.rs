@@ -525,8 +525,8 @@ mod tests {
     /* The headroom check gc-tiled-wire.md W7 asks for ("the PE ROOM of 128
      * words holds about 12 more words; check it in the test"): the PE
      * group's room must hold the words `emit_pe_state` writes today *and*
-     * the tile-status words W7 to W9 add with the tiled render targets
-     * (`gc_tiled_rt`), each programmed as its own one-register LOAD_STATE —
+     * the tile-status words W7 to W9 would add for an owned target's tile
+     * status, each programmed as its own one-register LOAD_STATE —
      * a header and a value, `cmd.rs` `state_words(1)` — the way Mesa
      * programs the TS registers (`etnaviv_emit.c:586-597`). A group longer
      * than its room is written whole and not kept ([`words`]), so room is
@@ -538,7 +538,7 @@ mod tests {
     /// `VIVS_TS_*` twins of `driver/src/vivante/hw/state_3d.xml.h`):
     ///
     /// ```text
-    /// W7/W8, a 32-bit target's tiled shadow: its colour tile status and
+    /// W7/W8, a 32-bit tiled colour target: its colour tile status and
     /// its fast colour clear —
     ///   GC_TS_COLOR_STATUS_BASE          0x1658   W7
     ///   GC_TS_COLOR_SURFACE_BASE         0x165c   W7

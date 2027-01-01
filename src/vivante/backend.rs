@@ -49,7 +49,6 @@ use super::pe_zs::{pe_zs, ZsFunc, ZsInput};
 use super::regs::*;
 use super::rs_clear;
 use super::state::*;
-use super::tiled_rt::{self, Phase, Spec, Track};
 use super::{shader, texture};
 
 /// The clear quad's vertex shader (internal/es/quad.vert, our compiler's);
@@ -139,21 +138,15 @@ pub(crate) struct GcState {
     pub(super) depth_h: u32,
     /// Where the surface starts inside that allocation: zero.
     pub(super) depth_surface_off: u32,
-    /// The layout of that surface (`ds_cache::select_in`): `SuperTiled` for a
-    /// draw into a tiled colour shadow ([`tiled_rt`]) or a depth-only pass
-    /// ([`depth_only_tiled`]), else `Linear`.
+    /// The layout of that surface: `SuperTiled` for an owned depth image
+    /// drawn in place ([`OwnedDepth`]), the depth beside an owned colour
+    /// target and a 4x draw's (`ds_cache::select_in`), else `Linear`.
     pub(super) depth_layout: Layout,
-    /// The tiled colour shadow the open stream tracks ([`tiled_rt`]).
-    trt: Track,
     /// The colour target of the draw being recorded when it is a level of
     /// an owned layout (`GlesDraw::target_tiled`, [`owned_target`]): the
-    /// pixel engine renders into it TILED, in place ([`trt_takes`]). 0
+    /// pixel engine renders into it TILED, in place ([`owned_takes`]). 0
     /// otherwise; set by every [`draw_one`].
     owned_rt: u64,
-    /// W9: the depth surface whose tile status a fast clear made valid in
-    /// the open stream, with the depth/stencil pair it belongs to
-    /// ([`tiled_rt::DepthTs`]); `None` with `gc_tiled_rt` off.
-    ds_ts: Option<(super::ds_cache::DsKey, tiled_rt::DepthTs)>,
 
     /* The scratch surface a multisampled draw rasterises into, and where the
      * resolve engine has to copy it back to when the frame ends. */
@@ -216,7 +209,7 @@ pub(crate) struct GcState {
     pub(super) mip_chains: u32,
     pub(super) mip_chains_refused: u32,
     /// A GPU mipmap chain is being recorded (mipmap.rs): a level of an owned
-    /// one renders tiled (`trt_takes`), and the draws' texture words depend
+    /// one renders tiled (`owned_takes`), and the draws' texture words depend
     /// on the chain, so their group has no key (texture.rs `textures_key`).
     pub(super) chain_stream: bool,
     /// One opaque black RGBA8 texel: what GL's incomplete texture samples as
@@ -250,9 +243,7 @@ impl GcState {
         depth_h: 0,
         depth_surface_off: 0,
         depth_layout: Layout::Linear,
-        trt: Track::NONE,
         owned_rt: 0,
-        ds_ts: None,
         msaa: OsalGpuMem::ZERO,
         msaa_bytes: 0,
         no_colour: OsalGpuMem::ZERO,
@@ -464,45 +455,14 @@ fn msaa_bits() -> i32 {
     }
 }
 
-/// The tiled render targets and early depth (`tiled_rt.rs`,
-/// docs/notes/gc-tiled-wire.md W4 and W5): off unless this is set, until the
-/// i.MX8MP board has run them. A test knob: it and its setter exist only with
-/// the `test-knobs` feature, and a build without it never takes a shadow.
-#[cfg(feature = "test-knobs")]
-#[no_mangle]
-pub static mut gc_debug_tiled_rt: i32 = 0;
-
-/// Set [`gc_debug_tiled_rt`].
-#[cfg(feature = "test-knobs")]
-#[no_mangle]
-pub extern "C" fn gc_debug_set_tiled_rt(on: i32) {
-    // SAFETY: single-threaded by contract; a plain store of an int.
-    unsafe { core::ptr::addr_of_mut!(gc_debug_tiled_rt).write(on) }
-}
-
-/// `gc_debug_tiled_rt` is set; false in a build without `test-knobs`.
-fn tiled_rt_on() -> bool {
-    #[cfg(feature = "test-knobs")]
-    {
-        // SAFETY: single-threaded by contract; a plain read of an int only
-        // the setter writes.
-        unsafe { core::ptr::addr_of!(gc_debug_tiled_rt).read() != 0 }
-    }
-    #[cfg(not(feature = "test-knobs"))]
-    {
-        false
-    }
-}
-
-/// Does a draw into `target` render tiled, and where: the open stream's
-/// `Active` shadow ([`Track::takes`]), or a level of an owned mip chain while
-/// the chain is recorded (`mipmap::owned_level_target`).
-fn trt_takes(target: u64) -> Option<u64> {
+/// Does a draw into `target` render tiled, in place: a level of an owned
+/// mip chain while the chain is recorded (`mipmap::owned_level_target`), or
+/// the owned colour target of the draw being recorded (`owned_rt`). The
+/// address is the target's own.
+fn owned_takes(target: u64) -> Option<u64> {
     let g = g();
-    g.trt
-        .takes(target)
-        .or_else(|| (g.chain_stream && super::mipmap::owned_level_target(target)).then_some(target))
-        .or_else(|| (target != 0 && g.owned_rt == target).then_some(target))
+    (g.chain_stream && super::mipmap::owned_level_target(target) || target != 0 && g.owned_rt == target)
+        .then_some(target)
 }
 
 /// Is the frame's own colour target of `gl` a level, face, layer or slice
@@ -581,15 +541,6 @@ fn owned_target_refusal(gl: &GlesDraw) -> Option<&'static str> {
         return Some("an owned texture level drawn bottom-up (a negative stride does not flip a TILED surface)");
     }
     None
-}
-
-/// W8: the clear value of the colour tile status of `trt`, the shadow a draw
-/// renders into ([`trt_takes`]), while that TS is valid in the open stream
-/// (`Track::ts_clear`); `None` for no shadow, a surface without a TS (a
-/// tiled chain's level) and a TS not valid.
-fn trt_ts_clear(trt: Option<u64>) -> Option<u32> {
-    let t = g().trt;
-    trt.filter(|&s| t.takes(t.spec.gpu) == Some(s) && tiled_rt::ts_of(s).is_some()).and(t.ts_clear)
 }
 
 /// GL_LUMINANCE, GL_ALPHA and GL_LUMINANCE_ALPHA textures are stored narrow
@@ -1128,62 +1079,6 @@ pub(super) fn owned_depth(gl: &GlesDraw) -> Option<OwnedDepth> {
     None
 }
 
-/// The shadow spec of this draw's colour target when it renders into a TILED
-/// shadow (`tiled_rt.rs`, W4): the knob is on, one 4-byte colour target the
-/// resolve engine addresses, drawn straight (not through the 4x scratch, not
-/// bottom-up), A8R8G8B8 or X8R8G8B8 in the pixel engine (what the RS copies
-/// as 32-bit pixels), with a depth surface only the pixel engine reads
-/// (`ds_cache::pe_private`, W3) or a depth texture (W12a,
-/// `ds_cache::shadow_depth_tiled_ok`) and the depth test on. With the test off the
-/// draw still takes the shadow when `depth_super`, its depth surface is
-/// already super-tiled and holds contents: drawn linear it would want that
-/// live surface linear, which `ds_cache::select_in` refuses.
-fn tiled_rt_spec(gl: &GlesDraw, depth_super: bool) -> Option<Spec> {
-    if !tiled_rt_on()
-        || owned_target(gl)
-        || hw_target_list(gl).n != 1
-        || ms_via_scratch(gl)
-        || negative_stride(gl.flip_y)
-        || gles_surf_is_integer(gl.target_format)
-        || !(gl.depth_test || depth_super)
-        || !super::ds_cache::shadow_depth_tiled_ok(gl, 1)
-        || !matches!(pe_color_format(gl.target_format), (GC_PE_FORMAT_A8R8G8B8 | GC_PE_FORMAT_X8R8G8B8, false))
-    {
-        return None;
-    }
-    tiled_rt::spec_of(gl)
-}
-
-/// W12a's no-colour arm (docs/notes/gc-tiled-wire.md): a depth-only pass (no
-/// colour target, glmark2 shadow's depth pass into a depth texture) wants its
-/// depth surface super-tiled, drawn under SINGLE_BUFFER(2) with early depth,
-/// as Mesa draws one (its dummy target is not linear, etnaviv_state.c:397-407,
-/// :536-539, and early depth is allowed with no colour buffer, :1005-1023).
-/// The knob is on, the draw has no colour surface in any slot, is single
-/// sampled and not 64-bit, and its depth buffer may leave `Linear`
-/// (`ds_cache::depth_only_tiled_ok`); with the depth test on, or with
-/// `depth_super` (its surface is already super-tiled and holds contents, as
-/// in [`tiled_rt_spec`]). No shadow, no RS copy: the PE writes the surface
-/// itself; a depth texture sampled from it is resolved on the CPU, which
-/// reads that layout (`ds_cache::resolve_depth`).
-pub(super) fn depth_only_tiled(gl: &GlesDraw, depth_super: bool) -> bool {
-    tiled_rt_on()
-        && gl.target_gpu == 0
-        && hw_target_list(gl).n == 1
-        && owned_mrt(gl).is_none()
-        && !ms_via_scratch(gl)
-        && ms_scale(gl) == 1
-        && (gl.depth_test || depth_super)
-        && super::ds_cache::depth_only_tiled_ok(gl, 1)
-}
-
-/// The draw being recorded takes [`depth_only_tiled`]'s arm: the knob is on,
-/// it has no colour target, and its depth surface was made current
-/// super-tiled. Always false with the knob off.
-fn depth_only_arm(gl: &GlesDraw) -> bool {
-    tiled_rt_on() && gl.target_gpu == 0 && g().depth_layout == Layout::SuperTiled
-}
-
 /// Has the draw being recorded no colour surface in any slot and a
 /// super-tiled depth surface, whoever laid that out (an owned depth image in
 /// place, [`OwnedDepth`], or a surface of `ds_cache`)? Its `PE_LOGIC_OP`
@@ -1210,7 +1105,7 @@ fn clears_whole_colour(gl: &GlesDraw) -> bool {
         && (gl.clear_color_mask == 0 || gl.clear_color_mask == 0xf)
 }
 
-/// Mesa's early-depth rule for a draw into a tiled shadow (`early_z.rs`), or
+/// Mesa's early-depth rule for a draw into an owned target (`early_z.rs`), or
 /// `None` for every other draw: a clear (the quad), a stencil test, no depth
 /// test, and a draw into the storage keep today's "never" ([`draw_ez`]). A
 /// program that writes depth or discards is inside the rule: it keeps the
@@ -1224,15 +1119,12 @@ fn tiled_ez(d: &GcDraw) -> Option<EarlyZ> {
     if no_depth(gl) {
         return None;
     }
-    /* a tiled shadow, an owned MRT draw ([`owned_mrt_ez`]), or no colour
-     * target at all (W12a's no-colour arm) */
-    let color = if trt_takes(gl.target_gpu).is_some() || owned_mrt_ez(gl) {
-        ColorLayout::Tiled
-    } else if depth_only_arm(gl) {
-        ColorLayout::Absent
-    } else {
+    /* an owned target drawn in place ([`owned_takes`]) or an owned MRT draw
+     * ([`owned_mrt_ez`]) */
+    if owned_takes(gl.target_gpu).is_none() && !owned_mrt_ez(gl) {
         return None;
-    };
+    }
+    let color = ColorLayout::Tiled;
     Some(early_z(&EarlyZInput {
         depth_enabled: true,
         depth_func_always: gl.depth_func == GLES_CMP_ALWAYS,
@@ -2649,10 +2541,10 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
     if zs.disable_zs {
         pe_depth |= GC_PE_DEPTH_DISABLE_ZS;
     }
-    /* A draw into a tiled shadow takes Mesa's early-depth rule, both halves
+    /* A draw into an owned target takes Mesa's early-depth rule, both halves
      * of it (EARLY_Z, and DISABLE_ZS when nothing is left for the late
      * stage); every other draw is "never" (`draw_ez`). */
-    let trt = if owned_mrt(gl).is_some() || ms_via_scratch(gl) { None } else { trt_takes(gl.target_gpu) };
+    let trt = if owned_mrt(gl).is_some() || ms_via_scratch(gl) { None } else { owned_takes(gl.target_gpu) };
     pe_depth |= match tiled_ez(d) {
         Some(ez) => ez.pe_bits & (GC_PE_DEPTH_EARLY_Z | GC_PE_DEPTH_DISABLE_ZS),
         None => draw_early_z(d.fs.viv.ps_depth_out_reg != SHC_VIV_NO_REG).pe_bits & GC_PE_DEPTH_EARLY_Z,
@@ -2662,7 +2554,7 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
     if g().depth_layout == Layout::SuperTiled {
         debug_assert!(
             trt.is_some() || gl.target_gpu == 0 || gl.depth_owned_gpu != 0 || owned_any(gl) || ms_scale(gl) > 1,
-            "a super-tiled depth surface is for the draws into a shadow, those without a colour target, owned targets, owned depth and 4x draws"
+            "a super-tiled depth surface is for the draws without a colour target, owned targets, owned depth and 4x draws"
         );
         pe_depth |= GC_PE_DEPTH_SUPER_TILED;
     }
@@ -2978,33 +2870,8 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
     c.state(GC_PE_ALPHA_COLOR_EXT1, blend_color_ext1(gl));
     c.state(GC_PE_STENCIL_CONFIG_EXT2, pe_stencil_mask_back(cmp_back) | pe_stencil_write_mask_back(mask_back));
     c.state(GC_PE_MEM_CONFIG, 0); /* COLOR_TS_MODE(0), the 128B mode; no depth TS */
-    /* W8: once a fast clear made the shadow's TS valid, the PE reads and
-     * updates it (fast clear with AUTO_DISABLE); otherwise 0, the PE writes
-     * every tile and reads no TS */
-    let ts_clear = trt_ts_clear(trt);
-    /* W9: and the depth surface's, once a fast clear made it valid */
-    let ds_ts = ds_ts_at(depth_addr);
-    c.state(
-        GC_TS_MEM_CONFIG,
-        if ts_clear.is_some() { tiled_rt::TS_MEM_CONFIG_VALID } else { 0 }
-            | if ds_ts.is_some() { tiled_rt::TS_MEM_CONFIG_DEPTH_VALID } else { 0 },
-    );
-    /* W7 (gc-tiled-wire.md): a 32-bit tiled shadow's colour tile status, in
-     * Mesa's order (etnaviv_emit.c:586-597), its clear value W8's (0 while
-     * not valid); no other surface has one */
-    if let Some((s, ts)) = trt.and_then(|s| tiled_rt::ts_of(s).map(|ts| (s, ts))) {
-        c.state(GC_TS_COLOR_STATUS_BASE, ts as u32);
-        c.state(GC_TS_COLOR_SURFACE_BASE, s as u32);
-        c.state(GC_TS_COLOR_CLEAR_VALUE, ts_clear.unwrap_or(0));
-        c.state(GC_TS_COLOR_CLEAR_VALUE_EXT, ts_clear.unwrap_or(0));
-    }
-    /* W9: the depth TS after the colour's, Mesa's order; DEPTH_TS_MODE in
-     * PE_MEM_CONFIG is 0, the 128B mode */
-    if let Some(d) = ds_ts {
-        c.state(GC_TS_DEPTH_STATUS_BASE, d.ts as u32);
-        c.state(GC_TS_DEPTH_SURFACE_BASE, d.surface);
-        c.state(GC_TS_DEPTH_CLEAR_VALUE, d.clear);
-    }
+    /* no surface has a tile status: the PE writes every tile and reads none */
+    c.state(GC_TS_MEM_CONFIG, 0);
 }
 
 /// The rasteriser's early-depth decision.
@@ -3038,7 +2905,7 @@ fn emit_ra_state(c: &mut GcCmd, d: &GcDraw) {
      */
     ra |= GC_RA_EARLY_DEPTH_WRITE_DISABLE;
     let ez = draw_ez(d);
-    if trt_takes(d.gl.target_gpu).is_none() && !depth_only_arm(d.gl) && !owned_mrt_ez(d.gl) {
+    if owned_takes(d.gl.target_gpu).is_none() && !owned_mrt_ez(d.gl) {
         /* ...and a 4x draw's late stage is named to the rasteriser */
         let late = if late_depth_msaa(d) { super::early_z::RA_EARLY_DEPTH_LATE_DEPTH_MSAA } else { 0 };
         debug_assert_eq!(ez.ra_word, ra | late);
@@ -3300,29 +3167,18 @@ fn pe_key(k: &mut dedup::Key, d: &GcDraw, depth_stride: u32, depth_addr: u32) ->
         return false;
     }
     /* the early-Z rule's inputs (emit_pe_state): the program's, and whether
-     * the draw renders into a tiled shadow, which shadow, and with what
+     * the draw renders into an owned target in place, which, and with what
      * layout of depth */
-    let trt = if ms_via_scratch(gl) { None } else { trt_takes(gl.target_gpu) };
-    let shadow = trt.unwrap_or(0);
-    /* W7: the shadow's TS buffer; W8: whether it is valid, and its clear value */
-    let shadow_ts = trt.and_then(tiled_rt::ts_of).unwrap_or(0);
-    let ts_clear = trt_ts_clear(trt);
-    /* W9: the depth surface's valid TS (its buffer) and clear word */
-    let ds_ts = ds_ts_at(depth_addr);
+    let trt = if ms_via_scratch(gl) { None } else { owned_takes(gl.target_gpu) };
+    let owned = trt.unwrap_or(0);
     let ez = draw_ez(d);
     let [b0, b1, b2, b3] = gl.blend_color.map(f32::to_bits);
     let [t0, t1, t2, t3] = &gl.targets;
     let [l0, l1, l2, l3] = gl.target_layers;
     k.array(&[
         u32::from(d.fs.viv.ps_depth_out_reg != SHC_VIV_NO_REG),
-        shadow as u32,
-        (shadow >> 32) as u32,
-        shadow_ts as u32,
-        (shadow_ts >> 32) as u32,
-        u32::from(ts_clear.is_some()),
-        ts_clear.unwrap_or(0),
-        ds_ts.map_or(0, |d| d.ts as u32),
-        ds_ts.map_or(0, |d| d.clear),
+        owned as u32,
+        (owned >> 32) as u32,
         ez.pe_bits,
         ez.ra_word,
         g().depth_layout as u32,
@@ -3817,12 +3673,6 @@ fn frame_submit() -> i32 {
      * being written. The resolve runs at the end of the stream only, so a
      * draw that leaves the 4x target ends the stream (`draw_one`,
      * docs/notes/gc-kick-continue.md D2). */
-    /* W9: a depth TS valid in this stream is resolved into its surface */
-    ds_ts_settle(&mut f.w, colour_ts_bits());
-    if g.trt.phase.owes_copy_back() {
-        tiled_rt_untile(&mut f.w, &g.trt);
-    }
-    g.trt = Track::NONE;
     let mut pad_copy = None;
     if g.ms_dest_gpu != 0 {
         emit_resolve(&mut f.w);
@@ -3875,93 +3725,6 @@ fn frame_submit() -> i32 {
         finish_pad_copy(copy, fence);
     }
     0
-}
-
-/* ---- the tiled colour shadow (tiled_rt.rs) ------------------------------- */
-
-/// The RS copy of an `Active` shadow into its storage, in the stream: the
-/// words [`tiled_rt::RESERVE_WORDS`] kept free for it are given back first.
-///
-/// W8: a shadow whose colour TS is valid is copied back through it
-/// ([`tiled_rt::ts_resolve`]): the tiles still marked cleared read the clear
-/// value. That writes TS state outside a draw, so the kept state groups are
-/// dropped (`dedup::invalidate`), and the TS stays valid (no compression).
-fn tiled_rt_untile(w: &mut GcCmd, t: &Track) {
-    w.cap += tiled_rt::RESERVE_WORDS;
-    match (t.ts_clear, tiled_rt::ts_of(t.shadow)) {
-        (Some(value), Some(ts)) => {
-            w.state(GC_GL_FLUSH_CACHE, GC_FLUSH_COLOR | GC_FLUSH_DEPTH);
-            w.stall(GC_SYNC_RA, GC_SYNC_PE);
-            w.append(tiled_rt::ts_resolve(&t.spec, t.shadow, ts, value).as_slice());
-            dedup::invalidate();
-        }
-        _ => emit_rs(w, &tiled_rt::untile(&t.spec, t.shadow)),
-    }
-}
-
-/// Bring the open stream's shadow to what `gl` needs, before anything of the
-/// draw is recorded (and again when the draw is recorded again in a new
-/// frame): `want` is the shadow it renders into, if any.
-///
-/// - Into the shadow already tracked: it becomes `Active` again at no cost
-///   when it was `InStep`.
-/// - Into another: the old one is written back first; the new one is tiled in
-///   from its storage, unless this draw opens with a whole colour clear.
-/// - Into none: an `Active` shadow is written back, so the draw (which may
-///   sample the storage, or draw into it) finds it current. A draw into the
-///   storage itself leaves nothing in step.
-///
-/// While a shadow is `Active` the stream keeps
-/// [`tiled_rt::RESERVE_WORDS`] free for its write-back.
-fn tiled_rt_enter(gl: &GlesDraw, want: Option<(Spec, u64)>) {
-    let g = g();
-    let cur = g.trt;
-    let w = &mut g.frames[g.cur].w;
-    match want {
-        Some((spec, shadow)) => {
-            if cur.phase != Phase::None && cur.spec == spec && cur.shadow == shadow {
-                if cur.phase == Phase::InStep {
-                    w.cap = w.cap.saturating_sub(tiled_rt::RESERVE_WORDS);
-                }
-                g.trt.phase = Phase::Active;
-                return;
-            }
-            if cur.phase.owes_copy_back() {
-                tiled_rt_untile(w, &cur);
-            }
-            /* a shadow tracked anew: its TS is not valid until a fast clear (W8) */
-            let next = Track { spec, shadow, phase: Phase::Active, ts_clear: None };
-            if !clears_whole_colour(gl) {
-                emit_rs(w, &tiled_rt::tile_in(&spec, shadow));
-            }
-            w.cap = w.cap.saturating_sub(tiled_rt::RESERVE_WORDS);
-            g.trt = next;
-        }
-        None => {
-            if cur.phase.owes_copy_back() {
-                tiled_rt_untile(w, &cur);
-                g.trt.phase = Phase::InStep;
-            }
-            if cur.phase != Phase::None && gl.target_gpu == cur.spec.gpu {
-                g.trt = Track::NONE;
-            }
-        }
-    }
-}
-
-/// The GL core drops the storage `[base, base + bytes)`: a shadow of it in
-/// the open stream is not written back, and goes.
-fn tiled_rt_released(base: u64, bytes: u64) {
-    let g = g();
-    let t = g.trt;
-    if t.phase != Phase::None && t.spec.gpu >= base && t.spec.gpu < base.wrapping_add(bytes) {
-        if t.phase.owes_copy_back() {
-            let w = &mut g.frames[g.cur].w;
-            w.cap += tiled_rt::RESERVE_WORDS;
-        }
-        g.trt = Track::NONE;
-    }
-    tiled_rt::released(base, bytes);
 }
 
 /* ---- the clear quad ----------------------------------------------------- */
@@ -4133,10 +3896,10 @@ fn rs_clear_of(gl: &GlesDraw, ds: (u32, u32, u32)) -> Option<rs_clear::Clear> {
         }
         let [r, g_, b, a] = gl.clear_rgba;
         let pixel = (alpha.unwrap_or_else(|| unorm8(a)) << 24) | rs_fill_rgb(gl.target_format, [r, g_, b]);
-        /* into a tiled shadow, the fill covers the shadow's whole (exact)
-         * size: a constant fill is the same in every layout */
-        let (addr, pitch) = match trt_takes(gl.target_gpu) {
-            Some(shadow) => (shadow as u32, super::layout::stride(Layout::Tiled, w, 4, true)),
+        /* into an owned target, the fill covers its whole (exact) size: a
+         * constant fill is the same in every layout */
+        let (addr, pitch) = match owned_takes(gl.target_gpu) {
+            Some(owned) => (owned as u32, super::layout::stride(Layout::Tiled, w, 4, true)),
             None => (gl.target_gpu as u32, crate::backend::draw_pitch(gl) * 4),
         };
         Some(rs_clear::ColourClear {
@@ -4183,17 +3946,7 @@ fn emit_rs_clear(f: &mut GcFrame, gl: &GlesDraw, ds: (u32, u32, u32)) -> bool {
     let Ok(words) = rs_clear::rs_clear(&clear) else {
         return false;
     };
-    /* W9: a plain fill of a depth surface whose TS is valid: the surface is
-     * made whole first, and its TS stops being valid */
-    if clear.depth_stencil.is_some_and(|d| ds_ts_at(d.surface.addr).is_some()) {
-        ds_ts_settle(&mut f.w, colour_ts_bits());
-    }
     f.w.append(words.as_slice());
-    /* a fill of the shadow's pixels themselves leaves no tile cleared in its
-     * TS: the TS stops being valid (W8) */
-    if clear.colour.is_some() && g().trt.takes(gl.target_gpu).is_some() {
-        g().trt.ts_clear = None;
-    }
     true
 }
 
@@ -4212,132 +3965,6 @@ fn restore_whole_ds(restore: &GlesDraw) -> i32 {
         0
     } else {
         -1
-    }
-}
-
-/// W8 (gc-tiled-wire.md): a clear that [`rs_clear_of`] gives to the resolve
-/// engine, of every channel of the open stream's shadow when it has a colour
-/// TS: the colour becomes the fast clear of that TS
-/// ([`tiled_rt::fast_clear`], one RS fill of the TS buffer instead of the
-/// pixels), which makes the TS valid with the clear's pixel as its clear
-/// value. W9: a depth plane of the same clear, or of a clear without colour,
-/// that covers the whole D24S8 word of the shadow draw's super-tiled depth
-/// surface becomes the depth TS's fast clear ([`ds_fast_clear_of`]),
-/// recorded after the colour's; any other depth/stencil plane stays its RS
-/// fill, recorded first. False, nothing recorded, for any other clear. The TS
-/// state is written outside a draw, so the kept state groups are dropped.
-fn emit_ts_fast_clear(gl: &GlesDraw, ds: (u32, u32, u32)) -> bool {
-    let g = g();
-    let t = g.trt;
-    let Some(shadow) = t.takes(gl.target_gpu) else {
-        return false; /* no shadow drawn into: always so with gc_tiled_rt off */
-    };
-    let Some(clear) = rs_clear_of(gl, ds) else {
-        return false;
-    };
-    let colour = match (tiled_rt::ts_of(shadow), clear.colour) {
-        (Some(ts), Some(c)) => Some((ts, c.pixel)),
-        (None, Some(_)) => return false, /* a colour plane without a TS */
-        (_, None) => None,
-    };
-    let depth_ts = ds_fast_clear_of(gl, &clear);
-    if colour.is_none() && depth_ts.is_none() {
-        return false;
-    }
-    let depth = match (clear.depth_stencil, depth_ts) {
-        (Some(_), None) => match rs_clear::rs_clear(&rs_clear::Clear { colour: None, ..clear }) {
-            Ok(words) => Some(words),
-            Err(_) => return false,
-        },
-        _ => None,
-    };
-    let w = &mut g.frames[g.cur].w;
-    if let Some(d) = depth {
-        if ds_ts_at(ds.1).is_some() {
-            ds_ts_settle(w, colour_ts_bits());
-        }
-        w.append(d.as_slice());
-    }
-    if let Some((ts, pixel)) = colour {
-        w.append(tiled_rt::fast_clear(&t.spec, shadow, ts, pixel).as_slice());
-        g.trt.ts_clear = Some(pixel);
-    }
-    if let Some(d) = depth_ts {
-        /* the stream's end keeps room for the depth TS's resolve */
-        if g.ds_ts.is_none() {
-            w.cap = w.cap.saturating_sub(tiled_rt::DS_RESERVE_WORDS);
-        }
-        w.append(tiled_rt::depth_fast_clear(&d, colour_ts_bits()).as_slice());
-        g.ds_ts = Some((super::ds_cache::key_of(gl, 1), d));
-    }
-    dedup::invalidate();
-    true
-}
-
-/// W9: the depth TS a depth clear `clear` ([`rs_clear_of`]) of a draw into
-/// the open stream's shadow gets ([`tiled_rt::depth_ts_for`]): only on the
-/// super-tiled surface such a draw has, when it is PE-private: a depth
-/// texture's (W12a) gets no depth TS (W12b's, after W9's board check).
-fn ds_fast_clear_of(gl: &GlesDraw, clear: &rs_clear::Clear) -> Option<tiled_rt::DepthTs> {
-    let g = g();
-    if g.depth_layout != Layout::SuperTiled || !super::ds_cache::pe_private(gl, 1) {
-        return None;
-    }
-    tiled_rt::depth_ts_for(&clear.depth_stencil?, gl.stencil_id != 0, g.ds_ts.map_or(0, |(_, b)| b.ts))
-}
-
-/// W9: the depth TS valid in the open stream for the surface at
-/// `depth_addr`, if any; always `None` with `gc_tiled_rt` off.
-fn ds_ts_at(depth_addr: u32) -> Option<tiled_rt::DepthTs> {
-    g().ds_ts.map(|(_, d)| d).filter(|d| d.surface == depth_addr && depth_addr != 0)
-}
-
-/// `TS_MEM_CONFIG` bits of the shadow's colour TS while it is valid (W8),
-/// which a depth TS write keeps.
-fn colour_ts_bits() -> u32 {
-    if g().trt.ts_clear.is_some() {
-        tiled_rt::TS_MEM_CONFIG_VALID
-    } else {
-        0
-    }
-}
-
-/// W9: the open stream's valid depth TS ends here: the RS resolves the
-/// surface in place through it ([`tiled_rt::depth_resolve`], behind the
-/// colour and depth flush and the RA-PE stall), so every tile still marked
-/// cleared holds the clear word in memory, and the words kept free for it
-/// are given back. `keep`: [`colour_ts_bits`]. Nothing without one.
-fn ds_ts_settle(w: &mut GcCmd, keep: u32) {
-    let g = g();
-    let Some((_, d)) = g.ds_ts.take() else {
-        return;
-    };
-    w.cap += tiled_rt::DS_RESERVE_WORDS;
-    w.state(GC_GL_FLUSH_CACHE, GC_FLUSH_COLOR | GC_FLUSH_DEPTH);
-    w.stall(GC_SYNC_RA, GC_SYNC_PE);
-    w.append(tiled_rt::depth_resolve(&d, keep).as_slice());
-    dedup::invalidate();
-}
-
-/// W9, before `ds_cache::select_in` gives the draw the surface of `key` in
-/// `layout`: a depth TS valid for that pair's surface while the draw wants
-/// it linear is resolved first (the surface may change layout in place);
-/// [`ds_ts_selected`] after.
-fn ds_ts_before_select(key: super::ds_cache::DsKey, layout: Layout) {
-    let g = g();
-    if g.recording && layout != Layout::SuperTiled && g.ds_ts.is_some_and(|(k, _)| k == key) {
-        let keep = colour_ts_bits();
-        ds_ts_settle(&mut g.frames[g.cur].w, keep);
-    }
-}
-
-/// W9, after `ds_cache::select_in`: a surface of `key` (re)allocated holds
-/// nothing of the old one, so its depth TS stops being valid unresolved.
-fn ds_ts_selected(key: super::ds_cache::DsKey, fresh: bool) {
-    let g = g();
-    if fresh && g.ds_ts.is_some_and(|(k, _)| k == key) {
-        g.ds_ts = None;
-        g.frames[g.cur].w.cap += tiled_rt::DS_RESERVE_WORDS;
     }
 }
 
@@ -4501,7 +4128,6 @@ pub extern "C" fn gc_shutdown() {
             osal::gpu_free(&mut f.extra);
         }
     }
-    tiled_rt::release_all();
     super::ds_cache::release_all();
     if !g.clear_vs_code.impl_.is_null() {
         osal::gpu_free(&mut g.clear_vs_code);
@@ -5033,7 +4659,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
     let narrowed = super::narrow_rt::clear_value(gl);
     let gl = narrowed.as_ref().unwrap_or(gl);
     /* a level of an owned layout is rendered TILED in place (`owned_rt`,
-     * [`trt_takes`]); what that cannot serve is refused by name, never
+     * [`owned_takes`]); what that cannot serve is refused by name, never
      * drawn as linear rows over the tiles */
     g().owned_rt = 0;
     if let Some(why) = owned_target_refusal(gl) {
@@ -5121,18 +4747,6 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
      * chosen first: moving a plane into it may submit the open frame, which
      * resolves and forgets the multisampled target set up below */
     let key = super::ds_cache::key_of(gl, ms);
-    /* a draw into a tiled shadow (tiled_rt.rs) wants its depth surface
-     * super-tiled; with no memory for the shadow, or a live linear depth the
-     * CPU-side rules cannot remap, it is drawn as before; a draw without the
-     * depth test keeps the shadow while its depth is live super-tiled */
-    let depth_super = tiled_rt_on() && !super::ds_cache::layout_free(key, Layout::Linear);
-    let mut shadow_want = tiled_rt_spec(gl, depth_super).and_then(|spec| {
-        let shadow = tiled_rt::shadow_of(&spec, g().trt.shadow);
-        (shadow != 0).then_some((spec, shadow))
-    });
-    /* a depth-only pass takes a super-tiled depth surface and early depth
-     * without a shadow (W12a's no-colour arm) */
-    let depth_only = shadow_want.is_none() && depth_only_tiled(gl, depth_super);
     /* an owned target with a depth or stencil attachment takes it
      * super-tiled, as Mesa describes every depth surface beside a TILED
      * colour one; with none, the surface is never read or written and
@@ -5146,13 +4760,12 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         return -crate::util::ENOTSUP; /* `owned_depth` named the shape */
     }
     let ds_layout = if in_place.is_some()
-        || (shadow_want.is_some() || depth_only || owned_ds)
+        || owned_ds
             && super::ds_cache::layout_free(key, Layout::SuperTiled)
-            && (!owned_ds || super::ds_cache::owned_ds_tiled_ok(gl, 1))
+            && super::ds_cache::owned_ds_tiled_ok(gl, 1)
     {
         Layout::SuperTiled
     } else {
-        shadow_want = None;
         Layout::Linear
     };
     /* a draw through the 4x scratch renders into a super-tiled colour
@@ -5184,8 +4797,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         g.depth_layout = Layout::Linear;
         super::ds_cache::Selected { fresh: false, restore: [None, None] }
     } else {
-        ds_ts_before_select(key, ds_layout);
-        let selected = match super::ds_cache::select_in(
+        match super::ds_cache::select_in(
             ds_layout,
             key,
             ds_w * ms,
@@ -5200,9 +4812,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         ) {
             Ok(s) => s,
             Err(rc) => return rc,
-        };
-        ds_ts_selected(key, selected.fresh);
-        selected
+        }
     };
     clock.lap(Step::BackDs);
     if gl.target_gpu == 0 && ensure_no_colour_surface() != 0 {
@@ -5373,9 +4983,6 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
      * ([`restore_whole_ds`]); a 4x surface keeps the quad of its one target */
     let restore_whole = ms == 1 && !area_covers_ds(gl);
     let record_all = |clock: &mut Timer| {
-        /* the tiled shadow first: a draw that samples or draws into the
-         * storage finds it current (`tiled_rt_enter`) */
-        tiled_rt_enter(gl, shadow_want);
         // SAFETY: the caller's contract, passed on; `restore` is a copy of
         // the draw with only its clear fields changed.
         let rc = restore.as_ref().map_or(0, |r| match restore_whole {
@@ -5533,10 +5140,6 @@ struct Mark {
     extra_used: u32,
     component_use_marked: bool,
     ms_dest: (u64, u32, u32, u32, u32, u8, u64, bool),
-    /// The tiled shadow the stream tracked.
-    trt: Track,
-    /// The depth TS valid in the stream (W9).
-    ds_ts: Option<(super::ds_cache::DsKey, tiled_rt::DepthTs)>,
     /// The occlusion counter's state and the stream's capacity (the armed
     /// counter keeps room for its suspend): a draw taken back leaves the
     /// counter as it found it.
@@ -5564,8 +5167,6 @@ impl Mark {
                 g.ms_dest_scratch,
                 g.ms_dest_owned,
             ),
-            trt: g.trt,
-            ds_ts: g.ds_ts,
             oq: *oq(),
             cap: f.w.cap,
         }
@@ -5581,8 +5182,6 @@ impl Mark {
         f.extra_used = self.extra_used;
         f.w.cap = self.cap;
         g.component_use_marked = self.component_use_marked;
-        g.trt = self.trt;
-        g.ds_ts = self.ds_ts;
         *oq() = self.oq;
         /* the groups the draw kept are no longer in the stream */
         dedup::invalidate();
@@ -5618,7 +5217,7 @@ unsafe fn record(gl: &GlesDraw, clock: &mut Timer) -> i32 {
     let cur = g.cur;
 
     if (gl.do_clear || gl.do_clear_depth || gl.do_clear_stencil)
-        && !(gc_rs_clear_on() && (emit_ts_fast_clear(gl, ds) || emit_rs_clear(&mut g.frames[cur], gl, ds)))
+        && !(gc_rs_clear_on() && emit_rs_clear(&mut g.frames[cur], gl, ds))
         && emit_clear(&mut g.frames[cur], gl, code, depth) != 0
     {
         return -1;
@@ -5841,7 +5440,6 @@ fn kick_pending(kick_id: u32) -> bool {
 /// The GL core drops the storage `[base, base + bytes)`: what the back end
 /// keeps by its address goes too.
 pub extern "C" fn gc_texture_released(base: u64, bytes: u64) {
-    tiled_rt_released(base, bytes);
     /* and the kept samples of a 4x target in it (msaa_fbo.rs) */
     super::msaa_fbo::released(base, bytes);
 }
