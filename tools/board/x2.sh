@@ -540,12 +540,12 @@ x2_stage_finish() {
 
 # x2_console_prepare: the x2 console, before the board is touched. UCAP=1 when
 # BOARD_UART answers (a bridge: probed, a held one retried for X2_CONSOLE_WAIT
-# seconds, default 30, every 3 s). A bridge that stays held or refused (the
-# farm's serial tool holds its one connection) is not fatal: X2_CONSOLE_LOG=<file>
-# (written by an outside tool) is read for the record instead, else one
-# "verdict-console=unavailable" line says the run has no console. A local
+# seconds, default 30, every 3 s). For a bridge that stays held or refused (the
+# farm's serial tool holds its one connection), X2_CONSOLE_LOG=<file> (written
+# by an outside tool) is read for the record instead; without it the run is
+# refused (x2_console_refuse): a console asked for is part of the run. A local
 # device keeps pi4_uart_free's checks. X2_CONSOLE_LOG alone (no BOARD_UART) is
-# read the same way.
+# read the same way; neither set: the run has no console.
 X2_CLOG=; X2_CLOG_OFF=0
 
 x2_console_prepare() {
@@ -556,7 +556,7 @@ x2_console_prepare() {
         if ! uart_is_bridge; then UCAP=1; pi4_uart_free; return 0; fi
         uart_cli_set
         if [ "$DRY" = 1 ]; then
-            echo "DRY host\$ python3 tools/$(uart_is_rfc2217 && echo uart_rfc2217.py || echo am62p_netboot_uart.py) probe $(uart_shown)   # held or refused: retried <= ${wait} s, then X2_CONSOLE_LOG if set, else verdict-console=unavailable"
+            echo "DRY host\$ python3 tools/$(uart_is_rfc2217 && echo uart_rfc2217.py || echo am62p_netboot_uart.py) probe $(uart_shown)   # held or refused: retried <= ${wait} s, then X2_CONSOLE_LOG if set, else refused (verdict-console=unavailable, rc 3)"
             UCAP=1; return 0
         fi
         while :; do
@@ -577,6 +577,7 @@ x2_console_prepare() {
     else
         why="BOARD_UART was not set"
     fi
+    [ -z "${BOARD_UART:-}" ] || [ -n "${X2_CONSOLE_LOG:-}" ] || x2_console_refuse "$why"
     if [ -n "${X2_CONSOLE_LOG:-}" ]; then
         if [ "$DRY" = 1 ]; then
             echo "DRY host\$ console from X2_CONSOLE_LOG (a file an outside tool writes): the bytes it gains from the jump on become <rundir>/console.txt"
@@ -588,9 +589,27 @@ x2_console_prepare() {
         [ -n "${BOARD_UART:-}" ] && note "console: $why; reading X2_CONSOLE_LOG instead (from byte $X2_CLOG_OFF)" >&2
         return 0
     fi
-    [ -n "${BOARD_UART:-}" ] || return 0   # no console asked for: as before
-    NO_CONSOLE_WHY="$why; X2_CONSOLE_LOG not set"
-    echo "verdict-console=unavailable board=x2 why=$NO_CONSOLE_WHY: the run goes on without a console record"
+}
+
+# x2_console_refuse WHY: BOARD_UART's console cannot be captured: one
+# verdict-console=unavailable line, then the refusal (die, rc 3). Called before
+# the jump only: the board stays on its Linux.
+x2_console_refuse() {
+    echo "verdict-console=unavailable board=x2 why=$1: refused before the jump"
+    die "BOARD_UART is set and its console cannot be captured ($1): nothing jumped, the board stays on its Linux. A serial tool may hold the bridge (it serves one client, and a status query of that tool is enough): give the console lease back and take it again to free it. (Or X2_CONSOLE_LOG=<the file that tool fills>; or unset BOARD_UART for a run without a console.)"
+}
+
+# x2_capture_start: the capture just before the jump. A bridge can be taken
+# after the probe passed: then the same refusal. The capture client's errors
+# name the bridge, so a bridge's stderr is redacted here.
+x2_capture_start() {
+    local re
+    if ! uart_is_bridge || [ "$DRY" = 1 ]; then imx8mp_capture_start kexec ""; return; fi
+    re=${BOARD_UART#rfc2217://}
+    re=${re//./\\.}
+    bridge_capture 2> >(sed "s#\(rfc2217://\)\?$re#<BOARD_UART>#g" >&2) ||
+        x2_console_refuse "the bridge was free when probed, then busy or unreachable when the capture started"
+    meta console "serial bridge: console.raw, console.ts; console.txt derived"
 }
 
 # x2_console_log_read: the lines X2_CONSOLE_LOG gained since the run began into
@@ -608,7 +627,7 @@ kexec_x2() {
     x2_stage_steps
     [ "$VERB" != stage ] || x2_stage_finish
     # 5. the console (opt-in), before anything can print
-    if [ "$UCAP" = 1 ]; then imx8mp_capture_start kexec ""; fi
+    if [ "$UCAP" = 1 ]; then x2_capture_start; fi
     if [ "$DRY" != 1 ]; then
         trap 'stop_cap; lease_release; rm -rf "$TMP"; [ -n "${BOARD_LOCK_WATCHDOG:-}" ] && kill "$BOARD_LOCK_WATCHDOG" 2>/dev/null' EXIT
     fi
