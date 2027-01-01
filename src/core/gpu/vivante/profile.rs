@@ -282,7 +282,7 @@ pub const GC7000UL_IMX8MN: ChipProfile = ChipProfile {
     temp_registers: 64,               // :17955
     constants: 320,                   // :17959
     varyings: 16,                     // :17982
-    streams: 16,                      // :17981 (the board's own feature word not read)
+    streams: 16,                      // :17981; board: 8 (imx8mn-gc-differences 4.2), >8 untested
     pixel_pipes: 1,                   // :17972
     shader_cores: 2,                  // :17957
     threads: 512,                     // :17956
