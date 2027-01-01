@@ -541,6 +541,10 @@ def stop_arm_tests():
 ARM_PIXELS = ("gl_test: prvariants: arm a: 3 of 480000 pixels differ; first at (1,2) from the bottom left: "
               "got 0x00000000 want 0xff0000ff\n")
 
+# arm g's line for a kick before the sweep without a scratch of its size - prv_reuse_has_scratch()
+ARM_G_STEP = ("gl_test: prvariants: arm g: step 2 (the other sizes): the 96x80 kick got no scratch of its size "
+              "(want 7680 dwords, last filled 1048576, rc 0); the sweep was not run\n")
+
 
 def arm_tests():
     """(name, log, --arms, wanted exit, wanted words)."""
@@ -554,6 +558,9 @@ def arm_tests():
         ("legs' arms abd", arms_log("abd"), "abd", 0, "pr-verdict: OK"),
         ("legs' arm c", arms_log("c"), "c", 0, "pr-verdict: OK"),
         ("legs' arm e", arms_log("e"), "e", 0, "pr-verdict: arm e PASS layers=1220 partial_renders=1 recoveries=0"),
+        ("legs' arm g", arms_log("g"), "g", 0, "pr-verdict: arm g PASS layers=1220 partial_renders=1 recoveries=0"),
+        ("arm g not exercised", passing(ARM_G_STEP + arms_log("g", {"g": arm_line("g", "NOT EXERCISED", pr=0)})), "g", 1,
+         "FAIL arm g NOT EXERCISED"),
         ("NOT EXERCISED", passing(arms_log(replace={"c": arm_line("c", "NOT EXERCISED", pr=0)})), None, 1,
          "FAIL arm c NOT EXERCISED"),
         ("NOT SUPPORTED", passing(arms_log(replace={"c": arm_line("c", "NOT SUPPORTED")})), None, 1,

@@ -106,7 +106,7 @@ config GL_TEST_FORCEDPR_LAYERS
 	  design (driver/tools/pvrlab/README.md, "Case 217").
 
 config GL_TEST_PRVARIANTS_ARMS
-	string "Case 271 (prvariants): the arms to run, letters of abcd, or e, or f"
+	string "Case 271 (prvariants): the arms to run, letters of abcdeg, or f"
 	default "abcd"
 	help
 	  Case 271 forces a partial render on the targets case 217 does not
@@ -120,12 +120,14 @@ config GL_TEST_PRVARIANTS_ARMS
 	  pages and YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER on
 	  (driver/tools/pvrlab/README.md, "Case 271").
 
-	  Two more arms run only when named here. e is RGBA16UI 1024x1024, an
+	  Three more arms run only when named here. e is RGBA16UI 1024x1024, an
 	  integer target of two dwords. f is a framebuffer of two RGBA8
 	  attachments, a frame that gets no partial-render state: running out
 	  of memory is expected to stop the driver, so "f" must be the whole
 	  string (the case refuses it beside another arm) and the image's
-	  only case.
+	  only case. g is RGBA8 1024x1024 again, after frames of four other
+	  sizes have taken every partial-render scratch slot of the back
+	  end: its partial render uses a slot that was reused.
 
 config GL_TEST_PRVARIANTS_MSAA_SIZE
 	int "Case 271 (prvariants): width and height of the 4-sample arm"

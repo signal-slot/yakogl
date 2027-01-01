@@ -14,7 +14,7 @@ that every symbol a fragment sets is declared in `driver/zephyr/Kconfig`, `zephy
 `pr-session.sh --dry-run` prints for the matching options.
 `pr-session.sh --leg 217-off|217-on` builds the `gl_test-217-off/on` pair
 from these fragments (`-DEXTRA_CONF_FILE`), and `selftest.sh` checks the leg
-names exactly these files. `--leg 270-abd-on|270-c-on|270-e-on|270-f-on` does the same with
+names exactly these files. `--leg 270-abd-on|270-c-on|270-e-on|270-f-on|270-g-on` does the same with
 the `gl_test-270-*` fragments (gl_test case 271).
 
 | fragment | sample | what it is for | record it reproduces |
@@ -34,6 +34,7 @@ the `gl_test-270-*` fragments (gl_test case 271).
 | `gl_test-270-c-on.conf` | gl_test | case 271, arm `c` alone at 704x704 (`CONFIG_YAKOGL_MSAA_FBO=y`), otherwise the same, `--arms c`; its own boot, because the back end keeps each arm's scratch until reboot | none yet (`pr-session.sh <name> --leg 270-c-on`) |
 | `gl_test-270-e-on.conf` | gl_test | case 271, arm `e` alone (RGBA16UI, an integer target of two dwords), the knob on, cap 512, the default layers, `--expect pr --arms e` | none yet (`pr-session.sh <name> --leg 270-e-on`) |
 | `gl_test-270-f-on.conf` | gl_test | case 271, arm `f` alone (two RGBA8 attachments, a frame without partial-render state), otherwise the same: the driver is expected to stop and name the kick, `--expect stop --arms f` | none yet (`pr-session.sh <name> --leg 270-f-on`) |
+| `gl_test-270-g-on.conf` | gl_test | case 271, arm `g` alone (RGBA8 1024x1024 in a scratch slot that four other sizes had in between), the knob on, cap 512, the default layers, `--expect pr --arms g` | none yet (`pr-session.sh <name> --leg 270-g-on`) |
 | `glmark2-d320c8a5-off.conf` | glmark2 | d320c8a5's configuration (one kick in flight), the knob off: the stop of 2026-10-04 | image d320c8a5, docs/notes/pvr-render-pool.md "The one-kick-in-flight run: d320c8a5" (`pr-session.sh <name> --knob off --glmark2 --one-in-flight`) |
 | `glmark2-d320c8a5-on.conf` | glmark2 | d320c8a5's configuration, the knob on: the refused grow must complete, partial renders >= 1, no stop | the note's "first board measurement" step 2 (`pr-session.sh <name> --knob on --glmark2 --one-in-flight`) |
 

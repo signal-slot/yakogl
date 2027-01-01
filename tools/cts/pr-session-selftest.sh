@@ -125,7 +125,7 @@ for lp in control:217-on:0 bgnd0-on:217-bgnd0-on:0 bgndA-on:217-bgndA-on:1 bgndB
     fi
 done
 # the variant legs (case 271), against the committed fragments
-for arms in abd c e f; do
+for arms in abd c e f g; do
     n=270-$arms-on
     # arm f has no partial-render state: a knob-on leg that expects the stop
     ex=pr
