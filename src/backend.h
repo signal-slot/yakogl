@@ -611,6 +611,22 @@ struct gles_draw {
 	 * index_bounds_valid. After depth_owned_pitch. */
 	uint32_t index_min;
 	uint32_t index_max;
+	/* The row pitch in pixels of target_resolve_gpu's rows; 0 with it. In
+	 * what was tail padding. */
+	uint32_t target_resolve_pitch;
+	/* The frame's own colour target is an image in linear rows that the
+	 * back end cannot draw as rows beside this draw's depth or stencil
+	 * image (the GC7000: one layout switch for colour and depth, and the
+	 * owned depth image is super-tiled): target_gpu is then a render
+	 * resource of the same size and format in the back end's own layout
+	 * (target_tiled bit 0, target_pitch its row), held by the image's owner
+	 * (an EGLImage), and this is the address of the image's own rows,
+	 * target_h rows of target_resolve_pitch pixels. The back end copies
+	 * the rows in before the first draw that does not clear the resource
+	 * whole and copies the resource back wherever it stops drawing into it,
+	 * so the rows are current whenever the kick has completed. 0 for every
+	 * other target. After target_resolve_pitch. */
+	uint64_t target_resolve_gpu;
 };
 
 /* One-time backend init (after OSAL init: allocates persistent GPU objects,

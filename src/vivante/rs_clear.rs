@@ -961,18 +961,44 @@ pub const fn swap_resolve_window(r: &WindowResolve) -> Result<(u32, u32), NotSwa
 /// marks the TS state dirty after a blit, `etnaviv_rs.c:891`): a caller with
 /// a live TS writes it again after these words.
 pub fn swap_resolve(r: &WindowResolve) -> Result<Words, NotSwapResolve> {
+    window_copy(r, false)
+}
+
+/// The reverse of [`swap_resolve`], for a tiled render resource that starts
+/// from an image's linear rows (`backend.rs` `ext_begin`; Mesa's
+/// `etna_copy_resource` into the render-compatible resource,
+/// `etnaviv_resource.c` `etna_resource_get_render_compatible`): the linear
+/// buffer `r.dst_addr` copied into the 4x4 TILED surface `r.src_addr`. The
+/// same sizes are refused and the same words written, but for RS_CONFIG
+/// (a linear source, a TILED destination), the two strides and the two
+/// addresses, which change sides: a tiled destination's stride is given
+/// times four, as a tiled source's (`etna_compile_rs_state`).
+/// [`SWAP_RESOLVE_WORDS`] words.
+pub fn copy_in(r: &WindowResolve) -> Result<Words, NotSwapResolve> {
+    window_copy(r, true)
+}
+
+/// [`swap_resolve`] (`into_tiles` false) or [`copy_in`] (true) of `r`.
+fn window_copy(r: &WindowResolve, into_tiles: bool) -> Result<Words, NotSwapResolve> {
     let (w, h) = swap_resolve_window(r)?;
     let mut words = Words::new();
+    let swap = if r.swap_rb { GC_RS_SWAP_RB } else { 0 };
+    let (tiled, linear) = (window_shadow_stride(r.width) << 2, window_pitch(r));
+    let (config, src_stride, dst_stride, src, dst) = if into_tiles {
+        (GC_RS_DEST_TILED, linear, tiled, r.dst_addr, r.src_addr)
+    } else {
+        (GC_RS_SOURCE_TILED, tiled, linear, r.src_addr, r.dst_addr)
+    };
 
     words.state(GC_GL_FLUSH_CACHE, GC_FLUSH_COLOR | GC_FLUSH_DEPTH);
     words.stall(GC_SYNC_RA, GC_SYNC_PE);
     words.state(GC_TS_MEM_CONFIG, 0);
     let mut c = Coalesce::new(&mut words);
-    c.emit(GC_RS_CONFIG, rs_config(r.format) | GC_RS_SOURCE_TILED | if r.swap_rb { GC_RS_SWAP_RB } else { 0 });
-    c.emit(GC_RS_SOURCE_STRIDE, window_shadow_stride(r.width) << 2);
-    c.emit(GC_RS_DEST_STRIDE, window_pitch(r));
-    c.emit(rs_pipe_source_addr(0), r.src_addr);
-    c.emit(rs_pipe_dest_addr(0), r.dst_addr);
+    c.emit(GC_RS_CONFIG, rs_config(r.format) | config | swap);
+    c.emit(GC_RS_SOURCE_STRIDE, src_stride);
+    c.emit(GC_RS_DEST_STRIDE, dst_stride);
+    c.emit(rs_pipe_source_addr(0), src);
+    c.emit(rs_pipe_dest_addr(0), dst);
     c.emit(rs_pipe_offset(0), 0);
     c.emit(rs_pipe_offset(1), 0);
     c.emit(GC_RS_WINDOW_SIZE, rs_window_width(w) | rs_window_height(h));
@@ -1077,6 +1103,18 @@ mod tests {
         assert_eq!(w.as_slice(), &mesa_words(0x2000_0585, 0x7800, 0x1e00, 0x0438_0780));
         let w = swap_resolve(&window(1920, 1080, GC_RS_FORMAT_A8R8G8B8, false)).unwrap();
         assert_eq!(w.as_slice(), &mesa_words(0x0000_0686, 0x7800, 0x1e00, 0x0438_0780));
+    }
+
+    #[test]
+    fn the_copy_in_is_the_resolve_with_the_sides_exchanged() {
+        // RS_CONFIG: SOURCE_FORMAT(6) | DEST_FORMAT(6) << 8 | DEST_TILED
+        // 0x4000; the linear rows are the source (stride 0xc80), the tiles
+        // the destination (0xc80 times four); the addresses change sides.
+        let r = window(800, 600, GC_RS_FORMAT_A8R8G8B8, false);
+        let mut want = mesa_words(0x0000_4606, 0x0c80, 0x3200, 0x0258_0320);
+        (want[15], want[17]) = (DST, SRC);
+        assert_eq!(copy_in(&r).unwrap().as_slice(), &want);
+        assert_eq!(copy_in(&window(800, 601, GC_RS_FORMAT_A8R8G8B8, false)).err(), Some(NotSwapResolve::Unaligned));
     }
 
     #[test]

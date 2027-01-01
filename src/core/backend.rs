@@ -1867,6 +1867,26 @@ pub struct GlesDraw {
     /// The largest index of an in-place indexed draw, with
     /// [`GlesDraw::index_bounds_valid`].
     pub index_max: u32,
+    /// The row pitch in pixels of [`GlesDraw::target_resolve_gpu`]'s rows;
+    /// 0 with it. In what was tail padding.
+    pub target_resolve_pitch: u32,
+    /// The frame's own colour target is an image in linear rows that the
+    /// back end cannot draw as rows beside this draw's depth or stencil
+    /// image (the GC7000's pixel engine has one layout switch for colour and
+    /// depth, and the owned depth image is super-tiled): `target_gpu` is
+    /// then a render resource of the same size and format in the back end's
+    /// own layout ([`GlesDraw::target_tiled`] bit 0, `target_pitch` its
+    /// row), held by the image's owner (an EGLImage), and this is the
+    /// address of the image's own rows, `target_h` rows of
+    /// `target_resolve_pitch` pixels. The back end copies those rows into
+    /// the resource before the first draw that does not clear it whole, and
+    /// copies the resource back to them wherever it stops drawing into it
+    /// (another target, the end of the kick), so the rows are current
+    /// whenever the kick has completed (Mesa etnaviv's render-compatible
+    /// resource, `etna_resource_get_render_compatible`). 0 for every other
+    /// target, and always on a back end that owns no layout. After
+    /// `target_resolve_pitch`.
+    pub target_resolve_gpu: u64,
 }
 
 /// Attachment 0's row pitch in pixels: [`GlesDraw::target_pitch`], else the
@@ -2001,6 +2021,8 @@ impl GlesDraw {
         index_bounds_valid: false,
         index_min: 0,
         index_max: 0,
+        target_resolve_pitch: 0,
+        target_resolve_gpu: 0,
     };
 
     /// [`GlesDraw::ZERO`] but for the texture bindings, which are most of the

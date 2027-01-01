@@ -313,7 +313,7 @@ const _: () = assert!(offset_of!(crate::backend::GlesUbo, gpu) == 0);
 const _: () = assert!(offset_of!(crate::backend::GlesUbo, cpu) == 8);
 const _: () = assert!(offset_of!(crate::backend::GlesUbo, bytes) == 16);
 const _: () = assert!(offset_of!(crate::backend::GlesUbo, size) == 20);
-const _: () = assert!(size_of::<crate::backend::GlesDraw>() == 4320);
+const _: () = assert!(size_of::<crate::backend::GlesDraw>() == 4328);
 const _: () = assert!(offset_of!(crate::backend::GlesDraw, target_gpu) == 0);
 const _: () = assert!(offset_of!(crate::backend::GlesDraw, target_w) == 8);
 const _: () = assert!(offset_of!(crate::backend::GlesDraw, target_h) == 12);
@@ -434,6 +434,8 @@ const _: () = assert!(offset_of!(crate::backend::GlesDraw, depth_owned_gpu) == 4
 const _: () = assert!(offset_of!(crate::backend::GlesDraw, depth_owned_pitch) == 4304);
 const _: () = assert!(offset_of!(crate::backend::GlesDraw, index_min) == 4308);
 const _: () = assert!(offset_of!(crate::backend::GlesDraw, index_max) == 4312);
+const _: () = assert!(offset_of!(crate::backend::GlesDraw, target_resolve_pitch) == 4316);
+const _: () = assert!(offset_of!(crate::backend::GlesDraw, target_resolve_gpu) == 4320);
 const _: () = assert!(size_of::<crate::backend::YakoglBackend>() == 240);
 const _: () = assert!(offset_of!(crate::backend::YakoglBackend, name) == 0);
 const _: () = assert!(offset_of!(crate::backend::YakoglBackend, native_attrib_formats) == 8);

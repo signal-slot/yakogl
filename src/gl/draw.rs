@@ -3646,11 +3646,25 @@ fn resolve_target(c: &mut GlContext, d: &mut GlesDraw) -> Result<(), DrawError> 
             /* the default surface may be a view into a wider buffer, and a
              * level of a PowerVR NPOT chain has its power-of-two pitch */
             d.target_pitch = if c.bound_framebuffer == 0 { c.default_pitch } else { pitch };
+            /* linear rows beside an owned depth or stencil image: drawn in
+             * the image's render resource, which the back end copies from
+             * and to the rows (framebuffer::external_render_image) */
+            (d.target_resolve_gpu, d.target_resolve_pitch) = (0, 0);
+            match framebuffer::external_render_n(c, framebuffer::frame_attachment(c)) {
+                Some(Ok((resource, resource_pitch))) => {
+                    (d.target_resolve_gpu, d.target_resolve_pitch) = (d.target_gpu, crate::backend::draw_pitch(d));
+                    (d.target_gpu, d.target_pitch) = (resource, resource_pitch);
+                    d.target_cpu = core::ptr::null_mut();
+                }
+                Some(Err(())) => return Err((GL_OUT_OF_MEMORY, "resolve_target")),
+                None => {}
+            }
             Ok(())
         }
         _ => match framebuffer::fb_depth_stencil_only_size(c) {
             Some((w, h)) => {
                 (d.target_gpu, d.target_w, d.target_h, d.target_pitch) = (0, w, h, 0);
+                (d.target_resolve_gpu, d.target_resolve_pitch) = (0, 0);
                 d.target_cpu = core::ptr::null_mut();
                 Ok(())
             }
@@ -3942,6 +3956,11 @@ fn resolve_targets(c: &GlContext, d: &mut GlesDraw) {
             d.target_layers[i] = framebuffer::attachment_owned_layers_n(c, (i + lead) as u8);
         }
     }
+    /* ...and the render resource of an image in linear rows (resolve_target) */
+    if d.target_resolve_gpu != 0 && d.targets[0].gpu != 0 {
+        d.target_tiled |= 1;
+        d.target_layers[0] = 1;
+    }
     resolve_target_identity(c, d, lead);
     resolve_target_alpha_bits(c, d, lead);
 }
@@ -4055,6 +4074,8 @@ target_record! {
     ds_h: u32,
     depth_owned_gpu: u64,
     depth_owned_pitch: u32,
+    target_resolve_gpu: u64,
+    target_resolve_pitch: u32,
 }
 
 static KEPT: Global<[Option<TargetRecord>; KEPT_TARGETS]> = Global::new([const { None }; KEPT_TARGETS]);
