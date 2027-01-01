@@ -104,8 +104,8 @@ GL_FRAMES = re.compile(r"^gm2: gl-frames swaps=(\d+) counted=(\d+) wall_ns=(\d+)
 # src/core/draw_steps.rs Step order (the library's own, nothing else prints them);
 # 15 is the STEPS == 15 assert there
 DRAW_STEPS = re.compile(r"^gm2: draw-steps counted=(\d+) scopes=(\d+) untimed=(\d+) ns=(\d+(?:,\d+){14})$")
-STEP_NAMES = ("GlProgram", "GlUniforms", "GlAttribs", "GlTextures", "GlState", "GcRest", "GcDs",
-              "GcTiledCopy", "GcFrame", "GcUniforms", "GcVertex", "GcEmit")
+STEP_NAMES = ("GlProgram", "GlUniforms", "GlAttribs", "GlTextures", "GlState", "BackRest", "BackDs",
+              "BackTextures", "BackFrame", "BackUniforms", "BackVertex", "BackEmit")
 # the buffer upload calls' steps, after the draw's
 UPLOAD_STEP_NAMES = ("GlMapBuffer", "GlUnmapBuffer", "GlBufferData")
 # GM2_GCCOST (shim.c, a GC7000 build): the counted frames' GPU waits, kicks
