@@ -144,6 +144,47 @@ in `log_scene_info()`. Differences of everything except `rt.live`/`rt.bytes`
 - Any other build (Mali job manager, `zephyr_mali_jm.c`):
   `glmark2-counters: <scene>: absent`.
 
+## The PowerVR options' words
+
+Two options of the PowerVR back end are off by default, and a scene's time
+alone cannot tell "no gain" from "never applied". An image built with one
+appends its words to the end of the PowerVR line, after `wait_timeouts`;
+with neither, the line is as above. They are differences over the scene like
+the other words. The exports exist only with the option
+(`pvr_vertex_reuse_counters`, `pvr_twiddled_copy_counters`).
+
+`CONFIG_YAKOGL_DRV_GPU_PVR_VERTEX_REUSE` (index reuse,
+`src/pvr/vertex_reuse.rs`):
+
+| word | meaning |
+|---|---|
+| `reuse.builds` | index lists made, kept or not |
+| `reuse.rejected` | lists made and thrown away: they saved less than a quarter of the vertices |
+| `reuse.pieces` | pieces drawn with a list (a draw over 65535 vertices is several pieces) |
+| `reuse.dropped` | lists, or remembered rejections, dropped because the source bytes were written or the buffer changed |
+
+When it works on terrain: the first frame draws in order and the one list is
+made at the second, so `reuse.builds 1 reuse.rejected 0 reuse.dropped 0`,
+and `reuse.pieces` is 7 x (frames - 1), seven pieces in every later frame.
+`reuse.builds 0` means no list was made in the scene.
+
+`CONFIG_YAKOGL_DRV_GPU_PVR_TWIDDLED_MAPS` (twiddled copies,
+`src/pvr/twiddled_copy.rs`):
+
+| word | meaning |
+|---|---|
+| `twid.copies` | copies made |
+| `twid.dropped` | copies given back (texels written, texture released or rendered into, slot taken) |
+| `twid.refused` | copies not made: no memory, or over the 16 MiB bound |
+| `twid.binds` | texture descriptors pointed at a copy |
+| `twid.bytes` | change in the bytes the copies hold (signed) |
+
+When it works on terrain: a map gets its copy at the third draw that binds
+it, so `twid.copies 4 twid.dropped 0 twid.refused 0`, `twid.bytes` about
+5.6 MB (four 512x512 chains), and `twid.binds` grows with the frames.
+`twid.copies 0` means no copy was made in the scene: see `source_ok` and
+`draw_ok`.
+
 ## Waits on V3D 7.1, GC7000 and Mali
 
 To take the GPU waits out of a frame's time, these three print
