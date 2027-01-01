@@ -122,9 +122,15 @@ drawn with `--gpu g310v2`, and the extracts are compared with
 | `IDENTICAL <name>` | the G310v2 extract equals the G610's |
 | `DIFFERS <name> <fields>` | the fields that differ (`fs.fragment.words`, ...) |
 | `NO-OPTION-SET <name>` | no pair, or no option set reproduces the committed G610 reference (e.g. needs instances or matrix columns); skipped, not a pass |
+| `ERROR <name>` | a tool could not run or ended with an error, so nothing was compared; the command and its message follow |
 
-The last line is `N identical, M differ, K skipped`; the exit status is 1 if
-any differ. The shim is `--build-dir`, else the dependency `MESA_SHIM_WORK`
+The summary line is `N identical, M differ, K skipped`, followed by a count of
+the `ERROR` references when there are any; the exit status is 1 if any differ
+or any is an `ERROR`. A draw that `gl_ref.py` itself refuses under one option
+set (link or compile failure, `glGetError` 0x500 to 0x502) moves on to the
+next set; when every set is refused the reference is an `ERROR`. `--probe`
+exits 1 and names what is missing of the shim, pan_shc and glslangValidator.
+The shim is `--build-dir`, else the dependency `MESA_SHIM_WORK`
 (`tools/cts/deps.toml`), else `$CONNECTED_DEPS_DIR/mesa-shim`. A reference
 made by pan_shc needs the dependency `MESA_PAN_TREE` (or `$PAN_SHC`).
 `g310_check.sh` builds neither; make a missing one first with
