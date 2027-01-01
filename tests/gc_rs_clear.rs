@@ -19,8 +19,8 @@
 //! `etna_rs_gen_clear_cmd` (`:284-335`), `etna_compile_rs_state` (`:68-187`),
 //! `etna_submit_rs_state`'s RS_NEW_BASEADDR branch (`:221-257`), the
 //! coalescing of `etnaviv_emit.h:170-245` and `etna_stall`
-//! (`etnaviv_emit.c:55-77`), for a linear surface with no tile status on the
-//! GC7000UL (one pixel pipe, SINGLE_BUFFER).
+//! (`etnaviv_emit.c:55-77`), for a surface of each layout with no tile status
+//! on the GC7000UL (one pixel pipe, SINGLE_BUFFER, CACHE128B256BPERLINE).
 //!
 //! The golden modes (`tools/vivante/README.md`, `cs_golden.c`): a 64x64
 //! RGBA8 FBO with a 64x64 D24S8 renderbuffer. Modes 8 and 12 clear colour
@@ -67,6 +67,12 @@ const GL_FLUSH_CACHE: u32 = 0x380c;
 const GL_STALL_TOKEN: u32 = 0x3c00;
 const RS_FORMAT_A4R4G4B4: u32 = 1;
 const RS_FORMAT_A8R8G8B8: u32 = 6;
+/// `enum etna_surface_layout` (etnaviv_tiling.h).
+const ETNA_LAYOUT_BIT_TILE: u32 = 1;
+const ETNA_LAYOUT_BIT_SUPER: u32 = 2;
+const ETNA_LAYOUT_LINEAR: u32 = 0;
+const ETNA_LAYOUT_TILED: u32 = ETNA_LAYOUT_BIT_TILE;
+const ETNA_LAYOUT_SUPER_TILED: u32 = ETNA_LAYOUT_BIT_TILE | ETNA_LAYOUT_BIT_SUPER;
 const SYNC_RA: u32 = 5;
 const SYNC_PE: u32 = 7;
 /// Mesa's coalesce pad (`etna_coalesce_end`).
@@ -128,17 +134,33 @@ impl Mesa {
         }
     }
 
-    /// `etna_rs_gen_clear_cmd` + `etna_submit_rs_state`, linear destination.
-    fn rs_clear(&mut self, addr: u32, pw: u32, ph: u32, bits_per_pixel: u32, clear_value: u64, clear_bits: u32) {
+    /// `etna_rs_gen_clear_cmd` + `etna_submit_rs_state`; `layout` is the
+    /// resource's ETNA_LAYOUT_* bits.
+    #[allow(clippy::too_many_arguments)]
+    fn rs_clear(
+        &mut self,
+        addr: u32,
+        pw: u32,
+        ph: u32,
+        bits_per_pixel: u32,
+        clear_value: u64,
+        clear_bits: u32,
+        layout: u32,
+    ) {
+        let tiled = layout & ETNA_LAYOUT_BIT_TILE != 0;
+        let supertiled = layout & ETNA_LAYOUT_BIT_SUPER != 0;
         let format = match bits_per_pixel {
             16 => RS_FORMAT_A4R4G4B4,
             32 => RS_FORMAT_A8R8G8B8,
             _ => unreachable!(),
         };
         assert_eq!(pw & 15, 0, "Mesa aborts");
-        let config = format | (format << 8); /* no tiling, no downsample */
+        /* no downsample; COND(dest_tiled, VIVS_RS_CONFIG_DEST_TILED) */
+        let config = format | (format << 8) | if tiled { 0x4000 } else { 0 };
         let source_stride = 0; /* rs_state.source_stride unset; TS_MODE(0) */
-        let dest_stride = pw * bits_per_pixel / 8;
+        /* (stride << dest_stride_shift) | COND(super, TILING) | COND(super, SUPER_TILED_NEW) */
+        let dest_stride =
+            (pw * bits_per_pixel / 8) << if tiled { 2 } else { 0 } | if supertiled { 0x8800_0000 } else { 0 };
         let window = pw | (ph << 16);
         let clear_control = (clear_bits & 0xffff) | 0x0001_0000; /* MODE_ENABLED1 */
         let fill = [clear_value as u32, (clear_value >> 32) as u32, clear_value as u32, (clear_value >> 32) as u32];
@@ -173,19 +195,24 @@ type MesaColour = (u32, u32, u32, u32, u64);
 /// clear bits).
 type MesaZs = (u32, u32, u32, u32, u32, u32);
 
-/// `etna_clear_rs` without tile status.
+/// `etna_clear_rs` without tile status, of linear surfaces.
 fn mesa_clear(colour: Option<MesaColour>, zs: Option<MesaZs>) -> Vec<u32> {
+    mesa_clear_in(colour, ETNA_LAYOUT_LINEAR, zs, ETNA_LAYOUT_LINEAR)
+}
+
+/// `etna_clear_rs` without tile status, each surface in its own layout.
+fn mesa_clear_in(colour: Option<MesaColour>, colour_layout: u32, zs: Option<MesaZs>, zs_layout: u32) -> Vec<u32> {
     let mut m = Mesa::default();
     m.set_state(GL_FLUSH_CACHE, 3);
     m.stall(SYNC_RA, SYNC_PE);
     if let Some((a, w, h, bpp, v)) = colour {
-        m.rs_clear(a, w, h, bpp, v, 0xffff);
+        m.rs_clear(a, w, h, bpp, v, 0xffff, colour_layout);
     }
     if colour.is_some() && zs.is_some() {
         m.set_state(GL_FLUSH_CACHE, 3);
     }
     if let Some((a, w, h, bpp, v, bits)) = zs {
-        m.rs_clear(a, w, h, bpp, v as u64, bits);
+        m.rs_clear(a, w, h, bpp, v as u64, bits, zs_layout);
     }
     m.stall(SYNC_RA, SYNC_PE);
     m.s
@@ -230,7 +257,14 @@ const A: u32 = 0x4000_8000; /* any address; the golden's is the shim's */
 
 fn rgba8_64(pixel: u32) -> ColourClear {
     ColourClear {
-        surface: Surface { addr: A, padded_width: 64, padded_height: 64, bpp: 4, pitch: 0 },
+        surface: Surface {
+            addr: A,
+            padded_width: 64,
+            padded_height: 64,
+            bpp: 4,
+            pitch: 0,
+            layout: SurfaceLayout::Linear,
+        },
         pixel,
         write_mask: 0xf,
     }
@@ -238,7 +272,14 @@ fn rgba8_64(pixel: u32) -> ColourClear {
 
 fn d24s8_64(depth: f32, clear_stencil: bool) -> DepthStencilClear {
     DepthStencilClear {
-        surface: Surface { addr: A + 0x4000, padded_width: 64, padded_height: 64, bpp: 4, pitch: 0 },
+        surface: Surface {
+            addr: A + 0x4000,
+            padded_width: 64,
+            padded_height: 64,
+            bpp: 4,
+            pitch: 0,
+            layout: SurfaceLayout::Linear,
+        },
         has_stencil: true,
         clear_depth: true,
         clear_stencil,
@@ -371,7 +412,14 @@ fn shadow_sized_targets_match_mesa() {
     /* glmark2's 800x600 canvas (padded 800x600) and shadow's 1600x1200 pass */
     for (w, h) in [(800u32, 600u32), (1600, 1200), (256, 256), (16, 4)] {
         let col = ColourClear {
-            surface: Surface { addr: A, padded_width: w, padded_height: h, bpp: 4, pitch: 0 },
+            surface: Surface {
+                addr: A,
+                padded_width: w,
+                padded_height: h,
+                bpp: 4,
+                pitch: 0,
+                layout: SurfaceLayout::Linear,
+            },
             pixel: 0x8040_2010,
             write_mask: 0xf,
         };
@@ -384,6 +432,43 @@ fn shadow_sized_targets_match_mesa() {
             words.as_slice(),
             &mesa_clear(Some((A, w, h, 32, 0x8040_2010_8040_2010)), Some((A + 0x4000, w, h, 32, 0xffff_ff00, 0xffff))),
         );
+    }
+}
+
+/// glmark2 refract's 1600x1200 target by its real layouts: TILED colour and
+/// SUPER_TILED depth (padded to 64 rows), with and without a stencil byte.
+#[test]
+fn tiled_targets_match_mesa() {
+    let (w, h, zh) = (1600u32, 1200u32, 1216u32);
+    let mut col = rgba8_64(0xff00_0000);
+    (col.surface.padded_width, col.surface.padded_height) = (w, h);
+    col.surface.layout = SurfaceLayout::Tiled;
+    let mut ds = d24s8_64(1.0, false);
+    (ds.surface.padded_width, ds.surface.padded_height) = (w, zh);
+    ds.surface.layout = SurfaceLayout::SuperTiled;
+    for (has_stencil, bits) in [(true, 0xeeee), (false, 0xffff)] {
+        ds.has_stencil = has_stencil;
+        let words = rs_clear(&Clear { width: w, height: h, scissor: None, colour: Some(col), depth_stencil: Some(ds) })
+            .unwrap();
+        assert_mesa(
+            words.as_slice(),
+            &mesa_clear_in(
+                Some((A, w, h, 32, 0xff00_0000_ff00_0000)),
+                ETNA_LAYOUT_TILED,
+                Some((A + 0x4000, w, zh, 32, 0xffff_ff00, bits)),
+                ETNA_LAYOUT_SUPER_TILED,
+            ),
+        );
+        /* the words themselves, as Mesa 26.2.1 writes them for this target */
+        let of = |reg| decode(words.as_slice()).into_iter().filter(|p| p.0 == reg).map(|p| p.1).collect::<Vec<_>>();
+        assert_eq!(of(RS_CONFIG), [0x4606, 0x4606]);
+        assert_eq!(of(RS_DEST_STRIDE), [0x6400, 0x8800_6400]);
+        assert_eq!(of(RS_CLEAR_CONTROL), [0x0001_ffff, 0x0001_0000 | bits]);
+    }
+    /* a super-tile is 64x64: a surface padded to less is not one */
+    for (pw, ph) in [(1616, zh), (w, h)] {
+        (ds.surface.padded_width, ds.surface.padded_height) = (pw, ph);
+        assert_eq!(rs_clear(&clear(None, Some(ds))), Err(NotRs::Unaligned), "{pw}x{ph}");
     }
 }
 

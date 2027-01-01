@@ -30,7 +30,7 @@ const W: u32 = 64;
 const H: u32 = 64;
 
 fn surface() -> Surface {
-    Surface { addr: ADDR, padded_width: W, padded_height: H, bpp: 4, pitch: 0 }
+    Surface { addr: ADDR, padded_width: W, padded_height: H, bpp: 4, pitch: 0, layout: SurfaceLayout::Linear }
 }
 
 fn ds(depth: f32, stencil: u8, clear_depth: bool, clear_stencil: bool) -> Clear {
