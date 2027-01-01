@@ -21,7 +21,8 @@
 //! `bcast_compare_*`, `tests/mali_deqp_e/mali_deqp_uniarray.rs` `struct_array`) and the
 //! matrix products whose steps the lane table also records as 0
 //! (`tests/mali_deqp_e/mali_deqp_unitype.rs`'s mat4, byte-equal). dEQP's scalar
-//! `refract` (`tests/mali_deqp_a/mali_deqp_arith.rs`) moves to its colour lane.
+//! `refract` (`tests/mali_deqp_a/mali_deqp_arith.rs`) moves to its colour lane
+//! on the old walks and is byte-equal on the shader NIR path.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_fs_refract
@@ -40,14 +41,17 @@ fn gm2_nbshrf_6_refract_of_two_varyings_matches_its_reference() {
     mali_ref::assert_matches("gm2_nbshrf_6");
 }
 
-/// dEQP's scalar `refract` of three varyings gets past the select and stops
-/// at its colour lane: pinned, so the item that lowers it moves these.
+/// dEQP's scalar `refract` of three varyings is byte-equal on the shader NIR
+/// path. The old walks get past the select and stop at its colour lane:
+/// pinned there, so the item that lowers it moves these.
 #[test]
 fn deqp_scalar_refract_stops_at_its_colour_lane() {
+    let names = ["deqp_arith_op_geometric_refract_fs_highp", "deqp_arith_op_geometric_refract_fs_mediump"];
+    if cfg!(mali_snir) {
+        names.iter().for_each(|n| mali_ref::assert_matches(n));
+        return;
+    }
     let lane = "a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-    let moved: Vec<String> = ["deqp_arith_op_geometric_refract_fs_highp", "deqp_arith_op_geometric_refract_fs_mediump"]
-        .iter()
-        .filter_map(|n| mali_ref::refusal_change(n, lane))
-        .collect();
+    let moved: Vec<String> = names.iter().filter_map(|n| mali_ref::refusal_change(n, lane)).collect();
     assert!(moved.is_empty(), "{}", moved.join("\n"));
 }

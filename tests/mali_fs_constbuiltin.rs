@@ -36,6 +36,10 @@
 //!   constants folds; it stops at a select operand form (FsOperandForm,
 //!   "a lane alone first in a sum, a uniform first").
 //!
+//! The stops named for all_features_62, all_features_37 and
+//! conditionals_{32,81,86} are the old walks'; the shader NIR path gives
+//! Mesa's words for all five.
+//!
 //! The pairs are verbatim from the `.qpa` of `tools/mali/deqp-host-measure.sh`
 //! (VK-GL-CTS 93bca01, its deqp built with the boards' multiply-add
 //! contraction, issue #28603); the references are `tools/mali/deqp_ref.sh
@@ -70,35 +74,48 @@ fn fsconstb_exponential_25() {
     }
 }
 
-/// The constant `sign` and `!=` fold; the next refusal is a later arm's gap (or Mesa's words).
+/// The constant `sign` and `!=` fold; byte-equal on the shader NIR path.
+/// The old walks' next refusal is a later arm's gap (or Mesa's words).
 #[test]
 fn fsconstb_all_features_62() {
-    mali_ref::assert_gap_or_compiles_ref(
-        "deqp_fsconstb_all_features_62",
-        "arithmetic other than +, -, * and a dot or matrix product",
-    );
+    if cfg!(mali_snir) {
+        mali_ref::assert_matches("deqp_fsconstb_all_features_62");
+    } else {
+        mali_ref::assert_gap_or_compiles_ref(
+            "deqp_fsconstb_all_features_62",
+            "arithmetic other than +, -, * and a dot or matrix product",
+        );
+    }
 }
 
-/// The constant `exp2`s fold; the next refusal is a later arm's gap (or Mesa's words).
+/// The constant `exp2`s fold; byte-equal on the shader NIR path. The old
+/// walks' next refusal is a later arm's gap (or Mesa's words).
 #[test]
 fn fsconstb_all_features_37() {
-    mali_ref::assert_gap_or_compiles_ref(
-        "deqp_fsconstb_all_features_37",
-        "arithmetic other than +, -, * and a dot or matrix product",
-    );
+    if cfg!(mali_snir) {
+        mali_ref::assert_matches("deqp_fsconstb_all_features_37");
+    } else {
+        mali_ref::assert_gap_or_compiles_ref(
+            "deqp_fsconstb_all_features_37",
+            "arithmetic other than +, -, * and a dot or matrix product",
+        );
+    }
 }
 
-/// The `!=` of constants fold; each stops at its next refusal.
+/// The `!=` of constants fold; each is byte-equal on the shader NIR path.
+/// The old walks stop each at its next refusal.
 #[test]
 fn fsconstb_conditionals_next() {
-    let moved: Vec<String> = [
+    let pins = [
         ("deqp_fsconstb_conditionals_32", "a fragment shader operand of a form or in a place no reference draws"),
         ("deqp_fsconstb_conditionals_81", "control flow ("),
         ("deqp_fsconstb_conditionals_86", "control flow ("),
-    ]
-    .iter()
-    .filter_map(|&(n, text)| mali_ref::refusal_change(n, text))
-    .collect();
+    ];
+    if cfg!(mali_snir) {
+        pins.iter().for_each(|(n, _)| mali_ref::assert_matches(n));
+        return;
+    }
+    let moved: Vec<String> = pins.iter().filter_map(|&(n, text)| mali_ref::refusal_change(n, text)).collect();
     assert!(moved.is_empty(), "{}", moved.join("\n"));
 }
 

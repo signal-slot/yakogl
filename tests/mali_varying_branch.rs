@@ -13,7 +13,8 @@
 //!   stands after the sides' arithmetic, before its first select (Mesa's
 //!   `nir_move_comparisons`).
 //!
-//! The shapes left refused, each a form Mesa makes in another way: a pair
+//! The shapes the old walks leave refused (the shader NIR path gives Mesa's
+//! words), each a form Mesa makes in another way: a pair
 //! of constants selected on the compare (one `MUX.v2i16` of two pushed
 //! pairs), a compare of two varying lanes (folded back to
 //! `FCMP_OR.f32`), and a compared lane converted alone (`FADD.f32 r1.h0`).
@@ -47,10 +48,15 @@ fn vbranch_2_to_6_match_their_references() {
     }
 }
 
-/// The forms this lowering leaves refused, at the operand form.
+/// The forms this lowering leaves the old walks refusing, at the operand
+/// form; byte-equal on the shader NIR path.
 #[test]
 fn vbranch_7_to_9_stay_refused() {
     for n in ["vbranch_7", "vbranch_8", "vbranch_9"] {
-        mali_ref::assert_gap_or_compiles_ref(n, OPERAND);
+        if cfg!(mali_snir) {
+            mali_ref::assert_matches(n);
+        } else {
+            mali_ref::assert_gap_or_compiles_ref(n, OPERAND);
+        }
     }
 }

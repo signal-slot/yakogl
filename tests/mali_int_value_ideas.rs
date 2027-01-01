@@ -13,9 +13,11 @@
 //!
 //! Both shaders, and their smaller forms gm2_cf_earlyret_fs and
 //! gm2_cf_constloop_struct_fs, then stopped at the selects of the flattened
-//! function: FS_OPERAND (c565) and FRAGCOLOR_LANE (1aca). c565's and the
-//! smaller forms' are pinned below, so that the item that lowers them moves
-//! them to [`mali_ref::assert_matches`]. 1aca's lane is lowered
+//! function: FS_OPERAND (c565) and FRAGCOLOR_LANE (1aca). c565 and the
+//! smaller forms are byte-equal on the shader NIR path; c565 is on the old
+//! walks too, and the smaller forms' pins below are the old walks', so that
+//! the item that lowers them there moves them to
+//! [`mali_ref::assert_matches`]. 1aca's lane is lowered
 //! (`nir_fs/early_return.rs`); where it stands now is pinned in
 //! `tests/mali_gm2_ideas_lane.rs`.
 //!
@@ -33,32 +35,37 @@ use yakogl::shaderc::online::mali::isa;
 const FS_OPERAND: &str = "a fragment shader operand of a form or in a place no reference draws";
 const FRAGCOLOR_LANE: &str = "a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
-/// ideas c565 (gm2_ideas_2) and the early returns alone (gm2_cf_earlyret_fs)
-/// are past INT_VALUE: refused at the operand form of the flattened
-/// function's selects, or compiled to Mesa's words.
+/// ideas c565 (gm2_ideas_2) is byte-equal. The early returns alone
+/// (gm2_cf_earlyret_fs) are byte-equal on the shader NIR path; the old walks
+/// are past INT_VALUE and refuse the operand form of the flattened function's
+/// selects.
 #[test]
 fn ideas_c565_is_past_int_value_at_its_operand_form() {
+    mali_ref::assert_matches("gm2_ideas_2");
+    if cfg!(mali_snir) {
+        mali_ref::assert_matches("gm2_cf_earlyret_fs");
+        return;
+    }
     /* the old walks compile it with the operand order of `dot(n, l)` and of
      * `reflect`'s dot, and `v_nrm`'s load, not Mesa's
      * (docs/notes/mali-ideas.md, section 5.4) */
-    let earlyret = if cfg!(mali_snir) {
-        mali_ref::refusal_change("gm2_cf_earlyret_fs", FS_OPERAND)
-    } else {
-        let cause = "old walks only: the operand order of two dot products and where v_nrm's load stands";
-        mali_ref::differing_refusal_change("gm2_cf_earlyret_fs", FS_OPERAND, cause)
-    };
-    let moved: Vec<String> = mali_ref::refusal_change("gm2_ideas_2", FS_OPERAND).into_iter().chain(earlyret).collect();
-    assert!(moved.is_empty(), "{}", moved.join("\n"));
+    let cause = "old walks only: the operand order of two dot products and where v_nrm's load stands";
+    let moved = mali_ref::differing_refusal_change("gm2_cf_earlyret_fs", FS_OPERAND, cause);
+    assert!(moved.is_none(), "{}", moved.unwrap_or_default());
 }
 
 /// ideas 1aca's loop over a struct array alone (gm2_cf_constloop_struct_fs)
-/// is past INT_VALUE and refused at the colour's lanes. 1aca itself
-/// (gm2_ideas_3) is past them too (`tests/mali_gm2_ideas_lane.rs`).
+/// is byte-equal on the shader NIR path; the old walks are past INT_VALUE and
+/// refuse the colour's lanes. 1aca itself (gm2_ideas_3) is past them too
+/// (`tests/mali_gm2_ideas_lane.rs`).
 #[test]
 fn ideas_1aca_struct_loop_is_past_int_value_at_its_colour_lanes() {
-    let moved: Vec<String> =
-        ["gm2_cf_constloop_struct_fs"].iter().filter_map(|n| mali_ref::refusal_change(n, FRAGCOLOR_LANE)).collect();
-    assert!(moved.is_empty(), "{}", moved.join("\n"));
+    if cfg!(mali_snir) {
+        mali_ref::assert_matches("gm2_cf_constloop_struct_fs");
+    } else {
+        let moved = mali_ref::refusal_change("gm2_cf_constloop_struct_fs", FRAGCOLOR_LANE);
+        assert!(moved.is_none(), "{}", moved.unwrap_or_default());
+    }
     let past = mali_ref::outcome("gm2_ideas_3").err().is_none_or(|e| !e.contains(FRAGCOLOR_LANE));
     assert!(past, "gm2_ideas_3 is refused at its colour's lanes again");
 }

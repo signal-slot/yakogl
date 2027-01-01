@@ -28,8 +28,9 @@
 //!   `tan(asin(sin(v_color)))`, which the same rule moves: it compiles
 //!   byte-equal to Mesa.
 //!
-//! Neither af76 nor av38 refuses as `PrecisionUnknown` any more; [`PINS`]
-//! names each one's next refusal, a back-end gap. The step that lifts one
+//! Neither af76 nor av38 refuses as `PrecisionUnknown` any more, and the
+//! shader NIR path gives Mesa's words for both. [`PINS`] names each one's next
+//! refusal on the old walks, a back-end gap. The step that lifts one there
 //! drops its `#[ignore]` and its pin.
 //!
 //! ```text
@@ -43,8 +44,8 @@ mod mali_ref;
 /// The text of the refusal this item lifted.
 const UNKNOWN: &str = "a value whose precision class the front end does not know";
 
-/// Each reference's refusal at this step (a part of its `MaliError`
-/// message).
+/// Each reference's refusal by the old walks at this step (a part of its
+/// `MaliError` message); both are byte-equal on the shader NIR path.
 const PINS: &[(&str, &str)] = &[
     /* the vertex walk's transcendental kernel (nir/walk.rs, a `sin`/`cos`
      * of more than two lanes that are not one attribute's load: tan's
@@ -62,8 +63,12 @@ const PINS: &[(&str, &str)] = &[
 /// refused as a gap.
 #[test]
 fn pins_and_contract() {
-    let moved: Vec<String> = PINS.iter().filter_map(|&(n, t)| mali_ref::refusal_change(n, t)).collect();
-    assert!(moved.is_empty(), "{}", moved.join("\n"));
+    if cfg!(mali_snir) {
+        PINS.iter().for_each(|(n, _)| mali_ref::assert_matches(n));
+    } else {
+        let moved: Vec<String> = PINS.iter().filter_map(|&(n, t)| mali_ref::refusal_change(n, t)).collect();
+        assert!(moved.is_empty(), "{}", moved.join("\n"));
+    }
     let unknown: Vec<String> = PINS
         .iter()
         .filter_map(|&(n, _)| match mali_ref::outcome(n) {
@@ -77,7 +82,7 @@ fn pins_and_contract() {
 
 /// `asin(asin(tan(v_color)))` of the vertex output read back.
 #[test]
-#[ignore = "refused as a gap; pinned by pins_and_contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; pinned by pins_and_contract")]
 fn all_features_vertex_38() {
     mali_ref::assert_matches("deqp_precunk_av38");
 }

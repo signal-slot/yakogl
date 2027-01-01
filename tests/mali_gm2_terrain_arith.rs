@@ -9,8 +9,10 @@
 //! Lowered, byte for byte in every region: `mod` by a constant at fp16
 //! (gm2_terrarith_2), the same in a helper with a highp parameter, which
 //! stays fp32 (gm2_terrarith_3), and the gradients' `floor`s of products
-//! and fused differences (gm2_terrarith_8). The other references keep a
-//! refusal, each pinned by its text so that one that moves is named.
+//! and fused differences (gm2_terrarith_8). On the old walks the other
+//! references keep a refusal, each pinned by its text so that one that moves
+//! is named (gm2_terrarith_7 compiles to other words); the shader NIR path
+//! gives Mesa's words for those of this file's pins and for _7.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_gm2_terrain_arith
@@ -68,16 +70,23 @@ fn the_gradient_floors_match_their_reference() {
     mali_ref::assert_matches("gm2_terrarith_8");
 }
 
-/// The references this item does not lower, each with the refusal it
-/// keeps (docs/notes/mali-fs-arith.md 5.6; gm2_terrarith_9 is
-/// tests/mali_gm2_terrain_highp.rs's); gm2_terrarith_7 compiles and
-/// differs from Mesa's words (the vectorisation of two scalar chains).
+/// The references this item does not lower, each byte-equal on the shader
+/// NIR path and with the refusal the old walks keep
+/// (docs/notes/mali-fs-arith.md 5.6; gm2_terrarith_9 is
+/// tests/mali_gm2_terrain_highp.rs's); on the old walks gm2_terrarith_7
+/// compiles and differs from Mesa's words (the vectorisation of two scalar
+/// chains).
 #[test]
 fn the_other_references_keep_their_refusals() {
     let _one = one_at_a_time();
     let pins = [("gm2_terrarith_1", OPERAND), ("gm2_terrarith_4", OPERAND), ("gm2_terrarith_5", LANE)];
-    let moved: Vec<String> = pins.iter().filter_map(|(n, t)| mali_ref::refusal_change(n, t)).collect();
-    assert!(moved.is_empty(), "{}", moved.join("\n"));
+    if cfg!(mali_snir) {
+        pins.iter().for_each(|(n, _)| mali_ref::assert_matches(n));
+        mali_ref::assert_matches("gm2_terrarith_7");
+    } else {
+        let moved: Vec<String> = pins.iter().filter_map(|(n, t)| mali_ref::refusal_change(n, t)).collect();
+        assert!(moved.is_empty(), "{}", moved.join("\n"));
+    }
     mali_ref::assert_contract(
         "gm2_terrarith_",
         /* gm2_terrarith_6 is tests/mali_gm2_terrain_fsat.rs's (rule 4) */

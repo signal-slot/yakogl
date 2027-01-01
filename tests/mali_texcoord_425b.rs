@@ -39,10 +39,16 @@ fn gm2_tc425_4_matches_its_reference() {
 /// fp16 (`TEX_SINGLE ... .16`, then `F16_TO_F32` of each half) and the walk
 /// does not. _3, the varyings declared in the other order: the link packs
 /// the coordinate across two slots (`MOV.i32 r6, r5^`, `MOV.i32 r7, r0^` of
-/// two loads). Both are pinned, so the item that lowers them updates this
+/// two loads). The shader NIR path gives Mesa's words for both. Both are
+/// pinned on the old walks, so the item that lowers them there updates this
 /// file.
 #[test]
 fn gm2_tc425_2_and_3_stay_refused() {
+    if cfg!(mali_snir) {
+        mali_ref::assert_matches("gm2_tc425_2");
+        mali_ref::assert_matches("gm2_tc425_3");
+        return;
+    }
     let tc = "a texture coordinate other than a vec2 varying read whole or two constants";
     let moved: Vec<String> =
         ["gm2_tc425_2", "gm2_tc425_3"].iter().filter_map(|n| mali_ref::refusal_change(n, tc)).collect();
@@ -50,7 +56,8 @@ fn gm2_tc425_2_and_3_stay_refused() {
 }
 
 /// A coordinate in lanes 1 and 2 of a vec4 varying (`v.yz`) is no link
-/// packing: its own load's lanes out of pair order, refused.
+/// packing: its own load's lanes out of pair order. No reference draws it; it
+/// compiles or is refused as a gap.
 #[test]
 fn a_swizzled_coordinate_of_one_varying_stays_refused() {
     let vs = "attribute vec4 p; varying vec4 v; void main() { gl_Position = p; v = p; }";

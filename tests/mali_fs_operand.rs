@@ -10,12 +10,13 @@
 //!   a uniform first in a sum and a uniform under the negation, two operand
 //!   forms (`Uniform` at `AddA` and at `NegSrc`) no earlier reference drew.
 //!
-//! gm2_fsop_1 (the product `uv.x * uv.y` as the weight) compiles with its
-//! instructions in another order than Mesa's: both differences before both
+//! On the old walks gm2_fsop_1 (the product `uv.x * uv.y` as the weight)
+//! compiles with its instructions in another order than Mesa's: both differences before both
 //! multiply-adds there, each pair's difference and multiply-add together
 //! here (the pair graph orders nodes of one key by lane pair). gm2_fsop_5
 //! (`color1 + vec3(uv.x * uv.y)`) needs the late fusion of a product that
-//! two lane pairs read and stays refused.
+//! two lane pairs read and stays refused. The shader NIR path gives Mesa's
+//! words for both.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_fs_operand
@@ -41,20 +42,29 @@ fn gm2_fsop_2_3_6_7_8_9_match_their_references() {
     }
 }
 
-/// jellyfish 8ee5's own shape: compiles, its instructions in another order.
+/// jellyfish 8ee5's own shape: byte-equal on the shader NIR path; the old
+/// walks compile it with its instructions in another order.
 #[test]
-#[ignore = "both differences before both multiply-adds in Mesa's program: the pair graph orders one key's nodes by lane pair"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "both differences before both multiply-adds in Mesa's program: the pair graph orders one key's nodes by lane pair"
+)]
 fn gm2_fsop_1_matches_its_reference() {
     mali_ref::assert_matches("gm2_fsop_1");
 }
 
 /// A uniform plus a product two lane pairs read: Mesa fuses the product
-/// into each pair's sum (`FMA.v2f16 r1, r0.h00, r0.h11, u2.w0`); the walk
-/// keeps it once, a form no reference draws.
+/// into each pair's sum (`FMA.v2f16 r1, r0.h00, r0.h11, u2.w0`), as the
+/// shader NIR path does; the old walks keep it once, a form no reference
+/// draws.
 #[test]
 fn gm2_fsop_5_stays_refused() {
-    mali_ref::assert_gap_or_compiles_ref(
-        "gm2_fsop_5",
-        "a fragment shader operand of a form or in a place no reference draws",
-    );
+    if cfg!(mali_snir) {
+        mali_ref::assert_matches("gm2_fsop_5");
+    } else {
+        mali_ref::assert_gap_or_compiles_ref(
+            "gm2_fsop_5",
+            "a fragment shader operand of a form or in a place no reference draws",
+        );
+    }
 }

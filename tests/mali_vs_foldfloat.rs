@@ -14,11 +14,7 @@
 //!   `sin(1.5)`, `sin(float(true))` and the `tan`s of `b` fold, and the program is
 //!   byte-equal to Mesa's;
 //! - `all_features_12` (random.all_features.vertex.12): its `sin`s of
-//!   constants fold, and the vertex walk stops later: past the built-ins'
-//!   fused multiply-adds (fmavs-trig-lower2), at an operation outside the
-//!   arithmetic lowered (`MaliError` "arithmetic other than +, -, * and a dot
-//!   or matrix product"). The item that lowers that one turns this pin into
-//!   a byte-compare and adds the name to the contract's lowered list.
+//!   constants fold, and the program is byte-equal to Mesa's.
 //!
 //! The pairs are verbatim from the `.qpa` of `tools/mali/deqp-host-measure.sh`
 //! (VK-GL-CTS 93bca018); the references are `tools/mali/deqp_ref.sh
@@ -38,18 +34,15 @@ fn vs_foldfloat_trigonometric_2() {
     mali_ref::assert_matches("deqp_vs_foldfloat_trigonometric_2");
 }
 
-/// The `sin`s of constants fold; the next refusal is a later lowering's.
+/// The `sin`s of constants fold: byte-equal.
 #[test]
 fn vs_foldfloat_all_features_12() {
-    mali_ref::assert_gap_or_compiles_ref(
-        "deqp_vs_foldfloat_all_features_12",
-        "arithmetic other than +, -, * and a dot or matrix product",
-    );
+    mali_ref::assert_matches("deqp_vs_foldfloat_all_features_12");
 }
 
-/// Every `deqp_vs_foldfloat_*` reference: the lowered one stays byte-equal,
-/// the other compiles or is refused as a gap, never a back-end defect.
+/// Every `deqp_vs_foldfloat_*` reference: the lowered ones stay byte-equal,
+/// any other compiles or is refused as a gap, never a back-end defect.
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_vs_foldfloat_", &["deqp_vs_foldfloat_trigonometric_2"], &[]);
+    mali_ref::assert_contract("deqp_vs_foldfloat_", &["trigonometric_2", "all_features_12"], &[]);
 }

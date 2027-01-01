@@ -18,9 +18,10 @@
 //!
 //! - `deqp_vconstvary_cc15`: `shaders.random.conditionals.combined.15`.
 //!   `h` is `o + 4.0` or 1.0, unread; `b` (1.0) is folded into the
-//!   fragment shader. Its next refusal is the fragment shader's
+//!   fragment shader. The old walks' next refusal is the fragment shader's
 //!   `f != 1.0` (a mediump uniform against the link's constant), which Mesa
-//!   compiles as `FCMP_OR.v2f16.ne u2.w0.h00, 0x3C000000.h11`.
+//!   compiles as `FCMP_OR.v2f16.ne u2.w0.h00, 0x3C000000.h11`; the shader
+//!   NIR path is byte-equal.
 //! - `deqp_vconstvary_cc19`: `shaders.random.conditionals.combined.19`,
 //!   byte-equal.
 //!
@@ -32,7 +33,11 @@ use crate::mali_ref;
 
 #[test]
 fn conditionals_combined_15_refuses_at_the_fragment_fne_of_a_uniform() {
-    mali_ref::assert_gap_or_compiles_ref("deqp_vconstvary_cc15", "arithmetic other than");
+    if cfg!(mali_snir) {
+        mali_ref::assert_matches("deqp_vconstvary_cc15");
+    } else {
+        mali_ref::assert_gap_or_compiles_ref("deqp_vconstvary_cc15", "arithmetic other than");
+    }
     let r = mali_ref::Reference::load("deqp_vconstvary_cc15");
     let route = mali_ref::route(&r.vs, &r.fs);
     assert!(route.vs.is_ok() && route.fs.is_ok(), "both shaders compile alone");
