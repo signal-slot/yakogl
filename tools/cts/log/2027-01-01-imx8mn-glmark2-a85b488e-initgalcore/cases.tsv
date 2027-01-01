@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-imx8mn-glmark2-a85b488e-initgalcore: one line per case, read from console.txt by tools/cts/slices.py cases
+case	status	value	detail
+glmark2 [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1	Fail	-	GPU hang in 6 of 15 passes: pass 2 (entry 3): fence 4703 did not complete in 2000 ms (completed 4702); recover: GPU reset and re-initialised (reset 1); yakogl: GPU work lost: backend wait_kick returned -140; pass 4 (entry 7): fence 9832 did not complete in 2000 ms (completed 9831); recover: GPU reset and re-initialised (reset 3); pass 7 (entry 13): fence 18837 did not complete in 2000 ms (completed 18836); recover: GPU reset and re-initialised (reset 4); pass 9 (entry 17): fence 23663 did not complete in 2000 ms (completed 23662); recover: GPU reset and re-initialised (reset 5) (+2 more such lines); pass 10 (entry 19): fence 25813 did not complete in 2000 ms (completed 25812); recover: GPU reset and re-initialised (reset 7); pass 12 (entry 23): fence 31263 did not complete in 2000 ms (completed 31262); recover: GPU reset and re-initialised (reset 8)
+glmark2 [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5	Fail	-	GPU hang in 1 of 15 passes: pass 3 (entry 4): fence 6490 did not complete in 2000 ms (completed 6489); recover: GPU reset and re-initialised (reset 2)
+glmark2 score	Pass	134	glmark2 Score
