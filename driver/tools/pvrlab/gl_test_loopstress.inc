@@ -17,7 +17,19 @@
  *   loop      the vertex shader runs t = fract(3 t) in a loop whose limit is
  *             a uniform, set to 5
  *   control   the same vertex shader with the five steps written out
- *   fragment  five such steps written out, in both arms
+ *   fragment  five such steps written out, in every arm
+ *
+ * Two more arms, each only when LOOPSTRESS_ARMS has its bit:
+ *
+ *   loop-1pass    the loop arm's program with the limit set to 1, as in
+ *                 glmark2's vertex-steps=1, which hung the Nano more often
+ *   loop-noguard  the loop arm compiled without our compiler's hidden pass
+ *                 counter and its two jumps, which Mesa's loop does not have
+ *                 (gc_debug_set_loop_unguarded, a test knob of the library:
+ *                 Vivante only)
+ *
+ * LOOPSTRESS_ARMS is a sum of 1 loop, 2 loop-1pass, 4 loop-noguard and 8
+ * control; the arms run in this order. Without it: 9, loop and control.
  *
  * The shaders do what glmark2's do; the text is this file's own (glmark2 is
  * GPL-3.0-or-later). Our compiler gives all three the instruction words it
@@ -28,7 +40,8 @@
  * it submits the frame and waits for the frame before it, as the swap of a
  * double-buffered window does, and shows nothing. Each arm draws
  * LOOPSTRESS_FRAMES frames (Zephyr: -DCONFIG_COMPILER_OPT='"-DLOOPSTRESS_FRAMES=<n>u"'
- * sets another count), the loop arm first. Frame 1 goes into a target of
+ * sets another count; "-DLOOPSTRESS_ARMS=<sum>u -DLOOPSTRESS_FRAMES=<n>u"
+ * there sets both). Frame 1 goes into a target of
  * its own, the others into a second one, and the last frame has frame 1's
  * angle: at the end the two targets are read back and compared exactly.
  *
@@ -43,14 +56,29 @@
  * line says "not counted". Lost work is yakogl_gpu_work_lost(), on every GPU:
  * each wait that failed. An arm ends early after LOOPSTRESS_MAX_LOST of them.
  *
- * tests/gc_loop_stress.rs checks on the host that the loop arm's vertex
- * program branches backward and the control's does not; it reads this file's
- * shader strings.
+ * tests/gc_loop_stress.rs checks on the host what each arm's vertex program
+ * is; it reads this file's shader strings and its table of arms.
  *
- * PASS: both arms clean and no GL error. Every GPU. Not in the set; by number.
+ * PASS: every arm run clean and no GL error. Every GPU. Not in the set; by number.
  * ------------------------------------------------------------------------- */
 #ifndef LOOPSTRESS_FRAMES
 #define LOOPSTRESS_FRAMES 20000u        /* frames an arm, 2 or more */
+#endif
+#define LS_ARM_LOOP     1u
+#define LS_ARM_ONE_PASS 2u
+#define LS_ARM_NO_GUARD 4u
+#define LS_ARM_CONTROL  8u
+#ifndef LOOPSTRESS_ARMS
+#define LOOPSTRESS_ARMS (LS_ARM_LOOP | LS_ARM_CONTROL)
+#endif
+#if LOOPSTRESS_ARMS < 1 || LOOPSTRESS_ARMS > 15
+#error "LOOPSTRESS_ARMS is a sum of 1 (loop), 2 (loop-1pass), 4 (loop-noguard) and 8 (control)"
+#endif
+#if LOOPSTRESS_ARMS & LS_ARM_NO_GUARD
+#if !defined(GL_TEST_VIVANTE) || !defined(GL_TEST_KNOBS)
+#error "the loop-noguard arm (LOOPSTRESS_ARMS bit 4) needs the Vivante library with its test knobs"
+#endif
+extern int gc_debug_set_loop_unguarded(int on); /* src/shaderc/online/select/loop_unguarded.rs */
 #endif
 #define LOOPSTRESS_MAX_LOST 16u
 #define LS_W      800u
@@ -119,6 +147,19 @@ static uint32_t ls_resets(void) { return 0; }
 
 extern uint32_t yakogl_gpu_work_lost(void);
 
+/* The arms, in the order they run. */
+static const struct ls_arm_def {
+	uint32_t bit;           /* of LOOPSTRESS_ARMS */
+	const char *name, *vs;
+	GLint passes;           /* u_passes; the control has no loop and ignores it */
+	bool unguarded;         /* compiled without the loop's hidden counter */
+} ls_arms[] = {
+	{ LS_ARM_LOOP, "loop", ls_vs_loop, LS_PASSES, false },
+	{ LS_ARM_ONE_PASS, "loop-1pass", ls_vs_loop, 1, false },
+	{ LS_ARM_NO_GUARD, "loop-noguard", ls_vs_loop, LS_PASSES, true },
+	{ LS_ARM_CONTROL, "control", ls_vs_control, LS_PASSES, false },
+};
+
 /* The mesh into the bound array buffer, a column of squares at a time. */
 static void ls_mesh(void)
 {
@@ -182,12 +223,13 @@ static uint32_t ls_compare(const GLuint fbo[2], uint32_t *drawn)
 	return bad;
 }
 
-static bool ls_arm(EGLDisplay dpy, EGLSurface pb, const GLuint fbo[2], const char *arm, const char *vs)
+static bool ls_arm(EGLDisplay dpy, EGLSurface pb, const GLuint fbo[2], const struct ls_arm_def *def)
 {
+	const char *arm = def->name;
 	const float dc = 0.9999904807f, ds = 0.0043633093f; /* a quarter of a degree */
 	const uint32_t resets0 = ls_resets(), lost0 = yakogl_gpu_work_lost();
 	uint32_t resets = 0, lost = 0, n, bad, drawn, t0 = now_ms();
-	GLuint prog = link_program(vs, ls_fs);
+	GLuint prog = link_program(def->vs, ls_fs);
 	float c = 1.0f, s = 0.0f, m[16];
 	GLint a_pos, u_mvp;
 	bool swapped = true, hung;
@@ -197,7 +239,7 @@ static bool ls_arm(EGLDisplay dpy, EGLSurface pb, const GLuint fbo[2], const cha
 		return false;
 	glUseProgram(prog);
 	u_mvp = glGetUniformLocation(prog, "u_mvp");
-	glUniform1i(glGetUniformLocation(prog, "u_passes"), LS_PASSES); /* -1, ignored, in the control */
+	glUniform1i(glGetUniformLocation(prog, "u_passes"), def->passes); /* -1, ignored, in the control */
 	a_pos = glGetAttribLocation(prog, "a_pos");
 	glVertexAttribPointer((GLuint)a_pos, 3, GL_FLOAT, GL_FALSE, 12, (const void *)0);
 	glEnableVertexAttribArray((GLuint)a_pos);
@@ -316,8 +358,18 @@ static int case_loopstress(void)
 	glCullFace(GL_BACK);
 	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
 	if (ok) {
-		ok &= ls_arm(dpy, pb, fbo, "loop", ls_vs_loop);
-		ok &= ls_arm(dpy, pb, fbo, "control", ls_vs_control);
+		for (uint32_t i = 0; i < sizeof(ls_arms) / sizeof(ls_arms[0]); i++) {
+			if (!(LOOPSTRESS_ARMS & ls_arms[i].bit))
+				continue;
+#if LOOPSTRESS_ARMS & LS_ARM_NO_GUARD
+			/* for the whole arm: a program may be compiled as late as its first draw */
+			gc_debug_set_loop_unguarded(ls_arms[i].unguarded);
+#endif
+			ok &= ls_arm(dpy, pb, fbo, &ls_arms[i]);
+		}
+#if LOOPSTRESS_ARMS & LS_ARM_NO_GUARD
+		gc_debug_set_loop_unguarded(0);
+#endif
 	}
 
 	/* the context takes its objects with it; the walk makes the harness's again */

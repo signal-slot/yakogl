@@ -396,7 +396,8 @@ pub fn forget_compiled() {
 /// 2, `shaderc::constants_appended` bit 3); 0 without the PowerVR. With the
 /// Vivante, bits 3-6 are the lane-z literal knob's mode
 /// (`vivante::knobs_lane_z::mode`, 0 unless a test set it, so the key is what
-/// it was without the knob).
+/// it was without the knob), bit 7 the colour-output knob and bit 0 the
+/// loop-guard knob (`select::loop_unguarded`); no build has both GPUs.
 fn switches_now() -> u8 {
     #[cfg(feature = "gpu-powervr")]
     let pvr = u8::from(crate::shaderc::native_3d_enabled())
@@ -411,6 +412,8 @@ fn switches_now() -> u8 {
      * unless a test or its setter turned it on. */
     #[cfg(feature = "gpu-vivante")]
     let pvr = pvr | (u8::from(crate::vivante::knob_colorout_t1::on()) << 7);
+    #[cfg(feature = "gpu-vivante")]
+    let pvr = pvr | u8::from(crate::shaderc::online::select::loop_unguarded::on());
     pvr
 }
 

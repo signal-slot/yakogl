@@ -49,6 +49,8 @@ mod tex_grad;
 mod tex_offset;
 mod tex_proj;
 mod tex_shadow;
+/* the test knob that leaves `loop_convert`'s guard out */
+pub mod loop_unguarded;
 /* where each varying is in its row (docs/notes/gc-varying-packing.md) */
 mod varying_rows;
 #[cfg(feature = "host-test")]
@@ -115,7 +117,8 @@ pub struct Selected<'a> {
     /// Every loop's guard, in the order the loops were selected: the most
     /// times its head is entered before the hidden counter leaves it
     /// (`loop_convert`). The recognized count plus one for a constant
-    /// `for` loop, [`LOOP_CAP`] for any other.
+    /// `for` loop, [`LOOP_CAP`] for any other. A loop selected under the
+    /// [`loop_unguarded`] test knob has no guard and no entry.
     pub loop_limits: &'a [u32],
 }
 
@@ -4264,13 +4267,41 @@ impl<'a> Sel<'a> {
          * otherwise never reach the counter. Only operations selection already
          * emits: an integer `add`, `cmp` and `branch_unary` with `Not`, as
          * every `break`. */
+        let br = build::op_id("branch").ok_or(SelectError::Unsupported("the machine has no `branch`"))?;
+        /* Breaks belonging to an enclosing loop are below this mark and are
+         * left alone. The guard's own exit is one of this loop's. */
+        let mark = self.breaks.len();
+        let top = if loop_unguarded::on() { self.instrs.len() } else { self.loop_guard(before, body, br)? };
+
+        self.loop_tops.push(self.arena, top)?;
+        let r = self.region(body);
+        self.loop_tops.pop();
+        r?;
+
+        self.emit(SelInstr::new(br, OpType::F32).target(0))?;
+        let at_back = self.instrs.len() - 1;
+        self.patch_target(at_back, top)?;
+        self.back_edges.push(self.arena, at_back)?;
+
+        let end = self.instrs.len();
+        while self.breaks.len() > mark {
+            let at = self.breaks.as_slice()[self.breaks.len() - 1];
+            self.breaks.pop();
+            self.patch_target(at, end)?;
+        }
+        Ok(())
+    }
+
+    /// The guard of [`Self::loop_convert`], in front of a loop's body: the
+    /// counter's start, then at the head (the returned index, where the back
+    /// edge goes) the count, the test and the exit, listed as a `break`.
+    fn loop_guard(&mut self, before: &[ir::Node], body: ir::Range, br: OpId) -> Result<usize, SelectError> {
         let m = self.m;
         let limit = super::loop_count::constant_loop_entries(m, body, &|i, float| {
             super::loop_count::init_from_preceding(m, before, i, float)
         })
         .unwrap_or(LOOP_CAP);
         self.loop_limits.push(self.arena, limit)?;
-        let br = build::op_id("branch").ok_or(SelectError::Unsupported("the machine has no `branch`"))?;
         let br_un =
             build::op_id("branch_unary").ok_or(SelectError::Unsupported("the machine has no `branch_unary`"))?;
         let add = build::op_id("add").ok_or(SelectError::Unsupported("the machine has no `add`"))?;
@@ -4312,29 +4343,8 @@ impl<'a> Sel<'a> {
         let at_leave = self.instrs.len() - 1;
         let body_starts = self.instrs.len();
         self.patch_target(at_go_on, body_starts)?;
-
-        /* Breaks belonging to an enclosing loop are below this mark and are
-         * left alone. The guard's own exit is one of this loop's. */
-        let mark = self.breaks.len();
         self.breaks.push(self.arena, at_leave)?;
-
-        self.loop_tops.push(self.arena, top)?;
-        let r = self.region(body);
-        self.loop_tops.pop();
-        r?;
-
-        self.emit(SelInstr::new(br, OpType::F32).target(0))?;
-        let at_back = self.instrs.len() - 1;
-        self.patch_target(at_back, top)?;
-        self.back_edges.push(self.arena, at_back)?;
-
-        let end = self.instrs.len();
-        while self.breaks.len() > mark {
-            let at = self.breaks.as_slice()[self.breaks.len() - 1];
-            self.breaks.pop();
-            self.patch_target(at, end)?;
-        }
-        Ok(())
+        Ok(top)
     }
 
     /// Can this loop body reach a `break` of its own?
