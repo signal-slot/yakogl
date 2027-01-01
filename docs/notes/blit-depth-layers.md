@@ -9,6 +9,12 @@ or out of a texture (`REFUSED_STENCIL`). The window is not covered here
 (design-window item of plan #379). The answers come from reading the code at
 `9ef7e79e`. Nothing was measured, and no code was changed.
 
+> Removed code: `src/vivante/ds_cache.rs`, the GC7000's table of
+> depth/stencil surfaces, is deleted (issue #24): every depth and stencil
+> image is its GL object's own owned resource (`gc-tiled-storage.md`
+> section 6). What this note says of `ds_cache` and its functions, for the
+> GC7000, is history.
+
 ## (a) One depth buffer per face/layer, or one per texture?
 
 **One per texture, on every back end.** The id the GL core gives a back end

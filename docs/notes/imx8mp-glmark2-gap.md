@@ -12,6 +12,12 @@ reading. Board frame times are not quoted in this note (owner rule of
 console and its per-scene record has no GPU or CPU split for these three
 scenes (section "What the record can and cannot show").
 
+> Removed code: `src/vivante/ds_cache.rs`, the GC7000's table of
+> depth/stencil surfaces, is deleted (issue #24): every depth and stencil
+> image is its GL object's own owned resource (`gc-tiled-storage.md`
+> section 6). What this note says of `ds_cache` and its functions, for the
+> GC7000, is history.
+
 ## The facts
 
 | scene | board frame time (records, by path) | host CPU in GL calls (`tools/hostharness/glmark2/FINDINGS-gc-allscenes.md`) |

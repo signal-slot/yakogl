@@ -322,7 +322,8 @@ the GL core held the format as RGBA8: a GL_RGB10_A2 renderbuffer answered
   PowerVR's RGB10_A2 surface uses (`docs/es3/pvr-formats.md` 10.1).
 * **Not taken**: the resolve engine's colour fill (`rs_clear_of` takes
   A8R8G8B8 / X8R8G8B8 targets only, so a clear is the clear quad), the tiled
-  colour shadow (`tiled_rt_spec`, the same two formats) and the 4x scratch
+  colour shadow (`tiled_rt_spec` of `tiled_rt.rs`, deleted since, issue #24;
+  the surface is owned storage drawn in place) and the 4x scratch
   (plan #288): `msaa_hw::gc::rs_resolve_format_of_surface` has no row for
   the surface, so `vivante::msaa_fbo::unsupported` draws a 4x RGB10_A2
   framebuffer single-sampled, as a 4x RGBA16F one, rather than average the

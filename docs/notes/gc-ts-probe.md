@@ -2,6 +2,12 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000UL: the tile-status probe with the MMU off, and the depth-layout dump — designed for one X2 session
 
+> Removed code: the knob `gc_tiled_rt` (`gc_debug_set_tiled_rt`),
+> `src/vivante/tiled_rt.rs` with the W7 to W9 tile-status tables, and
+> `src/vivante/ds_cache.rs` are deleted (issue #24). What this note says of
+> them, and of W1 to W12a as code in the tree, is history. A depth/stencil
+> image is now owned storage (`gc-tiled-storage.md` section 6).
+
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `0b01010101`, `af17c0c8aa2a`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 Plan #355, item ts-probe-design (the board probe `gt-tiled-probe` of
@@ -502,7 +508,8 @@ is what the session runs.
   - returns the code, or a `DUMP_ERR_*` (-1 arguments, -2 mode, -3 a mode no
     draw reaches, -4 surface, -5 layout, -7 finish).
 
-  **No override knob was built.** The two fields come from the back end's
+  **No override knob was built.** (History: this hook, `gc_tiled_rt` and
+  `ds_cache.rs` are all deleted.) The two fields came from the back end's
   own draw. Mode 3 (SINGLE_BUFFER 1, no SUPER_TILED) is every draw with
   `gc_tiled_rt` off. Mode 1 (SINGLE_BUFFER 2 with SUPER_TILED) is a draw
   into a tiled shadow with `gc_tiled_rt` on (`ds_cache::select_in`). Modes

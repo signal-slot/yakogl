@@ -10,6 +10,14 @@ which fix to build first. Host microseconds, never the boards' (the A53 and
 A72 are several times slower and write command streams to non-cacheable
 memory). The ranking carries over; the figures do not.
 
+> Removed code: `src/vivante/ds_cache.rs`, the GC7000's table of
+> depth/stencil surfaces, is deleted (issue #24): every depth and stencil
+> image is its GL object's own owned resource (`gc-tiled-storage.md`
+> section 6). What this note says of `ds_cache` and its functions, for the
+> GC7000, is history.
+> The `GcDs` and `GcTiledCopy` steps below are of that deleted code and of
+> the deleted `tiled_copy.rs`.
+
 ## Result in short
 
 * The GL core (`src/gl/draw.rs`) is **not** where the fixed cost is: all its

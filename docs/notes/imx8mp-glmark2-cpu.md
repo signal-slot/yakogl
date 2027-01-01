@@ -17,6 +17,12 @@ the GL-call time of the 33 scenes, as the Pi 4 got one
 `tools/hostharness/glmark2/FINDINGS-gc.md`. Investigation only: no driver
 code changed, nothing ran on a board.
 
+> Removed code: `src/vivante/ds_cache.rs`, the GC7000's table of
+> depth/stencil surfaces, is deleted (issue #24): every depth and stencil
+> image is its GL object's own owned resource (`gc-tiled-storage.md`
+> section 6). What this note says of `ds_cache` and its functions, for the
+> GC7000, is history.
+
 ## How it was measured
 
 The glmark2 host harness, vivante build, `GM2_PROFILE=1` and `GM2_PERF=1`,

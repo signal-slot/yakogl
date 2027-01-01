@@ -14,6 +14,13 @@
 > (a7be37c62, their tests in bf9ff8104). Colour textures and single-sampled
 > renderbuffers are owned TILED storage, drawn in place in every build.
 
+> `src/vivante/ds_cache.rs`, the back end's table of depth/stencil surfaces,
+> is deleted (issue #24), with `resolve_depth`, `seed_depth` and its other
+> functions: every depth and stencil image is its GL object's own owned
+> resource, read and written on the CPU through the texel hooks
+> (`gc-tiled-storage.md` section 6). What this note says of `ds_cache` is
+> history.
+
 Plan #328 (issues #1204, #1106), item `glcore-cpu-profile`. Investigation only:
 no code changed, no board used. (The figures are at `d0f5813e`, before
 plan #355's default-off knobs: `gc_tiled_rt`, W10's and W11's, all of which are

@@ -10,6 +10,14 @@
 > What this note says of the deleted parts and their tests is history: its
 > status lines are of their dates.
 
+> `src/vivante/tiled_rt.rs`, the 32-bit tiled shadow, is deleted with its knob
+> `gc_tiled_rt` (`gc_debug_set_tiled_rt`), its tile-status tables and its
+> tests, and so is `src/vivante/ds_cache.rs`, the depth/stencil surfaces
+> (issue #24). Colour textures and one-sample colour renderbuffers are owned
+> TILED storage drawn in place, and every depth and stencil image is its GL
+> object's own resource (`gc-tiled-storage.md` section 6). What this note says
+> of the knob, its counts, its predictions and `ds_cache` is history.
+
 Audit of 2026-10-15 at main `548860df`. Host only; nothing was run on a board.
 Every number below is quoted from a committed record; the raw records
 (`records/<board>/...`) are gitignored and were not read.
@@ -349,11 +357,10 @@ Items 1, 2, 3, 5 and 10 are done at main `445c5653`. Item 7 is done by value.
   - The state before:
     `tools/cts/log/2026-12-13-x2-glmark2-72972ba4/`.
 
-  Landed on main behind knobs, all default off: `gc_tiled_rt` (W1 to W5, W7 to
-  W9, and W12a's tiled depth for shadow draws and for a pass with no colour
-  target) and `gc_chain_open_kick` (C5). W10 and W11 had knobs of their own,
-  since deleted: owned storage replaced both. W6, `gc_tiled_rt` on by
-  default, waits for plan #351's i.MX8MP dEQP-GLES2 board run. Host counts per
+  Landed on main behind knobs, all default off: `gc_chain_open_kick` (C5), and
+  at the time `gc_tiled_rt` (W1 to W5, W7 to W9, and W12a's tiled depth).
+  `gc_tiled_rt` is deleted since, as are W10's and W11's knobs: owned storage
+  replaced them, and W6 (`gc_tiled_rt` on by default) no longer applies. Host counts per
   scene: `gc-slow-host-counts.md`; per-scene notes: `gc-slow-terrain.md`,
   `gc-slow-shadow-refract.md`, `x2-glmark2-slow-scenes.md`.
 - AM62P display: a camera look at the panel for torn frames in a light

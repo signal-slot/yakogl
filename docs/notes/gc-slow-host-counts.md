@@ -21,6 +21,13 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb0556f3a1ac4445aaa52cc532760928d5`, `6e15c9fb`, `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+> `src/vivante/ds_cache.rs`, the back end's table of depth/stencil surfaces,
+> is deleted (issue #24), with `resolve_depth`, `seed_depth` and its other
+> functions: every depth and stencil image is its GL object's own owned
+> resource, read and written on the CPU through the texel hooks
+> (`gc-tiled-storage.md` section 6). What this note says of `ds_cache` is
+> history.
+
 Plan #328, item host-cost-baseline (issues #1204, #1106). Counts only, from
 the harness's GC cost mode (`tools/hostharness/glmark2/README.md`, "GC7000
 costs"; `FINDINGS-gc-costs.md`): no times, no FPS, no board. No code

@@ -20,6 +20,12 @@ Address is by function name; lines drift. Mesa is 26.2.1
 deps cache's `mesa-pan/mesa-26.2.1`), described in words, not copied. What
 is measured on a board is said so; everything else is a reading of code.
 
+> Removed code: `src/vivante/ds_cache.rs`, the GC7000's table of
+> depth/stencil surfaces, is deleted (issue #24): every depth and stencil
+> image is its GL object's own owned resource (`gc-tiled-storage.md`
+> section 6). What this note says of `ds_cache` and its functions, for the
+> GC7000, is history.
+
 ## 0. Where the code is today
 
 - The GL core: `GL_MAX_SAMPLES` is 1 (`state.rs`); `glRenderbufferStorageMultisample`

@@ -2,6 +2,14 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000UL: W13, the window tiled and resolved at the swap (design)
 
+> Removed code: `src/vivante/tiled_rt.rs`, the 32-bit tiled shadow (W4) that
+> this design extends to the window, is deleted with its knob `gc_tiled_rt`,
+> `backend_tests_tiled_rt.rs` and `tests/gc_tiled_rt.rs`; so is
+> `src/vivante/ds_cache.rs`, whose `pe_private` rule it changes (issue #24).
+> The design was never built and cannot be built as written. What it says of
+> those files, names and line numbers is history. The window's colour is
+> still linear; its depth is owned storage (`gc-tiled-storage.md` section 6).
+
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `faee8812`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 Design only, no code and no board access (plan #355, item w13-window-design).

@@ -12,6 +12,13 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca0186`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+> `src/vivante/ds_cache.rs`, the back end's table of depth/stencil surfaces,
+> is deleted (issue #24), with `resolve_depth`, `seed_depth` and its other
+> functions: every depth and stencil image is its GL object's own owned
+> resource, read and written on the CPU through the texel hooks
+> (`gc-tiled-storage.md` section 6). What this note says of `ds_cache` is
+> history.
+
 Design note of plan #310, item gc-sampler-note (part 2; part 1 is
 `gc-texture-swizzle-wrap.md`), for a shadow look-up on the GC7000UL: where
 Mesa compares (texture engine or shader), what `src/vivante` did before

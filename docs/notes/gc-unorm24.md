@@ -2,6 +2,13 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000 depth resolve: a faster unorm24-to-float, checked over all 2^24 inputs
 
+> `src/vivante/ds_cache.rs`, the back end's table of depth/stencil surfaces,
+> is deleted (issue #24), with `resolve_depth`, `seed_depth` and its other
+> functions: every depth and stencil image is its GL object's own owned
+> resource, read and written on the CPU through the texel hooks
+> (`gc-tiled-storage.md` section 6). What this note says of `ds_cache` is
+> history.
+
 `docs/notes/gc-depth-resolve.md` leaves one cost in the CPU depth resolve
 (`ds_cache::resolve_depth`, once a frame in glmark2 shadow and refract): the
 f64 divide per texel in `ds_retention::unorm24_depth`,

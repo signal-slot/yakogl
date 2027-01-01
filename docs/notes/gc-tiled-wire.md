@@ -21,6 +21,17 @@
 > (`backend::owned_takes`, `tiled_ez`), SINGLE_BUFFER 2 for a draw with only a
 > super-tiled depth surface (`backend::depth_only_super`), and the pure word
 > builders of `rs_clear.rs` and `ts.rs`, which no draw path calls.
+>
+> Deleted too (issue #24): `src/vivante/ds_cache.rs` (W3's surfaces and their
+> layouts; every depth/stencil image is its GL object's own owned resource),
+> `src/vivante/wide_target.rs` (the 64-bit shadow W1 to W5 generalise; such a
+> target is owned and drawn in place), `src/vivante/depth_sample.rs` (the
+> depth view of W12 and W12a) and the knob-only code of W10 (`gc_tiled_sample`)
+> and W11 (`gc_tiled_chain`). So are the tests of all of these, among them
+> `tests/gc_tiled_rt.rs`, `gc_tiled_chain.rs`, `gc_tiled_chain_wire.rs`,
+> `gc_scene_kicks_tiled.rs`, `gc_scene_kicks_tiled_rt.rs`,
+> `gc_depth_view_tiled_rt.rs` and `gc_resolve_wait_kick.rs`. What this note
+> says of them is history.
 
 Plan #328, item tiled-wire-design (issue #1204). Design only: no code was
 changed and no board was run. It turns steps 2 to 5 of
@@ -56,7 +67,8 @@ Sources:
 
 ## Status (plan #355, 2026-11-12): W1 to W5 built on the host, behind `gc_tiled_rt`
 
-W1 to W5 are in the tree, behind the knob `gc_tiled_rt` (`gc_debug_set_tiled_rt`,
+**History: the knob and what it switched are deleted (issue #24; head of the
+note).** At that date W1 to W5 were in the tree, behind the knob `gc_tiled_rt` (`gc_debug_set_tiled_rt`,
 `test-knobs`, default off; gl_test and glmark2 set it with
 `CONFIG_GL_TEST_GC_TILED_RT` and `CONFIG_GLMARK2_GC_TILED_RT`). With the knob
 off every stream is today's. The X2 has run them since: the slices are named
@@ -139,17 +151,19 @@ Where the code differs from the design below:
 
 ## Status at `084c39fd2` (2026-12-03): what of W10 to W12a and C5 is landed
 
-Everything below is behind a knob that defaults to **off**; with every knob
-off the streams are today's. The counts are host counts from the stand-in
+**History.** W10, W11, W12a and the knob `gc_tiled_rt` are deleted since
+(issue #24), and so are the tests this section cites for them; the present
+tense below is of 2026-12-03. Everything below was behind a knob that
+defaulted to **off**; with every knob off the streams were those of that day. The counts are host counts from the stand-in
 OSAL of `tests/gc_scene_kicks_tiled.rs` and `tests/gc_tiled_chain_wire.rs`
 (warm frame, the most over frames 3..=6), not board measurements. The X2 slices of `gc_tiled_rt` are named in "What the
 X2 slices say" below.
 
 | item | landed | knob (default) | host counts and tests |
 |---|---|---|---|
-| W10, a single-level shadow sampled directly | `524344221` (groundwork: `ae54c4812`, the Vivante arm of `backend::storage_current`, `vivante::storage::gc_storage_current`) | `gc_tiled_sample`, `gc_debug_set_tiled_sample` (off; acts only with `gc_tiled_rt` on) | Terrain with rt + sample: RS 3 tile-in, 2 copy back, 9 other = 14, the same as rt alone (`gc_scene_kicks_tiled.rs:247`): sampling directly does not remove terrain's copy backs, which end the shadow's span at each of its two chains (plan #355's `terrain-copyback-cause`; the test header does not trace the `Sampled` path). Shadow: no colour shadow, nothing to sample (`:275`); refract's shadow (W12a's shadow arm) keeps its copy back, its colour texture being mipmapped (`:299`). Its stream tests, `tests/gc_tiled_sample.rs`, are removed (issue #24); the knob is still in `src/vivante/`. |
+| W10, a single-level shadow sampled directly | `524344221` (groundwork: `ae54c4812`, the Vivante arm of `backend::storage_current`, `vivante::storage::gc_storage_current`) | `gc_tiled_sample`, `gc_debug_set_tiled_sample` (off; acts only with `gc_tiled_rt` on) | Terrain with rt + sample: RS 3 tile-in, 2 copy back, 9 other = 14, the same as rt alone (`gc_scene_kicks_tiled.rs:247`): sampling directly does not remove terrain's copy backs, which end the shadow's span at each of its two chains (plan #355's `terrain-copyback-cause`; the test header does not trace the `Sampled` path). Shadow: no colour shadow, nothing to sample (`:275`); refract's shadow (W12a's shadow arm) keeps its copy back, its colour texture being mipmapped (`:299`). The knob, its code and its stream tests (`tests/gc_tiled_sample.rs`) are deleted (issue #24). |
 | C5, the mipmap chain in the open kick (`gc-kick-continue.md`) | `b83a1add8`; made a `test-knobs` C knob a board image can set by `a9653e46b` | `gc_chain_open_kick`, `gc_debug_set_chain_open_kick` (off) | Terrain 11 kicks to 1 and its 11 waits to 0 (`tests/gc_chain_open_kick.rs:110`); shadow 2 to 2 (`:116`); refract 3 to 2 kicks (`:124`). With rt + sample + C5 on, terrain's RS is 2 tile-in, 2 copy back, 9 other = **13** (`gc_scene_kicks_tiled.rs:248`; one tile-in less than without C5, the copy backs stay), refract 4 RS fills and 12 draws as before (`:300`). |
-| W11, a tiled mip chain for a sampled texture | `8ba73f258` (the pure layout `tex_layout::tiled_chain` and the CPU untile: `71f861def`, tests `tests/gc_tiled_chain.rs:31`, `:68`, `:93`, `:127`) | `gc_tiled_chain`, `gc_debug_set_tiled_chain` (off; needs `gc_tiled_rt` and `gc_tiled_sample`; alone it changes nothing) | Terrain with rt + sample + chain (C5 on or off): RS 2 tile-in, **0 copy back**, 9 other = 11, no CPU copy, wait or finish added (`tests/gc_tiled_chain_wire.rs:104`); knob off and chain alone are today's 2 / 0 / 9 (`:90`); shadow does not move, and refract's copy back (W12a's shadow arm) goes as terrain's do (`:123`). |
+| W11, a tiled mip chain for a sampled texture | `8ba73f258` (the pure layout `tex_layout::tiled_chain` and the CPU untile: `71f861def`, tests `tests/gc_tiled_chain.rs:31`, `:68`, `:93`, `:127`) | Deleted since, with the knob, `tests/gc_tiled_chain.rs` and `gc_tiled_chain_wire.rs` (issue #24). Then: `gc_tiled_chain`, `gc_debug_set_tiled_chain` (off; needs `gc_tiled_rt` and `gc_tiled_sample`; alone it changes nothing) | Terrain with rt + sample + chain (C5 on or off): RS 2 tile-in, **0 copy back**, 9 other = 11, no CPU copy, wait or finish added (`tests/gc_tiled_chain_wire.rs:104`); knob off and chain alone are today's 2 / 0 / 9 (`:90`); shadow does not move, and refract's copy back (W12a's shadow arm) goes as terrain's do (`:123`). |
 | W12 and W12a, depth textures tiled | W12a groundwork `9f77146da` (`ds_cache` resolves and seeds a `SuperTiled` surface through `depth_format`); the no-colour arm `44d81e41f` | `gc_tiled_rt` (off) | Shadow's depth pass takes the super-tiled depth surface and early depth: 1 draw in each of the tiled-shadow and early-depth columns, kicks, waits and RS jobs as off (`gc_scene_kicks_tiled.rs:274`, `:310`; `tests/gc_tiled_rt.rs:1032`). **The shadow arm** (item w12a-depth-tiled, behind `gc_tiled_rt`): `tiled_rt_spec` takes a depth texture as well as a PE-private depth (`ds_cache::shadow_depth_tiled_ok`), so refract's distance pass renders into a tiled colour shadow over a super-tiled depth texture with early depth, its span ending with a copy back, and no kick or wait added; the depth texture gets no depth TS (`backend::ds_fast_clear_of`; W12b's). The window samples it in place in dtpu modes 1 and 4; the other modes take the CPU resolve through `layout::depth_offset` (`tests/gc_tiled_rt.rs` `w12a_*`, `tests/gc_scene_kicks_tiled.rs` refract). |
 | W7, TS buffer of a shadow colour surface | item w7-ts-color | `gc_tiled_rt` (off) | Wired: each W4 shadow carries a 128B TILED TS buffer, never valid. Tests: `tests/gc_tiled_rt.rs` (`w7_*`), `tests/gc_tiled_ez_golden.rs`, `tests/gc_ts_words.rs`, `tests/gc_ts_sizes.rs`. |
 | W8, TS fast colour clear and the TS-sourced resolve | item w8-ts-pe-update | `gc_tiled_rt` (off) | Wired: the PE updates the TS on a draw, with `AUTO_DISABLE`. Tests: `tests/gc_tiled_rt.rs`, `tests/gc_ts_fast_clear.rs`, `tests/gc_ts_resolve_interp.rs`, `tests/gc_scene_kicks_tiled.rs`. |
@@ -314,6 +328,9 @@ wiring needs. If the merged modules differ, the items take the merged names.
 
 ## What exists today, in one table
 
+History: "today" is `723a75c8`. `wide_target.rs`, `ds_cache.rs` and
+`tiled_copy.rs` of this table are deleted since (issue #24).
+
 | piece | where (723a75c8) | what it does now |
 |---|---|---|
 | SINGLE_BUFFER choice | `backend.rs:1107-1119` `single_buffer` | 2 for a 64-bit shadow, else 1 (or the opt-in MSAA value) |
@@ -352,6 +369,10 @@ The CPU readers of render targets, and what each one waits for:
   except W13.
 
 ## The fix items, in order
+
+History: these items are not work to do as written. The code W1 to W12a
+built on (`gc_tiled_rt`, `ds_cache.rs`, the shadows) is deleted (issue #24);
+`gc-tiled-storage.md` section 6 says what the tree does.
 
 Every item:
 
@@ -815,6 +836,8 @@ agree with `layout.rs`. It does not show what the hardware does.
 
 ### W8. Fast colour clear of shadow targets, and the TS-sourced resolve (about 2 h)
 
+**Deleted (issue #24)**: W8 was built behind `gc_tiled_rt` on the shadows of `tiled_rt.rs`, and went with them. No draw path fast-clears. The text below is history.
+
 - **Gate answer (items x2-ts-probe-c and x2-ts-probe-d, the Armadillo-X2):
   go for the fill and the TS-sourced resolve, with `AUTO_DISABLE` as
   written.** Arm 0 `YES` is the half W8 needed from the probe: the TS fill
@@ -984,6 +1007,8 @@ agree with `layout.rs`. It does not show what the hardware does.
 
 ### W9. Depth TS and fast depth clear for PE-private surfaces (about 2 h)
 
+**Deleted (issue #24)**: W9 was built behind `gc_tiled_rt` on the surfaces of `ds_cache.rs`, and went with them. No depth surface has tile status. The text below is history.
+
 - **Gate answer (items x2-ts-probe-c and x2-ts-probe-d, the Armadillo-X2):
   open, after W8; it may follow W8 only with its own depth-TS board check.**
   Every colour arm of the probe is `YES` (arms 0 to 3, including a
@@ -1142,6 +1167,8 @@ agree with `layout.rs`. It does not show what the hardware does.
 
 ### W10. Single-level shadow targets sampled directly (about 2 h; after tiled-copy-rs)
 
+**Deleted (issue #24)**, with the knob `gc_tiled_sample` and the shadows. A colour texture is owned storage, sampled in place. The text below is history.
+
 - **What**: a 2D texture with one level whose storage has a shadow in step is
   sampled from the shadow. The words, at the tree as it stands -- recorded
   for a single-level TILED 32-bit shadow, terrain's 256x256 RGBA8 height and
@@ -1253,6 +1280,8 @@ agree with `layout.rs`. It does not show what the hardware does.
 
 ### W11. Tiled mipmap chains (two items of about 2 h each)
 
+**Deleted (issue #24)**, with the knob `gc_tiled_chain`. The levels of an owned texture are one TILED resource from their allocation. The text below is history.
+
 - **W11a, layout and descriptor**: a 2D RGBA8 texture whose chain the GPU
   makes (`mipmap.rs` `chain_gpu`) gets a tiled chain beside its storage. The
   chain's levels are laid out as `layout::padded(Tiled, ..)` at 64-byte
@@ -1286,6 +1315,10 @@ agree with `layout.rs`. It does not show what the hardware does.
     `layout::offset` by the test, as the GPU would have).
 
 ### W12. Depth textures tiled, with a TS-aware CPU resolve (two items; after the probe and depth-sample-design)
+
+**History.** A depth texture is owned SUPER_TILED D24S8 storage, sampled in
+place, with no CPU resolve; `ds_cache.rs` and the W12a arm behind
+`gc_tiled_rt` are deleted (issue #24).
 
 - **Gate**: gt-tiled-probe (ii) dumps the D24S8 surface under SINGLE_BUFFER(2)
   with and without `SUPER_TILED`. depth-sample-design and the X2 depth-TPU
@@ -1441,6 +1474,9 @@ gains a field (`GcDraw`, `wide_target::Entry`, `ds_cache::Surface` are
 private; `YakoglBackend` is not touched by any item).
 
 ## Session A: the run sheet
+
+**History: this sheet cannot be run from main.** The knob `gc_tiled_rt` and
+its images' options are deleted (issue #24).
 
 **Session A (2026-11-29): the knob-on arm ran, measured on the Armadillo-X2.**
 One three-scene glmark2 image with `CONFIG_GLMARK2_GC_TILED_RT=y`, read from
@@ -1762,14 +1798,15 @@ kept (`dedup.rs` tests, `TS_REGISTERS_W7_W9`).
 ## Owned storage (issue #24) and the tiled paths
 
 **One storage for a colour texture.** Under the GC7000's own table an
-uncompressed colour texture, and a single-sampled colour renderbuffer, is
-owned TILED storage with 16x4 padding (`vivante::owned`,
+uncompressed colour texture, and a colour renderbuffer that stores one sample a
+pixel, is owned TILED storage with 16x4 padding (`vivante::owned`,
 `gc-tiled-storage.md`). Its draws carry `GlesDraw::target_tiled` bit 0 and
 `backend::owned_target` is true: the back end renders in place
 (`g.owned_rt`, found by `backend::owned_takes`) and the texture is
 sampled in place. There is no shadow, and no shadow means no tile-in, no
 copy back, no W8 fast clear and no W9 depth TS.
-The draw still gets a super-tiled depth surface (`owned_ds`), and early depth
+The draw's depth surface is the depth image's own super-tiled storage
+(`backend::owned_depth`), and early depth
 follows from that surface, so what is lost is the shadow and what hangs off
 it, not every tiled path. There is no twin and no switch.
 

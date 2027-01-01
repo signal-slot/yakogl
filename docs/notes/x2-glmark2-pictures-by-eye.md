@@ -21,6 +21,12 @@ No board address, host name, UART path, USB serial or credential is written
 in this note, and none may go into a record of a future session: they are the
 environment's.
 
+> Removed code: `src/vivante/ds_cache.rs`, the GC7000's table of
+> depth/stencil surfaces, is deleted (issue #24): every depth and stencil
+> image is its GL object's own owned resource (`gc-tiled-storage.md`
+> section 6). What this note says of `ds_cache` and its functions, for the
+> GC7000, is history.
+
 ## Which board this is
 
 The Armadillo-X2 has the same SoC (i.MX8MP) and GPU (GC7000UL) as the Verdin

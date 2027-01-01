@@ -4,6 +4,13 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `6e0c2263`, `0d21ab47`, `c5f10ea9`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+> `src/vivante/ds_cache.rs`, the back end's table of depth/stencil surfaces,
+> is deleted (issue #24), with `resolve_depth`, `seed_depth` and its other
+> functions: every depth and stencil image is its GL object's own owned
+> resource, read and written on the CPU through the texel hooks
+> (`gc-tiled-storage.md` section 6). What this note says of `ds_cache` is
+> history.
+
 `ds_cache::resolve_depth` (`src/vivante/ds_cache.rs`) turns the D24S8 depth
 surface of a depth texture into the texture's floats on the CPU. glmark2
 `shadow` and `refract` do it once a frame (`docs/notes/imx8mp-glmark2-cpu.md`,
