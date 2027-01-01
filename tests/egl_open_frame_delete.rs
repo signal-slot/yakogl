@@ -84,6 +84,7 @@ fn what_the_parked_page_uses_is_not_freed_before_its_kick() {
     r.to_b();
     let vbo_b = vertices();
     r.to_a();
+    let vbo_a = vertices();
     use_vertices(pg.vbo);
     // SAFETY: plain GL calls.
     unsafe {
@@ -97,6 +98,9 @@ fn what_the_parked_page_uses_is_not_freed_before_its_kick() {
     draw(3, PAGE); /* reads pg.vbo, samples X */
     // SAFETY: plain GL calls.
     unsafe { glBindTexture(GL_TEXTURE_2D, 0) };
+    /* A lets go of the buffer too: one a context of the share group still
+     * holds outlives its delete */
+    use_vertices(vbo_a);
     r.to_b();
     assert_eq!(parked_counters(), (1, 0, 0));
     let own = texture(8);
