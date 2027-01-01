@@ -10883,12 +10883,22 @@ fn lazy_writer_open(b: &Backend, base: u64, end: u64) -> bool {
 /// submit it first. Then the kicks submitted are waited for and the levels
 /// are filtered on the CPU from level 0 (`lazy_chain::filter_cpu`), a valid
 /// chain of the right level 0, though not the GPU's bytes.
+///
+/// `upto` is the highest level to build (`lazy_chain::ALL`: every one; a
+/// level below the last only with the feature `pvr-chain-levels`, Kconfig
+/// `YAKOGL_DRV_GPU_PVR_CHAIN_LEVELS`, default n). The chain then stays
+/// pending with the levels it has, and a later call makes the next ones
+/// from the highest of them, which the blits queued before have written by
+/// then: the transfer queue runs in order. A queue that refuses some levels
+/// gets none: every level still missing is made the other way, so no chain
+/// of the texture is pending while kicks render its levels.
 #[cfg(all(feature = "pvr-lazy-chain", feature = "pvr-tq-mipmap"))]
-fn lazy_build(p: &mut Pvr, gpu: u64) {
+fn lazy_build(p: &mut Pvr, gpu: u64, upto: u32) {
     use super::lazy_chain;
-    let Some((t, levels)) = lazy_chain::take(gpu) else {
+    let Some((t, levels, from, to)) = lazy_chain::take(gpu, upto) else {
         return;
     };
+    let (from, to) = (from as usize, to as usize);
     /* a twiddled copy of the texture holds the old levels */
     #[cfg(feature = "pvr-twiddled-maps")]
     super::twiddled_copy::chain_made(t.base_gpu, held_free);
@@ -10898,13 +10908,32 @@ fn lazy_build(p: &mut Pvr, gpu: u64) {
         Err(why) => {
             /* not reached: the plan held when the chain was recorded */
             glog!("pvr_backend: a pending mipmap chain cannot be built ({}): its levels are stale", why);
+            lazy_chain::finish(t.base_gpu, 0);
             return;
         }
     };
-    p.b.mip_chains = p.b.mip_chains.wrapping_add(1);
-    if mip_chain_tq(p, t.base_gpu, &lv[..=last], false) {
+    let to = to.min(last);
+    if from >= to {
+        /* not reached: the plan's last level is the chain's */
+        lazy_chain::finish(t.base_gpu, 0);
         return;
     }
+    if from == 0 {
+        p.b.mip_chains = p.b.mip_chains.wrapping_add(1);
+    }
+    if mip_chain_tq(p, t.base_gpu, &lv[from..=to], false) {
+        return;
+    }
+    /* refused: levels `from` + 1 ..= `last`, with level `from` as their
+     * level 0 */
+    lazy_chain::finish(t.base_gpu, (last - to) as u32);
+    let (lv, last, n) = if from == 0 {
+        (lv, last, n)
+    } else {
+        let mut rest = [MipLevel::default(); CAP_MIP_LEVELS];
+        rest[..=last - from].copy_from_slice(&lv[from..=last]);
+        (rest, last - from, last - from + 1)
+    };
     if !lazy_writer_open(&p.b, t.base_gpu, t.base_gpu.saturating_add(u64::from(t.bytes))) {
         if let Err(why) = mip_chain_kicks(p, &t, &lv, last, n) {
             glog!("pvr_backend: a pending mipmap chain was not drawn ({}): its levels are stale", why);
@@ -10938,18 +10967,20 @@ fn lazy_frame_submits(p: &mut Pvr) {
     }
     for gpu in gpus {
         if gpu != 0 {
-            lazy_build(p, gpu);
+            lazy_build(p, gpu, super::lazy_chain::ALL);
         }
     }
 }
 
 /// A draw arrives: the pending chain of each texture it samples is built
 /// first, unless every look-up of it in this draw is proven to read level 0
-/// alone (`lazy_chain::draw_needs`).
+/// alone (`lazy_chain::draw_needs`); with the feature `pvr-chain-levels`,
+/// up to the highest level a look-up of it in this draw can read, and not
+/// at all when that level is built.
 #[cfg(all(feature = "pvr-lazy-chain", feature = "pvr-tq-mipmap"))]
 fn lazy_draw(p: &mut Pvr, d: &GlesDraw) {
-    while let Some(gpu) = super::lazy_chain::draw_needs(d) {
-        lazy_build(p, gpu);
+    while let Some((gpu, upto)) = super::lazy_chain::draw_needs(d) {
+        lazy_build(p, gpu, upto);
     }
 }
 
@@ -11052,7 +11083,7 @@ pub unsafe extern "C" fn pvr_return_mipmap_chain(_b: *const GlesTextureBind, _le
     #[cfg(all(feature = "pvr-lazy-chain", feature = "pvr-tq-mipmap"))]
     // SAFETY: the caller's contract.
     if let Some(t) = unsafe { _b.as_ref() } {
-        lazy_build(p, t.base_gpu);
+        lazy_build(p, t.base_gpu, super::lazy_chain::ALL);
     }
     let b = &mut p.b;
     if b.mip_fence == 0 {

@@ -312,6 +312,12 @@ function(yakogl_add_capi_archive)
   if(YAKOGL_PVR_LAZY_CHAIN)
     list(APPEND _features "pvr-lazy-chain")
   endif()
+  # The lazy chain built only up to the highest level a draw can read (the
+  # crate's `pvr-chain-levels`), a global too: off unless the image asks for
+  # it (the driver's Kconfig YAKOGL_DRV_GPU_PVR_CHAIN_LEVELS).
+  if(YAKOGL_PVR_CHAIN_LEVELS)
+    list(APPEND _features "pvr-chain-levels")
+  endif()
   # The Mali's shader NIR compile path, a global too, read for a Mali
   # archive only (`mali-shader-nir` implies `gpu-mali`, so a PowerVR, Vivante
   # or V3D archive takes no Mali feature): ON (the default, Kconfig

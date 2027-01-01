@@ -374,6 +374,18 @@ pvr-tq-fence = ["yakogl-pvr?/pvr-tq-fence"]
 # YAKOGL_DRV_GPU_PVR_LAZY_CHAIN (default n), a CMake build with
 # YAKOGL_PVR_LAZY_CHAIN.
 pvr-lazy-chain = ["yakogl-pvr?/pvr-lazy-chain"]
+# The PowerVR back end's pending chain is built only up to the highest level
+# a draw can read (src/gl/lod_bound.rs proves it per draw), and stays pending
+# with those levels: a later draw that can read more builds the levels
+# between, every other use of the chain builds the rest. glmark2 terrain's
+# five chains are then five level blits a frame, not 43 (issue #1199;
+# src/pvr/lazy_chain.rs, "Only the levels a draw can read"). It changes
+# nothing without the two chain features above, which it needs beside it.
+# Off by default: what the bound assumes of the GPU's LOD unit is checked on
+# a board by a gl_test case, not here. A board image turns it on with the
+# driver's Kconfig YAKOGL_DRV_GPU_PVR_CHAIN_LEVELS (default n), a CMake build
+# with YAKOGL_PVR_CHAIN_LEVELS.
+pvr-chain-levels = ["yakogl-pvr?/pvr-chain-levels"]
 # Host tests only: links std so the test harness can unwind, and starts with a
 # null `g_backend` (the tests install mocks). Never enable it in a product:
 # it is a compile error on bare-metal targets and in the C archive.

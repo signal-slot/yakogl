@@ -108,6 +108,11 @@ v3d-tail-order = ["yakogl/v3d-tail-order"]
 # YAKOGL_DRV_GPU_PVR_LAZY_CHAIN). It allocates: the archive has its global
 # allocator with it (src/lib.rs). Off by default.
 pvr-lazy-chain = ["yakogl/pvr-lazy-chain"]
+# The PowerVR pending mipmap chain is built only up to the highest level a
+# draw can read (the yakogl crate's own feature; CMake
+# YAKOGL_PVR_CHAIN_LEVELS, Kconfig YAKOGL_DRV_GPU_PVR_CHAIN_LEVELS, which
+# needs the lazy chain's). Off by default.
+pvr-chain-levels = ["yakogl/pvr-chain-levels"]
 # The Mali's shader NIR compile path by name (the yakogl crate's own feature;
 # CMake YAKOGL_MALI_SHADER_NIR, Kconfig YAKOGL_MALI_SHADER_NIR, both on by
 # default for a Mali archive, which takes the path without it too).

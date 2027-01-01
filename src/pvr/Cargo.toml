@@ -56,6 +56,10 @@ pvr-tq-fence = []
 # A transfer-queue chain that no draw can sample is not built
 # (lazy_chain.rs); read only together with the chain's feature.
 pvr-lazy-chain = []
+# A pending chain is built only up to the highest level a draw can read
+# (lazy_chain.rs, ../gl/lod_bound.rs); read only together with the two
+# chain features above.
+pvr-chain-levels = []
 # For build.rs: `cfg(mesa_reference)`.
 mesa-reference-table = ["yakogl-gl/mesa-reference-table"]
 no-shader-table = ["yakogl-gl/no-shader-table"]

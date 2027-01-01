@@ -11,11 +11,15 @@
 //! change can build only the levels of a `glGenerateMipmap` chain that a
 //! draw can reach (`docs/notes/lazy-mip-chain.md`).
 //!
-//! Like `mag_proof.rs` the module depends on `std` only, is declared in no
-//! `mod.rs` and is called by nothing yet. It reads that module's input
-//! types (`Expr`, `Program`, `DrawState`, ...) through `super::mag_proof`,
-//! so whoever declares it declares `mag_proof` beside it (the test does so
-//! with `#[path]`).
+//! Like `mag_proof.rs` the module depends on `alloc` only and is declared
+//! in no `mod.rs` of the GL front end. It reads that module's input types
+//! (`Expr`, `Program`, `DrawState`, ...) through `super::mag_proof`, so
+//! whoever declares it declares `mag_proof` beside it (the test does so with
+//! `#[path]`, and so does the PowerVR back end, whose option
+//! `pvr-chain-levels` is the one caller: src/pvr/mod.rs, lazy_chain.rs).
+//! Without `std` the two float functions the level needs are this file's
+//! own ([`log2_upper`], [`floor`]); with it they are the library's, so a
+//! host answer is what it was.
 //!
 //! # The answer
 //!
@@ -148,8 +152,14 @@
 //! level's size whatever it is, level `k` is `max(1, floor(size / 2^k))`,
 //! and `q` above is the last level of that chain.
 
+extern crate alloc;
+
 use super::mag_proof::{AttribSource, DrawState, Expr, Program, UniformValue};
-use std::collections::{BTreeMap, HashMap};
+use alloc::collections::BTreeMap;
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec;
+use alloc::vec::Vec;
 
 /// The margin added to lambda, in levels (see the module comment, "The
 /// margin").
@@ -304,16 +314,85 @@ pub fn level_for_rho(rho_bound: f64, state: &LodState, last: u32) -> u32 {
     if rho_bound.is_nan() || state.min_lod.is_nan() {
         return last;
     }
-    let lambda = (rho_bound.log2() + LOD_MARGIN).max(state.min_lod);
+    let lambda = (log2(rho_bound) + LOD_MARGIN).max(state.min_lod);
     if lambda <= 0.0 {
         return 0;
     }
-    let l = if state.min_filter.between_levels() { lambda.floor() + 1.0 } else { (lambda + 0.5).floor() };
+    let l = if state.min_filter.between_levels() { floor(lambda) + 1.0 } else { floor(lambda + 0.5) };
     if l >= last as f64 {
         last
     } else {
         l as u32
     }
+}
+
+/// `log2(x)` and `floor(x)`: the library's where there is one (a host
+/// build), so the answers there are what they always were.
+#[cfg(all(feature = "host-test", not(target_os = "none")))]
+fn log2(x: f64) -> f64 {
+    x.log2()
+}
+
+#[cfg(all(feature = "host-test", not(target_os = "none")))]
+fn floor(x: f64) -> f64 {
+    x.floor()
+}
+
+/// Without `std` there is no `f64::log2`: [`log2_upper`], which is never
+/// below it, so the level is never lower than the exact one.
+#[cfg(not(all(feature = "host-test", not(target_os = "none"))))]
+fn log2(x: f64) -> f64 {
+    log2_upper(x)
+}
+
+/// Without `std` there is no `f64::floor`. A lambda is within a few
+/// thousand levels of 0 (or infinite, or not a number, which stay).
+#[cfg(not(all(feature = "host-test", not(target_os = "none"))))]
+fn floor(x: f64) -> f64 {
+    if x.is_nan() || x.abs() >= 9.0e15 {
+        return x;
+    }
+    let i = x as i64 as f64;
+    if i > x {
+        i - 1.0
+    } else {
+        i
+    }
+}
+
+/// `log2(x)` with core arithmetic alone, never below the exact value and at
+/// most 2^-38 above it: the exponent from the bits, then the mantissa in
+/// [1, 2) squared 40 times for 40 bits of the fraction (each squaring
+/// doubles the logarithm; its rounding, 2^-53 of the mantissa, weighs half
+/// as much in every later bit, under 2^-51 together), then 2^-39 added over
+/// the 2^-40 the truncation leaves out. 0 gives -inf, +inf itself, a
+/// negative number or a NaN a NaN, as `f64::log2` does.
+pub fn log2_upper(x: f64) -> f64 {
+    if x.is_nan() || x < 0.0 {
+        return f64::NAN;
+    }
+    if x == 0.0 {
+        return f64::NEG_INFINITY;
+    }
+    if x == f64::INFINITY {
+        return x;
+    }
+    /* a subnormal is scaled into the normal range first */
+    let (x, bias) = if x < f64::MIN_POSITIVE { (x * 18_014_398_509_481_984.0, 54) } else { (x, 0) };
+    let bits = x.to_bits();
+    let e = ((bits >> 52) & 0x7ff) as i64 - 1023 - bias;
+    let mut m = f64::from_bits((bits & ((1 << 52) - 1)) | (1023 << 52));
+    let mut frac = 0u64;
+    for _ in 0..40 {
+        m *= m;
+        frac <<= 1;
+        if m >= 2.0 {
+            m *= 0.5;
+            frac |= 1;
+        }
+    }
+    const ONE: f64 = (1u64 << 40) as f64;
+    e as f64 + (frac as f64 + 2.0) / ONE
 }
 
 /// Bounds the highest mipmap level any fetch of `sampler` in `program` can
@@ -428,7 +507,7 @@ enum Stage<'a> {
     /// Attributes resolve through the draw's sources.
     Vertex,
     /// Varyings resolve to their vertex-stage forms.
-    Fragment(&'a HashMap<String, Result<Forms, LodUnknown>>),
+    Fragment(&'a BTreeMap<String, Result<Forms, LodUnknown>>),
 }
 
 fn bound(program: &Program, sampler: &str, draw: &DrawState, state: &LodState) -> Result<(u32, f64), LodUnknown> {
@@ -510,7 +589,7 @@ fn bound(program: &Program, sampler: &str, draw: &DrawState, state: &LodState) -
 
     // 5. The varyings' vertex-stage forms (an error is kept and reported
     //    only if a coordinate reads that varying).
-    let mut varyings = HashMap::new();
+    let mut varyings = BTreeMap::new();
     for (name, e) in &program.vertex.varyings {
         varyings.insert(name.clone(), forms(e, &Stage::Vertex, draw));
     }
