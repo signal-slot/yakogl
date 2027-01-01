@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-reterminal-display-bfe6c131-fbpan800: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the reTerminal (CM4)
+board=reterminal
+set=display
+commit=bfe6c131a7ebc1171a98e110567e01add096aa0e
+date=2027-01-01
+result=none
+scope=tools/probes/rpi_4b/fb_pan built with CONFIG_FB_PAN_WIDTH=800 and CONFIG_FB_PAN_HEIGHT=600, two tryboot runs of one image, HDMI captured by kvm-reterminal during the colour holds, measured on the reTerminal (CM4), not on the Raspberry Pi 4
