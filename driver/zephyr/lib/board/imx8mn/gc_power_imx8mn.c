@@ -85,6 +85,11 @@ static void log_line(void *ctx, uint32_t level, const uint8_t *buf, size_t len)
  * both default n. */
 void yd_gc_rev6203_gating(bool gpipe_cg_off, bool module_cg_off);
 
+/* ffi/vivante.rs: NXP's galcore's register init for revision 0x6203, in every
+ * later reset, init and MMU enable; a diagnostic for the same hang.
+ * CONFIG_YAKOGL_IMX8MN_GC_INIT_AS_GALCORE sets it; default n. */
+void yd_gc_rev6203_init_as_galcore(bool on);
+
 int gc_board_power_on(mm_reg_t regs);
 int gc_board_power_on(mm_reg_t regs)
 {
@@ -111,5 +116,8 @@ int gc_board_power_on(mm_reg_t regs)
 	printk("gc_power: rev6203 gating diagnosis: gpipe-cg-off %s, module-cg-off %s\n",
 	       IS_ENABLED(CONFIG_YAKOGL_IMX8MN_GC_GPIPE_CG_OFF) ? "on" : "off",
 	       IS_ENABLED(CONFIG_YAKOGL_IMX8MN_GC_MODULE_CG_OFF) ? "on" : "off");
+	yd_gc_rev6203_init_as_galcore(IS_ENABLED(CONFIG_YAKOGL_IMX8MN_GC_INIT_AS_GALCORE));
+	printk("gc_power: rev6203 init diagnosis: init-as-galcore %s\n",
+	       IS_ENABLED(CONFIG_YAKOGL_IMX8MN_GC_INIT_AS_GALCORE) ? "on" : "off");
 	return rc;
 }
