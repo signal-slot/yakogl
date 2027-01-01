@@ -2,9 +2,13 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The STM32MP257F-DK board overlays' `reserved-memory` nodes do not overlap
 //! each other, do not run into the image, and do not straddle the end of the
-//! kernel's virtual window (docs/notes/stm32mp257f-dk-glmark2.md section 1,
-//! follow-up 7 of section 5: "a build-time check that fails on overlapping or
-//! VM-window-crossing `reserved-memory` nodes").
+//! kernel's virtual window (docs/notes/stm32mp257f-dk-glmark2.md section 1).
+//!
+//! Why: the overlays give these regions fixed addresses, chosen by hand. Two
+//! that overlap give one piece of memory two owners. A node across the window's
+//! end lies half in the range the kernel places its mappings in and half
+//! outside it, which a 1:1 mapping (the LTDC driver's frame buffer) cannot
+//! rely on. This test finds both on the host, before a board run does.
 //!
 //! The bounds are the note's section 1 table:
 //! - the image is `zephyr,sram` at 0xa0000000, 256 MiB (to 0xb0000000);

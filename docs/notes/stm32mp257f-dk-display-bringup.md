@@ -510,8 +510,10 @@ Our image is linked at 0xa0000000 and owns 256 MiB as `zephyr,sram`
    where the GPU wrote it, inside the carveout** (RISAF4 region 10, the same
    CID0 and CID1 access, row 5), by pointing `L1CFBAR` at it: no copy. The
    carveout is below 4 GiB, so the LTDC's 32-bit `CFBAR` reaches it [D].
-   Alignment: as above (4 KiB base, 64-byte pitch); the Vivante side's own
-   resolve alignment is the stricter one and comes from item gpu-scanout.
+   Alignment: the base on the LTDC's 8-byte bus (`FB_ALIGN`, "Stride and
+   alignment" under "The LTDC"), our pitch a multiple of 64 bytes; the Vivante
+   side's own resolve alignment is the stricter one and comes from item
+   gpu-scanout.
 3. **Not** the two LTDC secure-layer areas at 0xfe800000 and 0xff000000
    (see "The secure layer"), not inside `zephyr,sram` (the image's own heap
    and stacks; also cacheable).
@@ -680,10 +682,10 @@ RIMU-to-master mapping of the LTDC is **not** in any source (item 1).
   - 1920x1080 XRGB8888: pitch 7680 B, 8 294 400 B (0x7E9000) per frame:
     frame 0 at 0xb0000000, frame 1 at 0xb0800000 (8 MiB steps; each fits
     with 94 208 B to spare).
-  - Base is 4 KiB aligned and each pitch a multiple of 64 B, the stricter of
-    the two alignments the repository already asserts for the GPU side
-    (`driver/samples/zephyr/gc_triangle/src/main.c:272-276`); the LTDC's own
-    requirement is not in any source read (RM0457).
+  - Each base meets the LTDC's 8-byte bus alignment (`FB_ALIGN`, "Stride and
+    alignment" under "The LTDC"), and each pitch is a multiple of 64 B, as the
+    repository already asserts for the GPU side
+    (`driver/samples/zephyr/gc_triangle/src/main.c:272-276`).
 - **GPU-rendered frame (gc_triangle's target):** leave it in the carveout
   (region 10, same access) and point `L1CFBAR` at the address
   gc_triangle prints (`gc_triangle: linear: ... phys 0x...`,
