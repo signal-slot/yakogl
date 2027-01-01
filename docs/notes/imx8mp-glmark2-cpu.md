@@ -327,8 +327,9 @@ is away). They are development measurements, not stage-2 results.
   swap waiting for the panel, neither scene is limited by the depth resolve
   or the GPU work; the before-and-after slice is
   `tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`.
-- With 3 screen buffers and W12a (depth textures SuperTiled, `gc_tiled_rt`
-  on), refract is faster, shadow slightly faster and terrain barely moves
+- History (the `gc_tiled_rt` knob is deleted since): with 3 screen buffers
+  and W12a (depth textures SuperTiled, `gc_tiled_rt` on), refract is
+  faster, shadow slightly faster and terrain barely moves
   (and its knob-on picture is wrong): slice
   `tools/cts/log/2026-12-23-x2-glmark2-ed0102cf-abw12a/`.
 - The before slice, from the commit before plan #328's fixes, is
@@ -337,8 +338,6 @@ is away). They are development measurements, not stage-2 results.
 Results are slice directories under `tools/cts/log/`
 (`<date>-x2-<set>-<sha8>`); no run figure is quoted here. See
 [x2-glmark2-slow-scenes.md](x2-glmark2-slow-scenes.md) for method and causes.
-This section does not say which texture `tiled_copy::tile` copies in terrain.
-
 ### Further notes
 
 - [gc-terrain-shaders.md](gc-terrain-shaders.md): terrain's noise shader is 840 GC instructions in ours against 414 in Mesa etnaviv, and the five compiler causes.
@@ -368,7 +367,6 @@ This section does not say which texture `tiled_copy::tile` copies in terrain.
   `tools/cts/log/2026-12-24-x2-glmark2-d540dd94-abchain/`. They give the
   real board/host factor and check the "at 4 times" estimates above; the
   figures stay in the slices, not here, and `x2-glmark2-slow-scenes.md`
-  names the causes. Still open: W6 (`gc_tiled_rt` on by default) is not
-  decided, terrain's picture is wrong with the knob on, and W9's depth tile
-  status has no board check yet.
-- Which texture `tiled_copy::tile` copies in terrain.
+  names the causes. History: the `gc_tiled_rt` knob these A/Bs switched is
+  deleted since, so W6 and W9 are not open any more; colour targets and depth
+  textures are owned tiled storage ([gc-tiled-storage.md](gc-tiled-storage.md)).

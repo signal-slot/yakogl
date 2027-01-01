@@ -7,6 +7,9 @@
 > history: row A8 has no code left. T3's file, `tests/gc_tiled_copy_reuse.rs`,
 > is deleted too; its checks for owned storage are
 > `tests/gc_tiled_storage_reuse.rs` (`gc-tiled-storage.md` section 6).
+> `src/vivante/wide_target.rs` is deleted as well (a colour target is owned
+> tiled storage drawn in place, or refused by name): row A13 and every
+> `wide_target::` name here are history.
 
 Plan #328, item kick-continue-design (issue #1204). This is the step after
 mip-one-kick. `gc-slow-stream-diff.md` finding 2 (b) asks for it: today a
@@ -50,7 +53,8 @@ design are those of `c707598d` and are not kept current.
   (T3, removed since; `--features host-test,gpu-vivante,shaderc-online`).
 - **C4 (landed, no knob):** `backend.rs` stamps `ds_cache::drawn` with
   `gc_kick_id()` after the draw is recorded (`:4432`), exercised by
-  `src/vivante/backend_tests_tiled_rt.rs` (`:459` and on).
+  `src/vivante/backend_tests_tiled_rt.rs` (`:459` and on; history, the file
+  is deleted since).
 - **C5 (landed, knob `gc_chain_open_kick` / `gc_debug_set_chain_open_kick`,
   default off, `test-knobs` only; `b83a1add8`, C setter `a9653e46b`):**
   `src/vivante/mipmap.rs` (`:643`, `:791`) and `backend.rs` (`mip_kick`,

@@ -35,13 +35,12 @@ stage's output mode (`shader.rs` `ps_color_output_mode`,
 
 **The 64-bit ones: TILED, never LINEAR.** The PE misplaces 64-bit pixels in
 a LINEAR target (16-byte pixel pairs move inside a row, at every pitch;
-gl_test case 44, `src/vivante/wide_target.rs` module doc, #6), and Mesa only
+gl_test case 44, #6), and Mesa only
 ever renders tiled targets on this core. So a 64-bit integer target is
-rendered TILED. An image the back end owns as TILED (`vivante::owned`, as
-every one-sample integer renderbuffer is) is rendered in place. A storage in
-linear rows is rendered into a 4x4-tiled shadow, chosen by pixel size, not
-format: the linear storage is tiled in before the first draw of a kick and
-untiled back when the kick retires.
+rendered TILED. Every texture and renderbuffer of these formats is one
+TILED image the back end owns (`hooks::owned_layout`, `vivante::owned`) and
+is rendered in place; `draw_one` refuses a colour target of 64 bits a pixel
+or more in linear storage.
 
 The words, pinned by `tests/es3_int_rt_gc.rs` for a full-mask draw:
 `PE_COLOR_FORMAT` `0x1c010f10` for RGBA16I/UI
@@ -58,22 +57,20 @@ saturate; `PE_ALPHA_CONFIG` 0 with `GL_BLEND` on (the GL core clears
 targets, 64-bit or narrower (RG32I + R8I + RGB8). `PE_LOGIC_OP`
 `SINGLE_BUFFER` is one switch for every target of a draw and the 8-RT bank's
 `RT_CONFIG` has no tiled bit, so every target of such a draw renders TILED:
-an owned image in place (`owned_mrt`), a linear storage in a shadow of its
-own pixel size (`wide_targets_of`; `docs/notes/gc-int64-mixed-targets.md`).
+each an owned image rendered in place (`owned_mrt`;
+`docs/notes/gc-int64-mixed-targets.md`). One image on two draw buffers is
+drawn.
 Tests: `tests/es3_int64_mrt_gc.rs`, `tests/es3_int64_mrt_beside_gc.rs`,
-`tests/es3_int_rt_mrt_gc.rs`, `tests/gc_int64_mrt_mixed.rs`.
+`tests/es3_int_rt_mrt_gc.rs`.
 
 What cannot render every target TILED is refused by `draw_one`
 (`src/vivante/backend.rs`; `-ENOTSUP`, `GL_INVALID_OPERATION`, nothing
-reaching the PE): a 64-bit integer target beside another draw buffer, or a
-RGBA32I/UI target, when a linear attachment has no CPU view, two targets are
-one storage, or the draw goes through the 4x scratch or bottom-up. The same
-shapes with an owned texture level are refused by `owned_target_refusal`,
-which `draw_one` asks first.
+reaching the PE): an owned target beside one in linear storage, a draw of
+several targets through the 4x scratch, and an owned target drawn bottom-up
+(`owned_target_refusal`).
 
-The **depth surface** of a draw into a shadow is switched by
-`SINGLE_BUFFER(2)` too; its layout under (2) is unmeasured (logged once when
-a draw reaches it), for the board (section 5).
+The **depth image** of such a draw is an owned one, tested and written in
+place (`owned_depth`).
 
 All line numbers are `driver/src/vivante/hw/state_3d.xml.h`, the rnndb
 header etnaviv generates its own from (MIT; README there). The test reads
@@ -163,8 +160,8 @@ buffer, alone or beside other targets:
   two passes of the clear quad, one a plane pair (`emit_clear`,
   `GcDraw::clear_planes`);
 * every target of the draw is TILED: an owned image renders both planes in
-  place, a linear storage a two-plane shadow that is joined back into its
-  16-byte pixels when the kick retires.
+  place, and `glReadPixels` joins them into 16-byte pixels
+  (`owned::read_rect`); a 128-bit target in linear storage is refused.
 
 The GL core's `refuse_undrawable_targets` (`src/gl/draw.rs`) takes every
 integer format on this back end. What is still refused:

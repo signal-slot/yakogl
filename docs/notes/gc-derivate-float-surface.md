@@ -20,9 +20,9 @@ did not render RGBA32I/UI (`GC_INTEGER_RT_FORMATS` left out
 no 128-bit format; Mesa's etnaviv draws one as two 64-bit `G32R32F` planes
 (`docs/notes/gc-128bit-render-targets.md`). Most of that path was already in
 the tree, switched off: the hardware target list with plane tags
-(`hw_target_list`), the PS words (`shader::ps_target_words`), the two-plane
-tiled shadow (`wide_target.rs` `split_planes` / `join_planes`,
-`bind_targets`), and the compiler's colour-output split
+(`hw_target_list`), the PS words (`shader::ps_target_words`), a two-plane
+tiled shadow (history: deleted since, the planes are the owned storage's
+own), and the compiler's colour-output split
 (`shaderc/online/vivante/wide128_rt.rs`) with the GL core's key
 (`gl/draw.rs` `rt_planes_key`).
 
@@ -31,17 +31,16 @@ tiled shadow (`wide_target.rs` `split_planes` / `join_planes`,
 - **The switch.** `GC_INTEGER_RT_FORMATS` holds every integer surface;
   `pe_color_format` gives RGBA32I/UI `G32R32F` (extended), each plane in the
   `UIF32` output mode (the register's bits, unconverted).
-- **One shadow, two hardware targets.** `wide_targets_of` makes one
-  `wide_target::Target` per GL attachment (16 bytes a pixel for a 128-bit
-  one), not per hardware target. The B,A planes are listed after every
-  ordinary target (`hw_target_list`) and have no entry of their own:
-  `hw_target_bound` gives a B,A plane its attachment's entry with the
-  plane-1 address (`Bound::plane1`). The R,G plane is the attachment's own
-  hardware target (RT0's `PE_PIPE_COLOR_ADDR` for attachment 0), the B,A
-  plane a bank target (`PE_RT_ADDR`, `PE_RT_CONFIG` `G32R32F`, the 8-byte
-  plane stride). `SINGLE_BUFFER(2)`: every target of the draw is tiled.
-  The shadow is tiled in from the GL core's linear, interleaved storage and
-  joined back when the kick retires, as the 64-bit targets are.
+- **One owned image, two hardware targets.** The attachment is one TILED
+  resource of two planes (`vivante::owned`), rendered in place. The B,A
+  planes are listed after every ordinary target (`hw_target_list`) and are
+  addressed `owned::Layout::second_plane_offset` into the level
+  (`owned_plane1_offset`; in a draw of several, `hw_target_bound` gives a B,A
+  plane its attachment's entry with `Bound::plane1`). The R,G plane is the
+  attachment's own hardware target (RT0's `PE_PIPE_COLOR_ADDR` for
+  attachment 0), the B,A plane a bank target (`PE_RT_ADDR`, `PE_RT_CONFIG`
+  `G32R32F`, the 8-byte plane stride). `SINGLE_BUFFER` is 2 (3 beside a
+  target of 16 bits or fewer): every target of the draw is tiled.
 - **The shader.** The GL core compiles the fragment shader's plane variant
   (`rt_planes_variant`): a store to the 128-bit output `n` becomes `(r,g)` to
   output `n` and `(b,a)` to the companion output `4 + k`. The compiler's
@@ -57,13 +56,12 @@ tiled shadow (`wide_target.rs` `split_planes` / `join_planes`,
 
 ## What is refused
 
-`draw_one` refuses a draw with a 128-bit target that the shadows cannot
-serve, as it does a 64-bit one: a target without a
-CPU view, a draw through the 4x scratch or bottom-up, two targets that are
-one storage. The GL core hands a CPU view of every attachment
-(`GlesDraw::target_cpus`, `attachment_view`), so an RGBA32I/UI attachment
-at any draw buffer, alone or beside others, is drawn through the shadows;
-the dEQP derivate cases draw a single attachment 0.
+`draw_one` refuses a draw with a 128-bit target that it cannot render in
+place: a target in linear storage, a draw of owned targets beside a linear
+one, several targets through the 4x scratch, or a bottom-up draw
+(`owned_target_refusal`). An RGBA32I/UI attachment at any draw buffer, alone
+or beside others, is drawn into its owned storage; the dEQP derivate cases
+draw a single attachment 0.
 
 ## What only the board shows
 
@@ -73,5 +71,5 @@ under `SINGLE_BUFFER(2)`: the family's cases pass on the Armadillo-X2
 (the X2 records are the slices under `tools/cts/log/`, read with
 `python3 -I tools/cts/slices.py families --rules
 tools/cts/x2-gles3-families --board x2 --set gles3`). The host checks the words, the clear
-passes and that the planes round-trip bit for bit through the shadow; it
-does not run the GPU.
+passes and that the planes round-trip bit for bit through the owned
+storage; it does not run the GPU.

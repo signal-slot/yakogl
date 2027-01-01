@@ -71,7 +71,7 @@ not an ancestor of `origin/main` (`tools/cts/x2-glmark2-scenes.sh:29-32`,
 `:108-119`). `docs/notes/gc-tiled-wire.md` ("Session A: the run sheet", step
 1) is the rule: one SHA per session, that day's `git rev-parse origin/main`,
 carrying W1-W5. The 2026-11-25 session task read `origin/main` as
-`3c3fe33b` — checked here: it carries the `gc_tiled_rt` knob and `9cdeff6d`
+`3c3fe33b` — checked here: it carries the `gc_tiled_rt` knob (history: deleted since) and `9cdeff6d`
 (W1 to W5) is its ancestor — and its same-day re-checks read `d4f95c29` and
 `3454235c` (refs moving between tasks). The by-eye look would have used its
 session's single origin/main commit in the same way, images built from

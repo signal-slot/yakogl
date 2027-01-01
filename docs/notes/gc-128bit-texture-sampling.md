@@ -14,7 +14,7 @@ look-ups joined) and the mask flip. All three are in the tree: the back end
 stores those classes for this back end, and `emit_slot`
 (`src/vivante/texture.rs`) samples a complete binding of one as its two
 G32R32 planes. It falls back to the black texel, by name, only for a
-binding with no companion slot or no plane copy (below). Host only: the
+binding with no companion slot or no owned planes (below). Host only: the
 board has not sampled them (the i.MX8MP run is pending, issue #24). GL_RGBA32F is stored
 in the class since `681b728b`; RGB32F/I/UI store alpha 1; a texture swizzle
 the planes cannot express is refused by name at the draw.
@@ -93,9 +93,8 @@ gathers of one plane, joined with `(hi << 16) | lo` (`:115-151`).
   and bytes 8-15 into plane 1, both tiled at 8 bytes a texel. A level is
   twice its 8-byte plane, as Mesa sizes it, and
   `owned::Layout::second_plane_offset(l)` is the level's layers times the
-  plane's layer stride, Mesa's half-way point. (This was first a derived
-  4x4-tiled copy of linear storage, which is deleted; the
-  rest of this section reads "copy" where the storage is now meant.)
+  plane's layer stride, Mesa's half-way point. (History: this was first a
+  derived 4x4-tiled copy of linear storage, which is deleted.)
 - **The descriptor pair.** `build_descriptor(f, t, plane)` takes
   `wide128_plane_format`: CONFIG0 format 0 and CONFIG1 `EXT_G32R32F` /
   `EXT_G32R32I`. There is no CONFIG2 sign bit, because
@@ -119,19 +118,11 @@ gathers of one plane, joined with `(hi << 16) | lo` (`:115-151`).
   - **Out of slots.** A companion past slot 31, the end of the 32-entry
     array the stages share, is `None`. The binding then samples the black
     texel in its own slot, by name ("no companion sampler slot").
-  - **No copy.** A reserved companion whose binding has no copy (no CPU
-    view) gets the black texel too, so it never keeps a stale descriptor.
-- **The CPU untile on retire.** Sampling never writes the planes, so
-  nothing comes back from them. The copy is derived and rebuilt from the
-  linear storage whenever the key changes (`content_gen` for a CPU write,
-  `target_kick` for a render). A render into the texture still in flight is
-  finished first. The copy itself is rebuilt from
-  the storage, not untiled. Untiling on retire is what a 128-bit render
-  target will need: two planes written by the PE, untiled and re-interleaved
-  into the linear storage when the kick retires, the way
-  `wide_target.rs` does for 64-bit targets with Mesa's
-  `etna_texture_untile_rgba32f` as the model. That is not part of this work
-  (render targets are a separate item).
+  - **No planes.** A reserved companion whose binding has no owned planes
+    gets the black texel too, so it never keeps a stale descriptor.
+- **Nothing to write back.** Sampling never writes the planes, and there is no
+  copy to rebuild: a CPU write tiles into the storage and a render writes the
+  two planes in place.
 
 ## What is left
 

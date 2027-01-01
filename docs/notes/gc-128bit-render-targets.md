@@ -139,8 +139,8 @@ companion look-up joined into a vec4 (`:90-170`; yakogl has this half,
 `VIVS_GL_FLUSH_CACHE` and a PE-to-RA stall between the two
 (`etnaviv_rs.c:399-419`, plane offset `:414-416`). On a BLT core, two
 `emit_blt_clearimage`, the second at the plane offset
-(`etnaviv_blt.c:452-465`). The GC7000UL's BLT use is not read here:
-`wide_target.rs` records no BLT engine on this core.
+(`etnaviv_blt.c:452-465`). The GC7000UL's BLT use is not read here: our
+back end takes this core to have no BLT engine (`pe_target::padded`).
 
 **Blit and copy.** The BLT path maps the format to its 64-bit twin and
 copies twice (`etnaviv_blt.c:783-784,954-960`). The RS blit has no plane
@@ -173,7 +173,7 @@ without `EXT_color_buffer_float`; `is_128bpp_target` in
 
 The planes use words the back end already had: `PE_FORMAT_G32R32F`
 (`GC_PE_FORMAT_G32R32F`, as for RG32I/UI), `COLOR_OUTPUT_MODE_UIF32`, the
-8-RT bank (`pe_rt_addr_8_pipe`, `pe_rt_config_8`) and the tiled shadow. The
+8-RT bank (`pe_rt_addr_8_pipe`, `pe_rt_config_8`) and owned tiled storage. The
 texture-plane layout of `gc-128bit-texture-sampling.md` is the render layout
 too. Our `PE_*` constants equal Mesa's for every `PE_FORMAT_*`,
 `COLOR_OUTPUT_MODE_*` and `TEXTURE_FORMAT_EXT_*` name (compared against
@@ -184,12 +184,12 @@ What the design asks of yakogl, and why:
 1. **Two hardware targets per attachment.** Up to four GL attachments give up
    to eight targets, the whole 8-RT bank.
 2. **Every target of the draw is tiled.** The PE writes 64-bit pixels into a
-   LINEAR surface at the wrong places (gl_test case 44,
-   `src/vivante/wide_target.rs`), and `PE_LOGIC_OP.SINGLE_BUFFER` is one
-   switch for every target of a draw (`etnaviv_state.c:532-539`). So a draw
-   with a 128-bit target beside a 32-bit one needs every target tiled, and a
-   linear storage of 16-byte pixels is split into the two 8-byte plane halves
-   (R,G and B,A) before the draw and joined back after it.
+   LINEAR surface at the wrong places (gl_test case 44), and
+   `PE_LOGIC_OP.SINGLE_BUFFER` is one switch for every target of a draw
+   (`etnaviv_state.c:532-539`). So a draw with a 128-bit target beside a
+   32-bit one needs every target tiled. Each is an owned TILED image
+   (`vivante::owned`), a 128-bit one the two planes itself (R,G and B,A);
+   a 128-bit target in linear storage is refused.
 3. **The fragment shader stores twice**, `(r,g)` to the output and `(b,a)`
    to a companion output, the analogue of `lower_128bit_output`.
 4. **The colour mask is split**: plane 1's mask is `(mask >> 2) & 3`
@@ -243,21 +243,16 @@ drawn path and says what only a board shows.
    (both defined in `src/core/gpu/vivante.rs`); `pe_color_format` gives
    `G32R32F`. `hw_target_list` lists an attachment's R,G plane in its own
    place and its B,A plane after every ordinary target, up to
-   `GC_MAX_HW_TARGETS` (8). `wide_targets_of` makes one
-   `wide_target::Target` per GL attachment, with the CPU view and pitch of
-   `attachment_view`; the draw makes them current with `prepare_targets`
-   before it records anything and binds them with `bind_targets`.
-   `hw_target_bound` gives a B,A plane its attachment's entry at
-   `Bound::plane1`. A level in the back end's owned tiled layout is rendered
-   in place instead, the second plane at
-   `owned::Layout::second_plane_offset` (`owned_mrt`).
-2. **Shadow** (`src/vivante/wide_target.rs`, pure helpers in
-   `src/vivante/pe_target.rs`). A 128-bit entry is `planes_bytes` of the
-   padded size, the second plane at `plane_offset`; tiling in calls
-   `split_planes` and `retire` calls `join_planes` (Mesa's
-   `etna_texture_tile_rgba32f` / untile, `etnaviv_tiling.c:136-158`). Other
-   targets of the draw are tiled 4x4 at their own pixel size.
-   `prepare_targets` never evicts a shadow of the same draw for another.
+   `GC_MAX_HW_TARGETS` (8). Each plane renders in place in the
+   attachment's owned level, the B,A plane at
+   `owned::Layout::second_plane_offset`: `hw_target_surface` for a draw of
+   one attachment, `owned_mrt` for several, where `hw_target_bound` gives a
+   B,A plane its attachment's entry at `Bound::plane1`.
+2. **Storage** (`src/vivante/owned.rs`; history: this step was a tiled shadow
+   of linear storage, deleted since). The two planes are the storage's own;
+   `tiled_texels::tile_rect_planes` and `untile_rect_planes` split and join
+   the 16-byte pixels for the CPU (Mesa's `etna_texture_tile_rgba32f` /
+   untile, `etnaviv_tiling.c:136-158`).
 3. **Shader split** (`src/shaderc/online/vivante/wide128_rt.rs`,
    docs/notes/gc-128bit-rt-shader.md): a store to output `n` becomes `(r,g)`
    to output `n` and `(b,a)` to output `4 + k`. The draw key is
@@ -267,16 +262,15 @@ drawn path and says what only a board shows.
 4. **Colour mask**: `hw_target_mask`, through `plane_masks`.
 5. **Clear and read-back**: `emit_clear` clears the planes with two passes of
    the clear quad, `(R,G,B,A)` into all but the B,A planes and then
-   `(B,A,B,A)` into the B,A planes alone (`GcDraw::clear_planes`);
-   `plane_clears` (`g << 32 | r`, `a << 32 | b`) is Mesa's clear words and
-   the back end does not call it. For a linear storage, `glReadPixels` reads
-   what `retire` joined.
+   `(B,A,B,A)` into the B,A planes alone (`GcDraw::clear_planes`), Mesa's two
+   plane clears done by the pixel engine. `glReadPixels` untiles and joins the
+   two planes (`owned::read_rect`).
 6. **GL core**: `rt_format_drawable` (`src/core/backend.rs`) answers yes on
    the GC7000 through `INTEGER_RT_FORMATS`, so `refuse_undrawable_targets`
    (`src/gl/draw.rs`) lets the targets through.
 7. **Tests**: `tests/es3_rgba32_int_rt_gc.rs`,
-   `tests/gc_derivate_float_surface.rs`, `tests/es3_int_rt_gc.rs` and the
-   unit tests of `wide_target.rs`.
+   `tests/gc_derivate_float_surface.rs`, `tests/es3_int_rt_gc.rs`,
+   `tests/gc_rt128_targets.rs` and `tests/gc_tiled_storage_rt128.rs`.
 
 ### What is still refused
 
@@ -287,8 +281,9 @@ Each of these sets no pixel:
   other sense) and also has a 128-bit sampler plane key or render-target
   key: `wide128_select` (`src/gl/draw.rs`).
 - A draw with a 128-bit target that cannot render tiled, as for a 64-bit
-  integer one (`draw_one`): a linear attachment without a CPU view, two
-  targets that are one storage, a draw through the 4x scratch or bottom-up.
+  integer one (`draw_one`): a target in linear storage, an owned target
+  beside a linear one, several targets through the 4x scratch, or a bottom-up
+  draw.
 - A draw whose plane variant cannot be had (it does not compile, or there is
   no memory for it): `w128_variant_for`.
 
@@ -296,7 +291,7 @@ Each of these sets no pixel:
 
 `driver/tools/pvrlab/gl_test_es3_rt128probe.inc` (`rt128probe`) draws one
 16x4 RGBA32UI renderbuffer through the library's default GL path (the
-render-target plane key, `hw_target_list`, the two-plane shadow), not a raw
+render-target plane key, `hw_target_list`, the two owned planes), not a raw
 command stream, and needs no knob. It draws a constant colour with values
 above 2^24 and "negative" ones, a second colour, and a masked redraw
 (`glColorMask` R and B only, so G and A must keep the first colour's words),
