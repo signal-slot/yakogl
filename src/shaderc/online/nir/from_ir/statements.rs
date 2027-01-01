@@ -743,9 +743,9 @@ pub(super) fn half_const(m: &Module<'_>, l: LocalId) -> bool {
     })
 }
 
-/// The value `v` reads a float variable declared mediump or lowp: an
-/// input, an output (the front end reads it through a local of its name),
-/// a uniform or a local.
+/// The value `v` reads a float variable declared mediump or lowp, or an
+/// element of one: an input, an output (the front end reads it through a
+/// local of its name), a uniform or a local.
 pub(super) fn mediump_var(m: &Module<'_>, v: ValueId) -> bool {
     let word = match m.def(v) {
         Some(&Op::LoadInput { slot, .. }) => m
@@ -754,9 +754,15 @@ pub(super) fn mediump_var(m: &Module<'_>, v: ValueId) -> bool {
             .find(|d| d.slot() == slot)
             .filter(|d| vars::float_type(d.gl_type).is_some())
             .map(|d| d.precision),
-        Some(&Op::LoadUniform { dword_off, .. }) => vars::uniform_at(m, dword_off)
-            .filter(|&(u, _)| vars::float_type(m.uniforms[u].gl_type).is_some())
-            .and_then(|(u, _)| m.uniform_word_of(u)),
+        /* an element has its array's precision, whatever the index
+         * (visit_enter(ir_dereference_array), lower_precision.cpp:374-383) */
+        Some(&(Op::LoadUniform { dword_off: at, .. } | Op::LoadUniformIdx { base_dw: at, .. })) => {
+            vars::uniform_at(m, at)
+                .filter(|&(u, _)| vars::float_type(m.uniforms[u].gl_type).is_some())
+                .and_then(|(u, _)| m.uniform_word_of(u))
+        }
+        /* a run-time index's select: one of its elements */
+        Some(&Op::Alu(AluOp::Bcsel, s)) if m.origin_of(v) == Some(Origin::Index) => return mediump_var(m, s[1].val),
         Some(&Op::LoadLocal { local, index: None, .. }) => match super::locals::shadowed_output(m, local.0 as usize) {
             Some(slot) => m
                 .outputs

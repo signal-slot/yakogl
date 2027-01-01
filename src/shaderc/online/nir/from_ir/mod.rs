@@ -817,8 +817,8 @@ fn translate_into<'r, 'a>(
     ctors(m, chain, call_list);
     aggregates::record_ctor_fields(m, chain);
     let ahead = call::arguments_of_a_later_block(m, chain, steps, arena)?;
+    cf::defer_conds(m, uses, chain, &mut holder, steps, tree, selects, arena)?;
     defer_rhs(m, uses, chain, &mut holder, steps, selects, (call_list, looks, ahead), arena)?;
-    cf::defer_conds(m, uses, chain, steps, tree, selects)?;
     let tree = cf::lower_jumps(tree, arena)?;
     minmax::trees(m, uses, chain, call_list, &mut forms, arena)?;
     statements::assign_values(m, chain)?;
