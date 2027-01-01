@@ -5,9 +5,12 @@
 //! `gc_debug_set_lane_z_literals(8 | 9)`): plan #548's knob-modes-89 (issue
 //! #29705 candidates 3 and 4, docs/notes/stm32mp257f-dk-lane-z.md section
 //! 6.1). ST's galcore context buffer writes `VS_HALTI5_UNK008B8` (0x08B8) =
-//! 0x300 and `GL_USC_CONTROL` (0x3884) = 0x20000 (UNK16 2, L1 cache ratio
-//! 0); Mesa and yakogl never do. Diagnostic A/B modes; no board run has
-//! checked them.
+//! 0x330 on the DK (small batch off) and `GL_USC_CONTROL` (0x3884) =
+//! 0x20000 (UNK16 2, L1 cache ratio 0); Mesa and yakogl never do. Diagnostic
+//! A/B modes. The GPU keeps both registers and mode 0 writes neither, so a
+//! mode 0 arm after mode 8 or 9 is not a clean baseline. The board slice
+//! tools/cts/log/2026-12-30-mp2-gltest-b59d5578-splitsoff ran both modes,
+//! mode 8 with its former value 0x300; no board run has checked 0x330.
 //!
 //! Pinned here:
 //!
@@ -100,7 +103,7 @@ fn only_modes_8_and_9_on_the_st_row_write_a_word() {
         let w8 = st_init_word_for(p, LANE_Z_VS_8B8_INIT);
         let w9 = st_init_word_for(p, LANE_Z_USC_CONTROL_INIT);
         if is_st {
-            assert_eq!(w8, Some((GC_VS_HALTI5_UNK008B8, 0x300)));
+            assert_eq!(w8, Some((GC_VS_HALTI5_UNK008B8, 0x330)));
             assert_eq!(w9, Some((GC_GL_USC_CONTROL, 0x20000)));
         } else {
             assert_eq!((w8, w9), (None, None), "{:?}", p.name);
@@ -132,7 +135,7 @@ fn the_context_init_follows_the_mode() {
     assert_eq!(init_words(LANE_Z_FLOP_RESET), base);
 
     for (m, reg, val) in
-        [(LANE_Z_VS_8B8_INIT, GC_VS_HALTI5_UNK008B8, 0x300), (LANE_Z_USC_CONTROL_INIT, GC_GL_USC_CONTROL, 0x20000)]
+        [(LANE_Z_VS_8B8_INIT, GC_VS_HALTI5_UNK008B8, 0x330), (LANE_Z_USC_CONTROL_INIT, GC_GL_USC_CONTROL, 0x20000)]
     {
         let w = init_words(m);
         if !ST_BUILD {
