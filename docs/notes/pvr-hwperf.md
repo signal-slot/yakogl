@@ -380,9 +380,11 @@ The enable half of (d) is in, off by default, route 1; no board run yet.
   64-2048; not the DDK's 2048: only 4 MiB of the main region is backed,
   `PVR_FW_HEAP_MAIN_PHYS`, and the init already uses 0xd8d28 of it). A
   buffer that does not fit is refused at boot ("HWPerf stays off").
-- No `pvr-hwperf` cargo feature: the Rust side acts on the run-time flag
-  `fwinit::FWINIT_HWPERF` that `pvr_fw_boot.c` sets under the Kconfig, so
-  the host tests need no feature set and the gate no new row.
+- No `pvr-hwperf` cargo feature at this item: the Rust side of the enable
+  acts on the run-time flag `fwinit::FWINIT_HWPERF` that `pvr_fw_boot.c`
+  sets under the Kconfig, so its host tests need no feature set. (The
+  feature came later, for the kicks' post times,
+  `kick_times::post_recorded`.)
 - `fwinit::build` with the flag: `INICFG_HWPERF_EN`, the size and
   `hwperf::PROBE_FILTER` (0x0303_0708_0FFB_FFFE, pinned to the DDK mask
   expression of (b)) in the HWPerf data, the buffer (page aligned, the
@@ -413,8 +415,9 @@ pvr-hwperf lane=3d tasks=<n> gpu_ticks=<t> gpu_ns=<ns> k2s_n=<n> k2s_ticks=<t> k
   the whole carveout hashes as before the change; with it, exactly five
   words change; the drain over a hand-written buffer.
 
-Left: a caller (gl_test case 216 or the glmark2 sample), the
-`ui32ExtJobRef` write in `render.rs`, and the board run.
+Left when this item landed (done since): a caller (gl_test case 216 or the
+glmark2 sample), the `ui32ExtJobRef` write in `render.rs`, and the board
+run.
 
 ## Kick to start from the task's own kick (item pvr-hwperf-k2s-jobref, plan #329)
 
@@ -442,9 +445,11 @@ too late by the whole queue time. Each TA and 3D start packet carries
   pair, a stale ref) also falls back, and `Summary::k2s_neg_n` counts it, so
   a bad clock shows up and is not hidden. `Task::k2s()` says which source a
   task used (`K2s::Ref` / `K2s::Fallback`).
-- `summarize` and `drain` are the join-less forms, so today's board call
-  (`pvr_fw_hwperf_drain` -> `yd_pvr_hwperf_drain`) prints `k2s_ref_n=0` and
-  every task in `k2s_fb_n`. **Not wired yet:** the drain's C entry has no
+- `summarize` and `drain` are the join-less forms, so the board call
+  `pvr_fw_hwperf_drain` -> `yd_pvr_hwperf_drain` prints `k2s_ref_n=0` and
+  every task in `k2s_fb_n`. **Not wired at this item** (since wired as
+  `pvr_fw_hwperf_drain_join`, "The post time on the kick lines"): the
+  drain's C entry had no
   `YdPvrRender` (where the post times and the clock pair would come from),
   and a persistent `PostRing` field would change the `yd_pvr_kick_times`
   layout mirrored in `yakogl_drivers.h`; both are outside this item (its
@@ -489,8 +494,8 @@ record line counts the drops, and `dropped` counts the ordinal gaps seen.
 The firmware reads `RIdx` from memory on its own: it needs no doorbell or
 KCCB command. With `YAKOGL_DRV_GPU_PVR_FW_UNCACHED` off it reads `RIdx`
 through its cached window and may see an older value: then it sees less free
-space and drops sooner, but never overwrites unread packets. Measured on
-the host only; no board run yet.
+space and drops sooner, but never overwrites unread packets. At this item
+it was measured on the host only, with no board run.
 
 Host tests (`driver/rust/src/gpu/pvr/hwperf.rs`, over a fake heap whose
 producer writes, wraps and drops as (c) says):
@@ -572,14 +577,15 @@ pvr-hwperf-k2s: source=mixed ref_n=16 fb_n=1584 neg_n=0 k2s_ns=3553839680 clock_
   (x1.103) it is 0.360 ms (32.6 %).
 - **Kick-to-start from each kick's own post: not measured.** Only 16 of the
   1600 tasks were joined (`ref_n=16`, 8 a lane, `neg_n=0`). The render's post
-  ring holds 8 kicks (`KT_RING`, `driver/rust/src/gpu/pvr/kick_times.rs:31`),
+  ring then held 8 kicks (`KT_RING`, `driver/rust/src/gpu/pvr/kick_times.rs:31`),
   and the join runs once at the end of 800 kicks, so only the last 8 kicks
   still have their post time. The joined values are not printed apart: the
-  per-task lines show the first 32 tasks, which all fell back, and the lane sums mix
+  per-task lines showed only the first 32 tasks (the drain of that time), which
+  all fell back, and the lane sums mix
   both kinds. The lane `k2s_ns` means (2.44 ms TA, 2.00 ms 3D) are therefore
   still the background-stamp figure, which is not per kick (as in the first
   session).
-- **What the per-task lines show instead.** The 32 printed tasks are seq 27
+- **What the per-task lines showed instead.** The 32 printed tasks are seq 27
   to 42, all `src=fb`. Their k2s is measured from the last `FW_BGSTART`. That mark
   resets when a group of kicks starts (seq 27, 31, 32, 37), so inside a group the
   differences between starts are valid in stamp units. Inside the chains seq 32-36
@@ -688,7 +694,8 @@ summed over the 20 drains:
 
 ### Per kick of the chain (H1, the per-kick lines)
 
-`drain_log_with` prints the first 32 tasks of each drain (`KICK_LINES`), so
+`drain_log_with` of that commit printed only the first 32 tasks of each drain
+(`KICK_LINES` was 32), so these lines cover
 the first 16 kicks of each frame: the render into A (800x600) and A's chain
 (levels 1 to 9), the render into B (256x256) and B's levels 1 to 5. Means over
 the 20 frames, us; *gap* is TA end to 3D start of the same kick
@@ -765,17 +772,18 @@ chains, not terrain's other passes.
 
 ### Left
 
-- **The CPU's share in time, not as a bound.** The per-kick lines lack the
-  post-to-post interval: print each kick's post time (cntvct, relative to the
+- **The CPU's share in time, not as a bound.** The per-kick lines of that
+  time lacked the post-to-post interval: print each kick's post time (cntvct, relative to the
   drain's first kick) beside `k2s_ns`. Then the CPU submission time of each
   kick and the GPU's idle stretches are read directly, and the bound above
   becomes a figure.
 - **The 3D-to-next-TA hand-off** is still from board2's stamp differences.
   With post times printed it can be read per kick: next TA start less this
   3D end.
-- `KICK_LINES` (32) shows only the first 16 kicks of each frame; the C and
-  second A chains and the window kick are in the lane totals only.
-- `decode.py` reads neither `k2s_ref_n` / `k2s_fb_n` nor the
+- `KICK_LINES` (32 at that commit) showed only the first 16 kicks of each
+  frame; the C and second A chains and the window kick were in the lane
+  totals only.
+- `decode.py` of that time read neither `k2s_ref_n` / `k2s_fb_n` nor the
   `pvr-hwperf-k2s:` and `pvr-hwperf kick` lines; the table above came from
   those lines by hand.
 - The packet stamp's unit (ratio 0.907 against CR_TIMER, board2): not
@@ -841,9 +849,10 @@ Limits a reader has to keep in mind:
   the sign a wrong pair leaves.
 - **Geometry end to fragment start has no post in it** (it cancels), so it
   is as good as the stamps themselves and only scales with their unit.
-- A drain prints `KICK_LINES` (80) tasks, in finish order: about 40 kicks. A
-  kick whose neighbour is beyond that has no post-to-post, and `decode.py`
-  prints `-` for it and leaves it out of the mean.
+- A joined drain prints a line for every task whose start and finish it
+  read, in finish order. A kick whose neighbour (`seq - 1`) has no line
+  with a post time in the same drain has no post-to-post: `decode.py`
+  prints `-` for it and leaves it out of the mean ("What limits a drain").
 - The line holds no raw `cntvct` value and no raw start stamp. A reader who
   wants to redo the conversion with another rate for the packet stamp needs
   both; that is a change to the line (two more fields at its end), not done
@@ -901,9 +910,9 @@ pvr-hwperf kick ... post_ns=<ns|none> start_ns=<ns> end_ns=<ns>
   sees which tasks overlapped. `decode.py` shows them as `start_us` and
   `end_us` in the kick table, and prints the busy time beside the lane sum.
 
-The drain's output is only log text: no structure of it is shared with C
-(`yd_pvr_hwperf_drain` and `yd_pvr_hwperf_drain_join` return the write
-index), so the C header does not change.
+These fields are only log text: `yd_pvr_hwperf_drain` and
+`yd_pvr_hwperf_drain_join` return the write index. (The record form,
+`yd_pvr_hwperf_drain_kicks`, shares `struct yd_pvr_hwperf_kick` with C.)
 
 ## Failed fence checks and gaps per kick (item hwperf-gap-report, plan #518)
 
@@ -1000,13 +1009,53 @@ then: **running**, the fence was late and the re-post did not unblock it. Not
 started yet: **idle**, the re-post came first. Done before it: **finished**.
 `Q2 summary:` counts the three.
 
-**The drain cap.** The driver prints at most 80 kick lines a drain
-(`KICK_LINES`). A drain with 80 kick lines whose totals count more tasks lost
-the later kicks without a mark in the log. The decoder warns in that drain's
+### What limits a drain
+
+A joined drain (`hwperf::drain_log_with`) prints the totals line, the lane
+lines, the `pvr-hwperf-k2s:` line and then one kick line for every completed
+task of the stretch, in finish order. It stores no task, so it has no cap on
+kick lines. Only the record form, `hwperf::drain_kicks`, which prints no kick
+lines, still writes at most `KICK_LINES` records. What limits a drain:
+
+- **The firmware's buffer.** `CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF_BUF_KB` bytes
+  (`YdPvrFwinit::hwperf_buf_size`, else `fwinit::HWPERF_BUF_DEFAULT`) hold
+  the packets since the last drain. The drain frees the space
+  (`store_ridx`) only after its last line is printed. Packets that find no
+  room are dropped: drain often enough, as case 216 and the glmark2 sample
+  do once a frame.
+- **The post-time ring.** `kick_times::PostRing` keeps the last `POST_RING`
+  kicks, fewer than a long drain can hold. An older kick still has its line,
+  with `post_ns=none`, `ctx=none` and `src=fb` (`src=none` with no
+  `FW_BGSTART` before it). Its `k2s_ns` does not run from its post; with
+  `src=fb` it counts in `k2s_fb_n`. `decode.py` prints `-` for its post time and
+  post-to-start and leaves it out of the post-time summaries, the per-kick
+  intervals and the `--open-questions` verdicts that need a post time. The
+  lane table's kick-to-start total and mean mix both kinds: read `ref_n` and
+  `fb_n` on the `pvr-hwperf-k2s:` line, which `decode.py` does not read.
+- **Tasks without a line.** A task still running at the drain has none, in
+  this drain (`open=`) or the next (`unmatched=`: the drain keeps no state
+  between calls). Nor has a task cut by the buffer's wrap (`open=`,
+  `unmatched=`) or a start beyond the `MAX_OPEN` a lane holds (`overflow=`).
+  A reader error (`err=` not `None`) ends the walk of that range early.
+
+What to check in a log, on each totals line:
+
+- `fw_drops`: the firmware's own drop count (`ui32HWPerfDropCount`), which the
+  host never resets. A rise since the previous drain means packets were lost.
+- `dropped`: gaps in the packet ordinals within the stretch read. It does not
+  count a gap across a wrap or between two drains, so 0 alone does not mean
+  nothing was lost.
+- `err`, `unmatched`, `open`, `overflow`, as above.
+- The number of kick lines against `tasks=`: the console or the logger can
+  lose lines, and the drain cannot tell. `decode.py` notes the difference
+  when the kick lines carry `post_ns`.
+
+**Logs of older drivers.** Before a drain printed every task, it printed only
+the first `KICK_LINES` of them and left no mark for the rest. For a drain with
+exactly 80 kick lines whose totals count more tasks, `decode.py` warns in its
 table, prints Q1 as `insufficient data` (or `lower bound: <verdict>`), and
 starts the Q2 line of a frame with such a drain with `lower bound` (or
-`insufficient data`); the summary counts then are lower bounds. Drain the
-frame in smaller stretches to get a firm verdict.
+`insufficient data`); the summary counts then are lower bounds.
 
 ## GPU time per GL context
 
@@ -1049,5 +1098,5 @@ lines, the TA and 3D GPU time (the other lanes in one column) and the
 context's busy time, the union of its lines' `start_ns`..`end_ns`. A context's
 own TA and 3D at once count once; two contexts' busy times can overlap, so
 they do not add up to the drain's busy time. Like the other kick tables it
-covers only the printed kick lines (`KICK_LINES`, 80 a drain).
+covers only the kick lines in the log ("What limits a drain").
 `tools/pvr-hwperf/README.md` ("The GL contexts") gives the exact columns.
