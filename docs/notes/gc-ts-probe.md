@@ -560,7 +560,7 @@ both reachable modes and every refusal.
 
 ### The image (`driver/samples/zephyr/gl_test`)
 
-`CONFIG_GL_TEST_GC_TS_PROBE` (Kconfig, the i.MX8M Plus menu; default n,
+`CONFIG_GL_TEST_GC_TS_PROBE` (Kconfig, the Vivante menu; default n,
 depends on `YAKOGL_TEST_KNOBS`) builds the cases' bodies and the selector
 handling in `main_imx8mp.c`:
 - the selector `GC_RESULT_PERF_SEL | tag`, with tag `0xd0..0xdb` (case 246,
@@ -569,6 +569,10 @@ handling in `main_imx8mp.c`:
 - the run ends with that page as a PERF record, w0's low byte the tag. A
   page the case did not reach logs `no page 0xTT` and leaves the CASE
   record (in a sweep image, the sweep's record).
+
+On the STM32MP257F-DK the same option with `CONFIG_GL_TEST_MP2_CASE=246` runs
+the arm `CONFIG_GL_TEST_MP2_TS_PROBE_ARM` names, and `main_stm32mp2.c` prints
+each step and the pages as text on the console.
 
 The default image is unchanged: the option is n, and without it both cases
 SKIP by name and `main_imx8mp.c` compiles as before.
