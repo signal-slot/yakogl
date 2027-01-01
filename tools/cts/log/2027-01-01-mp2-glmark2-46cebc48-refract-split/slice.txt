@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-mp2-glmark2-46cebc48-refract-split: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=46cebc489c7d80826ae0582ced554f130672186f
+date=2027-01-01
+result=cases
+value=ms
+variant=lanezsplit
+scope=refract with the bunny and the cat, each with two vertex streams and with interleave=true, at lane-z mode 0 (arm=off, the ST profile's compile) and then at the image's mode (arm=on) in one boot on the STM32MP257F-DK (HDMI connected, 800x600 window scanned in place); two images that differ in that mode, 11 (mode 4 plus the vertex mul/mad split) and 4, two boots each, run as a counted default from the board's own microSD; README.md has the commands, the verdict lines and the readings
