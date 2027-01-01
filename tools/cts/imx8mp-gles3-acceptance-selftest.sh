@@ -226,6 +226,24 @@ fresh c6c
 mv "$R/tools/cts/log/2026-11-12-imx8mp-es2-0123abcd" "$R/tools/cts/log/2026-12-11-x2-es2-0123abcd"
 run_case "c6 reads an x2-es2-<sha8> record" 0 ""
 
+fresh c6d
+mv "$R/tools/cts/log/2026-11-12-imx8mp-es2-0123abcd" "$R/tools/cts/log/2026-12-29-x2-gles2-0123abcd"
+run_case "c6 reads an x2-gles2-<sha8> record" 0 ""
+# a record es2-regress refuses: the FAIL line names the directory read and what the first bad entry lacks
+cat >"$R/tools/cts/imx8mp-es2-regress.py" <<'PYEOF'
+import sys
+print("e00 same passed 9->9 bad 0->0")
+print("e01 WORSE passed 19->19 bad 0->0 (row not clean)")
+print("es2 regress: 29/29 entries, 1 worse, 0 missing")
+sys.exit(1)
+PYEOF
+run_case "c6 an x2-gles2-<sha8> record that es2-regress refuses" 1 "c6"
+if sh "$ACC" --since base "$R" 2>/dev/null | grep -qx 'c6 FAIL imx8mp-es2-regress.py exit 1: es2 regress: 29/29 entries, 1 worse, 0 missing (read: 2026-12-29-x2-gles2-0123abcd; first: e01 WORSE passed 19->19 bad 0->0 (row not clean))'; then
+	echo "ok   c6 names the directory read and the first bad entry"
+else
+	echo "FAIL c6 detail"; sh "$ACC" --since base "$R" 2>/dev/null | grep '^c6'; BAD=$((BAD + 1))
+fi
+
 fresh c7
 touch "$R/fail-check-imx8mp-gles3-tree.py"
 run_case "c7 tree check fails" 1 "c7"

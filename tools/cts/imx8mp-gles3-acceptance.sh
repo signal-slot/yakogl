@@ -23,8 +23,8 @@
 #              commit, tools/cts/log/*-imx8mp-gles3-[x2-]<hash8>*-rows* and
 #              the older *-x2-gles3-<hash8>*-rows* (Verdin and X2 directories both; "slice
 #              <dir>: measured on ..." lines say the board), and the ES 2.0 records
-#              *-imx8mp-es2-<hash8>* and *-x2-es2-<hash8>*. Slices of other commits
-#              in the tree are records of other runs and are not read.
+#              *-imx8mp-es2-<hash8>*, *-x2-es2-<hash8>* and *-x2-gles2-<hash8>*. Slices
+#              of other commits in the tree are records of other runs and are not read.
 #
 #   c1  imx8mp-gles3-merge.py --check over the campaign's slice directories
 #       exits 0 and prints '<n> entries with a record: OK', <n> the number of
@@ -49,7 +49,10 @@
 #       (40 hex digits beginning with it): the record says which image it
 #       measured.
 #   c6  imx8mp-es2-regress.py over the campaign's ES 2.0 record directories
-#       exits 0 (all 29 entries, none worse than the stage-1 baseline).
+#       exits 0 (all 29 entries, none worse than the stage-1 baseline). Where two
+#       records have an entry, an *-es2-* one is taken over an *-x2-gles2-* one.
+#       A FAIL line names the directories read and the first entry that is worse
+#       or missing.
 #   c7  check-imx8mp-gles3-tree.py -q exits 0 and prints OK: every case of
 #       the mustpass list is matched by exactly one entry of the table.
 #   c8  no /dev/tty(USB|ACM), IPv4 address or login (a user name, '@',
@@ -164,7 +167,9 @@ rows=()
 [ "$BOARDONLY" = x2 ] || rows+=("$LOG"/*-imx8mp-gles3-"$COMMIT"*-rows*)
 rows+=("$LOG"/*-imx8mp-gles3-x2-"$COMMIT"*-rows* "$LOG"/*-x2-gles3-"$COMMIT"*-rows*)
 es2=("$LOG"/*-imx8mp-es2-*)
-es2c=("$LOG"/*-imx8mp-es2-"$COMMIT"* "$LOG"/*-x2-es2-"$COMMIT"*)
+# es2-regress.py takes the last record of an entry: the ES 2.0 regression slices (es2) go after the X2's
+# ES 2.0 tree slices (gles2)
+es2c=("$LOG"/*-x2-gles2-"$COMMIT"* "$LOG"/*-imx8mp-es2-"$COMMIT"* "$LOG"/*-x2-es2-"$COMMIT"*)
 # a slice is named <date>-imx8mp-gles3-[x2-]<sha8>-rows.. or, of the first X2 runs (from 2026-12-07), <date>-x2-gles3-<sha8>-rows..
 gles3=("$LOG"/*-imx8mp-gles3-* "$LOG"/*-x2-gles3-*)
 shopt -u nullglob
@@ -283,14 +288,15 @@ fi
 e2d=()
 for d in "${es2c[@]}"; do [ -d "$d" ] && e2d+=("$d"); done
 if [ ${#e2d[@]} -eq 0 ]; then
-	res 6 FAIL "no ES 2.0 record of the campaign: tools/cts/log/*-imx8mp-es2-$COMMIT* or *-x2-es2-$COMMIT*"
+	res 6 FAIL "no ES 2.0 record of the campaign: tools/cts/log/*-imx8mp-es2-$COMMIT*, *-x2-es2-$COMMIT* or *-x2-gles2-$COMMIT*"
 else
 	out=$(tool imx8mp-es2-regress.py "${e2d[@]}" 2>&1)
 	rc=$?
 	if [ $rc -eq 0 ]; then
 		res 6 ok "imx8mp-es2-regress.py: $(printf '%s\n' "$out" | tail -1)"
 	else
-		res 6 FAIL "imx8mp-es2-regress.py exit $rc: $(printf '%s\n' "$out" | tail -1 | cut -c1-240)"
+		first=$(grep -m1 -E '^e[0-9]+ (WORSE|missing)' <<<"$out")
+		res 6 FAIL "imx8mp-es2-regress.py exit $rc: $(printf '%s\n' "$out" | tail -1 | cut -c1-240) (read: ${e2d[*]##*/}${first:+; first: $first})"
 	fi
 fi
 
