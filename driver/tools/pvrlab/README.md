@@ -605,3 +605,85 @@ YAKOGL_WRITE_UNIINPLACE=1 cargo test --no-default-features \
 ```
 
 then run it again without the variable.
+
+## Case 272 (`ditrpwide`): many varying components by one `ditrp`
+
+The check for a `ditrp` (the instruction that evaluates varyings, with the
+divide by W) that iterates more than four components. PowerVR only. Our compiler
+and Mesa's give each varying its own `ditrp` inside eight instruction groups.
+The count field has 4 bits and holds 1 to 16 (16 is stored as 0), so one `ditrp`
+could do all the varyings of most programs, but no compiled program uses that.
+Only the hardware can say whether it works and what it saves.
+
+Each form is a pair of fragment programs that compute the same value, a weighted
+sum of all the components: `narrow` with a `ditrp` a varying, `wide` with one
+`ditrp`. Both are drawn over a 512x512 RGBA8 target that holds the 32 bits of
+the result's float, and every pixel is read back. W goes from 16 to 2 across the
+quad, so a component that is not divided by W, or is read from another's
+coefficients, changes the value.
+
+| form | varyings, next to each other in the coefficients |
+|---|---|
+| `5 components` | vec2, vec3 |
+| `8 components` | vec4, vec4 |
+| `14 components` | vec3, vec3, vec3, vec2, vec3 (glmark2 terrain's) |
+| `mixed widths` | float, vec3, vec2, vec4, vec3, float (14 components) |
+| `16 components` | four vec4, the most the field can name |
+| `long` | terrain's five varyings, iterated four times over: also timed |
+
+**Run it in a boot of its own.** A wrong encoding can hang the GPU, and then
+nothing after it in the boot counts. It is not in the default list:
+
+```
+tools/cts/common-images.sh --cases 272 am62p tools/cts/common-tree.txt <img-dir> GT
+tools/board.sh am62p run <img-dir>/GT/zephyr/zephyr.bin <logdir>
+```
+
+(or `CONFIG_GL_TEST_CASES="272"` in a build made by hand). The image needs the
+in-process shader compiler, as every `am62p` image of that script has: the
+case's GLSL is in no offline table.
+
+**The verdict lines**, one for each form:
+
+```
+gl_test: ditrpwide: <form>: <verdict>: D of 262144 pixels differ, R narrow pixels not the expected value
+```
+
+`D` counts the pixels where `wide` is not `narrow`, bit for bit. `R` counts the
+pixels where `narrow` is not the value the CPU computes, within 1/4096 of it.
+
+| verdict | meaning |
+|---|---|
+| `PASS` | one `ditrp` iterates these varyings correctly |
+| `FAIL pixels` | `wide` gives another value: a `ditrp` of this many components must not be emitted |
+| `NO REFERENCE` | `narrow` itself is wrong, so nothing is said about `wide`; fails the case |
+| `FAIL program` | a program did not compile or link, or did not take the hand-built words; the run ends |
+| `FAIL stopped`, `FAIL fence timeout`, `FAIL GPU recovery`, then `in narrow` or `in wide` | that program stopped the GPU; the run ends and the later forms say nothing |
+
+**The other lines:**
+
+- `<form>: drawing narrow|wide (N dwords)` is printed before each program's
+  first draw. If the log ends there, that program hung the board.
+- `<form>: first at (x,y) from the bottom left: wide 0x... narrow 0x... (float bits)`
+  follows a verdict with `D` above 0 and gives the first differing pixel.
+- `time: narrow A us, wide B us 3D busy a frame (median of 15, 20 against 4 ditrp a pixel, 512x512): wide/narrow r.rr`
+  compares the two `long` programs, drawn in turns. Below 1.00, the single
+  `ditrp` is faster. A - B is the time of 16 iterations (128 groups) a pixel,
+  so a quarter of it is what terrain's five varyings would save over 512x512
+  pixels. It counts only when `long` is `PASS`. `time: FAIL ...` means the GPU
+  stopped during the timed frames.
+- `N of 6 forms compared, F failed` closes the case. Fewer than 6 means the run
+  ended early. The case passes when all ran and none failed.
+
+**The words**, the GLSL and the planes in `gl_test.c` are generated, never
+edited. `tests/pvr_ditrp_wide_words.rs` builds them with the repository's
+encoder, and checks that the file holds exactly its output and that the two
+versions of a form differ only in how the varyings are iterated. After a change
+to a form:
+
+```
+YAKOGL_WRITE_DITRPWIDE=1 cargo test --no-default-features \
+  --features host-test,gpu-powervr,shaderc-online --test pvr_ditrp_wide_words
+```
+
+then run it again without the variable.
