@@ -463,23 +463,24 @@ spm key_spm_load
 release key_release_archives
 EOF2
 # fixture_keys [VAR=value...]: "<fixture> <key>" for each, sorted, as
-# check.sh makes a row's key (row_key, for the command `true`).
+# check.sh makes a row's key (row_key, for the command `true`; its standard
+# output alone, as in row_cached: a tool's complaint about a probe is no key).
 cat > "$work/fixture_keys.sh" <<'EOF2'
 set -u
 QUICK=0
 for part in step keys artefact; do . "tools/gate/$part.sh" || exit 2; done
-out=$(mktemp -d "$1/keys.XXXXXX") || exit 2
+out=$(mktemp -d "$1/keys.XXXXXX") && mkdir "$out/err" "$out/key" || exit 2
 while read -r name spec; do
   {
-    if text=$(row_key "$spec" true 2>&1); then
+    if text=$(row_key "$spec" true 2> "$out/err/$name"); then
       echo "$name $(printf '%s\n' "$text" | sha256sum | cut -c1-64)"
     else
-      echo "$name not made: $(printf '%s\n' "$text" | tail -1)"
-    fi > "$out/$name"
+      echo "$name not made: $(tail -1 "$out/err/$name")"
+    fi > "$out/key/$name"
   } &
 done < "$1/fixtures"
 wait
-cat "$out"/* | sort
+cat "$out"/key/* | sort
 rm -r "$out"
 EOF2
 # The variables a key reads, as the caller may have them, are not the
@@ -744,6 +745,7 @@ moves "RUSTFLAGS" "$toolchain" RUSTFLAGS=--cfg=testcache_probe
 moves "RUSTC_WRAPPER" "$toolchain" RUSTC_WRAPPER=testcache-probe
 moves "the compiler slots' wrapper" "" RUSTC_WRAPPER="$PWD/tools/check_rustc_slot.py"
 added .cargo/config "a cargo configuration file" "$toolchain"
+moves "CC" "$toolchain cc_row cc_python_row" CC=testcache-probe
 moves "PYTHONPATH" "python python_row cc_python_row" PYTHONPATH=/nonexistent
 moves "PCO_DEBUG" "mesa" PCO_DEBUG=probe
 moves "a variable no key names" "" TESTCACHE_PROBE=1
