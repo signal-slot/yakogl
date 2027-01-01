@@ -24,8 +24,9 @@ neither the tree nor those sources show is marked **unknown**.
 
 Two limits apply to every source claim. The board runs Armbian's build,
 whose `printenv` says `board=nanopi6-series-rk3588s` (help). Its exact
-configuration and patches were not read. And the `boot.scr` on the board was
-not compared with the one in `armbian/build`. So a claim about U-Boot or
+configuration and patches were not read: the `armbian/build` commit above
+builds U-Boot v2026.10 (`config/boards/nanopct6.eos`), not the board's 2026.07.
+And the `boot.scr` on the board was not compared with the one there. So a claim about U-Boot or
 Armbian is what the source says, not a measurement.
 
 ## What "standalone" means here
@@ -121,7 +122,7 @@ Where could a script keep that one bit?
 
 | Place | Can the script read it? | Can it set or clear it? | Survives a reset? | Survives a power cut? | Verdict |
 | --- | --- | --- | --- | --- | --- |
-| `GLB_RST_ST` (0xfd7c0c04) | yes, `itest` reads a memory address (U-Boot `cmd/itest.c`, `evalexp`) | **unknown** | it records the last reset | no bit meaning is known (handover, section 6) | **No.** Linux read 0x0 after a WDT0 reset and 0x0 after a PSCI reset (mali, "Z1"), so it cannot tell a hang from a clean end. Its value at the prompt was never read |
+| `GLB_RST_ST` (0xfd7c0c04) | yes, `itest` reads a memory address (U-Boot `cmd/itest.c`, `evalexp`) | **unknown** | it records the last reset | no bit meaning is known (handover, section 6) | **No.** Linux read 0x0 after a WDT0 reset, after a PSCI reset and after a cold power-on (mali, "Z1"), so it cannot tell them apart; an earlier read gave 0x2, with no known meaning. Its value at the prompt was never read |
 | The boot-mode word (0xfd588080) | too late: U-Boot overwrites it before `bootcmd` (`arch/arm/mach-rockchip/boot_mode.c`, `setup_boot_mode`, called by `board_late_init`) | yes | yes by design | **unknown** | **No** |
 | Another PMU1GRF `os_reg` word (`grf_rk3588.h`, `rk3588_pmu1grf`) | yes | `mw` | **unknown** | **unknown** | **Open.** Words 2 to 5 hold the DRAM size (`drivers/ram/rockchip/sdram_rk3588.c`; `arch/arm/mach-rockchip/sdram.c`, `rockchip_sdram_size`). Who uses the other four is **unknown** |
 | DRAM at 0x118000-0x1f7fff | yes | `mw`, but through the data cache | yes across PSCI `SYSTEM_RESET` (runner, "The result region"); across a WDT0 reset **unknown** | not to be relied on | **Possible, with a trap** (below) |
@@ -233,6 +234,8 @@ From `config/bootscripts/boot-rockchip64.cmd`:
 - **R3a, `armbianEnv.txt`**: the script imports it as variables. It runs no
   command from it, so by itself it **cannot start the image**. Something on the
   board also rewrites this file (handover, section 5, "Board state after s1e").
+  It can change `prefix`, and so move where the script looks for the kernel
+  and for the hook of R3b; that is still an edit of a stock file.
 - **R3b, `/boot/fixup.scr`**: the script sources this file, if it exists, just
   before it starts Linux. It is a hook meant for the user, and it **can** hold
   our commands. When it returns, Linux boots with no extra work.
@@ -266,15 +269,21 @@ marker left it returns, and the scan goes on to the eMMC and Armbian.
 - **Undo:** take the card out (a person, **no Linux needed**), or delete the
   script from Linux.
 - **Hung image after the arm:** if WDT0 resets the board, the next boot has one
-  marker less. After N boots Armbian is back. If WDT0 does not, a power cut
-  does the same.
+  marker less. After N boots Armbian is back. If WDT0 does not, each boot needs
+  a power cut instead.
 - **Hung image before the arm:** a power cut, which the farm can give
   (`nanopc-t6-power`; `driver/tools/uboot-t6/lease-route.md`, "Recovering a
-  stuck board"). The marker is already gone, so there is **no endless loop**.
+  stuck board"). The marker is already gone, so there is **no endless loop**. But N
+  markers can need N power cuts, and that section allows one. So N must be 1
+  until WDT0 is proven from U-Boot's state.
 - **The product form** has no marker and starts the image at every power-on.
   It loops by design; taking the card out ends it.
 - **Rule:** none broken, if the card carries no loader (B1). Putting the card
   in is a person's action, once.
+- **Does it count as standalone?** The image comes from the eMMC, but the
+  start depends on a card. ROADMAP.md, stage 2, asks for a boot "from its own
+  storage with no host". Whether a card in the board's slot is its own storage
+  is for the owner to say; choosing R4 says yes.
 - **Unknown:** whether the slot is free; whether `fatrm` works here; and whether
   the boot ROM passes over a card with no loader. U-Boot's SPL first uses the
   device it came from (`arch/arm/dts/rk3588s-u-boot.dtsi`, `spl-boot-order`).
@@ -309,7 +318,7 @@ marker left it returns, and the scan goes on to the eMMC and Armbian.
 | R2 `extlinux.conf` | not as `zephyr.bin`; wrapped **unknown** | one new file and a wrapped image | the same | loop, no mark possible | the same | B3 |
 | R3a `armbianEnv.txt` | no | a stock file | - | - | - | B3 |
 | R3b `fixup.scr` | yes, if the board's script has the hook | one new file in `/boot` | console, or a rescue SD card | as R1 | as R1 | B3 |
-| **R4 SD card with a count** | yes | the card, `/boot/yakogl` | take the card out | Armbian after N boots | power cut, then Armbian after N boots | none; a person once |
+| **R4 SD card with a count** | yes | the card, `/boot/yakogl` | take the card out | Armbian after N boots | one power cut per marker left, then Armbian | none; a person once |
 | R5 own U-Boot or environment | yes | the loader area or SPI flash | USB recovery, a person | covered by design | covered by design | B1, B2 |
 
 "Loop" means the board never returns to Linux without a person or the console.
@@ -344,21 +353,23 @@ For every "if WDT0 resets", see "Something must reset the board".
 **R4, in the counted form.** It is the only route where U-Boot itself can spend
 the attempt before the image starts, in a place that survives both a reset and
 a power cut. It changes no boot file on the eMMC, and its undo needs neither
-Linux nor a console. Its price is one visit by a person to put a card in.
+Linux nor a console. Its price is one visit by a person to put a card in, and a
+start that depends on that card.
 
 If no card may be used, R1b is next. It should wait until two reads and one
 proof show that a mark survives a WDT0 reset. R2 and R3a do not do the job. R5
 risks the board for something R4 gives without that risk.
 
 With either answer the order is: the console is repaired, WDT0 is proven by a
-typed `go`, then the script is written and tested on the host, then one counted
-boot.
+typed `go`, then the script is written and tested on the host, then one boot
+with a single marker.
 
 ## The question for the owner
 
 Which route may we prepare for the NanoPC-T6, to be tried only after its
 console is repaired?
 
-Options: R4, an SD card put in once by a person (recommended) | R1b, one added
+Options: R4, an SD card put in once by a person and counted as the board's own
+storage (recommended) | R1b, one added
 script on the eMMC, widening rule B3 | R5, a U-Boot of our own, lifting rules
 B1 and B2 | none, stay with R0
