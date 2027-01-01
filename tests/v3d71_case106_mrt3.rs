@@ -263,8 +263,8 @@ fn the_hole_clear_is_the_tile_clear_of_attachments_0_and_2() {
 fn the_plain_clear_is_the_tile_clear_of_all_three() {
     let (_, job) = clear_job(&ALL);
     assert!(job.draws.is_empty());
-    for n in 0..3 {
-        assert_eq!(job.clear.color[n], black_words(), "RT {n}");
+    for (n, color) in job.clear.color[..3].iter().enumerate() {
+        assert_eq!(*color, black_words(), "RT {n}");
     }
 }
 
