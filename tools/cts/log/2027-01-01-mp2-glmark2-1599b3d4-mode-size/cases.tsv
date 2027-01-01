@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-mp2-glmark2-1599b3d4-mode-size: one line per scene and boot, ms a frame (the glmark2-frame line, frame us / 1000), read from console-boot<n>.txt, and the by-eye verdict of the NanoKVM frames
+case	status	value	detail
+glmark2 [build] use-vbo=true boot=1	Pass	16.767	1790 frames; gl 55 us, swap 16711 us; centre a4a4a4, crc16 c146; KVM by eye: right: horse whole, smooth grey shading, no stray or missing triangles, no horizontal step or black frame
+glmark2 [build] use-vbo=true boot=2	Pass	16.767	1790 frames; gl 55 us, swap 16711 us; centre a4a4a4, crc16 c146; KVM by eye: right: horse whole, smooth grey shading, no stray or missing triangles, no horizontal step or black frame
+glmark2 [shading] shading=gouraud boot=1	Pass	16.663	1802 frames; gl 56 us, swap 16606 us; centre 0000c9, crc16 0c5f; KVM by eye: right: blue cat whole, smooth gouraud shading, no horizontal step or black frame
+glmark2 [shading] shading=gouraud boot=2	Pass	16.663	1802 frames; gl 56 us, swap 16606 us; centre 0000c9, crc16 0c5f; KVM by eye: right: blue cat whole, smooth gouraud shading, no horizontal step or black frame
+glmark2 [texture] texture-filter=nearest boot=1	Pass	16.656	1802 frames; gl 71 us, swap 16585 us; centre 2b2d2d, crc16 0b58; KVM by eye: right: wooden crate, faces whole and textured, no horizontal step or black frame; a face seen nearly edge-on shows a fine dotted strip, as nearest filtering would, not compared with a reference
+glmark2 [texture] texture-filter=nearest boot=2	Pass	16.656	1802 frames; gl 71 us, swap 16585 us; centre 2b2d2d, crc16 3674; KVM by eye: right: wooden crate, faces whole and textured, no horizontal step or black frame; a face seen nearly edge-on shows a fine dotted strip, as nearest filtering would, not compared with a reference
