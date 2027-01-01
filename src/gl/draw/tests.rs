@@ -20,6 +20,8 @@ mod blend_keys;
 mod blend_variant_slots;
 mod cache_maintenance;
 mod clear_masks;
+#[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
+mod compiler_constants;
 mod depth_stencil_identity;
 mod enum_mapping;
 mod error_paths;

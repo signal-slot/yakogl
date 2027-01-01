@@ -298,12 +298,25 @@ pub fn backend_priv(sh: &ShcShader) -> *const c_void {
 /// flat array the shared registers hold.
 #[cfg(all(feature = "gpu-powervr", not(feature = "gpu-mali")))]
 pub fn pvr_ubo_record(sh: &ShcShader) -> Option<super::powervr::chain::UboRecord> {
-    let p = backend_priv(sh) as *const super::powervr::chain::UboRecord;
+    pvr_priv(sh).and_then(|r| r.ubo)
+}
+
+/// The numbers the PowerVR's code for `sh` reads right past its uniform
+/// array (`powervr::chain::PrivRecord::consts`).
+#[cfg(all(feature = "gpu-powervr", not(feature = "gpu-mali")))]
+pub fn pvr_constants(sh: &ShcShader) -> &'static [u32] {
+    pvr_priv(sh).map_or(&[], |r| r.consts)
+}
+
+/// What the PowerVR chain left behind `sh`'s `priv_`.
+#[cfg(all(feature = "gpu-powervr", not(feature = "gpu-mali")))]
+fn pvr_priv(sh: &ShcShader) -> Option<super::powervr::chain::PrivRecord> {
+    let p = backend_priv(sh) as *const super::powervr::chain::PrivRecord;
     if p.is_null() {
         return None;
     }
     // SAFETY: on this build only the PowerVR chain leaves a code generator's
-    // record, a `UboRecord` in the record's keep extent (`backend_priv`
+    // record, a `PrivRecord` in the record's keep extent (`backend_priv`
     // checked the tag and the region), live while `sh`'s record is.
     Some(unsafe { *p })
 }
@@ -380,14 +393,16 @@ pub fn forget_compiled() {
 
 /// The runtime switches the PowerVR instruction selection reads
 /// (`pvr_native_3d` bit 0, `pvr_native_array` bit 1, `pvr_native_cube` bit
-/// 2); 0 without the PowerVR. With the Vivante, bits 3-6 are the lane-z
-/// literal knob's mode (`vivante::knobs_lane_z::mode`, 0 unless a test set
-/// it, so the key is what it was without the knob).
+/// 2, `shaderc::constants_appended` bit 3); 0 without the PowerVR. With the
+/// Vivante, bits 3-6 are the lane-z literal knob's mode
+/// (`vivante::knobs_lane_z::mode`, 0 unless a test set it, so the key is what
+/// it was without the knob).
 fn switches_now() -> u8 {
     #[cfg(feature = "gpu-powervr")]
     let pvr = u8::from(crate::shaderc::native_3d_enabled())
         | (u8::from(crate::shaderc::native_array_enabled()) << 1)
-        | (u8::from(crate::shaderc::native_cube_enabled()) << 2);
+        | (u8::from(crate::shaderc::native_cube_enabled()) << 2)
+        | (u8::from(crate::shaderc::constants_appended()) << 3);
     #[cfg(not(feature = "gpu-powervr"))]
     let pvr = 0u8;
     #[cfg(feature = "gpu-vivante")]

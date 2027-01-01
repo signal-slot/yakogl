@@ -14,7 +14,9 @@
 //! 1. **An immediate** becomes a constant register when the hardware has one
 //!    holding that value (pco's `const_reg_defs`, transcribed below), and
 //!    otherwise a `bbyp0bm_imm32` move into a fresh value. The USC has no
-//!    source slot that carries a literal.
+//!    source slot that carries a literal. A number only products read may
+//!    come from a shared register the draw fills instead
+//!    ([`constants_in_place`]).
 //! 2. **A register file an operation is never seen reading in that slot**
 //!    gets an `mbyp` into a fresh value first. The uniform file is the
 //!    common case: across the 576,296 groups of the offline table no
@@ -381,6 +383,10 @@ impl Copied {
 /// for two low temporaries, and the copy is a group of ten bytes.
 const MOST_IN_PLACE: u8 = 5;
 
+/// The same for a constant ([`constants_in_place`]), whose load is a group of
+/// twelve bytes.
+const MOST_CONSTANT_READS: u8 = 6;
+
 /// Which uniforms keep their copy. Reading in place pays when it removes the
 /// copy, so a uniform keeps it when some group reads it where only a copy will
 /// do (that one copy serves every reader, [`share_common`]), or when more than
@@ -682,6 +688,190 @@ pub fn prepare_fused<'a>(
     // named, and it is not read again; `pairs` lies below.
     unsafe { arena.reset_to(start) };
     prepare_with(sel, arena, pairs, true)
+}
+
+/// The shared registers a program's constants may take ([`constants_in_place`]):
+/// `max` of them from `first` on, which nothing else of the program uses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ConstRoom {
+    pub first: u16,
+    pub max: u16,
+}
+
+/// A value [`constants_in_place`] looks at.
+#[derive(Clone, Copy)]
+struct Loaded {
+    /// The number its one writer loads.
+    value: u32,
+    writes: u8,
+    reads: u8,
+    /// Its writer is no load, or some reader needs the temporary.
+    keep: bool,
+}
+
+/// A product `g` of `op`, its sources with every loaded constant where
+/// `place` puts it, or None when the constant in slot 1 cannot change places
+/// with slot 0's operand. The forms are a uniform's ([`uniform_in_place`]).
+fn place_constants(
+    op: &str,
+    srcs: &[Option<SelSrc>; 3],
+    place: impl Fn(VReg) -> Option<u16>,
+) -> Option<[Option<SelSrc>; 3]> {
+    let mut t = *srcs;
+    for s in t.iter_mut().flatten() {
+        if let SelSrc::Virtual { v, mods } = *s {
+            if let Some(reg) = place(v) {
+                *s = SelSrc::Fixed { bank: Bank::Shared, reg, mods };
+            }
+        }
+    }
+    if matches!(t[1], Some(SelSrc::Fixed { bank: Bank::Shared, .. })) {
+        swap_for_uniform(op, &mut t, &Copied::default(), &mut PrepareStats::default());
+    }
+    let here = |(slot, s): (usize, &Option<SelSrc>)| s.is_none_or(|s| bank_ok(op, slot, &s, &Copied::default()));
+    (t.iter().enumerate().all(here) && mods_ok(op, &t)).then_some(t)
+}
+
+/// `sel`, prepared and shared, with the constants only products read taken
+/// from shared registers of `room` instead of loaded by a group each, and
+/// those constants in register order. A product reads one where it reads a
+/// uniform in place ([`uniform_in_place`], the slots gl_test case 270 ran);
+/// a constant that any other reader needs, or more than
+/// [`MOST_CONSTANT_READS`] operands read, keeps its load. The result is `sel`
+/// itself, and no constants, unless it has fewer groups and no more
+/// temporaries.
+pub fn constants_in_place<'a>(
+    sel: Selected<'a>,
+    arena: &'a Arena<'a>,
+    room: ConstRoom,
+) -> Result<(Selected<'a>, &'a [u32]), PrepareError> {
+    let start = arena.used();
+    let Some((placed, values)) = place_all(&sel, arena, room)? else {
+        // SAFETY: `place_all` returned no reference into the arena.
+        unsafe { arena.reset_to(start) };
+        return Ok((sel, &[]));
+    };
+    let mark = arena.used();
+    let measure = |s: &Selected<'a>| {
+        let l = length(s, arena).map(|l| (l.groups, l.temps));
+        // SAFETY: `length` returns no reference, and nothing else was
+        // allocated after `mark`.
+        unsafe { arena.reset_to(mark) };
+        l
+    };
+    match (measure(&sel), measure(&placed)) {
+        (Some(was), Some(is)) if is.0 < was.0 && is.1 <= was.1 => Ok((placed, values)),
+        _ => {
+            // SAFETY: `placed` and `values` are not read again, and `sel`
+            // lies below `start`.
+            unsafe { arena.reset_to(start) };
+            Ok((sel, &[]))
+        }
+    }
+}
+
+/// [`constants_in_place`]'s program before it is measured; None when no
+/// constant can move.
+fn place_all<'a>(
+    sel: &Selected<'a>,
+    arena: &'a Arena<'a>,
+    room: ConstRoom,
+) -> Result<Option<(Selected<'a>, &'a [u32])>, PrepareError> {
+    let none = Loaded { value: 0, writes: 0, reads: 0, keep: true };
+    let load = |g: &SelGroup| match (g.op, g.srcs[0], g.dst) {
+        (SelOp::Copy, Some(SelSrc::Imm(x)), Some(SelDst::Virtual(v))) => Some((v, x)),
+        _ => None,
+    };
+    if !sel.groups.iter().any(|g| load(g).is_some()) {
+        return Ok(None);
+    }
+    let vals = arena.alloc_filled(sel.vregs as usize, none)?;
+    for g in sel.groups {
+        if let Some(SelDst::Virtual(d)) = g.dst {
+            for k in 0..g.op.dst_width() {
+                if let Some(l) = vals.get_mut((d.0 + k) as usize) {
+                    l.writes = l.writes.saturating_add(1);
+                }
+            }
+        }
+        if let Some((v, x)) = load(g) {
+            if let Some(l) = vals.get_mut(v.0 as usize) {
+                (l.value, l.keep) = (x, false);
+            }
+        }
+    }
+    /* a value written twice, or read by more than groups, stays one */
+    for l in vals.iter_mut().filter(|l| l.writes != 1) {
+        l.keep = true;
+    }
+    let side = sel.outputs.iter().flat_map(|(_, c)| c.iter().flatten().copied());
+    let flags = sel.discard.into_iter().chain(sel.alpha_to_one.into_iter().flat_map(|(a, f)| [a, f]));
+    for s in side.chain(flags) {
+        if let SelSrc::Virtual { v, .. } = s {
+            if let Some(l) = vals.get_mut(v.0 as usize) {
+                l.keep = true;
+            }
+        }
+    }
+    let product = |g: &SelGroup| single_op(g).filter(|op| matches!(*op, "fmul" | "fmad"));
+    for g in sel.groups {
+        /* placed as if every constant still in question moved: whether slot
+         * 0 can take slot 1's then does not depend on the order */
+        let fits = product(g).is_some_and(|op| {
+            let any = |v: VReg| vals.get(v.0 as usize).filter(|l| !l.keep).map(|_| 0);
+            place_constants(op, &g.srcs, any).is_some()
+        });
+        for (slot, s) in g.srcs.iter().enumerate() {
+            let Some(SelSrc::Virtual { v, .. }) = s else { continue };
+            for k in 0..g.op.src_width(slot) {
+                if let Some(l) = vals.get_mut((v.0 + k) as usize) {
+                    l.reads = l.reads.saturating_add(1);
+                    l.keep |= !fits || l.reads > MOST_CONSTANT_READS;
+                }
+            }
+        }
+    }
+    /* A register for each number, in the order of the loads. */
+    let max = usize::from(room.max.min(SHARED_DIRECT_LIMIT.saturating_sub(room.first)));
+    let mut values: AVec<'a, u32> = AVec::with_capacity(arena, max)?;
+    for g in sel.groups {
+        let Some((v, x)) = load(g) else { continue };
+        let Some(l) = vals.get_mut(v.0 as usize).filter(|l| !l.keep) else { continue };
+        if !values.as_slice().contains(&x) {
+            if values.len() == max {
+                l.keep = true;
+                continue;
+            }
+            values.push(arena, x)?;
+        }
+    }
+    if values.is_empty() {
+        return Ok(None);
+    }
+    let values: &'a [u32] = values.into_slice();
+    let vals: &[Loaded] = vals;
+    let place = |v: VReg| {
+        let l = vals.get(v.0 as usize).filter(|l| !l.keep)?;
+        values.iter().position(|x| *x == l.value).map(|k| room.first + k as u16)
+    };
+    let mut out: AVec<'a, SelGroup> = AVec::with_capacity(arena, sel.groups.len())?;
+    for g in sel.groups {
+        if load(g).is_some_and(|(v, _)| place(v).is_some()) {
+            continue;
+        }
+        let mut g = *g;
+        let moves = |s: &SelSrc| matches!(s, SelSrc::Virtual { v, .. } if place(*v).is_some());
+        if let Some(op) = product(&g).filter(|_| g.srcs.iter().flatten().any(moves)) {
+            match place_constants(op, &g.srcs, place) {
+                Some(t) => g.srcs = t,
+                /* one of two constants kept its load and the other fits
+                 * only beside it: nothing moves */
+                None => return Ok(None),
+            }
+        }
+        out.push(arena, g)?;
+    }
+    Ok(Some((Selected { groups: out.into_slice(), ..*sel }, values)))
 }
 
 /// What [`length`] says of a prepared program.

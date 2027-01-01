@@ -51,7 +51,7 @@ use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::shaderc::online::powervr::chain::{compile_fragment, compile_vertex};
 use yakogl::shaderc::online::sema::Stage;
 use yakogl::shaderc::online::{lower, store};
-use yakogl::shaderc::SHC_UNIFORM_NO_BLOCK;
+use yakogl::shaderc::{compiler_constants, SHC_UNIFORM_NO_BLOCK};
 
 mod usc_exec;
 
@@ -299,6 +299,10 @@ fn run(stage: Stage, src: &str, desc: &[u32], lod: u32, layers: u32) -> BTreeMap
                 inp.shared[base + u.dword_off as usize + k] = value;
             }
         }
+        /* and the numbers the code reads behind the block, as a draw appends them */
+        let end = base + rec.uniform_dwords as usize;
+        let consts = compiler_constants(&rec);
+        inp.shared[end..end + consts.len()].copy_from_slice(consts);
         usc_exec::run_binary(&image, &inp, true).unwrap_or_else(|e| panic!("the byte model: {e}\n{src}"))
     })
     .unwrap()

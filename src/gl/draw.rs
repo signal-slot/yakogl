@@ -5985,14 +5985,21 @@ fn build_common(
             blk[off..off + 4].copy_from_slice(&bc);
         }
     }
+    /* The numbers the PowerVR's code reads behind its array, likewise. */
+    let with_constants = {
+        let p = &mut c.objs().programs[obj_index(program)];
+        // SAFETY: d.vs and d.fs as above.
+        let (vs, fs) = unsafe { (&*d.vs, &*d.fs) };
+        [p.append_constants(GL_VERTEX_SHADER, vs), p.append_constants(GL_FRAGMENT_SHADER, fs)]
+    };
     let p = &c.objs_ref().programs[obj_index(program)];
     {
         /* each stage at most its half of the staging buffer (default block
          * and, on the V3D, uniform blocks: staging_stage_dwords); the FS
          * half starts behind the VS block as uploaded */
         let room = staging_stage_dwords(&p.rvs, &p.rfs) as u16;
-        let vs_dw = p.rvs.uniform_dwords.min(room).min(in_place[0].unwrap_or(u16::MAX));
-        let fs_dw = fs_uniform_dwords.min(room).min(in_place[1].unwrap_or(u16::MAX));
+        let vs_dw = with_constants[0].unwrap_or(p.rvs.uniform_dwords).min(room).min(in_place[0].unwrap_or(u16::MAX));
+        let fs_dw = with_constants[1].unwrap_or(fs_uniform_dwords).min(room).min(in_place[1].unwrap_or(u16::MAX));
         let fs_app_dw = p.rfs.uniform_dwords.min(fs_dw);
         let fs_off = (vs_dw as usize * 4 + 15) & !15usize;
         /* a back end that reads the host arrays only (`uniforms_host_only`:
@@ -6015,7 +6022,9 @@ fn build_common(
             UNIFORM_UPLOADS.fetch_add(1, Ordering::Relaxed);
         }
         if vs_dw != 0 {
-            /* the block holds min(uniform_dwords, room) = vs_dw dwords */
+            /* the block holds min(uniform_dwords, room) = vs_dw dwords,
+             * less the compiler's constants, which a host-only back end's
+             * code alone has */
             let blk = p.vs_block();
             if !host_only {
                 rc |= put(&mut pg.uniforms, 0, dword_bytes(&blk[..(vs_dw as usize).min(blk.len())]));
