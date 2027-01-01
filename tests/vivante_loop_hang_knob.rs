@@ -1,0 +1,410 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2027 Signal Slot, Inc.
+//! The `[loop]` hang knob (src/core/gpu/vivante/knob_loop_hang.rs, the test
+//! knob `gc_debug_set_loop_hang`, issue #36745): what each mode does to the
+//! words of a submitted stream.
+//!
+//! * Mode 0 writes the program's own `VS_LOAD_BALANCING` word, the two
+//!   instruction prefetches at every draw, and nothing after the last draw;
+//!   so do the values that are no mode.
+//! * Against mode 0's stream, mode 1 changes the `VS_LOAD_BALANCING` value
+//!   and no other word, mode 2 adds one FE to PE semaphore and stall at the
+//!   end, and mode 3 lacks the prefetch writes.
+//! * A switch between two draws of one stream reaches the second draw, though
+//!   the shader state group is skipped while its key is unchanged
+//!   (src/vivante/dedup.rs).
+//!
+//! How it runs: the real GL core and the real Vivante back end over a
+//! stand-in OSAL that keeps every submitted stream (as
+//! tests/gc_state_dedup.rs). What the words do on the GPU is the board's to
+//! say.
+//!
+//! ```text
+//! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test vivante_loop_hang_knob
+//! cargo test --no-default-features --features host-test,vivante-imx8mn,shaderc-online,test-knobs --test vivante_loop_hang_knob
+//! ```
+//!
+//! gate: test host-test,gpu-vivante,shaderc-online,test-knobs every-declared
+//! gate: test host-test,vivante-imx8mn,shaderc-online,test-knobs every-declared
+
+#![cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online", feature = "test-knobs"))]
+
+use core::ffi::{c_char, c_void};
+use std::collections::BTreeMap;
+use std::ffi::CString;
+use std::sync::Mutex;
+use yakogl::gl::consts::*;
+use yakogl::gl::draw::glDrawArrays;
+use yakogl::gl::program::*;
+use yakogl::gl::shader::{glCompileShader, glCreateShader, glGetShaderiv, glShaderSource};
+use yakogl::gl::state::{glFinish, glGetError, glViewport};
+use yakogl::gl::types::*;
+use yakogl::gl::vertex::{glEnableVertexAttribArray, glVertexAttribPointer};
+use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
+use yakogl::vivante::backend::{gc_init, gc_shutdown, yakogl_backend_vivante};
+use yakogl::vivante::cmd::GcCmd;
+use yakogl::vivante::dedup;
+use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
+use yakogl::vivante::knob_loop_hang::{
+    gc_debug_set_loop_hang, mode, vs_load_balancing, FRAME_END_STALL, HALF_VERTICES, NO_PREFETCH, STREAM,
+};
+use yakogl::vivante::regs::*;
+
+/* ---- the stand-in OSAL: host memory, and the streams the back end submits --------- */
+
+struct Alloc {
+    mem: Box<[u64]>,
+}
+
+#[derive(Default)]
+struct Platform {
+    allocs: BTreeMap<u64, Alloc>,
+    bump: BTreeMap<u64, u64>,
+    fence: i64,
+    kicks: Vec<Vec<u32>>,
+    faults: Vec<String>,
+}
+
+static PLATFORM: Mutex<Option<Platform>> = Mutex::new(None);
+/// Serialises the tests: the OSAL pointer, the back end, the state cache and
+/// `g_backend` are process-global.
+static SERIAL: Mutex<()> = Mutex::new(());
+
+fn with_platform<R>(f: impl FnOnce(&mut Platform) -> R) -> R {
+    let mut g = PLATFORM.lock().unwrap_or_else(|e| e.into_inner());
+    f(g.get_or_insert_with(Platform::default))
+}
+
+unsafe extern "C" fn p_gpu_alloc(heap_base: u64, size: usize, _flags: u32, out: *mut OsalGpuMem) -> i32 {
+    if size == 0 || size > 1 << 30 {
+        return -12;
+    }
+    with_platform(|p| {
+        let mut mem = vec![0u64; size.div_ceil(8)].into_boxed_slice();
+        let at = p.bump.entry(heap_base).or_insert(0);
+        let gpu = heap_base + 0x1000 + *at;
+        *at += (size as u64).div_ceil(4096) * 4096;
+        let cpu = mem.as_mut_ptr() as *mut c_void;
+        // SAFETY: the caller passes a writable descriptor.
+        unsafe { *out = OsalGpuMem { cpu, gpu, phys: gpu, size, impl_: cpu } };
+        p.allocs.insert(gpu, Alloc { mem });
+        0
+    })
+}
+
+unsafe extern "C" fn p_gpu_free(mem: *mut OsalGpuMem) -> i32 {
+    // SAFETY: the caller passes a live descriptor.
+    let m = unsafe { *mem };
+    with_platform(|p| {
+        /* leaked, not freed: a static of the library that still names the
+         * block must find memory (tests/gc_npot_repeat.rs) */
+        match p.allocs.remove(&m.gpu) {
+            Some(a) => core::mem::forget(a.mem),
+            None if !m.impl_.is_null() => {
+                p.faults.push(format!("gpu_free of 0x{:x}, which is no live allocation", m.gpu))
+            }
+            None => {}
+        }
+    });
+    // SAFETY: as above; a freed descriptor is cleared (the OSAL contract).
+    unsafe { *mem = OsalGpuMem::ZERO };
+    0
+}
+
+unsafe extern "C" fn p_cache(_cpu: *mut c_void, _n: usize) {}
+
+/// The stream is kept and its fence raised; every kick completes at once.
+unsafe extern "C" fn p_submit(kick: *const c_void, len: usize) -> i64 {
+    if len != core::mem::size_of::<GcKick>() {
+        with_platform(|p| p.faults.push(format!("submit of a {len}-byte descriptor")));
+        return -22;
+    }
+    // SAFETY: the back end passes a live GcKick of that size.
+    let k = unsafe { *(kick as *const GcKick) };
+    with_platform(|p| {
+        if k.magic != GC_KICK_MAGIC {
+            p.faults.push(format!("submit with magic 0x{:x}", k.magic));
+            return -22;
+        }
+        let Some(a) = p.allocs.get(&k.stream_gpu) else {
+            p.faults.push(format!("the kick's stream 0x{:x} is no allocation", k.stream_gpu));
+            return -22;
+        };
+        // SAFETY: the allocation holds at least `stream_bytes` bytes.
+        let words: &[u32] =
+            unsafe { core::slice::from_raw_parts(a.mem.as_ptr() as *const u32, k.stream_bytes as usize / 4) };
+        p.kicks.push(words.to_vec());
+        p.fence += 1;
+        p.fence
+    })
+}
+
+unsafe extern "C" fn p_wait(_fence: i64, _timeout_us: i64) -> i32 {
+    0
+}
+
+unsafe extern "C" fn p_completed() -> i64 {
+    with_platform(|p| p.fence)
+}
+
+unsafe extern "C" fn p_query(what: u32, out: *mut c_void, out_sz: usize) -> i32 {
+    use yakogl::osal::{OSAL_QUERY_DRAW_STATS, OSAL_QUERY_GC_FRAME_OPEN};
+    if (what == OSAL_QUERY_GC_FRAME_OPEN && out_sz == 4 && !out.is_null()) || what == OSAL_QUERY_DRAW_STATS {
+        return 0;
+    }
+    -22
+}
+
+static OSAL: OsalOps = OsalOps {
+    init: None,
+    shutdown: None,
+    gpu_alloc: Some(p_gpu_alloc),
+    gpu_free: Some(p_gpu_free),
+    mmu_map: None,
+    map_phys: None,
+    gpu_write: None,
+    gpu_read: None,
+    cache_flush: Some(p_cache),
+    cache_invd: Some(p_cache),
+    submit: Some(p_submit),
+    wait: Some(p_wait),
+    completed: Some(p_completed),
+    reg_read: None,
+    reg_write: None,
+    query: Some(p_query),
+    log: None,
+    wait_vblank: None,
+    present: None,
+    lock: None,
+    unlock: None,
+    thread_id: None,
+    display_busy: None,
+};
+
+/* ---- GL plumbing ------------------------------------------------------------------- */
+
+/// Run `case` on the real Vivante back end over the stand-in OSAL and a
+/// fresh 64x64 context. The stand-in starts empty and hands out the same
+/// addresses as at the last start (the memory of earlier cases is leaked,
+/// not reused), so two runs of one GL sequence get the same streams.
+fn with_backend<R>(case: impl FnOnce() -> R) -> R {
+    with_platform(|p| {
+        for (_, a) in core::mem::take(&mut p.allocs) {
+            core::mem::forget(a.mem);
+        }
+        *p = Platform::default();
+    });
+    // SAFETY: the caller holds SERIAL; the tables are statics.
+    let ctx = unsafe {
+        osal_set_ops(&OSAL);
+        yakogl::backend::g_backend = &yakogl_backend_vivante;
+        yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
+        assert_eq!(gc_init(), 0, "gc_init");
+        let c = yakogl::gl::context::gl_context_create(64, 64);
+        assert!(!c.is_null(), "context pool exhausted");
+        c
+    };
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case));
+    // SAFETY: the context made above.
+    unsafe {
+        yakogl::gl::context::gl_context_destroy(ctx);
+        gc_shutdown();
+    }
+    let faults = with_platform(|p| core::mem::take(&mut p.faults));
+    let r = r.unwrap_or_else(|e| std::panic::resume_unwind(e));
+    assert!(faults.is_empty(), "the back end broke the OSAL contract: {faults:?}");
+    r
+}
+
+fn no_error(what: &str) {
+    // SAFETY: a plain GL call.
+    let e = unsafe { glGetError() };
+    assert_eq!(e, GL_NO_ERROR, "{what}: 0x{e:x}");
+}
+
+fn shader(ty: GLenum, text: &str) -> GLuint {
+    let text = CString::new(text).unwrap();
+    // SAFETY: plain GL calls; one NUL-terminated source.
+    unsafe {
+        let s = glCreateShader(ty);
+        let p: [*const c_char; 1] = [text.as_ptr()];
+        glShaderSource(s, 1, p.as_ptr(), core::ptr::null());
+        glCompileShader(s);
+        let mut ok: GLint = 0;
+        glGetShaderiv(s, GL_COMPILE_STATUS, &mut ok);
+        assert_eq!(ok, 1, "{text:?} did not compile");
+        s
+    }
+}
+
+/// A linked program of `vs` and `fs`, attribute `p` at 0.
+fn program(vs: &str, fs: &str) -> GLuint {
+    // SAFETY: plain GL calls.
+    unsafe {
+        let p = glCreateProgram();
+        glAttachShader(p, shader(GL_VERTEX_SHADER, vs));
+        glAttachShader(p, shader(GL_FRAGMENT_SHADER, fs));
+        glBindAttribLocation(p, 0, c"p".as_ptr());
+        glLinkProgram(p);
+        let mut ok: GLint = 0;
+        glGetProgramiv(p, GL_LINK_STATUS, &mut ok);
+        assert_eq!(ok, 1, "link failed");
+        p
+    }
+}
+
+/* ---- the streams ------------------------------------------------------------------- */
+
+/// A vertex loop, as glmark2's `[loop]` scenes have, and one varying.
+const LOOP_VS: &str = "attribute vec4 p;\nuniform int n;\nvarying vec4 v;\n\
+                       void main() {\n  float d = fract(p.x);\n\
+                       for (int i = 0; i < n; i++) d = fract(3.0 * d);\n\
+                       v = vec4(d); gl_Position = p; }\n";
+const LOOP_FS: &str = "precision mediump float;\nvarying vec4 v;\nvoid main() { gl_FragColor = v; }\n";
+
+static QUAD: [f32; 16] = [-1.0, -1.0, 0.5, 1.0, 1.0, -1.0, 0.5, 1.0, -1.0, 1.0, 0.5, 1.0, 1.0, 1.0, 0.5, 1.0];
+
+/// [`LOOP_VS`]'s `VS_LOAD_BALANCING` word (the band of 0 or 1 outputs,
+/// docs/notes/gc-vs-load-balancing.md), and mode 1's.
+const WORD: u32 = 0x0f3f_0241;
+const HALVED: u32 = 0x0f3f_0220;
+
+/// One stream with a draw under each of `modes`, in that order; the submit
+/// is under the last one. The knob is back at 0 after it.
+fn stream(modes: &[i32]) -> Vec<u32> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    assert_eq!(mode(), STREAM, "off by default");
+    let mut kicks = with_backend(|| {
+        /* as a product build: a key hit does not write the words */
+        dedup::set_verify(false);
+        let p = program(LOOP_VS, LOOP_FS);
+        // SAFETY: plain GL calls in the context with_backend made; QUAD is a static.
+        unsafe {
+            glViewport(0, 0, 64, 64);
+            glUseProgram(p);
+            glUniform1i(glGetUniformLocation(p, c"n".as_ptr()), 5);
+            glEnableVertexAttribArray(0);
+            glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, QUAD.as_ptr() as *const c_void);
+            /* past the first draw's one-off writes (GL_VARYING_COMPONENT_USE) */
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            glFinish();
+            with_platform(|p| p.kicks.clear());
+            for &m in modes {
+                gc_debug_set_loop_hang(m);
+                glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+                no_error("glDrawArrays");
+            }
+            glFinish();
+        }
+        gc_debug_set_loop_hang(STREAM);
+        dedup::set_verify(true);
+        with_platform(|p| core::mem::take(&mut p.kicks))
+    });
+    assert_eq!(kicks.len(), 1, "every draw in one stream");
+    kicks.pop().unwrap()
+}
+
+/// The stream cut into its commands, each with its words.
+fn commands(words: &[u32]) -> Vec<Vec<u32>> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < words.len() {
+        let n = match words[i] & 0xf800_0000 {
+            GC_OP_LOAD_STATE => GcCmd::state_words((words[i] >> 16) & 0x3ff) as usize,
+            GC_OP_DRAW_INSTANCED => 4,
+            _ => 2, /* STALL and its token; a NOP and its pad */
+        };
+        out.push(words[i..i + n].to_vec());
+        i += n;
+    }
+    out
+}
+
+/// The command that writes `value` into the one register `reg`.
+fn write(reg: u32, value: u32) -> Vec<u32> {
+    vec![load_state(reg, 1, false), value]
+}
+
+/// The values the stream writes into `reg` by a command of its own.
+fn values(words: &[u32], reg: u32) -> Vec<u32> {
+    commands(words).iter().filter(|c| c[0] == load_state(reg, 1, false)).map(|c| c[1]).collect()
+}
+
+fn is_prefetch(c: &[u32]) -> bool {
+    *c == write(GC_VS_ICACHE_PREFETCH, 0) || *c == write(GC_PS_ICACHE_PREFETCH, 0)
+}
+
+/* ---- the tests --------------------------------------------------------------------- */
+
+#[test]
+fn the_setter_returns_the_previous_mode_and_mode_1_halves_the_low_byte_only() {
+    assert_eq!(mode(), STREAM);
+    assert_eq!(vs_load_balancing(WORD), WORD);
+    assert_eq!(gc_debug_set_loop_hang(1), 0);
+    assert_eq!(mode(), HALF_VERTICES);
+    assert_eq!(vs_load_balancing(WORD), HALVED);
+    assert_eq!(vs_load_balancing(0xffff_ffff), 0xffff_ff7f);
+    assert_eq!(gc_debug_set_loop_hang(2), 1);
+    assert_eq!(vs_load_balancing(WORD), WORD);
+    assert_eq!(gc_debug_set_loop_hang(3), 2);
+    assert_eq!(vs_load_balancing(WORD), WORD);
+    assert_eq!(gc_debug_set_loop_hang(0), 3);
+}
+
+#[test]
+fn mode_0_writes_todays_words() {
+    let s = stream(&[STREAM, STREAM]);
+    assert_eq!(values(&s, GC_VS_LOAD_BALANCING), [WORD], "once: the second draw's shader group is equal");
+    let c = commands(&s);
+    let draws: Vec<usize> = (0..c.len()).filter(|&i| c[i][0] & 0xf800_0000 == GC_OP_DRAW_INSTANCED).collect();
+    assert_eq!(draws.len(), 2);
+    for d in draws {
+        /* the prefetches, VS then PS, and the RA to PE stall before the draw */
+        assert_eq!(c[d - 4], write(GC_VS_ICACHE_PREFETCH, 0));
+        assert_eq!(c[d - 3], write(GC_PS_ICACHE_PREFETCH, 0));
+        assert_eq!(c[d - 2], write(GC_GL_SEMAPHORE_TOKEN, stall_token(GC_SYNC_RA, GC_SYNC_PE)));
+        assert_eq!(c[d - 1], write(GC_GL_STALL_TOKEN, stall_token(GC_SYNC_RA, GC_SYNC_PE)));
+    }
+    assert_eq!(c.iter().filter(|c| is_prefetch(c)).count(), 4);
+    assert_eq!(c.last().unwrap()[0] & 0xf800_0000, GC_OP_DRAW_INSTANCED, "nothing after the last draw");
+    for other in [-1, 4, i32::MAX] {
+        assert_eq!(stream(&[other, other]), s, "{other} is no mode");
+    }
+}
+
+#[test]
+fn mode_1_changes_the_load_balancing_value_and_no_other_word() {
+    let mut want = commands(&stream(&[STREAM, STREAM]));
+    for c in &mut want {
+        if *c == write(GC_VS_LOAD_BALANCING, WORD) {
+            c[1] = HALVED;
+        }
+    }
+    let got = stream(&[HALF_VERTICES, HALF_VERTICES]);
+    assert_eq!(values(&got, GC_VS_LOAD_BALANCING), [HALVED]);
+    assert_eq!(commands(&got), want);
+}
+
+#[test]
+fn mode_2_adds_one_stall_at_the_end_of_the_stream() {
+    let token = stall_token(GC_SYNC_FE, GC_SYNC_PE);
+    let mut want = stream(&[STREAM, STREAM]);
+    want.extend(write(GC_GL_SEMAPHORE_TOKEN, token));
+    want.extend([GC_OP_STALL, token]);
+    assert_eq!(stream(&[FRAME_END_STALL, FRAME_END_STALL]), want);
+}
+
+#[test]
+fn mode_3_leaves_out_the_two_prefetches_of_every_draw() {
+    let mut want = commands(&stream(&[STREAM, STREAM]));
+    want.retain(|c| !is_prefetch(c));
+    assert_eq!(commands(&stream(&[NO_PREFETCH, NO_PREFETCH])), want);
+}
+
+#[test]
+fn a_switch_inside_one_stream_reaches_the_next_draw() {
+    let s = stream(&[STREAM, HALF_VERTICES, HALF_VERTICES, STREAM]);
+    assert_eq!(values(&s, GC_VS_LOAD_BALANCING), [WORD, HALVED, WORD], "written at each switch");
+    let s = stream(&[STREAM, NO_PREFETCH, STREAM]);
+    assert_eq!(commands(&s).iter().filter(|c| is_prefetch(c)).count(), 4, "the middle draw has none");
+}

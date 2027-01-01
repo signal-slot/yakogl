@@ -17,6 +17,9 @@ pub mod flop_reset;
 /// Whether a fragment shader's colour output tries `t1` first (a test
 /// knob, off by default).
 pub mod knob_colorout_t1;
+/// The `[loop]` hang knob: one stream change at a time (a test knob, off by
+/// default).
+pub mod knob_loop_hang;
 /// The vertex-output quarter knob of the STM32MP257F-DK's A/B run.
 pub mod knob_vs_out_quarter;
 /// Which float literals an instruction source may hold (the test knob over

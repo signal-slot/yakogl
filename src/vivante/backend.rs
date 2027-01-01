@@ -3281,7 +3281,9 @@ fn shader_key(k: &mut dedup::Key, d: &GcDraw) -> bool {
         u32::from(g().component_use_marked),
         /* GC_VS_HALTI5_UNK008A0 follows the test knob (false without
          * `test-knobs`): a switch inside one stream writes the group again */
-        u32::from(super::knob_vs_out_quarter::on()),
+        u32::from(super::knob_vs_out_quarter::on())
+            /* ...and GC_VS_LOAD_BALANCING the [loop] hang knob's mode 1 */
+            | u32::from(super::knob_loop_hang::half_vertices()) << 1,
     ]);
     true
 }
@@ -3674,6 +3676,17 @@ fn frame_submit() -> i32 {
         rs_flip_study(&mut g.frames[g.cur].w);
     }
     let f = &mut g.frames[g.cur];
+
+    /* [loop] hang knob mode 2 (a test knob): one more stall closes the stream.
+     * Whole or not at all: a STALL command cut short would take the next
+     * words as its token. */
+    if super::knob_loop_hang::frame_end_stall() {
+        if f.w.used + 4 <= f.w.cap {
+            f.w.stall(GC_SYNC_FE, GC_SYNC_PE);
+        } else {
+            glog_once!("yakogl/vivante: no room for the [loop] hang knob's stall: a frame went without it");
+        }
+    }
 
     /* The stream ends where the backend's last command ends: the OSAL adds the
      * flushes and the EVENT that raise the fence (kick.rs). The front end
