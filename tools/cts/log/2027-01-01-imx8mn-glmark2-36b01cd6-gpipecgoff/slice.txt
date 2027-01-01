@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-imx8mn-glmark2-36b01cd6-gpipecgoff: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=imx8mn
+set=glmark2
+commit=36b01cd692166ad1bb860c787851da84dce9a39a
+date=2027-01-01
+result=cases
+value=ms
+variant=gpipecgoff
+scope=PARTIAL scene list, not a whole glmark2 run: 3 of the default 33 scenes ([function] fragment-complexity=medium:fragment-steps=5, [loop] fragment-loop=false, [loop] fragment-uniform=false), repeated 10 times in that order (30 entries), 800x600, on the NXP i.MX 8M Nano EVK (GC7000UL rev 0x6203), image built with GPIPE clock gating off (CONFIG_YAKOGL_IMX8MN_GC_GPIPE_CG_OFF=y); 4 cold start(s), the image read from the board's eMMC at the full U-Boot's prompt of the jog boot chain (run --staged) and started by go
