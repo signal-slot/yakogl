@@ -8,8 +8,9 @@
 //! debug namespace (`pvr_debug_tq_*`, docs/notes/pvr-test-knobs.md) and the
 //! module is not compiled without the feature.
 //!
-//! With the feature `pvr-tq-mipmap` (off by default; Kconfig
-//! `YAKOGL_DRV_GPU_PVR_TQ_MIPMAP`) the same context carries the levels of a
+//! With the feature `pvr-tq-mipmap` (not a default feature; Kconfig
+//! `YAKOGL_DRV_GPU_PVR_TQ_MIPMAP`, on by default for the AM62P's Zephyr
+//! images) the same context carries the levels of a
 //! glGenerateMipmap chain: [`submit_chain`] queues one `TQ_3D` job a level
 //! behind a `FENCE` on the render kick that made level 0, all with one KICK,
 //! and the `yd_pvr_tq_*` entry points are what driver/src/pvr_tq_mip.c

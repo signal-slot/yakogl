@@ -275,8 +275,9 @@ function(yakogl_add_capi_archive)
     list(APPEND _features "pvr-instance-divisor")
   endif()
   # The PowerVR back end's mipmap chain on the transfer queue (the crate's
-  # `pvr-tq-mipmap`), a global too: off unless the image asks for it (the
-  # driver's Kconfig YAKOGL_DRV_GPU_PVR_TQ_MIPMAP).
+  # `pvr-tq-mipmap`), a global too: a Zephyr image sets it from the driver's
+  # Kconfig YAKOGL_DRV_GPU_PVR_TQ_MIPMAP (on by default on the AM62P), a
+  # plain CMake build has it off unless it asks for it.
   if(YAKOGL_PVR_TQ_MIPMAP)
     list(APPEND _features "pvr-tq-mipmap")
   endif()
