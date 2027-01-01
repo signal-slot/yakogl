@@ -26,7 +26,8 @@
 //!   what it rendered before.
 //! * Whether a shader reads a uniform buffer is searched once a stream: a
 //!   program with a uniform block and one without, drawn in turn and relinked,
-//!   each get the answer of their own link.
+//!   each get the answer of their own link. Not in a report-es2 build:
+//!   uniform buffers are ES 3.0.
 //!
 //! What it cannot see: the GPU. That a register written once keeps its value
 //! across the draws of one stream is the hardware's (and etnaviv's) model.
@@ -48,12 +49,15 @@ use yakogl::backend::{
 use yakogl::gl::buffer::{glBindBuffer, glBufferData, glGenBuffers};
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::{glDrawArrays, glDrawElements};
+#[cfg(not(feature = "report-es2"))]
 use yakogl::gl::es3::glBindBufferBase;
 use yakogl::gl::framebuffer::{glBindFramebuffer, glCheckFramebufferStatus, glFramebufferTexture2D, glGenFramebuffers};
 use yakogl::gl::program::{
-    glAttachShader, glBindAttribLocation, glCreateProgram, glDetachShader, glGetAttachedShaders, glGetProgramiv,
-    glGetUniformLocation, glLinkProgram, glUniform1i, glUniform4f, glUseProgram,
+    glAttachShader, glBindAttribLocation, glCreateProgram, glGetProgramiv, glGetUniformLocation, glLinkProgram,
+    glUniform1i, glUniform4f, glUseProgram,
 };
+#[cfg(not(feature = "report-es2"))]
+use yakogl::gl::program::{glDetachShader, glGetAttachedShaders};
 use yakogl::gl::shader::{glCompileShader, glCreateShader, glGetShaderiv, glShaderSource};
 use yakogl::gl::state::{
     glBlendFunc, glClear, glClearColor, glDepthFunc, glDisable, glEnable, glFinish, glFlush, glGetError, glPixelStorei,
@@ -1005,15 +1009,19 @@ fn each_invalidating_path_writes_every_group_again() {
 /* ---- what a shader reads of uniform buffers ------------------------------------------ */
 
 /// A fragment colour from a uniform block; [`FLAT_FS`] has none.
+#[cfg(not(feature = "report-es2"))]
 const BLOCK_VS: &str = "#version 300 es\nin vec4 p;\nvoid main() { gl_Position = p; }\n";
+#[cfg(not(feature = "report-es2"))]
 const BLOCK_FS: &str = "#version 300 es\nprecision mediump float;\nlayout(std140) uniform B { vec4 k; };\n\
                         out vec4 o;\nvoid main() { o = k; }\n";
 
 /// The words of the block's buffer, which no other allocation starts with.
+#[cfg(not(feature = "report-es2"))]
 const BLOCK_WORDS: [u32; 4] = [0x3e11_1111, 0x3e22_2222, 0x3e33_3333, 0x3e44_4444];
 
 /// A buffer of [`BLOCK_WORDS`] at uniform binding 0; its storage's GPU
 /// address, which a draw reads the block from in place.
+#[cfg(not(feature = "report-es2"))]
 fn block_buffer() -> u32 {
     let mut buf: GLuint = 0;
     // SAFETY: plain GL calls; the words outlive the upload.
@@ -1033,6 +1041,7 @@ fn block_buffer() -> u32 {
 }
 
 /// Link `p` again with `fs`.
+#[cfg(not(feature = "report-es2"))]
 fn relink(p: GLuint, vs: &str, fs: &str) {
     // SAFETY: plain GL calls.
     unsafe {
@@ -1055,6 +1064,7 @@ fn relink(p: GLuint, vs: &str, fs: &str) {
 
 /// Of each draw of the stream: is `gpu` among the words loaded for it since
 /// the draw before? (A draw that follows one of the same program loads none.)
+#[cfg(not(feature = "report-es2"))]
 fn draws_naming(words: &[u32], gpu: u32) -> Vec<bool> {
     let named = core::cell::Cell::new(false);
     let mut out = Vec::new();
@@ -1066,6 +1076,7 @@ fn draws_naming(words: &[u32], gpu: u32) -> Vec<bool> {
 /// then each relinked as the other: each draw of a block program loads the
 /// block's address, and each shader is searched once, not at every draw.
 #[test]
+#[cfg(not(feature = "report-es2"))]
 fn what_a_shader_reads_of_uniform_buffers_is_searched_once_a_stream() {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     with_backend(|| {
