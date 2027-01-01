@@ -33,8 +33,8 @@
 //!   glDepthRangef says: the written depth is clamped to [0, 1], not to the
 //!   depth range, and every GL depth format (16, 24, 32F, with or without
 //!   stencil) is stored as D24S8 (the comment above `pe_depth` in
-//!   backend.rs; `depth_format.rs`'s D16 surface is not called yet), so one
-//!   normalisation covers the five formats the cases name. The application's range moves PA_VIEWPORT_*_Z only.
+//!   backend.rs), so one normalisation covers the five formats the cases
+//!   name. The application's range moves PA_VIEWPORT_*_Z only.
 
 use super::*;
 

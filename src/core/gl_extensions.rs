@@ -169,8 +169,8 @@ pub const ALL_EXTENSION_NAMES: &[&[u8]] = &[
      *   the only other layout is S8, for a stencil half);
      * - V3D 7.1: `fill71::ds_format` gives GL_DEPTH_COMPONENT24 the D24S8
      *   output image format and the DEPTH_24 internal type;
-     * - Vivante GC7000: a D24S8 surface (`GC_PE_DEPTH_FORMAT_D24S8`;
-     *   vivante/depth_format.rs maps DepthComponent24 to D24S8);
+     * - Vivante GC7000: a D24S8 surface (`GC_PE_DEPTH_FORMAT_D24S8`; every
+     *   depth format is owned as GLES_TEXFMT_D24S8, framebuffer.rs);
      * - PowerVR: the ISP's packed D24S8 (ZLS_FORMAT_TYPE 24BITINT);
      * - Mali: the attachment pair's linear D24S8 buffer.
      * GL_RENDERBUFFER_DEPTH_SIZE answers 24 (framebuffer.rs
