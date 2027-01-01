@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-imx8mn-display-bbe9c628-gpu: one line per case, from console.txt and the camera's pictures (README.md); measured on the i.MX 8M Nano EVK
+case	status	value	detail
+camera.panel.slint.800x800	Pass	-	by eye, both cold starts: the cluster of examples/slint/cluster/ui/800x800 is upright and not mirrored, whole inside the round panel, red and blue not swapped, and its speed, dials, gear, bars and turn arrow differ between two moments as the demo drive does; no torn or stale picture seen; the camera overexposes the panel, so small text and exact colours were not judged
+slint.board_show.first	Pass	-	both cold starts printed "board: first show: the 800x800 window at 0x80060000 is scanned in place, 4 lanes at 356400000 a lane, rc 0", and no board_show failure after it
+slint.edid.panel.mode	Pass	-	both cold starts printed "display: mode 800x800@59400000 from edid, fit ok" and "adv7535: up, 800x800 at 59400000 Hz, 4 lanes, hdmi"

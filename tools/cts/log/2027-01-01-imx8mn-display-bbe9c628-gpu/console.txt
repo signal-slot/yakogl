@@ -1,0 +1,547 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-imx8mn-display-bbe9c628-gpu: the board's console, measured on the i.MX 8M Nano EVK (UART2, 115200 8N1); times are the host's, UTC; empty lines left out
+
+## Cold start 1: tools/board.sh imx8mn run --staged (record 20270101-0146-slint-gpu1b-80643d82)
+
+01:46:14 U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+01:46:15 DDRINFO: start DRAM init
+01:46:15 DDRINFO: DRAM rate 3200MTS
+01:46:15 DDRINFO:ddrphy calibration done
+01:46:15 DDRINFO: ddrmix config done
+01:46:15 SEC0:  RNG instantiated
+01:46:15 Normal Boot
+01:46:15 Trying to boot from BOOTROM
+01:46:15 Boot Stage: Primary boot
+01:46:15 image offset 0x0, pagesize 0x200, ivt offset 0x0
+01:46:15 Failed to find node!, err: -1!
+01:46:15 Failed to find node!, err: -1!
+01:46:15 jog: full U-Boot
+01:46:15 U-Boot 2026.04-g35ccdb119a1d-dirty (Dec 28 2026 - 09:30:09 +0900)
+01:46:15 Reset cause: POR
+01:46:15 CPU:   NXP i.MX8MNano Quad Rev1.0 A53 at 1200 MHz
+01:46:15 CPU:   Consumer temperature grade (0C to 95C) at 44C
+01:46:15 Model: NXP i.MX8MNano EVK board
+01:46:15 DRAM:  2 GiB
+01:46:15 optee optee: OP-TEE api uid mismatch
+01:46:15 Core:  216 devices, 31 uclasses, devicetree: separate
+01:46:15 MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+01:46:15 Loading Environment from MMC... Reading from MMC(2)... OK
+01:46:15 In:    serial
+01:46:15 Out:   serial
+01:46:15 Err:   serial
+01:46:15 SEC0:  RNG instantiated
+01:46:15 switch to partitions #0, OK
+01:46:15 mmc2(part 0) is current device
+01:46:15 flash target is MMC:2
+01:46:15 Fastboot: Normal
+01:46:15 Normal Boot
+01:46:15 [2KHit any key to stop autoboot: 0[2KHit any key to stop autoboot: 0
+01:46:15 Net:   eth0: ethernet@30be0000
+01:46:15 u-boot=> <INTERRUPT>
+01:46:15 u-boot=>  <INTERRUPT>
+01:46:15 u-boot=>  <INTERRUPT>
+01:46:15 u-boot=>  <INTERRUPT>
+01:46:16 u-boot=>  <INTERRUPT>
+01:46:16 u-boot=> <INTERRUPT>
+01:46:16 u-boot=> fatload mmc 2:1 0x60000000 /yakogl/zephyr.bin
+01:46:16 4431680 bytes read in 19 ms (222.4 MiB/s)
+01:46:16 u-boot=> crc32 0x60000000 0x439f40
+01:46:16 crc32 for 60000000 ... 60439f3f ==> 0e1d738b
+01:46:17 u-boot=> dcache off
+01:46:17 u-boot=> icache off
+01:46:17 u-boot=> go 0x60000000
+01:46:17 ## Starting application at 0x60000000 ...
+01:46:17 sample: build tree=bbe9c628e table=6c5b8a70
+01:46:17 gc_power: imx8mn gpu at 0x38000000, ccm 0x30380000, gpc 0x303a0000, src pulsed
+01:46:17 gc_power: step 1 pll, roots
+01:46:17 gc_power: GPU PLL: 1200000000 Hz (programmed)
+01:46:17 gc_power: step 2 gates
+01:46:17 gc_power: step 3 gpumix
+01:46:17 gc_power: step 4 src reset
+01:46:17 gc_power: step 5 handshake
+01:46:17 gc_power: GPC: gpumix on
+01:46:17 gc_power: step 6 settle
+01:46:17 gc_power: clk 30360064=0xa0000a00 30360068=0x0012c031 30388180=0x11000001 30388200=0x11000001
+01:46:17 gc_power: imx8mn gpu power: roots 0xf gates 0x3 was_down 0x0 adb_no_ack false reset true
+01:46:17 gc_power: imx8mn power-up rc=0
+01:46:17 I: identity 0x14010000: GC7000 rev 0x6203 product 0x70003 customer 0x4 eco 0 (built 20180816 09364500)
+01:46:17 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+01:46:17 I: gc_specs: 048=0xa2210960 09c=0x00008149 streams=8
+01:46:17 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+01:46:17 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+01:46:17 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+01:46:17 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+01:46:17 I: GC7000 bring-up milestone 1 complete (Rust; core clock 600000000 Hz, carveout 0x80000000+240M)
+01:46:17 *** Booting Zephyr OS build af17c0c8aa2a ***
+01:46:17 yk-record: 594b0502 000000a1 00000069 00000002
+01:46:17 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+01:46:17 Secondary CPU core 1 (MPID:0x1) is up
+01:46:17 Secondary CPU core 2 (MPID:0x2) is up
+01:46:17 Secondary CPU core 3 (MPID:0x3) is up
+01:46:17 slint-build: slint 1007c032+92be06c22d15 femtovg 0.26.0+d90d5ba80d9e glow 0.18.0+6e2366308105 lock 12ba550339e3 rustc 1.101.0-nightly (5d8fec066 2026-10-16)
+01:46:17 slint: the cluster at 800x800, then 120 s of animation
+01:46:17 yk-record: 594b0503 00000201 0000008f 00000003
+01:46:17 yk-record: 594b0504 00000101 00000093 00000004
+01:46:17 yk-record: 594b0505 00000101 00000098 00000005
+01:46:17 yk-record: 594b0506 00000102 0000009c 00000006
+01:46:18 I: carveout: 0x80000000 (240 MiB) at 0x71000000
+01:46:18 yk-record: 594b0507 00000103 000000a4 00000007
+01:46:18 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+01:46:18 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+01:46:18 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+01:46:18 yk-record: 594b0508 00000104 000000c5 00000008
+01:46:18 I: mmu: MTLB at 0x80000000, carveout 0x80000000+245760K identity-mapped in 60 slave tables
+01:46:18 yk-record: 594b0509 00000105 000000d9 00000009
+01:46:18 I: irq 35 connected
+01:46:18 yk-record: 594b050a 00000106 000000df 0000000a
+01:46:18 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+01:46:18 yk-record: 594b050b 00000107 000000ea 0000000b
+01:46:18 I: fe: running the idle loop at 0x80044000 (WAIT 18310 cycles)
+01:46:18 yk-record: 594b050c 00000108 000000f4 0000000c
+01:46:18 I: render service up: 30 events, pool 245376 KiB free
+01:46:18 slint: window 0: 800x800 at phys 0x80060000, stride 3200, format 0x2, 8 guard rows
+01:46:18 yk-record: 594b050d 00000101 00000104 0000000d
+01:46:18 yk-record: 594b050e 00000101 00000108 0000000e
+01:46:18 slint: window 1: 800x800 at phys 0x802d7400, stride 3200, format 0x2, 8 guard rows
+01:46:18 yk-record: 594b050f 00000202 00000114 0000000f
+01:46:18 yk-record: 594b0510 00000101 00000118 00000010
+01:46:18 yk-record: 594b0511 00000101 0000011d 00000011
+01:46:18 I: osal(gc): ready
+01:46:18 slint: GL_RENDERER Vivante GC7000UL (YakoGL), GL_VERSION OpenGL ES 2.0 YakoGL
+01:46:18 yk-record: 594b0512 00000203 0000012f 00000012
+01:46:18 I: yakogl: program 14 has no uniform 'glyphtex'
+01:46:18 I: yakogl: program 16 has no uniform 'glyphtex'
+01:46:18 I: yakogl: program 18 has no uniform 'glyphtex'
+01:46:18 I: yakogl: program 20 has no uniform 'glyphtex'
+01:46:18 I: yakogl: program 22 has no uniform 'glyphtex'
+01:46:18 I: yakogl: program 24 has no uniform 'glyphtex'
+01:46:18 I: yakogl: program 26 has no uniform 'glyphtex'
+01:46:18 I: yakogl: program 28 has no uniform 'glyphtex'
+01:46:18 I: yakogl: program 30 has no uniform 'glyphtex'
+01:46:18 I: yakogl: program 44 has no uniform 'glyphtex'
+01:46:18 I: yakogl: program 46 has no uniform 'glyphtex'
+01:46:18 I: yakogl: program 48 has no uniform 'glyphtex'
+01:46:18 I: yakogl: program 50 has no uniform 'glyphtex'
+01:46:18 I: yakogl: program 52 has no uniform 'glyphtex'
+01:46:18 I: yakogl: program 54 has no uniform 'glyphtex'
+01:46:18 I: yakogl: program 56 has no uniform 'glyphtex'
+01:46:18 I: yakogl: program 58 has no uniform 'glyphtex'
+01:46:18 I: yakogl: program 60 has no uniform 'glyphtex'
+01:46:18 I: yakogl: program 62 has no uniform 'glyphtex'
+01:46:18 I: yakogl: program 64 has no uniform 'glyphtex'
+01:46:18 I: yakogl: program 66 has no uniform 'glyphtex'
+01:46:18 I: yakogl: program 68 has no uniform 'glyphtex'
+01:46:18 I: yakogl: program 70 has no uniform 'glyphtex'
+01:46:18 I: yakogl: program 72 has no uniform 'glyphtex'
+01:46:18 slint: frame 1 (build + default state): rc 0, ok
+01:46:18 slint: frame 2 (demo_vehicle t=0, clock 1000 ms): rc 0, ok
+01:46:18 yk-record: 594b0513 00000204 0000034b 00000013
+01:46:18 adv7535: chip revision 0x14
+01:46:18 display: mode 800x800@59400000 from edid, fit ok
+01:46:18 adv7535: up, 800x800 at 59400000 Hz, 4 lanes, hdmi
+01:46:18 board: first show: the 800x800 window at 0x80060000 is scanned in place, 4 lanes at 356400000 a lane, rc 0
+01:46:18 slint: first-frame check skipped: the reference points are the 1024x600 design's, this window is 800x800
+01:46:19 yk-record: 594b0514 00000205 00000492 00000014
+01:46:19 yk-record: 594b0515 00000206 00000496 00000015
+01:46:24 slint-frame: frames=120 ms_per_frame=43.43
+01:46:30 slint-frame: frames=120 ms_per_frame=50.00
+01:46:36 slint-frame: frames=120 ms_per_frame=49.73
+01:46:42 slint-frame: frames=120 ms_per_frame=50.00
+01:46:48 slint-frame: frames=120 ms_per_frame=50.00
+01:46:53 slint-frame: frames=120 ms_per_frame=43.47
+01:46:59 slint-frame: frames=120 ms_per_frame=50.00
+01:47:05 slint-frame: frames=120 ms_per_frame=49.87
+01:47:11 slint-frame: frames=120 ms_per_frame=50.00
+01:47:17 slint-frame: frames=120 ms_per_frame=50.00
+01:47:22 slint-frame: frames=120 ms_per_frame=43.61
+01:47:28 slint-frame: frames=120 ms_per_frame=50.00
+01:47:34 slint-frame: frames=120 ms_per_frame=49.73
+01:47:40 slint-frame: frames=120 ms_per_frame=50.00
+01:47:46 slint-frame: frames=120 ms_per_frame=50.00
+01:47:51 slint-frame: frames=120 ms_per_frame=44.17
+01:47:57 slint-frame: frames=120 ms_per_frame=49.72
+01:48:03 slint-frame: frames=120 ms_per_frame=50.00
+01:48:09 slint-frame: frames=120 ms_per_frame=49.87
+01:48:15 slint-frame: frames=120 ms_per_frame=50.00
+01:48:18 slint-frame: frames=64 ms_per_frame=49.73
+01:48:18 slint: animation: 2464 frames in 120015 ms
+01:48:18 yk-record: 594b0516 00000207 0001d968 00000016
+01:48:19 shaderc: keep high-water 324608 of 1048576 bytes (324608 held now)
+01:48:19 yakogl: draws refused 0
+01:48:19 slint: PASS
+01:48:19 yk-record: 594b0217 00000001 00000000 00000000
+01:48:19 board: holding 60 s, then the reset
+01:49:19 board: resetting the SoC
+01:49:19 U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+01:49:19 DDRINFO: start DRAM init
+01:49:19 DDRINFO: DRAM rate 3200MTS
+01:49:19 DDRINFO:ddrphy calibration done
+01:49:19 DDRINFO: ddrmix config done
+01:49:19 SEC0:  RNG instantiated
+01:49:19 Normal Boot
+01:49:19 Trying to boot from BOOTROM
+01:49:19 Boot Stage: Primary boot
+01:49:19 image offset 0x0, pagesize 0x200, ivt offset 0x0
+01:49:19 Failed to find node!, err: -1!
+01:49:19 Failed to find node!, err: -1!
+01:49:19 gc_power: imx8mn gpu at 0x38000000, ccm 0x30380000, gpc 0x303a0000, src pulsed
+01:49:19 gc_power: step 1 roots
+01:49:19 gc_power: step 2 gates
+01:49:19 gc_power: step 3 gpumix
+01:49:19 gc_power: step 4 src reset
+01:49:19 gc_power: step 5 handshake
+01:49:19 gc_power: GPC: gpumix on
+01:49:19 gc_power: step 6 settle
+01:49:19 gc_power: imx8mn gpu power: roots 0xf gates 0x3 was_down 0x0 adb_no_ack false reset true
+01:49:19 gc_power: imx8mn power-up rc=0
+01:49:19 I: identity 0x14010000: GC7000 rev 0x6203 product 0x70003 customer 0x4 eco 0 (built 20180816 09364500)
+01:49:20 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+01:49:20 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+01:49:20 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+01:49:20 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+01:49:20 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+01:49:20 I: GC7000 bring-up milestone 1 complete (Rust; core clock 600000000 Hz, carveout 0x80000000+128M)
+01:49:20 *** Booting Zephyr OS build v4.4.0-9848-gaf17c0c8aa2a ***
+01:49:20 yk-record: 594b0502 000000a1 00000001 00000002
+01:49:20 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+01:49:20 Secondary CPU core 1 (MPID:0x1) is up
+01:49:20 Secondary CPU core 2 (MPID:0x2) is up
+01:49:20 Secondary CPU core 3 (MPID:0x3) is up
+01:49:20 jog: the Jog Display at 800x800
+01:49:20 yk-record: 594b0503 00000101 00000001 00000003
+01:49:20 yk-record: 594b0504 00000101 00000001 00000004
+01:49:20 yk-record: 594b0505 00000102 00000001 00000005
+01:49:20 I: carveout: 0x80000000 (128 MiB) at 0x78000000
+01:49:20 yk-record: 594b0506 00000103 00000001 00000006
+01:49:20 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the int
+
+## Cold start 2: tools/board.sh imx8mn run --staged (record 20270101-0152-slint-gpu2-80643d82)
+
+01:52:38 U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+01:52:38 DDRINFO: start DRAM init
+01:52:38 DDRINFO: DRAM rate 3200MTS
+01:52:38 DDRINFO:ddrphy calibration done
+01:52:38 DDRINFO: ddrmix config done
+01:52:38 SEC0:  RNG instantiated
+01:52:38 Normal Boot
+01:52:38 Trying to boot from BOOTROM
+01:52:38 Boot Stage: Primary boot
+01:52:38 image offset 0x0, pagesize 0x200, ivt offset 0x0
+01:52:38 Failed to find node!, err: -1!
+01:52:38 Failed to find node!, err: -1!
+01:52:38 jog: full U-Boot
+01:52:38 U-Boot 2026.04-g35ccdb119a1d-dirty (Dec 28 2026 - 09:30:09 +0900)
+01:52:38 Reset cause: POR
+01:52:38 CPU:   NXP i.MX8MNano Quad Rev1.0 A53 at 1200 MHz
+01:52:38 CPU:   Consumer temperature grade (0C to 95C) at 45C
+01:52:38 Model: NXP i.MX8MNano EVK board
+01:52:38 DRAM:  2 GiB
+01:52:38 optee optee: OP-TEE api uid mismatch
+01:52:38 Core:  216 devices, 31 uclasses, devicetree: separate
+01:52:38 MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+01:52:38 Loading Environment from MMC... Reading from MMC(2)... OK
+01:52:38 In:    serial
+01:52:38 Out:   serial
+01:52:38 Err:   serial
+01:52:38 SEC0:  RNG instantiated
+01:52:38 switch to partitions #0, OK
+01:52:38 mmc2(part 0) is current device
+01:52:38 flash target is MMC:2
+01:52:38 Fastboot: Normal
+01:52:38 Normal Boot
+01:52:38 [2KHit any key to stop autoboot: 0[2KHit any key to stop autoboot: 0
+01:52:39 Net:   eth0: ethernet@30be0000
+01:52:39 u-boot=> <INTERRUPT>
+01:52:39 u-boot=>  <INTERRUPT>
+01:52:39 u-boot=>  <INTERRUPT>
+01:52:39 u-boot=>  <INTERRUPT>
+01:52:39 u-boot=>  <INTERRUPT>
+01:52:39 u-boot=> <INTERRUPT>
+01:52:39 u-boot=> fatload mmc 2:1 0x60000000 /yakogl/zephyr.bin
+01:52:39 4431680 bytes read in 23 ms (183.8 MiB/s)
+01:52:39 u-boot=> crc32 0x60000000 0x439f40
+01:52:39 crc32 for 60000000 ... 60439f3f ==> 0e1d738b
+01:52:40 u-boot=> dcache off
+01:52:40 u-boot=> icache off
+01:52:40 u-boot=> go 0x60000000
+01:52:40 ## Starting application at 0x60000000 ...
+01:52:40 sample: build tree=bbe9c628e table=6c5b8a70
+01:52:40 gc_power: imx8mn gpu at 0x38000000, ccm 0x30380000, gpc 0x303a0000, src pulsed
+01:52:40 gc_power: step 1 pll, roots
+01:52:40 gc_power: GPU PLL: 1200000000 Hz (programmed)
+01:52:40 gc_power: step 2 gates
+01:52:40 gc_power: step 3 gpumix
+01:52:40 gc_power: step 4 src reset
+01:52:40 gc_power: step 5 handshake
+01:52:40 gc_power: GPC: gpumix on
+01:52:40 gc_power: step 6 settle
+01:52:40 gc_power: clk 30360064=0xa0000a00 30360068=0x0012c031 30388180=0x11000001 30388200=0x11000001
+01:52:40 gc_power: imx8mn gpu power: roots 0xf gates 0x3 was_down 0x0 adb_no_ack false reset true
+01:52:40 gc_power: imx8mn power-up rc=0
+01:52:40 I: identity 0x14010000: GC7000 rev 0x6203 product 0x70003 customer 0x4 eco 0 (built 20180816 09364500)
+01:52:40 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+01:52:40 I: gc_specs: 048=0xa2210960 09c=0x00008149 streams=8
+01:52:40 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+01:52:40 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+01:52:40 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+01:52:40 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+01:52:40 I: GC7000 bring-up milestone 1 complete (Rust; core clock 600000000 Hz, carveout 0x80000000+240M)
+01:52:40 *** Booting Zephyr OS build af17c0c8aa2a ***
+01:52:40 yk-record: 594b0502 000000a1 00000069 00000002
+01:52:40 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+01:52:40 Secondary CPU core 1 (MPID:0x1) is up
+01:52:40 Secondary CPU core 2 (MPID:0x2) is up
+01:52:40 Secondary CPU core 3 (MPID:0x3) is up
+01:52:40 slint-build: slint 1007c032+92be06c22d15 femtovg 0.26.0+d90d5ba80d9e glow 0.18.0+6e2366308105 lock 12ba550339e3 rustc 1.101.0-nightly (5d8fec066 2026-10-16)
+01:52:40 slint: the cluster at 800x800, then 120 s of animation
+01:52:40 yk-record: 594b0503 00000201 0000008f 00000003
+01:52:40 yk-record: 594b0504 00000101 00000093 00000004
+01:52:40 yk-record: 594b0505 00000101 00000098 00000005
+01:52:40 yk-record: 594b0506 00000102 0000009c 00000006
+01:52:40 I: carveout: 0x80000000 (240 MiB) at 0x71000000
+01:52:40 yk-record: 594b0507 00000103 000000a4 00000007
+01:52:40 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+01:52:40 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+01:52:40 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+01:52:40 yk-record: 594b0508 00000104 000000c5 00000008
+01:52:40 I: mmu: MTLB at 0x80000000, carveout 0x80000000+245760K identity-mapped in 60 slave tables
+01:52:40 yk-record: 594b0509 00000105 000000d9 00000009
+01:52:40 I: irq 35 connected
+01:52:40 yk-record: 594b050a 00000106 000000df 0000000a
+01:52:40 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+01:52:40 yk-record: 594b050b 00000107 000000ea 0000000b
+01:52:40 I: fe: running the idle loop at 0x80044000 (WAIT 18310 cycles)
+01:52:40 yk-record: 594b050c 00000108 000000f3 0000000c
+01:52:40 I: render service up: 30 events, pool 245376 KiB free
+01:52:40 slint: window 0: 800x800 at phys 0x80060000, stride 3200, format 0x2, 8 guard rows
+01:52:40 yk-record: 594b050d 00000101 00000104 0000000d
+01:52:40 yk-record: 594b050e 00000101 00000108 0000000e
+01:52:40 slint: window 1: 800x800 at phys 0x802d7400, stride 3200, format 0x2, 8 guard rows
+01:52:40 yk-record: 594b050f 00000202 00000114 0000000f
+01:52:40 yk-record: 594b0510 00000101 00000118 00000010
+01:52:41 yk-record: 594b0511 00000101 0000011c 00000011
+01:52:41 I: osal(gc): ready
+01:52:41 slint: GL_RENDERER Vivante GC7000UL (YakoGL), GL_VERSION OpenGL ES 2.0 YakoGL
+01:52:41 yk-record: 594b0512 00000203 0000012f 00000012
+01:52:41 I: yakogl: program 14 has no uniform 'glyphtex'
+01:52:41 I: yakogl: program 16 has no uniform 'glyphtex'
+01:52:41 I: yakogl: program 18 has no uniform 'glyphtex'
+01:52:41 I: yakogl: program 20 has no uniform 'glyphtex'
+01:52:41 I: yakogl: program 22 has no uniform 'glyphtex'
+01:52:41 I: yakogl: program 24 has no uniform 'glyphtex'
+01:52:41 I: yakogl: program 26 has no uniform 'glyphtex'
+01:52:41 I: yakogl: program 28 has no uniform 'glyphtex'
+01:52:41 I: yakogl: program 30 has no uniform 'glyphtex'
+01:52:41 I: yakogl: program 44 has no uniform 'glyphtex'
+01:52:41 I: yakogl: program 46 has no uniform 'glyphtex'
+01:52:41 I: yakogl: program 48 has no uniform 'glyphtex'
+01:52:41 I: yakogl: program 50 has no uniform 'glyphtex'
+01:52:41 I: yakogl: program 52 has no uniform 'glyphtex'
+01:52:41 I: yakogl: program 54 has no uniform 'glyphtex'
+01:52:41 I: yakogl: program 56 has no uniform 'glyphtex'
+01:52:41 I: yakogl: program 58 has no uniform 'glyphtex'
+01:52:41 I: yakogl: program 60 has no uniform 'glyphtex'
+01:52:41 I: yakogl: program 62 has no uniform 'glyphtex'
+01:52:41 I: yakogl: program 64 has no uniform 'glyphtex'
+01:52:41 I: yakogl: program 66 has no uniform 'glyphtex'
+01:52:41 I: yakogl: program 68 has no uniform 'glyphtex'
+01:52:41 I: yakogl: program 70 has no uniform 'glyphtex'
+01:52:41 I: yakogl: program 72 has no uniform 'glyphtex'
+01:52:41 slint: frame 1 (build + default state): rc 0, ok
+01:52:41 slint: frame 2 (demo_vehicle t=0, clock 1000 ms): rc 0, ok
+01:52:41 yk-record: 594b0513 00000204 0000034b 00000013
+01:52:41 adv7535: chip revision 0x14
+01:52:41 display: mode 800x800@59400000 from edid, fit ok
+01:52:41 adv7535: up, 800x800 at 59400000 Hz, 4 lanes, hdmi
+01:52:41 board: first show: the 800x800 window at 0x80060000 is scanned in place, 4 lanes at 356400000 a lane, rc 0
+01:52:41 slint: first-frame check skipped: the reference points are the 1024x600 design's, this window is 800x800
+01:52:41 yk-record: 594b0514 00000205 00000492 00000014
+01:52:41 yk-record: 594b0515 00000206 00000496 00000015
+01:52:47 slint-frame: frames=120 ms_per_frame=43.43
+01:52:53 slint-frame: frames=120 ms_per_frame=50.00
+01:52:59 slint-frame: frames=120 ms_per_frame=49.73
+01:53:05 slint-frame: frames=120 ms_per_frame=50.00
+01:53:11 slint-frame: frames=120 ms_per_frame=50.00
+01:53:16 slint-frame: frames=120 ms_per_frame=43.61
+01:53:22 slint-frame: frames=120 ms_per_frame=50.00
+01:53:28 slint-frame: frames=120 ms_per_frame=49.73
+01:53:34 slint-frame: frames=120 ms_per_frame=50.00
+01:53:40 slint-frame: frames=120 ms_per_frame=50.00
+01:53:45 slint-frame: frames=120 ms_per_frame=43.47
+01:53:51 slint-frame: frames=120 ms_per_frame=50.00
+01:53:57 slint-frame: frames=120 ms_per_frame=49.87
+01:54:03 slint-frame: frames=120 ms_per_frame=50.00
+01:54:09 slint-frame: frames=120 ms_per_frame=50.00
+01:54:14 slint-frame: frames=120 ms_per_frame=44.17
+01:54:20 slint-frame: frames=120 ms_per_frame=49.72
+01:54:26 slint-frame: frames=120 ms_per_frame=50.00
+01:54:32 slint-frame: frames=120 ms_per_frame=49.87
+01:54:38 slint-frame: frames=120 ms_per_frame=50.00
+01:54:41 slint-frame: frames=64 ms_per_frame=49.73
+01:54:41 slint: animation: 2464 frames in 120014 ms
+01:54:41 yk-record: 594b0516 00000207 0001d968 00000016
+01:54:41 shaderc: keep high-water 324608 of 1048576 bytes (324608 held now)
+01:54:41 yakogl: draws refused 0
+01:54:41 slint: PASS
+01:54:41 yk-record: 594b0217 00000001 00000000 00000000
+01:54:41 board: holding 60 s, then the reset
+01:55:42 board: resetting the SoC
+01:55:42 U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+01:55:42 DDRINFO: start DRAM init
+01:55:42 DDRINFO: DRAM rate 3200MTS
+01:55:42 DDRINFO:ddrphy calibration done
+01:55:42 DDRINFO: ddrmix config done
+01:55:42 SEC0:  RNG instantiated
+01:55:42 Normal Boot
+01:55:42 Trying to boot from BOOTROM
+01:55:42 Boot Stage: Primary boot
+01:55:42 image offset 0x0, pagesize 0x200, ivt offset 0x0
+01:55:42 Failed to find node!, err: -1!
+01:55:42 Failed to find node!, err: -1!
+01:55:42 gc_power: imx8mn gpu at 0x38000000, ccm 0x30380000, gpc 0x303a0000, src pulsed
+01:55:42 gc_power: step 1 roots
+01:55:42 gc_power: step 2 gates
+01:55:42 gc_power: step 3 gpumix
+01:55:42 gc_power: step 4 src reset
+01:55:42 gc_power: step 5 handshake
+01:55:42 gc_power: GPC: gpumix on
+01:55:42 gc_power: step 6 settle
+01:55:42 gc_power: imx8mn gpu power: roots 0xf gates 0x3 was_down 0x0 adb_no_ack false reset true
+01:55:42 gc_power: imx8mn power-up rc=0
+01:55:42 I: identity 0x14010000: GC7000 rev 0x6203 product 0x70003 customer 0x4 eco 0 (built 20180816 09364500)
+01:55:42 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+01:55:42 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+01:55:42 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+01:55:42 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+01:55:42 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+01:55:42 I: GC7000 bring-up milestone 1 complete (Rust; core clock 600000000 Hz, carveout 0x80000000+128M)
+01:55:43 *** Booting Zephyr OS build v4.4.0-9848-gaf17c0c8aa2a ***
+01:55:43 yk-record: 594b0502 000000a1 00000001 00000002
+01:55:43 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+01:55:43 Secondary CPU core 1 (MPID:0x1) is up
+01:55:43 Secondary CPU core 2 (MPID:0x2) is up
+01:55:43 Secondary CPU core 3 (MPID:0x3) is up
+01:55:43 jog: the Jog Display at 800x800
+01:55:43 yk-record: 594b0503 00000101 00000001 00000003
+01:55:43 yk-record: 594b0504 00000101 00000001 0000
+
+## The last power cycle, after disarm: nothing sent, the Jog Display image starts (to its first frame report)
+
+  
+U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+DDRINFO: start DRAM init
+DDRINFO: DRAM rate 3200MTS
+DDRINFO:ddrphy calibration done
+DDRINFO: ddrmix config done
+SEC0:  RNG instantiated
+Normal Boot
+Trying to boot from BOOTROM
+Boot Stage: Primary boot
+image offset 0x0, pagesize 0x200, ivt offset 0x0
+Failed to find node!, err: -1!
+Failed to find node!, err: -1!
+gc_power: imx8mn gpu at 0x38000000, ccm 0x30380000, gpc 0x303a0000, src pulsed
+gc_power: step 1 roots
+gc_power: step 2 gates
+gc_power: step 3 gpumix
+gc_power: step 4 src reset
+gc_power: step 5 handshake
+gc_power: GPC: gpumix on
+gc_power: step 6 settle
+gc_power: imx8mn gpu power: roots 0xf gates 0x3 was_down 0x0 adb_no_ack false reset true
+gc_power: imx8mn power-up rc=0
+I: identity 0x14010000: GC7000 rev 0x6203 product 0x70003 customer 0x4 eco 0 (built 20180816 09364500)
+I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+I: GC7000 bring-up milestone 1 complete (Rust; core clock 600000000 Hz, carveout 0x80000000+128M)
+*** Booting Zephyr OS build v4.4.0-9848-gaf17c0c8aa2a ***
+yk-record: 594b0502 000000a1 00000001 00000002
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+Secondary CPU core 1 (MPID:0x1) is up
+Secondary CPU core 2 (MPID:0x2) is up
+Secondary CPU core 3 (MPID:0x3) is up
+jog: the Jog Display at 800x800
+yk-record: 594b0503 00000101 00000001 00000003
+yk-record: 594b0504 00000101 00000001 00000004
+yk-record: 594b0505 00000102 00000001 00000005
+I: carveout: 0x80000000 (128 MiB) at 0x78000000
+yk-record: 594b0506 00000103 00000001 00000006
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+yk-record: 594b0507 00000104 00000002 00000007
+jog: screen: buffer flushed in 1 ms
+adv7535: chip revision 0x14
+I: mmu: MTLB at 0x80000000, carveout 0x80000000+131072K identity-mapped in 32 slave tables
+yk-record: 594b0508 00000105 0000000b 00000008
+I: irq 35 connected
+yk-record: 594b0509 00000106 0000000b 00000009
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+yk-record: 594b050a 00000107 0000000b 0000000a
+I: fe: running the idle loop at 0x80044000 (WAIT 18310 cycles)
+yk-record: 594b050b 00000108 0000000b 0000000b
+I: render service up: 30 events, pool 130688 KiB free
+yk-record: 594b050c 00000101 0000000c 0000000c
+yk-record: 594b050d 00000101 0000000c 0000000d
+I: osal(gc): ready
+jog: track of 49 s
+I: yakogl: precompiled shaders: 37 rows, 35 links of tools/shaders/precompiled.list; toolchain: yakogl=0.1.0 commit=unknown gpu=gc7000 es2=1
+I: yakogl: program 14 has no uniform 'glyphtex'
+I: yakogl: program 16 has no uniform 'glyphtex'
+I: yakogl: program 18 has no uniform 'glyphtex'
+I: yakogl: program 20 has no uniform 'glyphtex'
+I: yakogl: program 22 has no uniform 'glyphtex'
+I: yakogl: program 24 has no uniform 'glyphtex'
+I: yakogl: program 26 has no uniform 'glyphtex'
+I: yakogl: program 28 has no uniform 'glyphtex'
+I: yakogl: program 30 has no uniform 'glyphtex'
+I: yakogl: program 44 has no uniform 'glyphtex'
+I: yakogl: program 46 has no uniform 'glyphtex'
+I: yakogl: program 48 has no uniform 'glyphtex'
+I: yakogl: program 50 has no uniform 'glyphtex'
+I: yakogl: program 52 has no uniform 'glyphtex'
+I: yakogl: program 54 has no uniform 'glyphtex'
+I: yakogl: program 56 has no uniform 'glyphtex'
+I: yakogl: program 58 has no uniform 'glyphtex'
+I: yakogl: program 60 has no uniform 'glyphtex'
+I: yakogl: program 62 has no uniform 'glyphtex'
+I: yakogl: program 64 has no uniform 'glyphtex'
+I: yakogl: program 66 has no uniform 'glyphtex'
+I: yakogl: program 68 has no uniform 'glyphtex'
+I: yakogl: program 70 has no uniform 'glyphtex'
+I: yakogl: program 72 has no uniform 'glyphtex'
+display: mode 800x800@59400000 from edid, fit ok
+jog: screen: prepared in 94 ms, 3 sleeps of 75 ms in all
+adv7535: up, 800x800 at 59400000 Hz, 4 lanes
+jog: screen: started in 10 ms, 2 sleeps of 2 ms in all
+jog: screen: mode 59400000 Hz, h 800+68+32+200, v 800+16+4+80, flags 4
+jog: screen: up, 800x800 on 4 lanes at 356400000 a lane
+jog: before Zephyr [ms]: loader entry 304, loader 338, card ready 383, image read 417, track read 444, (file found 386) then
+jog: .bss cleared from 451131 to 457155 us
+jog: signal up at 565.1 ms
+jog: start [ms]: pre_kernel 458.2, post_kernel 460.0, devices 460.2, application 460.3, main 460.4, window 470.9, egl 474.5, track 475.1, ui 494.0, track 494.3, static 495.9, applied 496.1, drawn 527.6, gpu 605.7, first frame in the scanned buffer 608.0, signal up 608.0
+usb port: plugged in, VBUS on
+usb port: controller sees no device, port power on
+usb port: controller sees a device, port power on
+I: New device with address 1 state 2
+I: Configuration 1 bNumInterfaces 1
+I: Hub 1a40:0101 at address 1 with 4 ports
+I: Class 'hub_class_0' matches interface 255
+usb port: controller sees a device, port enabled, port power on
+I: New device with address 2 state 2
+I: Configuration 1 bNumInterfaces 1
+I: Touch screen 0483:5750 on 0x81: 10 contacts, report 1, 800 x 800
+I: Class 'touch_class' matches interface 0
+I: Port 1: full-speed device 0483:5750 at address 2
+jog: touch screen connected
+I: New device with address 3 state 2
+I: Configuration 1 bNumInterfaces 1
+I: Stream Deck 0fd9:0090, keys on 0x81, pictures on interrupt OUT
+I: Class 'streamdeck_class' matches interface 255
+I: Port 2: high-speed device 0fd9:0090 at address 3
+jog: Stream Deck connected
+jog: frames=300 ms_per_frame=56.90 (draw 0, gpu 51, screen 2)
