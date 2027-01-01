@@ -7,7 +7,7 @@ config LCDIF_FLIP_REPEATS
 	range 1 24
 	help
 	  One pair of writes takes four to five frames, so 12 rounds are
-	  about a minute. The largest values of these three options together
+	  about a minute. The largest values of these four options together
 	  stay inside YAKOGL_BOARD_LIFETIME_S's default.
 
 config LCDIF_FLIP_HOLD_S
@@ -21,5 +21,13 @@ config LCDIF_FLIP_STREAM_S
 	int "Seconds of pairs written one after the other at the end"
 	default 10
 	range 1 20
+
+config LCDIF_FLIP_LATE_S
+	int "Seconds of each of the four late arms"
+	default 10
+	range 1 15
+	help
+	  An arm writes the second address 200, 60, 20 or 5 us before the
+	  VSYNC, once in every frame.
 
 source "Kconfig.zephyr"

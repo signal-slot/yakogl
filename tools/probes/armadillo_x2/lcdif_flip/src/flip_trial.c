@@ -10,6 +10,13 @@
 /* A second write this close before the boundary may set SHADOW_LOAD_EN again
  * just after it: a load one frame later is then the race, not a finding. */
 #define EDGE_NS         10000u
+#define PHASE_ROUNDS    16u
+/* flip_late locks this long before its write and until this long after the
+ * expected VSYNC, so that no interrupt moves the write or the time it reads. */
+#define LATE_GUARD_NS   50000u
+#define LATE_AFTER_NS   20000u
+
+const uint32_t flip_late_arm_us[FLIP_LATE_ARMS] = {200u, 60u, 20u, 5u};
 
 static uint32_t rd(const struct flip_io *io, uint32_t off)
 {
@@ -256,6 +263,125 @@ int flip_run(const struct flip_io *io, uint32_t base, uint32_t first, uint32_t s
 	}
 	r->verdict = judge(r);
 	return 0;
+}
+
+int flip_phase(const struct flip_io *io, uint32_t phys, uint32_t period_ns,
+	       struct flip_phase *p)
+{
+	p->seen = true;
+	p->smallest_ns = INT32_MAX;
+	p->largest_ns = INT32_MIN;
+	for (unsigned int i = 0; i < PHASE_ROUNDS; i++) {
+		uint64_t start, load = 0, vsync = 0;
+		int32_t after;
+
+		if (flip_single(io, phys, &start) != 0) {
+			return -1;
+		}
+		/* from the middle of a frame to the middle of the next */
+		until(io, start + period_ns / 2u);
+		io->lock(io->ctx);
+		write_addr(io, phys);
+		ask_load(io);
+		io->wr(io->ctx, FLIP_REG_INT_STATUS, FLIP_INT_VSYNC);
+		io->unlock(io->ctx);
+		while ((load == 0u || vsync == 0u) && now(io) < start + period_ns * 3ull / 2u) {
+			if (vsync == 0u && (rd(io, FLIP_REG_INT_STATUS) & FLIP_INT_VSYNC) != 0u) {
+				vsync = now(io);
+			}
+			if (load == 0u && !pending(io)) {
+				load = now(io);
+			}
+		}
+		if (load == 0u || vsync == 0u) {
+			p->seen = false;
+			return 0;
+		}
+		after = (int32_t)((int64_t)vsync - (int64_t)load);
+		if (after < p->smallest_ns) {
+			p->smallest_ns = after;
+		}
+		if (after > p->largest_ns) {
+			p->largest_ns = after;
+		}
+	}
+	return 0;
+}
+
+/* Wait for the load until `deadline`; true, and when, once it is done. */
+static bool load_by(const struct flip_io *io, uint64_t deadline, uint64_t *seen)
+{
+	do {
+		if (!pending(io)) {
+			*seen = now(io);
+			return true;
+		}
+	} while (now(io) < deadline);
+	return false;
+}
+
+int flip_late(const struct flip_io *io, uint32_t period_ns, enum flip_readback readback,
+	      uint32_t first, uint32_t second, uint32_t lead_ns, uint32_t pairs, uint32_t *leads,
+	      struct flip_late *l)
+{
+	uint64_t vsync;
+
+	memset(l, 0, sizeof(*l));
+	if (flip_single(io, second, &vsync) != 0) {
+		return -1;
+	}
+	for (; l->pairs < pairs; l->pairs++) {
+		const uint64_t at = late_write_at(vsync, period_ns, lead_ns);
+		const uint64_t end = vsync + period_ns;
+		uint64_t written;
+		bool raced, done, split;
+
+		until(io, vsync + period_ns / 4u);
+		io->lock(io->ctx);
+		write_addr(io, first);
+		ask_load(io);
+		io->unlock(io->ctx);
+
+		until(io, at - LATE_GUARD_NS);
+		io->lock(io->ctx);
+		until(io, at);
+		/* the same steps as in flip_pair */
+		if (!pending(io)) {
+			io->unlock(io->ctx);
+			l->skipped++;
+			if (flip_single(io, second, &vsync) != 0) {
+				return -1;
+			}
+			continue;
+		}
+		write_addr(io, second);
+		raced = !pending(io);
+		written = now(io); /* the look brought the write in */
+		ask_load(io);
+		if (raced) {
+			io->unlock(io->ctx);
+			l->raced++;
+			if (wait_load(io, &vsync) != 0) {
+				return -1;
+			}
+			continue;
+		}
+		done = load_by(io, end + LATE_AFTER_NS, &vsync);
+		io->unlock(io->ctx);
+		if (!done) {
+			done = load_by(io, end + period_ns / 4u, &vsync);
+		}
+		if (readback == FLIP_READS_ACTIVE && rd(io, FLIP_REG_ADDR_LOW) == first) {
+			l->first_scanned++;
+		}
+		if (!done && wait_load(io, &vsync) != 0) {
+			return -1;
+		}
+		leads[l->timed++] = late_lead(written, vsync, period_ns, &split);
+		l->split += split ? 1u : 0u;
+	}
+	l->lead = late_summarise(leads, l->timed);
+	return flip_single(io, second, NULL);
 }
 
 const char *flip_verdict_text(enum flip_verdict v)

@@ -11,7 +11,7 @@ if(NOT CONFIG_BOARD_ARMADILLO_X2)
   message(FATAL_ERROR "lcdif_flip: for armadillo_x2/mimx8ml8/a53 only, not ${BOARD}")
 endif()
 
-target_sources(app PRIVATE src/main.c src/flip_trial.c)
+target_sources(app PRIVATE src/main.c src/flip_trial.c src/late_lead.c)
 
 # Zero warnings in our C files: the gate builds probes with -DYAKOGL_WERROR=ON.
 if(YAKOGL_WERROR)

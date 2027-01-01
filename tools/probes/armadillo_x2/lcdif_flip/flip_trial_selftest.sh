@@ -10,5 +10,6 @@ out=$(mktemp -d "${TMPDIR:-/tmp}/flip_trial.XXXXXX")
 trap 'rm -rf "$out"' EXIT
 ${CC:-cc} -std=c11 -Wall -Wextra -Werror -g -O1 \
 	-fsanitize=address,undefined -fno-sanitize-recover=undefined \
-	-I"$here/src" -o "$out/t" "$here/test/flip_trial_test.c" "$here/src/flip_trial.c"
+	-I"$here/src" -o "$out/t" "$here/test/flip_trial_test.c" "$here/src/flip_trial.c" \
+	"$here/src/late_lead.c"
 "$out/t"

@@ -40,6 +40,9 @@ static const uint32_t colour[BUFFERS] = {0xff0000ffu, 0xffff0000u, 0xff00ff00u};
 static const char *const colour_name[BUFFERS] = {"blue", "red", "green"};
 static uint32_t fb[BUFFERS];
 
+/* the longest late arm at 120 frames a second */
+static uint32_t leads[15 * 120];
+
 static mm_reg_t lcdif;
 static unsigned int irq_key;
 
@@ -185,6 +188,53 @@ static int hold_pair(struct flip_result *r, unsigned int first_pos, unsigned int
 	return 0;
 }
 
+/* A time in ns as microseconds with one decimal. */
+#define US_ARGS(ns) (ns) / 1000u, (ns) % 1000u / 100u
+
+/* The late arms: in every frame red is pending and green replaces it just
+ * before the VSYNC. Red on the screen is a load that took the older address. */
+static int late_arms(const struct flip_result *r)
+{
+	const uint32_t pairs = late_pairs(CONFIG_LCDIF_FLIP_LATE_S, r->period_ns, ARRAY_SIZE(leads));
+	struct flip_phase p;
+
+	if (flip_phase(&io, fb[GREEN], r->period_ns, &p) != 0) {
+		return -ETIMEDOUT;
+	}
+	if (p.seen) {
+		printk(NAME ": late: frame %u ns; the VSYNC flag rises %d to %d ns after "
+		       "SHADOW_LOAD_EN clears\n", r->period_ns, p.smallest_ns, p.largest_ns);
+	} else {
+		printk(NAME ": late: frame %u ns; no VSYNC flag near the clear of SHADOW_LOAD_EN\n",
+		       r->period_ns);
+	}
+	for (unsigned int i = 0; i < FLIP_LATE_ARMS; i++) {
+		const uint32_t us = flip_late_arm_us[i];
+		struct flip_late l;
+
+		printk(NAME ": late %u us: begin, %u pairs, one a frame: red pending, green written "
+		       "%u us before the VSYNC\n", us, pairs, us);
+		printk(NAME ": hold late %u us: for about %d s the screen must be green, red = the "
+		       "older address was loaded\n", us, CONFIG_LCDIF_FLIP_LATE_S);
+		if (flip_late(&io, r->period_ns, r->readback, fb[RED], fb[GREEN], us * 1000u, pairs,
+			      leads, &l) != 0) {
+			return -ETIMEDOUT;
+		}
+		printk(NAME ": late %u us: result: written %u.%u / %u.%u / %u.%u us before the VSYNC "
+		       "(smallest / middle / largest of %u); split %u raced %u skipped %u\n",
+		       us, US_ARGS(l.lead.smallest), US_ARGS(l.lead.middle), US_ARGS(l.lead.largest),
+		       l.timed, l.split, l.raced, l.skipped);
+		if (r->readback == FLIP_READS_ACTIVE) {
+			printk(NAME ": late %u us: the older address was scanned after %u of %u\n", us,
+			       l.first_scanned, l.timed);
+		} else {
+			printk(NAME ": late %u us: the registers do not tell the loaded address, the "
+			       "picture decides\n", us);
+		}
+	}
+	return 0;
+}
+
 static int pictures(struct flip_result *r)
 {
 	static const uint8_t pos[][2] = {{0, 0}, {0, 1}, {4, 0}, {4, 1}, {0, 3}};
@@ -219,7 +269,7 @@ static int pictures(struct flip_result *r)
 		pairs++;
 	}
 	printk(NAME ": stream: end, %u pairs\n", pairs);
-	return 0;
+	return late_arms(r);
 }
 
 static int run(void)
