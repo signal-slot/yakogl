@@ -502,7 +502,7 @@ impl UboLayout {
             }
             return Ok(());
         }
-        match (nir::matrix_cols(u.gl_type), nir::array_element(u)) {
+        match (nir::matrix_layout(u.gl_type), nir::array_element(u)) {
             (Some((cols, rows, stride)), _) if stride != rows => {
                 for c in 0..cols {
                     self.push(u.dword_off + c * stride, rows, halves)?;
@@ -768,7 +768,7 @@ impl UboLayout {
             if u.dword_off == crate::shaderc::SHC_UNIFORM_NO_BLOCK || word < l.words {
                 return Err(MaliError::UniformType);
             }
-            let (_, comps) = super::nir_fs::uniform_extent(m, u.dword_off)?;
+            let comps = nir::block_extent(m, u)?;
             l.words = word;
             l.push_uniform(u, comps, halves)?;
         }

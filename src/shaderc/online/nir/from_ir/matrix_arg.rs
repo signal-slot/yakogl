@@ -81,7 +81,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let tmp = t.var(mode::FUNCTION_TEMP, rows, cols, 0, precision, -1, "matrix_tmp")?;
                 if half {
                     t.b.sh.var_mut(tmp).ty.base = BaseType::Float16;
-                    let flat = t.convert_matrix(input, cols, 16)?;
+                    let flat = t.convert_matrix(input, 16)?;
                     t.copy(tmp, flat, cols)?;
                 } else {
                     t.copy(tmp, input, cols)?;

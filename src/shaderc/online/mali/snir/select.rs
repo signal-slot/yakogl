@@ -1860,6 +1860,13 @@ fn struct_leaf_type(gl_type: u16) -> R<(u8, u8, u8)> {
         0x8B5A => (4, 2, 2),
         0x8B5B => (9, 3, 3),
         0x8B5C => (16, 4, 4),
+        /* matCxR: C columns of R rows */
+        0x8B65 => (6, 3, 2),
+        0x8B66 => (8, 4, 2),
+        0x8B67 => (6, 2, 3),
+        0x8B68 => (12, 4, 3),
+        0x8B69 => (8, 2, 4),
+        0x8B6A => (12, 3, 4),
         _ => return refuse_layout("a structure uniform's member of a type other than float, int or bool"),
     })
 }

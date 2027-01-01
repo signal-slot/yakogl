@@ -495,7 +495,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// temporary.
     pub(super) fn matrix_param_lowerp(&mut self, src: VarId, cols: u8) -> Result<VarId, PassError> {
         let rows = self.b.sh.var(src).ty.vec;
-        let t = self.convert_matrix(src, cols, 32)?;
+        let t = self.convert_matrix(src, 32)?;
         let lowerp = self.var(mode::FUNCTION_TEMP, rows, cols, 0, 0, -1, "lowerp")?;
         self.copy(lowerp, t, cols)?;
         self.end_statement()?;

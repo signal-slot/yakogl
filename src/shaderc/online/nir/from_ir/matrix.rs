@@ -396,7 +396,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     Some(self.convert_element(&cols[..n as usize], rows, 32)?)
                 }
                 (16, true) => return Err(shape("a matrix product of an element of a 16-bit matrix array (not built)")),
-                (16, false) => Some(self.convert_matrix(mvar, mcols, 32)?),
+                (16, false) => Some(self.convert_matrix(mvar, 32)?),
                 _ => None,
             }
         };
@@ -553,7 +553,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         } else if self.var_bits(mvar) == bits {
             mvar
         } else {
-            self.convert_matrix(mvar, mcols, bits)?
+            self.convert_matrix(mvar, bits)?
         };
         let tmp = if let Some(k) = inner {
             self.mat_vec(vec, k)?
