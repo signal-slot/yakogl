@@ -34,12 +34,20 @@ const FS_OPERAND: &str = "a fragment shader operand of a form or in a place no r
 const FRAGCOLOR_LANE: &str = "a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// ideas c565 (gm2_ideas_2) and the early returns alone (gm2_cf_earlyret_fs)
-/// are past INT_VALUE and refused at the operand form of the flattened
-/// function's selects.
+/// are past INT_VALUE: refused at the operand form of the flattened
+/// function's selects, or compiled to Mesa's words.
 #[test]
 fn ideas_c565_is_past_int_value_at_its_operand_form() {
-    let moved: Vec<String> =
-        ["gm2_ideas_2", "gm2_cf_earlyret_fs"].iter().filter_map(|n| mali_ref::refusal_change(n, FS_OPERAND)).collect();
+    /* the old walks compile it with the operand order of `dot(n, l)` and of
+     * `reflect`'s dot, and `v_nrm`'s load, not Mesa's
+     * (docs/notes/mali-ideas.md, section 5.4) */
+    let earlyret = if cfg!(mali_snir) {
+        mali_ref::refusal_change("gm2_cf_earlyret_fs", FS_OPERAND)
+    } else {
+        let cause = "old walks only: the operand order of two dot products and where v_nrm's load stands";
+        mali_ref::differing_refusal_change("gm2_cf_earlyret_fs", FS_OPERAND, cause)
+    };
+    let moved: Vec<String> = mali_ref::refusal_change("gm2_ideas_2", FS_OPERAND).into_iter().chain(earlyret).collect();
     assert!(moved.is_empty(), "{}", moved.join("\n"));
 }
 

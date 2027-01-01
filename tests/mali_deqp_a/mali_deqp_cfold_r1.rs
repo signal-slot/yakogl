@@ -20,7 +20,8 @@
 //! Mesa's words for them and their tests run there. On the old walks
 //! (`mali-old-walks`) their tests are ignored: [`REFUSED`] pins the one the
 //! old walks refuse (`mali_ref::refusal_change` prints a refusal that moves
-//! or a compile), and the others compile to other words than Mesa's.
+//! or a byte-equal compile, and fails other words), and the others compile to
+//! other words than Mesa's.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_a mali_deqp_cfold_r1::
@@ -125,7 +126,8 @@ fn on_disk() -> Vec<String> {
 
 /// Every `deqp_cfoldr1_*` reference has an outcome here, its trace is its
 /// own and its pair is the `deqp_shapes/cfoldr1_*` pair; on the old walks
-/// each of [`REFUSED`] is refused with its text or compiles (printed).
+/// each of [`REFUSED`] is refused with its text or compiles to Mesa's words
+/// (printed).
 #[test]
 fn refusals_pinned() {
     let mut listed: Vec<&str> = LOWERED.iter().chain(SNIR_LOWERED).copied().collect();

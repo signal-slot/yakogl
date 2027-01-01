@@ -23,7 +23,7 @@
 //!   byte-equal to the reference in every region, the FAU words included.
 //! - [`PATH_ONLY`]: the path gives Mesa's words; the product refuses the
 //!   program at the gap it names (`mali_ref::refusal_change`: a gap that
-//!   closes or moves is printed, not a failure).
+//!   closes with Mesa's words, or moves, is printed; other words fail).
 //! - [`REFUSED`]: the path refuses the program as a gap or gives Mesa's
 //!   words (`mali_ref::unlowered_change`: printed; the refusal text is
 //!   printed, never compared).

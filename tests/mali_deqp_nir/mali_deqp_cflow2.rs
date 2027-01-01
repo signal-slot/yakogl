@@ -112,9 +112,9 @@ fn kept_shapes_differ_by_the_cap_alone() {
     assert!(moved.is_empty(), "{}", moved.join("\n"));
 }
 
-/// Each of [`REFUSALS`] is refused as a gap or compiles
-/// (`mali_ref::refusal_change`): a refusal that moves, or a compile, is
-/// printed, not a failure.
+/// Each of [`REFUSALS`] is refused as a gap or compiles to Mesa's words
+/// (`mali_ref::refusal_change`): a refusal that moves, or a byte-equal
+/// compile, is printed; other words fail.
 #[cfg(not(mali_snir))]
 #[test]
 fn refusals_pinned() {
