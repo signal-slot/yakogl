@@ -447,9 +447,10 @@ pub struct GlTexture {
     /// Storage belongs to an EGLImage, which frees it once nothing uses it
     /// (`egl::image_storage_release`); never freed here.
     pub external: bool,
-    /// Deleted while a framebuffer that was not bound still held it: the
-    /// name is gone (glIsTexture false, glGenTextures never hands it out
-    /// again) but the image stays until the last framebuffer lets go
+    /// Deleted while a framebuffer that was not bound, or a unit of another
+    /// context of the share group, still held it: the name is gone
+    /// (glIsTexture false, glGenTextures never hands it out again) but the
+    /// object stays until the last holder lets go
     /// (`framebuffer::attachment_released`).
     pub orphan: bool,
     /// Texels stored B,G,R,X (an XRGB8888 native buffer).
@@ -2080,6 +2081,8 @@ pub fn group_release_with(group: u8, release_external: &mut dyn FnMut(&OsalGpuMe
     let held = refs[group as usize];
     refs[group as usize] = held.saturating_sub(1);
     if refs[group as usize] != 0 {
+        /* a context that went before this call holds its textures no more */
+        super::texture::free_unheld_orphans(group, release_external);
         return;
     }
     if held != 0 {
@@ -2134,6 +2137,17 @@ pub fn group_release_with(group: u8, release_external: &mut dyn FnMut(&OsalGpuMe
             p.rfs = ShcShader::ZERO;
         }
     }
+}
+
+/// The live contexts of share group `group`, but for the one in slot `but`
+/// (a caller that has a reference to that one).
+pub(super) fn contexts_of(group: u8, but: Option<u8>) -> impl Iterator<Item = &'static mut GlContext> {
+    (0..MAX_CONTEXTS).filter(move |&i| but != Some(i as u8)).filter_map(move |i| {
+        // SAFETY: single-threaded by contract; `i` is a slot of both pools,
+        // and no reference to the context in it is in use (`but`).
+        let (used, c) = unsafe { (POOL_USED.get()[i], &mut *POOL.as_ptr().cast::<GlContext>().add(i)) };
+        (used && c.group == group).then_some(c)
+    })
 }
 
 /// A context of the pool, in share group `group`.
@@ -2609,6 +2623,12 @@ pub unsafe fn destroy_with(c: *mut GlContext, release_external: &mut dyn FnMut(&
     ctx.default_surface_owned = false;
     if core::mem::replace(&mut POOL_USED.get()[ctx.index as usize], false) {
         high_water::gave(Table::Contexts, 0);
+    }
+    /* A deleted texture only this context held goes, as its bindings and
+     * its framebuffers do. With no other context left the group's end frees
+     * it with the rest (`group_release_with`). */
+    if contexts_of(ctx.group, Some(ctx.index)).next().is_some() {
+        super::texture::free_unheld_orphans(ctx.group, release_external);
     }
     gl_ctx = if prev == c { core::ptr::null_mut() } else { prev };
 }
