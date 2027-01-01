@@ -38,9 +38,10 @@
 //! an owned SUPER_TILED D24S8 resource moved through the texel hooks, and is
 //! filled and read in that storage (`clear_owned_rb`, `rb_depth`,
 //! `rb_stencil`). The window is a surface the caller lends without EGL
-//! (`gl_context_bind_surface`), whose plane is the back end's; an EGL
-//! surface's and `gl_context_create`'s own are owned storage
-//! (tests/gc_owned_window_depth.rs, tests/gc_owned_ctx_depth.rs).
+//! (`gl_context_bind_surface`), whose depth and stencil are row-linear D24S8
+//! storage the context owns (tests/gc_owned_lent_depth.rs); it is filled and
+//! read there too (`clear_window`, `win_depth`, `win_stencil`), and the back
+//! end keeps no plane of it.
 //!
 //! HOST-ONLY: API verdicts on the host back end, never pictures and not a
 //! board result (tools/cts/README.md 2b).
@@ -55,8 +56,8 @@ use core::ffi::c_void;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use yakogl::backend::{
-    read_texels, write_texels, GlesTextureBind, TexelAspect, TexelRect, GLES_TEXBIND_OWNED_DEPTH, GLES_TEXFMT_D24S8,
-    GLES_TEXFMT_R32F, GLES_TEXTYPE_2D,
+    read_texels, write_texels, GlesTextureBind, TexelAspect, TexelRect, GLES_TEXBIND_OWNED_DEPTH,
+    GLES_TEXBIND_OWNED_WINDOW_DEPTH, GLES_TEXFMT_D24S8, GLES_TEXFMT_R32F, GLES_TEXTYPE_2D,
 };
 use yakogl::gl::consts::*;
 use yakogl::gl::context;
@@ -81,6 +82,8 @@ struct Platform {
     allocs: BTreeMap<u64, Box<[u64]>>,
     bump: BTreeMap<u64, u64>,
     fence: i64,
+    /// The storage of the lent window's depth and stencil.
+    window_depth: u64,
 }
 
 static PLATFORM: Mutex<Option<Platform>> = Mutex::new(None);
@@ -186,12 +189,18 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        let before: Vec<u64> = with_platform(|p| p.allocs.keys().copied().collect());
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         let mut lent = OsalGpuMem::ZERO;
         let heap = yakogl::backend::heap_base(yakogl::backend::GLES_HEAP_DATA);
         assert_eq!(p_gpu_alloc(heap, 64 * 64 * 4, 0, &mut lent), 0);
         assert_eq!(context::gl_context_bind_surface(&mut lent, 64, 64, yakogl::backend::GLES_SURF_RGBA8888, 1), 0);
+        with_platform(|p| {
+            let made: Vec<u64> = p.allocs.keys().copied().filter(|a| *a != lent.gpu && !before.contains(a)).collect();
+            assert_eq!(made.len(), 1, "the window's depth and stencil: {made:x?}");
+            p.window_depth = made[0];
+        });
         c
     };
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case));
@@ -257,7 +266,51 @@ fn mem_row(g: u32, y_up: bool) -> u32 {
     }
 }
 
-/// Clear the window's depth, stencil and colour to `WIN_CLEAR`.
+/// The owned storage of the window's depth and stencil, and the binding the
+/// texel hooks reach it by.
+fn window_bind() -> GlesTextureBind {
+    let (gpu, cpu, size) = with_platform(|p| {
+        let m = &p.allocs[&p.window_depth];
+        (p.window_depth, m.as_ptr() as *const c_void, m.len() * 8)
+    });
+    let l = owned::layout_of(GLES_TEXTYPE_2D, GLES_TEXFMT_D24S8, WIN as u32, WIN as u32, 1, 1).expect("a layout");
+    assert!(size >= l.bytes as usize, "the storage holds the window's layout");
+    GlesTextureBind {
+        format: GLES_TEXFMT_R32F,
+        type_: GLES_TEXTYPE_2D,
+        layers: 1,
+        base_gpu: gpu,
+        cpu,
+        width: WIN as u32,
+        height: WIN as u32,
+        bytes: size as u32,
+        mip_levels: 1,
+        owned: GLES_TEXBIND_OWNED_WINDOW_DEPTH,
+        ..GlesTextureBind::ZERO
+    }
+}
+
+/// The window's depth, memory order. The back end keeps no plane of it.
+fn win_depth() -> Vec<f32> {
+    assert!(try_depth(window_id(), WIN, WIN).is_none(), "the back end keeps no plane of the window");
+    let mut v = vec![-1.0f32; (WIN * WIN) as usize];
+    let r = whole(WIN, WIN, TexelAspect::Depth);
+    // SAFETY: `WIN` rows of `WIN` floats; the rectangle is the level.
+    unsafe { read_texels(&window_bind(), &r, v.as_mut_ptr() as *mut u8, WIN as u32 * 4) };
+    v
+}
+
+/// The window's stencil, as [`win_depth`].
+fn win_stencil() -> Vec<u8> {
+    let mut v = vec![0xffu8; (WIN * WIN) as usize];
+    let r = whole(WIN, WIN, TexelAspect::Stencil);
+    // SAFETY: `WIN` rows of `WIN` bytes; the rectangle is the level.
+    unsafe { read_texels(&window_bind(), &r, v.as_mut_ptr(), WIN as u32) };
+    v
+}
+
+/// Clear the window's depth, stencil and colour to `WIN_CLEAR`. The depth
+/// and stencil are written in their storage too: the host OSAL runs no GPU.
 fn clear_window() {
     // SAFETY: plain GL calls.
     unsafe {
@@ -269,6 +322,7 @@ fn clear_window() {
         glFinish();
     }
     assert_eq!(err(), GL_NO_ERROR, "clearing the window");
+    fill(&window_bind(), WIN, WIN, WIN_CLEAR);
 }
 
 /// A `w` x `h` D24S8 renderbuffer at GL_DEPTH_STENCIL_ATTACHMENT of a new
@@ -415,27 +469,13 @@ fn release(fbs: &[GLuint], texs: &[GLuint], rbs: &[GLuint]) {
     }
 }
 
-/// Depth plane `id` (`w` x `h`, memory order) through the table's
-/// `depth_resolve`; None when the back end holds nothing under that id.
+/// Depth plane `id` (`w` x `h`) through the table's `depth_resolve`; None
+/// when the back end holds nothing under that id.
 fn try_depth(id: u32, w: i32, h: i32) -> Option<Vec<f32>> {
     let mut v = vec![-1.0f32; (w * h) as usize];
     // SAFETY: `h` rows of `w` floats.
     let r = unsafe { gc_depth_resolve(id, v.as_mut_ptr(), w as u32, h as u32, w as u32) };
     (r == 0).then_some(v)
-}
-
-fn read_depth(id: u32, w: i32, h: i32) -> Vec<f32> {
-    try_depth(id, w, h).expect("the back end holds the depth plane")
-}
-
-/// Stencil plane `id` through the table's `stencil_resolve`.
-fn read_stencil(id: u32, w: i32, h: i32) -> Vec<u8> {
-    let f = yakogl_backend_vivante.stencil_resolve.expect("the GC table has a stencil_resolve entry");
-    let mut v = vec![0xffu8; (w * h) as usize];
-    // SAFETY: `h` rows of `w` bytes.
-    let r = unsafe { f(id, v.as_mut_ptr(), w as u32, h as u32, w as u32) };
-    assert_eq!(r, 0, "the back end holds the stencil plane");
-    v
 }
 
 /// The owned storage of depth or stencil renderbuffer `rb`:
@@ -471,13 +511,17 @@ fn whole(w: i32, h: i32, aspect: TexelAspect) -> TexelRect {
 /// the host OSAL runs no GPU, so a glClear leaves its words as they were
 /// here.
 fn clear_owned_rb(rb: GLuint, w: i32, h: i32, clear: (f32, i32)) {
+    fill(&owned_rb(rb), w, h, clear);
+}
+
+/// Write the depth and stencil `clear` over the `w` x `h` level of `b`.
+fn fill(b: &GlesTextureBind, w: i32, h: i32, clear: (f32, i32)) {
     let depth = vec![clear.0; (w * h) as usize];
     let stencil = vec![clear.1 as u8; (w * h) as usize];
-    let b = owned_rb(rb);
     // SAFETY: `h` rows of `w` floats, then of `w` bytes; the rectangle is the level.
     unsafe {
-        write_texels(&b, &whole(w, h, TexelAspect::Depth), depth.as_ptr() as *const u8, w as u32 * 4);
-        write_texels(&b, &whole(w, h, TexelAspect::Stencil), stencil.as_ptr(), w as u32);
+        write_texels(b, &whole(w, h, TexelAspect::Depth), depth.as_ptr() as *const u8, w as u32 * 4);
+        write_texels(b, &whole(w, h, TexelAspect::Stencil), stencil.as_ptr(), w as u32);
     }
 }
 
@@ -618,9 +662,8 @@ fn the_window_to_the_window_is_an_error() {
                 blit([0, 0, 32, 32], [32, 32, 64, 64], mask);
                 assert_eq!(err(), GL_INVALID_OPERATION, "y_up {y_up}, mask {mask:#x}");
             }
-            if let Some(w) = try_depth(window_id(), WIN, WIN) {
-                assert!(w.iter().all(|&d| d == WIN_CLEAR.0), "the window depth is untouched");
-            }
+            let want = vec![WIN_CLEAR.0; (WIN * WIN) as usize];
+            assert_depth_eq("the window depth is untouched", &win_depth(), &want);
         }
     });
 }
@@ -630,16 +673,15 @@ fn the_window_to_the_window_is_an_error() {
 #[test]
 fn a_colour_only_blit_to_the_window_works() {
     on_gc7000(|| {
-        let wid = window_id();
         for y_up in [false, true] {
             window_y_up(y_up);
             clear_window();
-            let before = try_depth(wid, WIN, WIN);
+            let before = win_depth();
             let (fb, rb) = colour_fbo(32, 32);
             bind(fb, 0);
             blit([0, 0, 32, 32], [0, 0, WIN, WIN], GL_COLOR_BUFFER_BIT);
             assert_eq!(err(), GL_NO_ERROR, "y_up {y_up}: colour into the window");
-            assert_eq!(try_depth(wid, WIN, WIN), before, "y_up {y_up}: the window depth is untouched");
+            assert_eq!(win_depth(), before, "y_up {y_up}: the window depth is untouched");
             release(&[fb], &[], &[rb]);
         }
     });
@@ -672,12 +714,10 @@ fn as_bytes(v: Vec<f32>) -> Vec<u8> {
 
 /// Blit `mask` from a 32x32 D24S8 renderbuffer (`SRC_CLEAR`) or depth
 /// texture into the window (`WIN_CLEAR`), each of `cases`, the window
-/// top-down and y-up: the window's plane read through the table (memory
-/// order, mirrored back to GL rows) is the model's picture. Depth is read
-/// through `depth_resolve`, stencil through `stencil_resolve`.
+/// top-down and y-up: the window's storage (memory order, mirrored back to
+/// GL rows) holds the model's picture.
 fn check_into_window(mask: GLbitfield, other: Other) {
     on_gc7000(|| {
-        let wid = window_id();
         let (fb, rb, tex) = match other {
             Other::Renderbuffer => {
                 let (fb, rb) = ds_fbo(32, 32, SRC_CLEAR);
@@ -699,11 +739,11 @@ fn check_into_window(mask: GLbitfield, other: Other) {
                 let wh = (WIN as u32, WIN as u32);
                 if mask & DEPTH != 0 {
                     let want = model(SRC_CLEAR.0, (32, 32), WIN_CLEAR.0, wh, s, d, scissor);
-                    assert_depth_eq(&what, &window_gl_rows(&read_depth(wid, WIN, WIN), y_up), &want);
+                    assert_depth_eq(&what, &window_gl_rows(&win_depth(), y_up), &want);
                 }
                 if mask & STENCIL != 0 {
                     let want = as_bytes(model(SRC_CLEAR.1 as f32, (32, 32), WIN_CLEAR.1 as f32, wh, s, d, scissor));
-                    assert_eq!(window_gl_rows(&read_stencil(wid, WIN, WIN), y_up), want, "{what}: stencil");
+                    assert_eq!(window_gl_rows(&win_stencil(), y_up), want, "{what}: stencil");
                 }
             }
         }
