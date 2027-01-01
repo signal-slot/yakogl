@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2027 Signal Slot, Inc.
-/* ---- case 280: one vertex loop drawn many thousand times (loopstress) -------
+/* ---- case 281: one vertex loop drawn many thousand times (loopstress) -------
  * Included by gl_test.c after gl_test_offscreen800.inc (it uses that file's
  * band buffer and gl_test.c's static helpers; no build-file change).
  *
