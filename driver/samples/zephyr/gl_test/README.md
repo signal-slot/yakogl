@@ -128,7 +128,7 @@ reads (`gl_test_passed` and the other globals) and the `gl_test: all:` line;
 the case bodies are the C ones of `gl_test.c`, called one at a time. The
 console text is the one the C walker printed, so `tools/board.sh` reads it
 unchanged. A product image has none of its `gl_test_*` symbols (the same
-`tools/check.sh` row as the knobs).
+row as the knobs, in the top `check.rows`).
 
 ### Reading a run
 
