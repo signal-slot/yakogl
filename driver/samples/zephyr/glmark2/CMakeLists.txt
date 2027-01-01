@@ -240,6 +240,12 @@ target_compile_definitions(app PRIVATE
   GLMARK2_USE_GLESv2 GLMARK2_USE_EGL USE_EXCEPTIONS
   GLMARK2_COMMIT="${GLMARK2_COMMIT}" GLMARK_VERSION="${GLMARK2_VERSION}")
 target_link_libraries(app PRIVATE glmark2_upstream)
+# The Vivante backend's stream slot count and kick-start invalidations
+# (CONFIG_GLMARK2_GC_STREAM_SLOTS, CONFIG_GLMARK2_GC_KICK_INVALIDATE):
+# compiled only into an image that changes one.
+if(CONFIG_GLMARK2_GC_EXPERIMENT)
+  target_sources(app PRIVATE src/gm_gc_experiment.c)
+endif()
 # The HWPerf drains around one named scene and the switch for the re-ring knob
 # (src/gm_hwperf_scene.h): compiled only into an image that asks for one.
 if(CONFIG_GLMARK2_HWPERF_SCENE_ASKED OR CONFIG_GLMARK2_PVR_WAIT_RERING OR CONFIG_GLMARK2_REATTACH_SAME_KEEPS)

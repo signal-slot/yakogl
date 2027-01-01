@@ -89,6 +89,9 @@ const GC_HEAP_COMMAND: u64 = 0x6000_0000;
 /// slots a two-kick frame made the next frame's first kick wait for this
 /// frame's first, which undid most of the overlap. Four leave room for two kicks a frame.
 const GC_FRAMES: usize = 4;
+/// Room for the slots the test knob [`gc_debug_set_stream_slots`] may ask
+/// for; without `test-knobs` there is no such knob and no such room.
+const GC_FRAMES_MAX: usize = if cfg!(feature = "test-knobs") { 5 } else { GC_FRAMES };
 /// Words in one command stream. Slint's cluster records about 66 K words a
 /// frame (263 draws, 2026-10-01, gc_slint on the Verdin): 64 K split every
 /// frame into two kicks.
@@ -97,7 +100,10 @@ const GC_ARENA_BYTES: usize = 1024 * 1024;
 
 pub(crate) struct GcState {
     pub(super) inited: bool,
-    frames: [GcFrame; GC_FRAMES],
+    frames: [GcFrame; GC_FRAMES_MAX],
+    /// The slots in use, the first of `frames`: [`GC_FRAMES`] unless the
+    /// slot-count knob was set before [`gc_init`].
+    slots: usize,
     /// The frame being recorded.
     cur: usize,
     recording: bool,
@@ -227,7 +233,8 @@ pub(crate) struct GcState {
 impl GcState {
     const ZERO: GcState = GcState {
         inited: false,
-        frames: [GcFrame::ZERO; GC_FRAMES],
+        frames: [GcFrame::ZERO; GC_FRAMES_MAX],
+        slots: GC_FRAMES,
         cur: 0,
         recording: false,
         kick_id: 0,
@@ -3693,6 +3700,99 @@ pub fn emit_frame_start(c: &mut GcCmd, prelude: Option<&[u32]>) {
     emit_context_init(c);
 }
 
+/* ---- the slow-kick experiment (test knobs, issue #1281) ------------------
+ * Two switches for the board session that looks for what holds the slow
+ * phase of glmark2 terrain's first kick (tools/cts/log/
+ * 2027-01-01-mp2-glmark2-4bacbf3c-terrain-kicks): the number of stream slots
+ * and cache invalidations at the start of every kick. Both off by default,
+ * and then no word of a stream changes. */
+
+#[cfg(feature = "test-knobs")]
+static STREAM_SLOTS: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(GC_FRAMES);
+
+/// Use `slots` stream slots in turn, 3 to 5, from the next [`gc_init`] on (a
+/// back end already up keeps its own); 4 is the default. Returns 0, or
+/// -EINVAL for another number, which changes nothing.
+///
+/// 3 leaves every other buffer at its default address (the fourth slot's
+/// memory stays allocated). 5 takes 1.5 MiB more of the pool, which moves
+/// what is allocated later; a pool without that room fails [`gc_init`].
+#[cfg(feature = "test-knobs")]
+#[no_mangle]
+pub extern "C" fn gc_debug_set_stream_slots(slots: u32) -> i32 {
+    if !(3..=GC_FRAMES_MAX as u32).contains(&slots) {
+        return -crate::util::EINVAL;
+    }
+    STREAM_SLOTS.store(slots as usize, core::sync::atomic::Ordering::Relaxed);
+    0
+}
+
+/// What each bit of [`gc_debug_set_kick_invalidate`]'s mask writes, bit 0
+/// first: register and value. Names and bits are rnndb's
+/// (driver/src/vivante/hw/state*.xml.h). Bits 0 to 7 repeat what a kick's
+/// start writes anyway ([`emit_context_init`], the first draw's
+/// [`emit_flushes`]); bits 8 to 11 are not written there otherwise.
+#[cfg(feature = "test-knobs")]
+pub const KICK_INVALIDATE: [(u32, u32); 12] = [
+    (GC_GL_FLUSH_CACHE, GC_FLUSH_DEPTH),
+    (GC_GL_FLUSH_CACHE, GC_FLUSH_COLOR),
+    (GC_GL_FLUSH_CACHE, GC_FLUSH_TEXTURE),
+    (GC_GL_FLUSH_CACHE, GC_FLUSH_TEXTUREVS),
+    (GC_GL_FLUSH_CACHE, GC_FLUSH_SHADER_L1),
+    (GC_TS_FLUSH_CACHE, GC_TS_FLUSH),
+    /* with NTE_DESCRIPTOR_FLUSH before it, as the context init has it */
+    (GC_GL_FLUSH_CACHE, GC_FLUSH_DESCRIPTOR),
+    (GC_VS_ICACHE_INVALIDATE, GC_VS_ICACHE_INVALIDATE_ALL),
+    /* GL_FLUSH_CACHE SHADER_L2 */
+    (GC_GL_FLUSH_CACHE, 0x0000_0040),
+    /* GL_FLUSH_CACHE UNK10 and UNK11: meaning unknown. Mesa writes both
+     * around its BLT engine's work (0xc23, etnaviv_blt.c) and its NN and TP
+     * jobs (etnaviv_ml.c), and so does the PPU flop-reset job. */
+    (GC_GL_FLUSH_CACHE, 0x0000_0400),
+    (GC_GL_FLUSH_CACHE, 0x0000_0800),
+    /* MMUv2_CONFIGURATION MODE_MASK | FLUSH: the MMU's address translations,
+     * as docs/notes/imx8mp-gc-driver-notes.md (M2) gives the word */
+    (0x0000_0184, 0x0000_0018),
+];
+
+#[cfg(feature = "test-knobs")]
+static INVALIDATE_MASK: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// Write the invalidations `mask` names ([`KICK_INVALIDATE`]) at the start of
+/// every kick opened from here on, then hold the front end until the pixel
+/// engine is done with them; 0, the default, writes nothing. Returns 0, or
+/// -EINVAL for a mask with an unknown bit, which changes nothing.
+#[cfg(feature = "test-knobs")]
+#[no_mangle]
+pub extern "C" fn gc_debug_set_kick_invalidate(mask: u32) -> i32 {
+    if mask >> KICK_INVALIDATE.len() != 0 {
+        return -crate::util::EINVAL;
+    }
+    INVALIDATE_MASK.store(mask, core::sync::atomic::Ordering::Relaxed);
+    0
+}
+
+/// The invalidations asked for, one LOAD_STATE each, and one FE to PE stall
+/// behind them: the descriptor and instruction cache writes of the context
+/// init have none before the first draw's state.
+#[cfg(feature = "test-knobs")]
+fn emit_kick_invalidate(c: &mut GcCmd) {
+    let mask = INVALIDATE_MASK.load(core::sync::atomic::Ordering::Relaxed);
+    if mask == 0 {
+        return;
+    }
+    for (i, &(reg, value)) in KICK_INVALIDATE.iter().enumerate() {
+        if mask & 1 << i == 0 {
+            continue;
+        }
+        if value == GC_FLUSH_DESCRIPTOR {
+            c.state(GC_NTE_DESCRIPTOR_FLUSH, 0);
+        }
+        c.state(reg, value);
+    }
+    c.stall(GC_SYNC_FE, GC_SYNC_PE);
+}
+
 /* ---- frames ------------------------------------------------------------- */
 
 fn frame_open(target_gpu: u64, w: u32, h: u32) -> i32 {
@@ -3732,6 +3832,8 @@ fn frame_open(target_gpu: u64, w: u32, h: u32) -> i32 {
         return -1;
     };
     emit_frame_start(&mut f.w, prelude.as_ref().map(|p| &p[..]));
+    #[cfg(feature = "test-knobs")]
+    emit_kick_invalidate(&mut f.w);
     g.recording = true;
     #[cfg(feature = "test-knobs")]
     super::kick_log::opened();
@@ -3843,7 +3945,7 @@ fn frame_submit() -> i32 {
     g.kicks = g.kicks.wrapping_add(1);
     #[cfg(feature = "test-knobs")]
     super::kick_log::submitted(g.cur, &g.frames[g.cur]);
-    g.cur = (g.cur + 1) % GC_FRAMES;
+    g.cur = (g.cur + 1) % g.slots;
     /* a padded 4x resolve went into the temporary: its rectangle reaches
      * the storage now (`emit_resolve`) */
     if let Some(copy) = pad_copy {
@@ -4139,7 +4241,7 @@ pub(super) fn chain_open_kick_on() -> bool {
 /// just closed a frame with [`gc_flush`] remembers it by (mipmap.rs).
 pub(super) fn last_submitted_fence() -> i64 {
     let g = g();
-    g.frames[(g.cur + GC_FRAMES - 1) % GC_FRAMES].fence
+    g.frames[(g.cur + g.slots - 1) % g.slots].fence
 }
 
 pub(super) fn wait_fence(fence: i64) -> i32 {
@@ -4202,7 +4304,13 @@ pub extern "C" fn gc_init() -> i32 {
     /* the state-group skip is on from init, nothing known (a test that
      * compares it with every group written turns it off after this) */
     dedup::set_enabled(true);
-    for f in g.frames.iter_mut().take(GC_FRAMES) {
+    #[cfg(feature = "test-knobs")]
+    {
+        g.slots = STREAM_SLOTS.load(core::sync::atomic::Ordering::Relaxed);
+    }
+    /* never fewer than the default's: with 3 slots the fourth's buffers stay
+     * allocated and unused, so every later allocation keeps its address */
+    for f in g.frames.iter_mut().take(g.slots.max(GC_FRAMES)) {
         if osal::gpu_alloc(GC_HEAP_COMMAND, GC_CMD_WORDS * 4, OSAL_MEM_DATA, &mut f.cmd) != 0
             || osal::gpu_alloc(GC_HEAP_COMMAND, GC_ARENA_BYTES, OSAL_MEM_DATA, &mut f.arena) != 0
         {
@@ -4246,7 +4354,7 @@ pub extern "C" fn gc_shutdown() {
     if !g.inited {
         return;
     }
-    for f in g.frames.iter_mut().take(GC_FRAMES) {
+    for f in g.frames.iter_mut().take(g.slots.max(GC_FRAMES)) {
         osal::gpu_free(&mut f.cmd);
         osal::gpu_free(&mut f.arena);
         if !f.extra.impl_.is_null() {
@@ -5341,7 +5449,7 @@ pub(super) fn finish() -> i32 {
     if frame_submit() != 0 {
         return -1;
     }
-    for i in 0..GC_FRAMES {
+    for i in 0..g().slots {
         let rc = wait_frame(i);
         if rc != 0 {
             return rc;
@@ -5369,7 +5477,7 @@ pub extern "C" fn gc_finishes() -> u32 {
 /// for the GPU + 7.7 ms for the flip, in series.
 pub extern "C" fn gc_finish_previous() -> i32 {
     let g = g();
-    let newest = g.frames[(g.cur + GC_FRAMES - 1) % GC_FRAMES].fence;
+    let newest = g.frames[(g.cur + g.slots - 1) % g.slots].fence;
     let prev = core::mem::replace(&mut g.swap_fence, newest);
 
     if prev <= 0 || fence_completed(prev) {
