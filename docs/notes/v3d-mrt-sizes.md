@@ -38,9 +38,10 @@ tag. Mesa is described in words here, not copied.
   build `report-es2` is off and unequal attachments are
   `GL_FRAMEBUFFER_COMPLETE` (`src/GL_CORE_NOTES.md`, "Colour attachments of
   different sizes"; test `colour_attachments_of_different_sizes_by_version`,
-  `src/gl/draw.rs`). The comment there says each backend "clips to it
-  (PowerVR) or refuses by name (V3D)". So nothing is missing in `src/gl` for
-  the V3D to do this: every size it needs is already in the `GlesDraw`.
+  `src/gl/draw/tests/upstream_sync.rs`). The comment there now says each
+  backend "clips to it (PowerVR, V3D, the GC7000)", the V3D among them. So
+  nothing is missing in `src/gl` for the V3D to do this: every size it needs
+  is already in the `GlesDraw`.
 - The viewport and scissor are in GL window coordinates and are not clamped
   to the intersection by the core; a back end clips (below).
 - The other places that see the sizes are not draws on the V3D:
