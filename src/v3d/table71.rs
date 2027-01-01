@@ -347,7 +347,7 @@ mod rec {
     const DUMMY_BYTES: usize = 64;
     /// How long a job may run (the 4.2 table's `JOB_TIMEOUT_US`).
     const JOB_TIMEOUT_US: i64 = 1_000_000;
-    /// Colour buffers and depth/stencil identities whose history is kept.
+    /// Depth/stencil identities whose history is kept.
     const HISTORY: usize = 64;
     /// The refusal causes logged once per log epoch (the 4.2 table's 32).
     const LOGGED: usize = 32;
@@ -621,9 +621,6 @@ mod rec {
         in_flight: Option<InFlight>,
         kicks: u32,
         waits: u32,
-        /// The colour buffers a job stored, by address: the first `nstored`.
-        stored: [u32; HISTORY],
-        nstored: usize,
         /// What each depth/stencil object ([`DsKeys`] key) holds, depth and
         /// stencil: the first `nds`.
         ds: [(u32, Known71, Known71); HISTORY],
@@ -669,8 +666,6 @@ mod rec {
             in_flight: None,
             kicks: 0,
             waits: 0,
-            stored: [0; HISTORY],
-            nstored: 0,
             ds: [(0, Known71::Untouched, Known71::Untouched); HISTORY],
             nds: 0,
             zs: [ZsBuf71::NONE; ZS_BUFS],
@@ -1040,12 +1035,12 @@ mod rec {
 
     fn history(g: &State, frame: &glue71::Frame71, keys: DsKeys) -> fill71::History {
         let mut h = fill71::History::NEW;
-        let stored = &g.stored[..g.nstored];
-        /* a buffer not in a full list counts as stored: a load of contents
-         * nobody kept is harmless, a load left out loses a picture */
-        let unknown = g.nstored >= HISTORY;
+        /* every colour buffer holds contents, whoever wrote them: a job, an
+         * upload, a copy or a clear of its storage. So a job loads each
+         * target it does not clear whole, as the 4.2 table's does
+         * (src/v3d/backend.rs `Job::ZERO`) */
         for (n, c) in frame.colors[..frame.n].iter().enumerate() {
-            h.colors[n] = unknown || stored.contains(&c.address);
+            h.colors[n] = c.address != 0;
         }
         if let Some(b) = frame.ds {
             /* each plane from its own object's history; a plane the frame
@@ -1072,12 +1067,6 @@ mod rec {
     }
 
     fn record_history(g: &mut State, frame: &glue71::Frame71, keys: DsKeys, after: &fill71::History) {
-        for (n, c) in frame.colors[..frame.n].iter().enumerate() {
-            if after.colors[n] && !g.stored[..g.nstored].contains(&c.address) && g.nstored < HISTORY {
-                g.stored[g.nstored] = c.address;
-                g.nstored += 1;
-            }
-        }
         let Some(b) = frame.ds else { return };
         for (key, depth) in [(keys.z, true), (keys.s, false)] {
             /* a tile-only job leaves a kept buffer's memory as it was */
