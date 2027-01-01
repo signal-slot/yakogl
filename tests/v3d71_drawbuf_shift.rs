@@ -381,8 +381,8 @@ fn check_layout(list: &[Option<u32>]) {
      * program writes RT 0 only (tests/v3d71_case106_mrt3.rs). */
     assert_eq!(job.draws.len(), 1, "{list:?}: the draw alone, no clear quad");
     assert!(!job.draws[0].is_clear, "{list:?}");
-    for n in 0..rts {
-        let cleared = job.clear.color[n] != [0; 4];
+    for (n, color) in job.clear.color[..rts].iter().enumerate() {
+        let cleared = *color != [0; 4];
         assert_eq!(cleared, expected_rt(list, n) != 0, "{list:?}: RT {n}'s TLB clear colour");
     }
     for (n, rt) in job.target.rt.iter().enumerate().skip(rts) {
