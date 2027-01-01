@@ -874,6 +874,11 @@ pub const MATRIX_ARG: &str = "mat_ctor_vec@";
 /// [`MATRIX_OPERAND`] a temporary of no source name.
 pub const MATRIX_SCALAR: &str = "mat_op_to_vec@";
 
+/// The name of a variable of a matrix built-in's body (lower.rs
+/// matrix_builtins.rs): a temporary of GLSL's with no precision qualifier.
+/// No source variable can have it.
+pub const BUILTIN_LOCAL: &str = "builtin@";
+
 /// A slot values cross control flow through, instead of a phi node.
 #[derive(Clone, Copy, Debug)]
 pub struct VarDecl<'a> {
