@@ -41,6 +41,9 @@ pub struct Mock {
     /// a heap that is full. And how many were.
     pub heap: usize,
     pub refused: usize,
+    /// So many kicks from here on are refused, as by a kernel that lost the
+    /// GPU.
+    pub lose: usize,
     /// `m_map_phys`'s windows, which are no memory of their own.
     windows: Vec<(u64, usize)>,
     pub peak: usize,
@@ -58,6 +61,7 @@ pub fn with<R>(f: impl FnOnce(&mut Mock) -> R) -> R {
         live: 0,
         heap: usize::MAX,
         refused: 0,
+        lose: 0,
         windows: Vec::new(),
         peak: 0,
     }))
@@ -146,6 +150,10 @@ unsafe extern "C" fn m_submit(kick: *const c_void, len: usize) -> i64 {
     // SAFETY: a kick of the size checked.
     let k = unsafe { *kick.cast::<OsalMaliJobKick>() };
     with(|m| {
+        if m.lose > 0 {
+            m.lose -= 1;
+            return -5;
+        }
         if let Err(why) = crate::jm_check::check(&k, &m.bufs) {
             eprintln!("mock_g31: kick {} refused: {why}", m.kicks.len() + 1);
             return -22;

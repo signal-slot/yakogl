@@ -297,6 +297,8 @@ pub struct Repeat {
     /// for a draw that [`Repeat::last`] says may have them.
     pub job: JobBytes,
     pub varying_buffers: [[u8; AttributeBuffer::LENGTH]; 3],
+    /// None once a draw begins, until it has recorded such a job: one that
+    /// leaves no pixel, or is refused, records none.
     pub last: Option<LastJob>,
 }
 
