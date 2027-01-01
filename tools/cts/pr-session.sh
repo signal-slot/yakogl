@@ -10,7 +10,7 @@
 #
 #   tools/cts/pr-session.sh <name> --knob off|on [--cap-pages N] [--one-in-flight]
 #                           [--cases 'list'] [--glmark2] [--allow-local] [--dry-run]
-#   tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on|217-bgndC-on|217-bgndD-on|270-abd-on|270-c-on|270-e-on|270-f-on|270-g-on [--allow-local] [--dry-run]
+#   tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on|217-bgndC-on|217-bgndD-on|270-abd-on|270-c-on|270-e-on|270-f-on|270-g-on|270-h-on [--allow-local] [--dry-run]
 #
 # <name>         names the session: results go to the slice
 #                tools/cts/log/<YYYY-MM-DD>-am62p-gltest-<sha8>-pr-<name>/
@@ -71,7 +71,9 @@
 #                expected outcome is a stop that names the kick, judged
 #                `pr-verdict.py --expect stop --arms f`. 270-g-on runs arm
 #                "g" alone (RGBA8 in a scratch slot that other sizes had in
-#                between), judged as 270-e-on is (`--arms g`). --leg, its refusals
+#                between), judged as 270-e-on is (`--arms g`). 270-h-on runs arm
+#                "h" alone (a depth texture and no colour attachment, the depth
+#                read back), judged the same way (`--arms h`). --leg, its refusals
 #                and its exit status are as for the case-217 legs, with case 271.
 # --allow-local  build a HEAD that is not on origin/main (the log says so);
 #                without it the session refuses
@@ -101,7 +103,7 @@ REPO=$(cd "$HERE/../.." && pwd)
 die() { echo "pr-session.sh: $1" >&2; exit "${2:-2}"; }
 usage() {
     echo "usage: tools/cts/pr-session.sh <name> --knob off|on [--cap-pages N] [--one-in-flight] [--cases 'list'] [--glmark2] [--allow-local] [--dry-run]
-       tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on|217-bgndC-on|217-bgndD-on|270-abd-on|270-c-on|270-e-on|270-f-on|270-g-on [--allow-local] [--dry-run]" >&2
+       tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on|217-bgndC-on|217-bgndD-on|270-abd-on|270-c-on|270-e-on|270-f-on|270-g-on|270-h-on [--allow-local] [--dry-run]" >&2
     exit 2
 }
 
@@ -225,7 +227,8 @@ if [ -n "$LEG" ]; then
     270-e-on) LKNOB=on LCASE=271 LARMS=e ;;
     270-f-on) LKNOB=on LCASE=271 LARMS=f LEXP=stop ;;
     270-g-on) LKNOB=on LCASE=271 LARMS=g ;;
-    *) die "--leg takes 217-off, 217-on, 217-control, 217-bgnd0-on, 217-bgndA-on, 217-bgndB-on, 217-bgndC-on, 217-bgndD-on, 270-abd-on, 270-c-on, 270-e-on, 270-f-on or 270-g-on, not '$LEG'" ;;
+    270-h-on) LKNOB=on LCASE=271 LARMS=h ;;
+    *) die "--leg takes 217-off, 217-on, 217-control, 217-bgnd0-on, 217-bgndA-on, 217-bgndB-on, 217-bgndC-on, 217-bgndD-on, 270-abd-on, 270-c-on, 270-e-on, 270-f-on, 270-g-on or 270-h-on, not '$LEG'" ;;
     esac
     LCASE=${LCASE:-217}
     FLEG=$LEG

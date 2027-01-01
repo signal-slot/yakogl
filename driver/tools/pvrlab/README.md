@@ -171,13 +171,15 @@ This case (issue #2) draws case 217's layers on those targets. PowerVR only.
 | `e` | RGBA16UI, 1024x1024, one sample; only when selected | `CONFIG_GL_TEST_FORCEDPR_LAYERS` | 1 |
 | `f` | two RGBA8 attachments, 1024x1024, one sample; only when selected, alone | the same | none: a stop is expected |
 | `g` | RGBA8, 1024x1024, one sample, in a reused scratch slot; only when selected | the same | 1 |
+| `h` | a 16-bit depth texture, 1024x1024, no colour attachment; only when selected | the same | 1 |
 
-Every arm has a depth buffer and depth test LESS. The rectangles are 512x512 at
+Every arm has a depth buffer and depth test LESS. Arm `h` has layers of its own
+(below); in the others the rectangles are 512x512 at
 whole pixels inside the target (x = 173k mod (width - 512), y = 97k mod
 (height - 512)), so arm `c`'s resolved picture is exact. Arm `b`'s colours have
 11 significant bits a channel, each channel in its own power of two, so a lost
 or swapped half shows. The colour is read back whole and compared; a channel may
-differ by 1 (arm `b`: by 1 in the half's last place). The depth is not read back:
+differ by 1 (arm `b`: by 1 in the half's last place). The depth is not read back but in arm `h`:
 a lost depth shows as a wrong winner. The sweep ends at the first step that ran
 out of parameter memory, so arm `d` reaches two partial renders only when
 `CONFIG_GL_TEST_FORCEDPR_LAYERS` is not far below that point (its default is
@@ -198,7 +200,8 @@ arm `c`. With `MODS` and the environment of `tools/cts/pr-configs/README.md`,
 
 `CONFIG_GL_TEST_PRVARIANTS_ARMS` (default `"abcd"`) picks the arms:
 `'-DCONFIG_GL_TEST_PRVARIANTS_ARMS="c"'` runs arm `c` alone, in a fresh boot.
-Arms `e`, `f` and `g` run only when named there; `e` and `f` need an ES 3.0 library.
+Arms `e` to `h` run only when named there; `e` and `f` need an ES 3.0 library, `h`
+depth textures (ES 3.0 or `GL_OES_depth_texture`).
 
 **Arm `e`** checks the partial-render state of an integer target of two dwords.
 Its pixels are four 16-bit integers, each channel in its own quarter of the range
@@ -244,8 +247,41 @@ size. If not, a line names the step, the sweep is left out and the verdict is
 not report which slot a kick used: that step 3 reuses one follows from
 `pr_scratch_for`, not from a printed line. The picture is case 217's.
 
-`tools/cts/pr-session.sh <name> --leg 270-e-on`, `--leg 270-f-on` and `--leg 270-g-on`
-build, run and judge the three arms, each in a boot of its own.
+**Arm `h`** runs a frame that stores no colour out of parameter memory: the kind of
+frame that draws a shadow map. Its kick has no scratch and no partial-render
+state of its own, and the driver queues a byte copy of its 3D command as the 3D_PR.
+What has to survive is the depth. The target is a grid of 8x8 cells of 128x128, and
+one frame draws, in this order, all at depth test LESS:
+
+1. the opening: a quad on every cell, at the cell's own depth, but far behind on a
+   late cell;
+2. the sweep's 512x512 layers, behind every cell's own depth and in front of the late
+   cells' opening, above the bottom row of cells only;
+3. the closing: a quad on every late cell, at the cell's own depth.
+
+Memory runs out in step 2, so the opening comes before the partial render and the
+closing after it. Every cell ends at its own depth, and each region names the side
+that was lost:
+
+| region | nearest | if that side is lost |
+|---|---|---|
+| early: half the cells above the bottom row | the opening | a layer or the clear |
+| early only: the bottom row | the opening, which alone covers it | the clear |
+| late: the other half | the closing | a layer or the far opening |
+
+Every frame would leave the same picture, so a frame that only clears the texture to
+depth 0 runs before each: a tile that is not stored reads 0, which no cell has.
+
+A frame of its own then samples the depth texture, texel for texel, into an RGBA8
+target (the depth's high byte in red, the low byte in green), which is read back whole
+and compared, within 16 counts of 65535; two cells' depths are at least 256 apart. The
+same read-back runs once before the sweep, on a frame with no layers: if that is wrong
+already, the verdict is `FAIL depth` with 0 steps and the partial render is not the
+cause. The picture would also be right without a partial render, so `PASS` needs the
+count, as in the other arms.
+
+`tools/cts/pr-session.sh <name> --leg 270-e-on`, `--leg 270-f-on`, `--leg 270-g-on` and
+`--leg 270-h-on` build, run and judge the four arms, each in a boot of its own.
 
 **Arm `c` and GPU memory.** At 1024x1024 the arm needs about 57 MiB: 4 for the
 colour, 16 each for the sample store, the depth and the scratch, 4 for the
@@ -258,8 +294,10 @@ whole boot, so after `a` and `b` even that may not fit.
 
 **The printed lines.** An arm first draws one layer, to see whether a kick into
 its target gets partial-render state; without it the frame that runs out of memory
-could only stop the driver, so the sweep is left out and the next arm runs. Then
-one line a step (outcomes as case 217's), up to one mismatch line, and the arm's
+could only stop the driver, so the sweep is left out and the next arm runs. (Arm
+`h` has no such state to ask for and reads its depth back instead.) Then
+one line a step (outcomes as case 217's), up to one mismatch line (arm `h`: a count
+for each read-back, and a second line when it is not 0), and the arm's
 verdict line; after the arms, the total:
 
 ```
@@ -271,6 +309,8 @@ gl_test: prvariants: arm A: D of T pixels differ; first at (x,y) from the bottom
 gl_test: prvariants: arm b: D of T pixels differ (dword 0, RG: E; dword 1, BA: F); first at (x,y) from the bottom left: got 0x........ 0x........ want 0x........ 0x........
 gl_test: prvariants: arm e: (as arm b)
 gl_test: prvariants: arm f: attachment I: D of T pixels differ; first at (x,y) from the bottom left: got 0x........ want 0x........
+gl_test: prvariants: arm h: <before|after> the sweep: D of T pixels differ in depth: early E, early only O, late L
+gl_test: prvariants: arm h: <before|after> the sweep: the wrong pixels hold: the clear C, a filler layer F, a late cell's opening P, the frame before (0) B, not drawn by the read-back U, other X; first at (x,y) from the bottom left: got V want W (of 65535), word 0x........
 gl_test: prvariants: arm A (<target>): <verdict>: N layers (S steps): requests R (served V, refused F), notices O, stop C, partial renders P (want W or more), GPU recoveries H
 gl_test: prvariants: arm A (<target>): NOT SUPPORTED: <reason>
 gl_test: prvariants: arm A (<target>): not run: <reason>
@@ -278,7 +318,7 @@ gl_test: prvariants: P of S selected arms passed (arms "abcd")
 ```
 
 The numbers mean what they mean in case 217's line, counted for this arm alone
-(from after its one-layer kicks); `partial renders` is taken before the
+(from after its kicks before the sweep); `partial renders` is taken before the
 read-back. Arm `b`'s words are the pixel's two dwords, a half in each 16 bits, R
 and B in the low ones; arm `e`'s are the same with a 16-bit integer in each half.
 `<verdict>` is the first that applies (arm `f`: the table above):
@@ -289,18 +329,19 @@ and B in the low ones; arm `e`'s are the same with a 16-bit integer in each half
 | `FAIL GL error` | setup, a draw or the read-back failed (the error is on its own line) |
 | `NOT EXERCISED`, 0 steps | the kick got no partial-render state (arm `g`: one of the kicks before the sweep) |
 | `FAIL pixels` | the picture differs |
+| `FAIL depth` | arm `h`: the depth differs; with 0 steps, already before the sweep |
 | `NOT EXERCISED` | fewer partial renders than the arm wants |
 | `PASS` | none of the above |
 
-`NOT SUPPORTED` (an ES 2.0 library, `GL_MAX_SAMPLES` below 4, or a program of arm
-`e` or `f` that does not link) is not a pass. The
+`NOT SUPPORTED` (an ES 2.0 library, for arm `h` one without `GL_OES_depth_texture`,
+`GL_MAX_SAMPLES` below 4, or a program of arm `e`, `f` or `h` that does not link) is not a pass. The
 arms after a stop, a timeout or a recovery are named `not run`; so is an arm that
 would start more than 80 s into the case, because the image feeds the board's
 watchdog for 150 s only. The case returns success only when every selected arm
 passed. With the partial-render knob off the first arm ends in `FAIL stopped`,
 by design, so it is **not in the default list**.
 
-`tools/cts/forcedpr-expected.py --arm a|b|c|d|e [--layers N] [--size S]` computes
+`tools/cts/forcedpr-expected.py --arm a|b|c|d|e|g|h [--layers N] [--size S]` computes
 an arm's expected image on the host.
 
 ## Case 220 (`lodtime`): a 1:1 quad, LINEAR against LINEAR_MIPMAP_LINEAR

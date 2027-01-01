@@ -65,6 +65,13 @@ arm() { # letter sha256 [option...]
 	expect "arm $a $* edges" "$out" "exact coverage"
 	expect "arm $a $* depth" "$out" "16-bit order kept"
 }
+# arm h's two reports run beside the other arms; they are read below
+hd=$(mktemp -d) || exit 1
+declare -a hpid
+for n in 1 1220; do
+	run --arm h --layers "$n" --dump "$hd/$n.bin" > "$hd/$n.txt" &
+	hpid[n]=$!
+done
 arm a 29dd3c267e5c1de48c2e5428b56f4f470134cbc3730c43dc119ecdcd91f66589
 arm b 6cb3b4878fa5673c34ccdc81e93f73ad3795f3f6d36c33261e25e9dbf778d7cd
 arm c 8a0aee698cbd38f3c83f576b7612d37374c74da63bf67f299efa0bf724794ccf # case 217's picture
@@ -78,7 +85,20 @@ px=$(mktemp) || exit 1
 run --arm e --layers 1 --dump "$px" > /dev/null || fail "arm e --dump exited non-zero"
 expect "arm e layer 0" "$(od -An -tx2 --endian=little -N8 "$px")" "03f1 47d3 8bbb cfa3"
 expect "arm e clear" "$(tail -c 8 "$px" | od -An -tx2 --endian=little)" "0123 4567 89ab cdef"
-rm -f "$px"
+# arm h: a depth texture. The same picture at every layer count; each side of
+# the partial render changes the whole of its regions and nothing else
+for n in 1 1220; do
+	wait "${hpid[n]}" || fail "arm h, $n layers: report exited non-zero"
+	out=$(cat "$hd/$n.txt")
+	expect "arm h, $n layers: sha" "$out" "sha256 fd2111cb58658c3e065a82e6d2e043cc3e2b117eff04d0dd69472ca3db69b9ea"
+	expect "arm h, $n layers: regions" "$out" "regions: early 458752, early only 131072, late 458752"
+	expect "arm h, $n layers: opening" "$out" "without the opening: early 458752, early only 131072, late 0 pixels change: as wanted"
+	expect "arm h, $n layers: closing" "$out" "without the closing: early 0, early only 0, late 458752 pixels change: as wanted"
+done
+# by hand: cell 0 is 4096 deep (0x1000: R 0x10, G 0), cell 63 4096 + 63 * 256 (0x4f00)
+expect "arm h first pixel" "$(od -An -tx1 -N4 "$hd/1220.bin")" "10 00 ff ff"
+expect "arm h last pixel" "$(tail -c 4 "$hd/1220.bin" | od -An -tx1)" "4f 00 ff ff"
+rm -rf "$px" "$hd"
 
 # explain: a FAIL line's pair
 e=$(run --layers 4 --explain "FAIL (600,600): got 0x89277b00 want 0xff89277b")

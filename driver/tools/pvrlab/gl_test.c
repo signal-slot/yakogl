@@ -600,8 +600,10 @@
  *               line; CONFIG_GL_TEST_PRVARIANTS_ARMS picks the arms. Only when
  *               picked: (e) RGBA16UI 1024x1024, and (f) two RGBA8 attachments,
  *               a frame without partial-render state, which is expected to
- *               stop the driver and runs alone, and (g) RGBA8 1024x1024 in a
- *               scratch slot that other sizes had in between. Needs what
+ *               stop the driver and runs alone, (g) RGBA8 1024x1024 in a
+ *               scratch slot that other sizes had in between, and (h) a
+ *               1024x1024 depth texture with no colour attachment, whose
+ *               depth is sampled and read back. Needs what
  *               case 217 needs, and CONFIG_YAKOGL_MSAA_FBO for (c). Not in the
  *               set; by number (README.md, "Case 271")
  * 217 forcedpr  a forced partial render read back whole (PowerVR, #3):
@@ -28696,8 +28698,9 @@ static int case_fetchgang(void)
  *   f  two RGBA8 attachments, 1024x1024, one sample: a frame the back end
  *      makes no partial-render state for
  *   g  RGBA8, 1024x1024, one sample, in a scratch slot that was reused
+ *   h  a 16-bit depth texture, 1024x1024, and no colour attachment
  *
- * Arms e, f and g are not in the default selection. The programs of e and f are
+ * Arms e to h are not in the default selection. The programs of e and f are
  * in gl_test_prvariants.inc and need an ES 3.0 library.
  *
  * Layer k is a 512x512 rectangle at x = 173k mod (width - 512), y = 97k mod
@@ -28738,12 +28741,21 @@ static int case_fetchgang(void)
  * must have got a scratch of its size, else the arm is NOT EXERCISED and a line
  * names the step.
  *
+ * Arm h stores no colour. Its kick has no scratch to ask for, so the first frame
+ * asks another question: with no filler layer, is the depth read back right? If
+ * not, the sweep is left out (FAIL depth, 0 steps) and the partial render is not
+ * to blame. The layers are its own (gl_test_prvariants.inc, with the three
+ * regions): what is nearest is drawn before the sweep's layers in one region
+ * and after them in another, so a depth lost on either side of the partial
+ * render shows, and the log says in which. The picture is the same without a
+ * partial render; the count tells them apart, as in the other arms.
+ *
  * PASS: the picture equal, at least one partial render (arm d: two), no stop,
  * fence timeout, GPU recovery or GL error. A stop, a timeout or a recovery ends
  * the case, which then names the arms it did not run; so does PRV_BUDGET_MS, as
  * the board's watchdog is fed for a bounded time only. The case passes when
  * every arm of CONFIG_GL_TEST_PRVARIANTS_ARMS passed. The depth is not read
- * back: a lost depth shows as a wrong winner. tools/cts/forcedpr-expected.py
+ * back but in arm h: a lost depth shows as a wrong winner. tools/cts/forcedpr-expected.py
  * --arm computes each expected image on the host. Not in the set; by number
  * (README.md, "Case 271").
  * ------------------------------------------------------------------------- */
@@ -28753,7 +28765,7 @@ static int case_fetchgang(void)
 #ifndef CONFIG_GL_TEST_PRVARIANTS_MSAA_SIZE
 #define CONFIG_GL_TEST_PRVARIANTS_MSAA_SIZE 1024
 #endif
-#define PRV_ARMS      7u
+#define PRV_ARMS      8u
 /* No arm starts later than this into the case: with one 20 s fence wait and the
  * sample's 20 s hold after it, the run ends inside the 150 s the AM62P image
  * feeds its watchdog for (CONFIG_YAKOGL_AM62P_WDT_SECONDS). */
@@ -28766,6 +28778,7 @@ enum prv_kind {
 	PRV_RGBA16UI,
 	PRV_TWO_RGBA8, /* two attachments: no partial-render state (arm f) */
 	PRV_REUSED_RGBA8, /* PRV_RGBA8 in a reused scratch slot (arm g) */
+	PRV_DEPTH_ONLY,   /* a depth texture, no colour (arm h) */
 };
 
 struct prv_arm {
@@ -28970,6 +28983,12 @@ static const char *prv_unsupported(const struct prv_arm *a)
 		return "an ES 2.0 library has no GL_RGBA16UI render target";
 	if (a->kind == PRV_TWO_RGBA8 && es2)
 		return "an ES 2.0 library has no glDrawBuffers";
+	if (a->kind == PRV_DEPTH_ONLY && es2) {
+		const char *ext = (const char *)glGetString(GL_EXTENSIONS);
+
+		if (!ext || !strstr(ext, "GL_OES_depth_texture"))
+			return "an ES 2.0 library without GL_OES_depth_texture";
+	}
 	if (a->samples == 1u)
 		return NULL;
 	if (es2)
@@ -29000,7 +29019,21 @@ static void prv_clear(const struct prv_arm *a)
 		glClear(GL_DEPTH_BUFFER_BIT);
 		return;
 	}
+	if (a->kind == PRV_DEPTH_ONLY) {
+		prv_depth_clear(); /* a kick of its own first */
+		return;
+	}
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+}
+
+/* What a sweep step draws: the first n layers (arm h: between its opening and
+ * its closing) */
+static void prv_draw(const struct prv_arm *a, uint32_t n)
+{
+	if (a->kind == PRV_DEPTH_ONLY)
+		prv_depth_draw(n, FPR_P);
+	else
+		glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(n * 6u));
 }
 
 /* Arm f's verdict. Running out of memory without a stop is COMPLETED; a sweep
@@ -29024,26 +29057,31 @@ static enum prv_result prv_run_arm(const struct prv_arm *a, GLuint prog)
 {
 	static const GLenum both[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
 	const bool two = a->kind == PRV_TWO_RGBA8, reused = a->kind == PRV_REUSED_RGBA8;
+	const bool zonly = a->kind == PRV_DEPTH_ONLY;
 	GLuint tex2 = 0, own = 0;
 	GLuint tex = 0, rb[2] = { 0, 0 }, fbo[2] = { 0, 0 }, vbo = 0;
 	uint32_t c0[9], c[9], cs[9], n = a->start, steps = 0;
 	const uint32_t tmo0 = pvr_backend_wait_timeouts(), hwr0 = pvr_render_hwr_recoveries();
 	const char *why = prv_unsupported(a), *verdict;
 	bool timed_out = false, gl_ok, equal = false, state = true, asked = false;
+	bool readable = true; /* arm h: the depth reads back right before the sweep */
 
 	if (why) {
 		pr_info("gl_test: prvariants: arm %c (%s): NOT SUPPORTED: %s\n", a->id, a->what, why);
 		return PRV_NOT_PASS;
 	}
-	if (a->kind == PRV_RGBA16UI || two) {
-		own = two ? prv_two_program() : prv_uint_program();
+	if (a->kind == PRV_RGBA16UI || two || zonly) {
+		own = two ? prv_two_program() : zonly ? prv_depth_program() : prv_uint_program();
 		if (!own) {
 			pr_info("gl_test: prvariants: arm %c (%s): NOT SUPPORTED: its program did not link\n", a->id, a->what);
 			return PRV_NOT_PASS;
 		}
-		prog = own;
+		if (!zonly) /* arm h's is the read-back's */
+			prog = own;
 	}
-	for (uint32_t k = 0; k < FPR_P; k++) {
+	if (zonly)
+		prv_depth_vertices(fwl_vtx, FPR_P);
+	for (uint32_t k = 0; !zonly && k < FPR_P; k++) {
 		const uint32_t rgba = fpr_rgba(k);
 		float col[4] = { (float)(rgba & 255u) / 255.0f, (float)((rgba >> 8) & 255u) / 255.0f,
 				 (float)((rgba >> 16) & 255u) / 255.0f, 1.0f };
@@ -29082,6 +29120,10 @@ static enum prv_result prv_run_arm(const struct prv_arm *a, GLuint prog)
 		glBindTexture(GL_TEXTURE_2D, tex2);
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, (GLsizei)a->w, (GLsizei)a->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
 	}
+	if (zonly) {
+		tex2 = prv_depth_texture(a->w, a->h);
+		glBindTexture(GL_TEXTURE_2D, 0);
+	}
 	glGenFramebuffers(2, fbo);
 	glGenRenderbuffers(2, rb);
 	glBindFramebuffer(GL_FRAMEBUFFER, fbo[1]);
@@ -29096,7 +29138,7 @@ static enum prv_result prv_run_arm(const struct prv_arm *a, GLuint prog)
 		glRenderbufferStorageMultisample(GL_RENDERBUFFER, (GLsizei)a->samples, GL_RGBA8, (GLsizei)a->w,
 						 (GLsizei)a->h);
 		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb[1]);
-	} else {
+	} else if (!zonly) {
 		glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, (GLsizei)a->w, (GLsizei)a->h);
 		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
 	}
@@ -29104,10 +29146,13 @@ static enum prv_result prv_run_arm(const struct prv_arm *a, GLuint prog)
 		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, tex2, 0);
 		glDrawBuffers(2, both);
 	}
-	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb[0]);
+	if (zonly)
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, tex2, 0);
+	else
+		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb[0]);
 	gl_ok = gl_ok && glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
 	glViewport(0, 0, (GLsizei)a->w, (GLsizei)a->h);
-	vbo = upload_vbo(fwl_vtx, FPR_P * 6u * sizeof(fwl_vtx[0]));
+	vbo = upload_vbo(fwl_vtx, (zonly ? PRV_DEPTH_QUADS(FPR_P) : FPR_P) * 6u * sizeof(fwl_vtx[0]));
 	glUseProgram(prog);
 	cuv_attribs();
 	glEnable(GL_DEPTH_TEST);
@@ -29127,15 +29172,27 @@ static enum prv_result prv_run_arm(const struct prv_arm *a, GLuint prog)
 	glClearDepthf(1.0f);
 	gl_ok = check_gl_error("prvariants setup") && gl_ok;
 	if (gl_ok) {
-		/* one layer: does a kick into this target get partial-render state? Its glFinish also
+		/* one layer (arm h: none, its opening and closing alone): does a kick into this
+		 * target get partial-render state? Its glFinish also
 		 * takes what the firmware still had to say about the arm before. */
 		prv_clear(a);
-		glDrawArrays(GL_TRIANGLES, 0, 6);
+		prv_draw(a, zonly ? 0u : 1u);
 		glFinish();
 		gl_ok = check_gl_error("prvariants first layer");
 		/* arm f's kick has none by design, and goes on */
 		if (reused) {
 			state = prv_reuse_slot(fbo[0], a->w, a->h, tmo0, hwr0, &gl_ok); /* it names the step */
+		} else if (zonly) {
+			/* no scratch to ask for; after a stop or a timeout nothing is worth reading */
+			if (prv_reuse_sound(tmo0, hwr0, gl_ok)) {
+				readable = prv_depth_compare(fbo[1], own, tex2, fpr_px, "before the sweep");
+				gl_ok = check_gl_error("prvariants arm h, the first read-back");
+				glBindFramebuffer(GL_FRAMEBUFFER, fbo[0]);
+				glBindBuffer(GL_ARRAY_BUFFER, vbo);
+				glUseProgram(prog);
+				cuv_attribs();
+				glEnable(GL_DEPTH_TEST);
+			}
 		} else if (pvr_render_partial_render && !two) {
 			struct pvr_backend_pr_scratch s;
 
@@ -29146,10 +29203,10 @@ static enum prv_result prv_run_arm(const struct prv_arm *a, GLuint prog)
 	pvr_render_fl_counters(c0);
 	memcpy(c, c0, sizeof(c));
 	timed_out = pvr_backend_wait_timeouts() != tmo0;
-	while (gl_ok && state && c[7] == 0 && !timed_out && pvr_render_hwr_recoveries() == hwr0) {
+	while (gl_ok && state && readable && c[7] == 0 && !timed_out && pvr_render_hwr_recoveries() == hwr0) {
 		memcpy(cs, c, sizeof(cs));
 		prv_clear(a);
-		glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(n * 6u));
+		prv_draw(a, n);
 		glFinish();
 		steps++;
 		pvr_render_fl_counters(c);
@@ -29174,7 +29231,7 @@ static enum prv_result prv_run_arm(const struct prv_arm *a, GLuint prog)
 					  GL_COLOR_BUFFER_BIT, GL_NEAREST);
 			glBindFramebuffer(GL_FRAMEBUFFER, fbo[1]);
 		}
-		equal = prv_compare(a, n);
+		equal = zonly ? prv_depth_compare(fbo[1], own, tex2, fpr_px, "after the sweep") : prv_compare(a, n);
 		gl_ok = check_gl_error("prvariants read-back");
 		/* the resolve and the read-back wait too */
 		timed_out = pvr_backend_wait_timeouts() != tmo0;
@@ -29187,7 +29244,8 @@ static enum prv_result prv_run_arm(const struct prv_arm *a, GLuint prog)
 	const bool ended = c[7] != 0 || timed_out || hwr;
 
 	verdict = c[7] != 0 ? "FAIL stopped" : timed_out ? "FAIL fence timeout" : hwr ? "FAIL GPU recovery" :
-		  !gl_ok ? "FAIL GL error" : !state ? "NOT EXERCISED" : !equal ? "FAIL pixels" :
+		  !gl_ok ? "FAIL GL error" : !state ? "NOT EXERCISED" :
+		  !equal ? (zonly ? "FAIL depth" : "FAIL pixels") :
 		  c[8] - c0[8] < a->want ? "NOT EXERCISED" : "PASS";
 	if (two)
 		verdict = prv_two_verdict(c[7] != 0, timed_out, hwr != 0, gl_ok, asked, equal);
@@ -29229,6 +29287,7 @@ static int case_prvariants(void)
 		{ 'e', "RGBA16UI 1024x1024 x1", FPR_SIZE, FPR_SIZE, 1, 2, start, 1, PRV_RGBA16UI },
 		{ 'f', "two RGBA8 1024x1024 x1", FPR_SIZE, FPR_SIZE, 1, 2, start, 0, PRV_TWO_RGBA8 },
 		{ 'g', "RGBA8 1024x1024 x1, reused slot", FPR_SIZE, FPR_SIZE, 1, 1, start, 1, PRV_REUSED_RGBA8 },
+		{ 'h', "depth only 1024x1024 x1", FPR_SIZE, FPR_SIZE, 1, 1, start, 1, PRV_DEPTH_ONLY },
 	};
 	const char *sel = CONFIG_GL_TEST_PRVARIANTS_ARMS;
 	const uint32_t t0 = now_ms();
@@ -29240,7 +29299,7 @@ static int case_prvariants(void)
 		return -1;
 	for (const char *p = sel; *p; p++)
 		if (*p < 'a' || *p >= 'a' + (char)PRV_ARMS) {
-			pr_err("gl_test: prvariants: CONFIG_GL_TEST_PRVARIANTS_ARMS \"%s\": '%c' is no arm (a to g)\n", sel, *p);
+			pr_err("gl_test: prvariants: CONFIG_GL_TEST_PRVARIANTS_ARMS \"%s\": '%c' is no arm (a to h)\n", sel, *p);
 			return -1;
 		}
 	if (strchr(sel, 'f') && strcmp(sel, "f") != 0) {
