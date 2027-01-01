@@ -772,14 +772,145 @@ mod es3 {
         assert!(block_is(program, OLD));
         assert!(is_live(kept));
 
-        /* glBindBufferBase replaces the point after its glBindBuffer; the
-         * storage goes with the next bind or delete */
         // SAFETY: a plain GL call.
         unsafe { glBindBufferBase(GL_UNIFORM_BUFFER, 0, new) };
-        assert!(block_is(program, NEW));
-        bind(GL_ARRAY_BUFFER, 0);
         assert!(!is_live(kept), "the last holder let go");
         assert!(block_is(program, NEW));
+        assert_eq!(error(), GL_NO_ERROR);
+    }
+
+    /// A deleted buffer on uniform point 0 of the current context, which is
+    /// the only holder: its name and its storage.
+    fn only_on_a_point(a: &Ctx, b: &Ctx) -> (GLuint, u64) {
+        a.current();
+        let old = buffer(&OLD);
+        b.current();
+        // SAFETY: a plain GL call.
+        unsafe { glBindBufferBase(GL_UNIFORM_BUFFER, 0, old) };
+        bind(GL_UNIFORM_BUFFER, 0);
+        a.current();
+        let kept = storage(a, old);
+        delete(old);
+        b.current();
+        assert!(is_live(kept));
+        (old, kept)
+    }
+
+    /// The call that replaces a point frees what only that point held, with
+    /// no bind or delete after it.
+    #[test]
+    fn replacing_the_last_uniform_point_frees_a_deleted_buffer_at_once() {
+        let _rig = rig();
+        let a = Ctx::new(GROUP_NONE);
+        let b = Ctx::new(a.group());
+        let other = buffer(&[OLD, NEW]);
+        let replace: [(&str, &dyn Fn(GLuint)); 4] = [
+            // SAFETY: plain GL calls, here and below.
+            ("Base", &|_| unsafe { glBindBufferBase(GL_UNIFORM_BUFFER, 0, other) }),
+            ("Range", &|_| unsafe { glBindBufferRange(GL_UNIFORM_BUFFER, 0, other, 0, 16) }),
+            ("Base of 0", &|_| unsafe { glBindBufferBase(GL_UNIFORM_BUFFER, 0, 0) }),
+            /* the deleted name is a new buffer: the deleted one moves first */
+            ("its name again", &|old| unsafe { glBindBufferBase(GL_UNIFORM_BUFFER, 0, old) }),
+        ];
+        for (what, call) in replace {
+            let (old, kept) = only_on_a_point(&a, &b);
+            call(old);
+            assert!(!is_live(kept), "{what}");
+            bind(GL_UNIFORM_BUFFER, 0);
+            assert_eq!(error(), GL_NO_ERROR, "{what}");
+        }
+    }
+
+    /// Two points of one context: the buffer goes with the second.
+    #[test]
+    fn a_deleted_buffer_stays_while_another_uniform_point_has_it() {
+        let _rig = rig();
+        let a = Ctx::new(GROUP_NONE);
+        let other = buffer(&NEW);
+        let b = Ctx::new(a.group());
+        a.current();
+        let old = buffer(&OLD);
+        b.current();
+        // SAFETY: plain GL calls.
+        unsafe {
+            glBindBufferBase(GL_UNIFORM_BUFFER, 0, old);
+            glBindBufferBase(GL_UNIFORM_BUFFER, 1, old);
+        }
+        bind(GL_UNIFORM_BUFFER, 0);
+        a.current();
+        let kept = storage(&a, old);
+        delete(old);
+        b.current();
+        // SAFETY: a plain GL call.
+        unsafe { glBindBufferBase(GL_UNIFORM_BUFFER, 0, other) };
+        assert!(is_live(kept), "point 1 holds it");
+        // SAFETY: as above.
+        unsafe { glBindBufferRange(GL_UNIFORM_BUFFER, 1, other, 0, 16) };
+        assert!(!is_live(kept));
+        assert_eq!(error(), GL_NO_ERROR);
+    }
+
+    /// A vertex array of the context that replaces its point, or of the one
+    /// that deleted the buffer, goes on holding it.
+    #[test]
+    fn a_deleted_buffer_stays_in_a_vertex_array_when_its_uniform_point_goes() {
+        let _rig = rig();
+        let a = Ctx::new(GROUP_NONE);
+        let other = buffer(&NEW);
+        let b = Ctx::new(a.group());
+        for (what, arrayed_in) in [("the same context", &b), ("another context", &a)] {
+            a.current();
+            let old = buffer(&OLD);
+            arrayed_in.current();
+            let v = gen_array();
+            bind_array(v);
+            attach(old);
+            bind_array(0);
+            b.current();
+            // SAFETY: a plain GL call.
+            unsafe { glBindBufferBase(GL_UNIFORM_BUFFER, 0, old) };
+            bind(GL_UNIFORM_BUFFER, 0);
+            a.current();
+            let kept = storage(&a, old);
+            delete(old);
+            b.current();
+            // SAFETY: a plain GL call.
+            unsafe { glBindBufferBase(GL_UNIFORM_BUFFER, 0, other) };
+            assert!(is_live(kept), "{what}: the array holds it");
+            arrayed_in.current();
+            // SAFETY: one name.
+            unsafe { glDeleteVertexArraysOES(1, &v) };
+            assert!(!is_live(kept), "{what}");
+            assert_eq!(error(), GL_NO_ERROR, "{what}");
+        }
+    }
+
+    /// A new range of the buffer a point already has frees nothing, whether
+    /// the buffer has its name or another point of another context holds it.
+    #[test]
+    fn a_range_change_on_the_same_buffer_frees_nothing() {
+        let _rig = rig();
+        let a = Ctx::new(GROUP_NONE);
+        let program = program_with(VS, FS, |_| ());
+        let b = Ctx::new(a.group());
+        let old = buffer(&[OLD, NEW]);
+        let kept = storage(&b, old);
+        // SAFETY: plain GL calls.
+        unsafe {
+            glBindBufferRange(GL_UNIFORM_BUFFER, 0, old, 0, 32);
+            glBindBufferRange(GL_UNIFORM_BUFFER, 0, old, 0, 16);
+        }
+        assert!(is_live(kept) && is_buffer(old));
+        assert_eq!(point(GL_UNIFORM_BUFFER_BINDING, 0), old);
+        assert!(block_is(program, OLD));
+
+        a.current();
+        // SAFETY: a plain GL call.
+        unsafe { glBindBufferBase(GL_UNIFORM_BUFFER, 0, old) };
+        delete(old);
+        b.current();
+        assert!(is_live(kept), "the point of the other context holds it");
+        assert!(block_is(program, OLD));
         assert_eq!(error(), GL_NO_ERROR);
     }
 
