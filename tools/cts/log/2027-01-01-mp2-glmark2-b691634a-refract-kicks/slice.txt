@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-mp2-glmark2-b691634a-refract-kicks: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=b691634ad5915252486e02a913bda4f9c8443a15
+date=2027-01-01
+result=cases
+value=ms
+variant=kick-log
+scope=refract with the bunny, the cat and the cube, 48 frames each, on the STM32MP257F-DK (HDMI connected, 800x600 window scanned in place): the per-kick log on with signal set SH0 (two boots), SH1, MMU and FE (one boot each), and one boot of the same build with the log off; the glmark2-kick lines of every frame are in console-<set>.txt; README.md has the build, the verdict lines and the readings
