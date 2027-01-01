@@ -4027,6 +4027,27 @@ fn wait_kick_finds_the_fence_across_the_wrap_of_the_kick_ids() {
     assert_eq!(pvr_backend_finish(), 0);
 }
 
+/// The driver counts kicks in 32 bits and leaves 0 out: what names a kick to
+/// it, a kick's `geom_after` and the OSAL's tag of a free, is its own number.
+#[test]
+fn a_kick_is_named_to_the_driver_by_its_own_number_across_the_wrap() {
+    const WRAP: i64 = 1 << 32;
+    for (fence, named) in [(7, 7), (WRAP - 1, u32::MAX), (WRAP, 1), (WRAP + 1, 2), (2 * WRAP - 1, 1)] {
+        let rig = Rig::new();
+        with_platform(|p| {
+            p.hold_completion = true;
+            (p.fence, p.completed_to) = (fence, fence - 1);
+        });
+        assert_eq!(draw(&rig.draw(3)), 0);
+        rig.b().geom_after = fence; /* a vertex shader samples what it renders */
+        assert_eq!(pvr_backend_free_fence(u32::MAX), 1, "a free waits for the open frame, kick 1");
+        assert_eq!(pvr_backend_flush(), 0);
+        assert_eq!(rig.kicks()[0].0.frag.geom_after, named, "fence {fence:#x}");
+        assert_eq!(pvr_backend_free_fence(u32::MAX), u32::MAX, "no frame open");
+        assert_eq!(pvr_backend_finish(), 0);
+    }
+}
+
 /// Three frames of one draw each, a swap's wait after each flush, kicks
 /// completing only when waited for: the fences the swaps waited for, the
 /// kicks (descriptor bytes and VDM words) and the backend's wait counter.

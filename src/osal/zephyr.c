@@ -271,7 +271,8 @@ struct z_pending {
 #include "pending_frees.h"
 
 static struct pf_queue s_pending;
-static uint32_t s_last_submitted;
+static uint32_t s_last_submitted; /* the driver's fence, which wraps (fence32.h) */
+static int64_t s_last_number;     /* the same kick's number, the OSAL's fence */
 
 static void kt_completed(uint32_t done);
 
@@ -411,13 +412,8 @@ static void report_pending_now(const char *when)
 	char oldest[16] = "none";
 	char reclaim[96] = "reclaim off";
 
-	if (s_pending.n) {
-		uint32_t o = s_pending.e[0].fence;
-
-		for (unsigned int i = 1; i < s_pending.n; i++)
-			o = MIN(o, s_pending.e[i].fence);
-		snprintk(oldest, sizeof(oldest), "%u", o);
-	}
+	if (s_pending.n)
+		snprintk(oldest, sizeof(oldest), "%u", pf_oldest(&s_pending));
 	if (PVR_POOL_RECLAIM)
 		snprintk(reclaim, sizeof(reclaim),
 			 "reclaim on: %u refusals, %u served without a wait, %u after a wait, %u refused",
@@ -464,7 +460,9 @@ static int wait_pending(uint32_t fence, uint32_t *completed)
 		return 1;
 	if (rc)
 		return rc;
-	done = MAX(pvr_render_completed(), fence);
+	done = pvr_render_completed();
+	if (!fence32_at_or_before(fence, done))
+		done = fence;
 	kt_completed(done);
 	*completed = done;
 	return 0;
@@ -475,7 +473,7 @@ static int wait_pending(uint32_t fence, uint32_t *completed)
 static bool held_for_submitted(void)
 {
 	for (unsigned int i = 0; i < s_pending.n; i++)
-		if (s_pending.e[i].fence <= s_last_submitted)
+		if (fence32_at_or_before(s_pending.e[i].fence, s_last_submitted))
 			return true;
 	return false;
 }
@@ -552,14 +550,14 @@ static int z_gpu_free(struct osal_gpu_mem *mem)
 		 * anything is recorded. With it: that kick only while a frame is
 		 * open, else the last one submitted (pvr_backend_free_fence). */
 		const uint32_t fence = PVR_POOL_RECLAIM ? pvr_backend_free_fence(s_last_submitted)
-							: s_last_submitted + 1;
+							: fence32_next(s_last_submitted);
 
 		rc = pf_push(&s_pending, &p, (uint32_t)DIV_ROUND_UP(mem->size, 1024),
 			     fence, s_last_submitted, PF_WAIT(wait_pending), release_pending);
 		if (rc && s_pending.refused == 1)
 			report_pending("a free refused, memory kept (the first; the rest are counted): ");
 		/* a block no kick in flight can read goes back now */
-		if (PVR_POOL_RECLAIM && rc == 0 && fence <= s_last_submitted)
+		if (PVR_POOL_RECLAIM && rc == 0 && fence32_at_or_before(fence, s_last_submitted))
 			drain_pending_frees(pvr_render_completed());
 	}
 	mem->cpu = NULL;
@@ -667,11 +665,11 @@ static void kt_completed(uint32_t done)
 {
 	int64_t now;
 
-	if (done <= s_kt_done)
+	if (fence32_at_or_before(done, s_kt_done))
 		return;
 	now = k_uptime_get();
-	while (s_kt_done < done) {
-		uint32_t f = ++s_kt_done;
+	while (s_kt_done != done) {
+		uint32_t f = s_kt_done = fence32_next(s_kt_done);
 
 		if (s_kt[f % KT_RING].fence == f) {
 			uint32_t lat = (uint32_t)(now - s_kt[f % KT_RING].at);
@@ -693,7 +691,7 @@ static void kt_completed(uint32_t done)
 			}
 		}
 	}
-	if (done >= s_last_submitted && s_busy_since >= 0) {
+	if (fence32_at_or_before(s_last_submitted, done) && s_busy_since >= 0) {
 		s_gpu_t.busy += (uint64_t)(now - s_busy_since);
 		s_busy_since = -1;
 	}
@@ -724,9 +722,10 @@ static int64_t z_submit(const void *kick_desc, size_t kick_desc_len)
 	rc = pvr_render_submit((const struct pvr_render_kick *)kick_desc, &fence);
 	if (rc)
 		return rc;
+	s_last_number = fence32_widen(s_last_number, fence);
 	s_last_submitted = fence;
 	kt_submitted(fence);
-	return (int64_t)fence;
+	return s_last_number;
 }
 
 /* The vertical-sync source is the platform's, not the OSAL's: the display is
@@ -763,23 +762,24 @@ static int64_t z_completed(void)
 	done = pvr_render_completed();
 	drain_pending_frees(done);
 	kt_completed(done);
-	return (int64_t)done;
+	return fence32_widen(s_last_number, done);
 }
 
 static int z_wait(int64_t fence, int64_t timeout_us)
 {
+	const uint32_t f = fence32_of(fence);
 	uint32_t ms;
 	int rc;
 
 	if (!s.inited || fence <= 0)
 		return -EINVAL;
 	ms = timeout_us < 0 ? 0xFFFFFFFFu : (uint32_t)((timeout_us + 999) / 1000);
-	rc = counted_render_wait((uint32_t)fence, ms);
+	rc = counted_render_wait(f, ms);
 	if (rc == -ETIMEDOUT)
 		return 1;
 	if (rc == 0) {
-		drain_pending_frees((uint32_t)fence);   /* every kick up to it has completed */
-		kt_completed((uint32_t)fence);
+		drain_pending_frees(f);   /* every kick up to it has completed */
+		kt_completed(f);
 	}
 	return rc;
 }

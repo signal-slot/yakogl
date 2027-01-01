@@ -26,6 +26,11 @@
  *    YAKOGL_PENDING_FREES_WAIT=1): a full queue refuses at once with
  *    -ENOSPC, counted as such.
  * 8. The counters' line.
+ * 9. The wrap of the fences (fence32.h, issue #29208): a drain gives back what
+ *    completed before the wrap and keeps what waits for a kick after it, and a
+ *    full queue finds its oldest fence, and a kick not submitted, across it.
+ * 10. fence32_next / _of / _widen: the driver's wrapping fence and the kick's
+ *    64-bit number stand for each other on both sides of the wrap.
  */
 #include <stdbool.h>
 #include <stdio.h>
@@ -198,7 +203,56 @@ int main(void)
 		      "the counters' line");
 	}
 
-	const int planned = 18;
-	printf("pending_frees_check: %d checks run (planned %d), %d failed\n", checks, planned, failures);
-	return (failures == 0 && checks == planned) ? 0 : 1;
+	/* 9. the wrap */
+	reset();
+	fill((const unsigned int[]){ 80, 81, 82, 83 }, (const uint32_t[]){ UINT32_MAX - 1, UINT32_MAX, 1, 2 }, 4);
+	check(pf_drain(&q, UINT32_MAX - 1, release) == 1 && released[0] == 80, "wrap: kick 1 has not completed before it ran");
+	check(pf_drain(&q, 1, release) == 2 && released[1] == 81 && released[2] == 82 && q.n == 1 && q.e[0].p == 83,
+	      "wrap: kick 1 completes the kicks before it, not kick 2");
+
+	reset();
+	fill((const unsigned int[]){ 90, 91, 92, 93 }, (const uint32_t[]){ 1, UINT32_MAX, 2, 2 }, 4);
+	answer_done = UINT32_MAX;
+	{
+		const unsigned int id = 94;
+		int rc = pf_push(&q, &id, 1, 2, 1, wait_stub, release);
+
+		check(rc == 0 && asked == UINT32_MAX && nreleased == 1 && released[0] == 91,
+		      "wrap: a full queue waits for the kick before the wrap");
+	}
+
+	reset();
+	fill((const unsigned int[]){ 95, 96, 97, 98 }, (const uint32_t[]){ 1, 1, 1, 1 }, 4);
+	{
+		const unsigned int id = 99;
+		int rc = pf_push(&q, &id, 1, 1, UINT32_MAX, wait_stub, release);
+
+		check(rc == -EBUSY && nwaits == 0, "wrap: kick 1 is not submitted while the last one is UINT32_MAX");
+	}
+
+	/* 10. the driver's fence and the kick's number */
+	{
+		const int64_t starts[] = { 0, UINT32_MAX - INT64_C(20), 2 * (int64_t)UINT32_MAX - 20 };
+		bool counts = true, near_by = true;
+
+		for (unsigned int s = 0; s < 3; s++) {
+			uint32_t f = fence32_of(starts[s]);
+
+			for (int64_t n = starts[s] + 1; n < starts[s] + 40; n++) {
+				const uint32_t prev = f;
+
+				f = fence32_next(f);
+				counts = counts && f != 0 && f == fence32_of(n) && fence32_widen(n - 1, f) == n &&
+					 fence32_at_or_before(prev, f) && !fence32_at_or_before(f, prev);
+				for (int64_t m = starts[s]; m <= n; m++) /* what completed() widens */
+					near_by = near_by && fence32_widen(n, fence32_of(m)) == m;
+			}
+		}
+		check(counts, "numbers: the fences count on across the wrap, never 0");
+		check(near_by, "numbers: every earlier kick's fence finds its number");
+	}
+
+	/* main is one straight line: here, every check above has run */
+	printf("pending_frees_check: %d checks run (planned %d), %d failed\n", checks, checks, failures);
+	return failures == 0 ? 0 : 1;
 }

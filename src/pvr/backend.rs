@@ -2235,6 +2235,17 @@ fn kick_id_of(n: i64) -> u32 {
     }
 }
 
+/// The driver's own 32-bit number of the kick with fence `f`, for the words
+/// that name a kick to it: 0 is no kick, so 1 follows `u32::MAX`
+/// (src/osal/fence32.h, `fence32_of`).
+fn driver_fence(f: i64) -> u32 {
+    if f <= 0 {
+        0
+    } else {
+        ((f - 1) % i64::from(u32::MAX) + 1) as u32
+    }
+}
+
 /// The backend's state (`static struct { ... } B` + `B_stats` of the C file).
 struct Backend {
     inited: bool,
@@ -10662,7 +10673,8 @@ fn mip_chain_tq(p: &mut Pvr, base_gpu: u64, lv: &[MipLevel], submit_open: bool) 
             return false;
         }
     }
-    let mut c = osal::OsalPvrTqChain { base_gpu, levels: lv.len() as u32, after: after as u32, ..Default::default() };
+    let mut c =
+        osal::OsalPvrTqChain { base_gpu, levels: lv.len() as u32, after: driver_fence(after), ..Default::default() };
     for (o, l) in c.lv.iter_mut().zip(lv) {
         *o = osal::OsalPvrTqLevel { off: l.off, w: l.w, h: l.h, pitch: l.pitch, rows: l.rows };
     }
@@ -14284,7 +14296,7 @@ fn flush_frame(p: &mut Pvr) -> i32 {
      * the kick is what it was. Asked only for a frame that noted one. */
     let geom_after = core::mem::take(&mut b.geom_after);
     if geom_after > 0 && geom_after > b.completed_fence() {
-        b.kick.frag.geom_after = geom_after as u32;
+        b.kick.frag.geom_after = driver_fence(geom_after);
     }
     let Some(submit) = osal::ops().and_then(|o| o.submit) else {
         return -ENODEV; /* pvr_backend_init() checked it */
@@ -14733,16 +14745,17 @@ pub unsafe extern "C" fn pvr_backend_ds_report(buf: *mut c_char, cap: usize) {
 pub extern "C" fn pvr_backend_free_fence(last_submitted: u32) -> u32 {
     // SAFETY: single-threaded by contract; taken once per entry point.
     let b = unsafe { &PVR.get().b };
+    let next = last_submitted.wrapping_add(1).max(1); /* 0 is no kick's fence */
 
     /* a chain on the transfer queue reads and writes its texture after the
      * last kick submitted has completed: memory freed meanwhile is held for
      * the next kick, which goes out only once the chain is done (`flush`) */
     #[cfg(feature = "pvr-tq-mipmap")]
     if b.inited && b.tq_busy() {
-        return last_submitted.wrapping_add(1);
+        return next;
     }
     if b.inited && (b.frame_open || b.parked.open) {
-        last_submitted.wrapping_add(1)
+        next
     } else {
         last_submitted
     }
