@@ -343,8 +343,10 @@ impl Cx<'_> {
 
     /// A framebuffer of `w` a side with a depth buffer and a texture a
     /// colour target, of each (internal format, format, type) given, drawn
-    /// into together. The textures are not filtered.
-    pub fn targets(&self, w: usize, of: &[(u32, u32, u32)]) -> (u32, Vec<u32>) {
+    /// into together. The textures are not filtered. With `level`, every
+    /// second target is level 1 of a texture of `2 * w` a side, sampled at
+    /// that level alone.
+    pub fn targets(&self, w: usize, of: &[(u32, u32, u32)], level: bool) -> (u32, Vec<u32>) {
         let gl = self.gl;
         let s = w as i32;
         let (mut f, mut r) = (0, 0);
@@ -356,14 +358,20 @@ impl Cx<'_> {
             (gl.glActiveTexture)(TEXTURE0);
             let all: Vec<u32> = (0..of.len() as u32).map(|k| COLOR0 + k).collect();
             let textures = of.iter().zip(&all).map(|(&(inner, format, ty), &at)| {
+                let level = i32::from(level && (at - COLOR0) % 2 == 1);
                 let mut t = 0;
                 (gl.glGenTextures)(1, &mut t);
                 (gl.glBindTexture)(TEXTURE_2D, t);
-                (gl.glTexImage2D)(TEXTURE_2D, 0, inner as i32, s, s, 0, format, ty, std::ptr::null());
+                for l in 0..=level {
+                    let s = s << level >> l;
+                    (gl.glTexImage2D)(TEXTURE_2D, l, inner as i32, s, s, 0, format, ty, std::ptr::null());
+                }
+                (gl.glTexParameteri)(TEXTURE_2D, BASE_LEVEL, level);
+                (gl.glTexParameteri)(TEXTURE_2D, MAX_LEVEL, level);
                 for (what, v) in [(MIN_FILTER, NEAREST), (MAG_FILTER, NEAREST), (WRAP_S, CLAMP), (WRAP_T, CLAMP)] {
                     (gl.glTexParameteri)(TEXTURE_2D, what, v);
                 }
-                (gl.glFramebufferTexture2D)(FRAMEBUFFER, at, TEXTURE_2D, t, 0);
+                (gl.glFramebufferTexture2D)(FRAMEBUFFER, at, TEXTURE_2D, t, level);
                 t
             });
             let textures = textures.collect();

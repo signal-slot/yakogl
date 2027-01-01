@@ -4,7 +4,9 @@
 //! ES 3.0): a colour (RGBA8), a normal (RGB10_A2), a light brighter than one
 //! (RGBA16F) and the number of the object (RGBA8UI). `targets_sheet` shows
 //! the four side by side; `targets_ids` puts them together, with a line
-//! where the integer target says that one object ends.
+//! where the integer target says that one object ends. `targets_level` is
+//! `targets_sheet` with the normal and the number in level 1 of a larger
+//! texture, whose rows lie as level 0's do: the same picture.
 
 use super::draw::*;
 use super::gl::*;
@@ -15,6 +17,7 @@ use super::scenes::{camera, Scene, LONG, UP, YARD_AT, YARD_EYE};
 /// This file's pictures, in name order.
 pub const TARGETS: &[Scene] = &[
     Scene { name: "targets_ids", vs: SCREEN_VS, fs: IDS_FS, setup: show },
+    Scene { name: "targets_level", vs: SCREEN_VS, fs: SHEET_FS, setup: show_level },
     Scene { name: "targets_sheet", vs: SCREEN_VS, fs: SHEET_FS, setup: show },
 ];
 
@@ -116,13 +119,22 @@ void main() {
 /// A floor with a torus, a ball and a box, each its own object, drawn into
 /// the four targets, then the scene's own shader over the whole picture.
 fn show(c: &Cx) -> Result<Frame, String> {
+    draw(c, false)
+}
+
+/// The same, every second target a level past 0.
+fn show_level(c: &Cx) -> Result<Frame, String> {
+    draw(c, true)
+}
+
+fn draw(c: &Cx, level: bool) -> Result<Frame, String> {
     const FORMATS: [(u32, u32, u32); 4] = [
         (RGBA8, RGBA, UNSIGNED_BYTE),
         (RGB10_A2, RGBA, UNSIGNED_INT_2_10_10_10_REV),
         (RGBA16F, RGBA, HALF_FLOAT),
         (RGBA8UI, RGBA_INTEGER, UNSIGNED_BYTE),
     ];
-    let (fbo, textures) = c.targets(SIZE, &FORMATS);
+    let (fbo, textures) = c.targets(SIZE, &FORMATS, level);
     let pass = c.program_of(PASS_VS, PASS_FS)?;
     c.set3(pass, "u_sun", norm([-0.55, 1.0, 0.45]));
     c.set3(pass, "u_eye", YARD_EYE);
