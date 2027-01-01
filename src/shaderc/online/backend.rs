@@ -635,6 +635,11 @@ pub struct LinkConsts(super::mali_codegen::FsConsts);
 pub struct LinkConsts {
     at: [(u8, [u32; 4]); codegen::PVR_MAX_LINK_CONSTS],
     n: u8,
+    /// The varyings the two stages pass fewer components of than they
+    /// declare, at the fragment shader's locations: the vertex record's own
+    /// masks ([`FsReads::at`], `powervr::dead_lanes`).
+    lanes: [(u8, u8); MAX_FS_READS],
+    nlanes: u8,
 }
 
 /// No other GPU folds a vertex shader's constants into the fragment shader:
@@ -648,7 +653,8 @@ impl LinkConsts {
     #[cfg(feature = "gpu-mali")]
     const NONE: LinkConsts = LinkConsts(super::mali_codegen::FsConsts::NONE);
     #[cfg(feature = "gpu-powervr")]
-    const NONE: LinkConsts = LinkConsts { at: [(0, [0; 4]); codegen::PVR_MAX_LINK_CONSTS], n: 0 };
+    const NONE: LinkConsts =
+        LinkConsts { at: [(0, [0; 4]); codegen::PVR_MAX_LINK_CONSTS], n: 0, lanes: [(0, 0); MAX_FS_READS], nlanes: 0 };
     #[cfg(not(any(feature = "gpu-mali", feature = "gpu-powervr")))]
     const NONE: LinkConsts = LinkConsts;
 
@@ -660,7 +666,27 @@ impl LinkConsts {
 
     #[cfg(feature = "gpu-powervr")]
     pub fn is_none(&self) -> bool {
-        self.n == 0
+        self.n == 0 && self.nlanes == 0
+    }
+
+    /// The fragment locations and the components they pass.
+    #[cfg(feature = "gpu-powervr")]
+    fn lanes(&self) -> &[(u8, u8)] {
+        &self.lanes[..self.nlanes as usize]
+    }
+
+    /// The bytes the record key chains for them, apart from [`Self::key`]'s:
+    /// each varying's location and mask. None when every varying is whole.
+    #[cfg(feature = "gpu-powervr")]
+    fn lanes_key(&self) -> Option<[u8; 2 * MAX_FS_READS]> {
+        if self.nlanes == 0 {
+            return None;
+        }
+        let mut k = [0u8; 2 * MAX_FS_READS];
+        for (d, &(loc, mask)) in k.as_chunks_mut::<2>().0.iter_mut().zip(self.lanes()) {
+            *d = [loc, mask];
+        }
+        Some(k)
     }
 
     /// The bytes the record key chains ([`record_key`]): each varying's
@@ -668,7 +694,7 @@ impl LinkConsts {
     /// other key is the one it was.
     #[cfg(feature = "gpu-powervr")]
     fn key(&self) -> Option<[u8; 17 * codegen::PVR_MAX_LINK_CONSTS]> {
-        if self.is_none() {
+        if self.n == 0 {
             return None;
         }
         let mut k = [0u8; 17 * codegen::PVR_MAX_LINK_CONSTS];
@@ -717,10 +743,11 @@ impl LinkConsts {
 /// back end encodes them in (`mali::motion`): a slice, empty for every
 /// other compile, so a record of any other GPU carries no room for them.
 /// On the PowerVR ([`pvr_vs_for_fragment`]) the reads are the vertex
-/// varying locations the program's vertex shader stores (whole, mask
-/// 0xf), and `moved` the constants the link moved the other way, into the
-/// fragment shader: [`PVR_MOVED_BYTES`] each, the vertex location and the
-/// four lanes' bits ([`pvr_link_consts`] reads them at link).
+/// varying locations the program's vertex shader stores (the components
+/// the fragment shader can use, 0xf for all: `powervr::dead_lanes`), and
+/// `moved` the constants the link moved the other way, into the fragment
+/// shader: [`PVR_MOVED_BYTES`] each, the vertex location and the four
+/// lanes' bits ([`pvr_link_consts`] reads them at link).
 /// In a record the slice is in its keep extent ([`publish_as`] copies it
 /// there, as it copies the attribute map); the facts of a compile borrow
 /// the caller's.
@@ -1715,6 +1742,20 @@ fn record_key_of_facts(
      * (GC7000): chained only when it has them, as the precompiled table's
      * variants chain them (`record_key::chain_viv_rows`) */
     let sha = crate::shaderc::record_key::chain_viv_rows(sha, &facts.viv_rows);
+    /* the components the link left in the varyings, chained the same way */
+    #[cfg(feature = "gpu-powervr")]
+    let sha = if let Some(k) = facts.consts.lanes_key() {
+        let mut sha = sha;
+        for extra in [&b"vs-lanes"[..], &k[..]] {
+            let mut both = [0u8; 64];
+            both[..32].copy_from_slice(&sha);
+            both[32..].copy_from_slice(&sha256(extra));
+            sha = sha256(&both);
+        }
+        sha
+    } else {
+        sha
+    };
     /* the vertex shader's constant lanes a fragment shader is compiled with,
      * chained as record_key chains its facts: a fragment shader compiled for
      * one vertex shader is never the record of another */
@@ -1874,7 +1915,8 @@ fn compile_and_publish_keyed(
 /// A PowerVR program's stage as `facts` say the link left it
 /// ([`codegen::PvrLink`]): a vertex shader built for a fragment shader
 /// stores the varying locations of `facts.fs_reads` and no other; a
-/// fragment shader reads `facts.consts` as constants.
+/// fragment shader reads `facts.consts` as constants. Both pass the
+/// components of the link's masks.
 #[cfg(feature = "gpu-powervr")]
 fn pvr_program_stage<'s>(
     stage: u32,
@@ -1892,6 +1934,7 @@ fn pvr_program_stage<'s>(
     let link = codegen::PvrLink {
         keep: (stage == SHC_STAGE_VERTEX && facts.fs_reads.program).then_some(&keep),
         consts: if stage == SHC_STAGE_FRAGMENT { facts.consts.as_slice() } else { &[] },
+        lanes: if stage == SHC_STAGE_FRAGMENT { facts.consts.lanes() } else { facts.fs_reads.reads() },
     };
     codegen::compile_pvr_program_stage(stage, glsl, blend_key, zero, map, link, scratch, store::keep())
 }
@@ -3592,7 +3635,8 @@ const PVR_MOVED_BYTES: usize = 17;
 /// fragment shader with the constant in its place (`nir_link_opt_varyings`;
 /// [`pvr_link_consts`], `lower::constant_varyings`). The rest are packed as
 /// before (`assemble::vertex_output_offsets`), so the vertex output is
-/// smaller by every varying taken out.
+/// smaller by every varying taken out, and by every component of a varying
+/// that `fs` can never use (`powervr::dead_lanes`).
 ///
 /// The record is keyed by the varyings kept and the constants moved
 /// ([`FsReads::key`]): a vertex shader built for one fragment shader is the
@@ -3617,14 +3661,16 @@ fn pvr_vs_for_fragment(
     if crate::shaderc::link_captures() {
         return 1;
     }
-    let move_consts = base_of(fs).is_some_and(|fr| fr.stage == SHC_STAGE_FRAGMENT);
+    let fr = base_of(fs).filter(|fr| fr.stage == SHC_STAGE_FRAGMENT);
     let n = (fs.num_varyings as usize).min(fs.varyings.len());
     /* the fragment record lists the varyings it reads (a matrix's later
      * columns unnamed); a vertex output pairs by its base name */
     let reads = |name: &[u8]| {
         (0..n).map(|i| crate::shaderc::varying_name(fs, i)).any(|v| !v.is_empty() && base_name(v) == base_name(name))
     };
-    let plan = match store::with_scratch(|a| codegen::pvr_vs_plan(text, &reads, move_consts, a)) {
+    let plan = match store::with_scratch(|a| {
+        codegen::pvr_vs_plan(text, &reads, fr.is_some(), fr.as_ref().map(|r| r.source), a)
+    }) {
         Some(Ok(p)) => p,
         Some(Err(e)) => return report(log, SHC_STAGE_VERTEX, e),
         None => return report(log, SHC_STAGE_VERTEX, CompileError::Reentered),
@@ -3639,7 +3685,7 @@ fn pvr_vs_for_fragment(
              * refused them already */
             return 1;
         };
-        *r = (loc, 0xf);
+        *r = (loc, plan.lanes[loc as usize]);
         reads.n += 1;
     }
     let mut moved = [0u8; PVR_MOVED_BYTES * codegen::PVR_MAX_LINK_CONSTS];
@@ -3674,7 +3720,8 @@ fn pvr_vs_for_fragment(
 /// ([`pvr_vs_for_fragment`]), at the fragment shader's varying locations:
 /// each paired by name through the two stages' IR (`vs` the vertex
 /// shader's, `fs` the fragment shader's). None for a vertex shader not
-/// built for a program, or one that moved nothing.
+/// built for a program, or one that moved nothing. And the components the
+/// two stages pass of each varying the link narrowed.
 #[cfg(feature = "gpu-powervr")]
 fn pvr_link_consts(vr: &Base, vs: &ir::Module<'_>, fs: &ir::Module<'_>) -> LinkConsts {
     let mut out = LinkConsts::NONE;
@@ -3682,13 +3729,19 @@ fn pvr_link_consts(vr: &Base, vs: &ir::Module<'_>, fs: &ir::Module<'_>) -> LinkC
         return out;
     }
     let varying = |io: &&ir::IoDecl<'_>| io.kind == ir::IoKind::Varying;
+    /* the fragment location of the varying the vertex shader has at `loc` */
+    let paired = |loc: u8| {
+        let name = vs.outputs.iter().filter(varying).find(|io| io.location == loc)?.name;
+        Some(fs.inputs.iter().filter(varying).find(|io| io.name == name)?.location)
+    };
+    for &(loc, mask) in vr.fs_reads.reads().iter().filter(|r| r.1 != super::powervr::dead_lanes::WHOLE) {
+        let Some(loc) = paired(loc) else { continue };
+        let Some(slot) = out.lanes.get_mut(out.nlanes as usize) else { break };
+        *slot = (loc, mask);
+        out.nlanes += 1;
+    }
     for c in vr.fs_reads.moved.as_chunks::<PVR_MOVED_BYTES>().0 {
-        let Some(name) = vs.outputs.iter().filter(varying).find(|io| io.location == c[0]).map(|io| io.name) else {
-            continue;
-        };
-        let Some(loc) = fs.inputs.iter().filter(varying).find(|io| io.name == name).map(|io| io.location) else {
-            continue;
-        };
+        let Some(loc) = paired(c[0]) else { continue };
         let Some(slot) = out.at.get_mut(out.n as usize) else { break };
         let mut bits = [0u32; 4];
         for (w, b) in bits.iter_mut().zip(c[1..].as_chunks::<4>().0) {

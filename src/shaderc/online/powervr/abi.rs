@@ -74,6 +74,10 @@ pub enum UscAbiError {
     /// ([`with_attrib_map`]): the GL core lists every declared attribute,
     /// so this is a map built from another source.
     AttribNotInMap { index: usize },
+    /// The link left a varying component out that this fragment shader can
+    /// use (`dead_lanes::narrow`): it is not the one the program's vertex
+    /// shader was built for.
+    DeadLaneRead { location: u8 },
 }
 
 /// A built USC program, ready to be described.

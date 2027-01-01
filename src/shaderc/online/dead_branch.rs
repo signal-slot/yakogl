@@ -466,7 +466,7 @@ fn const_op(kind: ValueKind, v: [u32; 4]) -> Option<Op> {
 /// `op` with every source passed through `f`. Exhaustive, as
 /// [`Op::for_each_src`] is. A gradient (`TexLod::Grad`) names whole
 /// values: `f` changes it only when the answer reads the value straight.
-fn map_srcs(op: Op, f: impl Fn(Src) -> Src) -> Op {
+pub(super) fn map_srcs(op: Op, f: impl Fn(Src) -> Src) -> Op {
     let whole = |v: ValueId| {
         let s = f(Src::id(v));
         if s.swizzle == ir::SWIZZLE_IDENTITY {
