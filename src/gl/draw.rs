@@ -4832,9 +4832,20 @@ const REF_INDEX_ABOVE_U16: &str = "an index above 0xffff on a back end that read
 /// draw's indices, read from the element buffer (uncached memory on the
 /// AM62P), at every draw. Mapbox draws its segments at multiples of six
 /// bytes, so about half its draws paid it, O(indices) each (issue #29255).
-#[cfg(feature = "gpu-powervr")]
+///
+/// The Mali-G31 refuses a job whose u16 indices lie at an odd address
+/// (DATA_INVALID_FAULT, measured), and a fault can take the frame's later
+/// draws with it (issue #37149). Arch 10's builder refuses such an address by
+/// name (`mali::frame::INVALID_INDEX_ALIGN`); what its GPUs do with one is
+/// not known.
+///
+/// GC7000 and V3D: that any address does is assumed, not measured. Mesa shows
+/// nothing of it: its GL front end leaves out a draw whose offset is no
+/// multiple of the index size (src/mesa/main/draw.c, `indices_aligned`), as
+/// GL ES 3.0.6 section 2.10 makes the alignment the application's duty.
+#[cfg(any(feature = "gpu-powervr", feature = "gpu-mali"))]
 const INDEX_ADDR_ALIGN: u64 = 2;
-#[cfg(not(feature = "gpu-powervr"))]
+#[cfg(not(any(feature = "gpu-powervr", feature = "gpu-mali")))]
 const INDEX_ADDR_ALIGN: u64 = 1;
 
 /// The colour targets a `glClear` issued now touches (`ClearState::

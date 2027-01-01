@@ -672,7 +672,7 @@ unsafe fn draw_steps(r: &mut Run, [p, vbo, ibo, _]: [u32; 4]) {
     unsafe fn odd() {
         glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, 3 as *const c_void);
     }
-    r.step_of("indices at an odd address", Repeated, || (), odd);
+    r.step_of("indices at an odd address", Always, || (), odd);
 
     r.step("the arrays further on", Repeated, || arrays(64));
     r.step("another buffer", Repeated, || {
@@ -804,11 +804,11 @@ unsafe fn place_steps(r: &mut Run, [p, vbo, ibo, _]: [u32; 4]) {
         INDICES_AT[0].store(at, Relaxed);
         INDICES_AT[1].store(n, Relaxed);
     };
-    /* u16 indices are read where they lie at an odd address too, in either
-     * way (`INDEX_ADDR_ALIGN`) */
+    /* at an address that is no multiple of their size they are copied
+     * (`INDEX_ADDR_ALIGN`) */
     for (at, n, then) in [
-        (1, 6, Repeated),
-        (3, 3, Repeated),
+        (1, 6, Always),
+        (3, 3, Always),
         (36, 6, Repeated),
         (37, 6, Always),
         (38, 6, Always),

@@ -114,10 +114,10 @@ fn a_u16_element_buffer_at_offset_2_is_read_in_place() {
 }
 
 /// An odd element-buffer offset leaves the u16 indices off a whole
-/// index ([`INDEX_ADDR_ALIGN`]): on the PowerVR they are staged, the
-/// three indices from byte 1 on, not read in place a byte early.
+/// index ([`INDEX_ADDR_ALIGN`]): on the PowerVR and the Mali they are staged,
+/// the three indices from byte 1 on, not read in place a byte early.
 #[test]
-fn a_u16_element_buffer_at_an_odd_offset_is_staged_on_the_powervr() {
+fn a_u16_element_buffer_at_an_odd_offset_is_staged_where_the_gpu_needs_it() {
     let gl = Gl::new(16, 16);
     basic_vbo(&gl);
     /* from byte 1: 0, 1, 2 (little-endian u16) */
