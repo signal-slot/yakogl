@@ -162,8 +162,8 @@ def main():
         f.write("# build: %s\n" % build)
         f.write("# v3d_shc: %s\n" % os.path.basename(js.get("v3d_shc", "unknown")))
         f.write("# pairs: %d ok of %d formed\n" % (len(ok), len(pairs)))
-        f.write("# gl_test sites not read: %d (glsl2v3d.py KNOWN_UNRESOLVED)\n"
-                % len(js.get("known_unresolved_sites", [])))
+        f.write("# gl_test sites with GLSL of its own: %d (no pair compiled)\n"
+                % len(js["own_glsl_sites"]))
         f.write("# words: %d with repeats (fs %d, vs %d, cs %d)\n"
                 % (total, per_stage["fs"], per_stage["vs"], per_stage["cs"]))
         f.write("# unique: %d\n" % len(words))

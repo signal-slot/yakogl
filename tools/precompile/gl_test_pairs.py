@@ -32,14 +32,12 @@ only.
   gl_test_pairs.py            print both apps' pair lines
   gl_test_pairs.py --check    exit 1 unless precompiled.list holds exactly them
 
-One shape glsl2v3d's reader does not follow is followed here: fragment
-shaders handed to the linking function in a table of structs (gl_test 193
-and 194, offarm_run; `table_arms`). The sites still unresolved are printed
-(on stderr, and as the list's comments say): the three that link a named
-source beside a buffer the case fills with GLSL while it runs -- case_vsunits
-(149), shp_arm (150 shprobe, 166 fshprobe) and fshp_arm_units (166 arm C).
-No pair names those programs and none can: half of each exists only after the
-case runs, so an image with no shader compiler cannot build them at all.
+The reader also follows the fragment shaders handed to the linking function in
+a table of structs (gl_test 193 and 194, offarm_run). The sites it classifies
+as GLSL of gl_test.c's own are printed on stderr: half of each program is a
+buffer the case fills while it runs or a string constant, so no pair names it,
+and an image with no shader compiler cannot build it at all. A site the reader
+can neither pair nor classify is printed as unresolved; glsl2v3d.py fails on it.
 
 The generated headers are the only GLSL text gl_test compiles, and this
 script says so: it stops if gl_test.c declares a GLSL literal of its own,
@@ -61,45 +59,13 @@ import glsl2v3d  # noqa: E402  (gl_test_pairs, gen_gl_test_tables)
 APPS = ("gl_test", "gl_test_es100")
 
 
-def table_arms(unresolved):
-    """The sites glsl2v3d's reader leaves with a vertex shader and no fragment
-    shader because the fragment shaders come in a table of structs the
-    function is handed (gl_test 193 and 194: offarm_run(const struct
-    offarm_arm *arm, ...), its callers' static arrays, 194's built by a
-    macro, `OFFARMN(8)` for `gl_test_offarm##n##_fs_src`): each caller's
-    `_fs_src` symbols, macros expanded, paired with the site's vertex
-    shader. [(vs_sym, fs_sym, how)], and the sites still unresolved."""
-    text = open(glsl2v3d.GL_TEST_C).read()
-    funcs = glsl2v3d.c_functions(text)
-    pairs, left = [], []
-    for u in unresolved:
-        m = re.match(r"(\w+): links \d+, direct 0, left over vs=\['(\w+)'\] fs=\[\]$", u)
-        callers = [] if not m else [(n, b) for n, _, b in funcs
-                                    if n != m.group(1) and re.search(r"\b%s\s*\(" % m.group(1), b)]
-        if not callers:
-            left.append(u)
-            continue
-        for name, body in callers:
-            syms = re.findall(r"\b%s\b" % glsl2v3d.SYM, body)
-            for mac, pre, post in re.findall(r"#define (\w+)\(n\)[^\n]*\b(gl_test_\w*?)##n##(_fs_src)\b", body):
-                syms += [pre + n + post for n in re.findall(r"\b%s\((\d+)\)" % mac, body)]
-            for fs in [x for x in dict.fromkeys(syms) if x.endswith("_fs_src")]:
-                pairs.append((m.group(2), fs, "gl_test.c %s via %s (a table of arms)" % (name, m.group(1))))
-    return pairs, left
-
-
 def derived():
-    """{app: [(vs, fs)]} from gl_test.c, and the unresolved sites."""
-    sym2file, twins = glsl2v3d.gen_gl_test_tables()
-    pairs, unresolved = glsl2v3d.gl_test_pairs()
-    arms, unresolved = table_arms(unresolved)
-    for vs, fs, how in arms:
-        if vs not in sym2file or fs not in sym2file:
-            unresolved.append("%s: symbol not in gen_gl_test_shaders.py ENTRIES: %s" % (how, [vs, fs]))
-            continue
-        pairs.append((sym2file[vs], sym2file[fs], how))
+    """{app: [(vs, fs)]} from gl_test.c, the sites with GLSL of its own, and
+    the sites the reader cannot read."""
+    _, twins = glsl2v3d.gen_gl_test_tables()
+    pairs, arms, own, unresolved = glsl2v3d.gl_test_pairs()
     out = {a: [] for a in APPS}
-    for vs, fs, how in pairs:
+    for vs, fs, how in pairs + arms:
         # gl_test_pairs lists each twin pair right after its original; the
         # GL_TEST_ES100 build is derived here from the originals instead, so
         # that a program with no twin appears in both apps.
@@ -108,7 +74,7 @@ def derived():
         for app, p in (("gl_test", (vs, fs)), ("gl_test_es100", (twins.get(vs, vs), twins.get(fs, fs)))):
             if p not in out[app]:
                 out[app].append(p)
-    return out, unresolved
+    return out, own, unresolved
 
 
 def listed():
@@ -159,7 +125,9 @@ def main():
               "tools/shaders/ and name it in gen_gl_test_shaders.py's ENTRIES"
               % (len(literals), ", ".join(literals[:6])), file=sys.stderr)
         return 1
-    want, unresolved = derived()
+    want, own, unresolved = derived()
+    for x in own:
+        print("gl_test_pairs: no pair: %s" % x, file=sys.stderr)
     for u in unresolved:
         print("gl_test_pairs: unresolved: %s" % u, file=sys.stderr)
     if "--check" not in sys.argv[1:]:
