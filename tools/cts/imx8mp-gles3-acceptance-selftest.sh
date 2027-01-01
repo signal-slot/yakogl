@@ -562,7 +562,7 @@ fi
 ARGS=
 
 # slices named <date>-imx8mp-gles3-x2-<sha8>-rows.. give c3 its campaign day
-fresh names
+fresh names-x2
 mv "$R/tools/cts/log/2026-11-12-imx8mp-gles3-0123abcd-rows01-13" "$R/tools/cts/log/2026-11-12-imx8mp-gles3-x2-0123abcd-rows01-13"
 mv "$R/tools/cts/log/2026-11-13-imx8mp-gles3-0123abcd-rows17-31" "$R/tools/cts/log/2026-11-13-imx8mp-gles3-x2-0123abcd-rows17-31"
 day "a <date>-imx8mp-gles3-x2-<sha8>-rows.. slice gives c3 its day" 2026-11-12 --commit 0123abcd
