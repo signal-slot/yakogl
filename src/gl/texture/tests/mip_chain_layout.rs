@@ -96,13 +96,13 @@ fn tex_image_level_upload_does_not_reallocate() {
 }
 
 /// `backend::texture_uploaded` is called after the GL core's own store,
-/// once per upload, only when the caller's rows ARE the stored texels
-/// (GL_RGBA / GL_UNSIGNED_BYTE into RGBA8), with the caller's pointer, the
-/// box and the row pitch after GL_UNPACK_ROW_LENGTH and
-/// GL_UNPACK_ALIGNMENT (`src_row_bytes`); never for a
-/// conversion (LUMINANCE, BGRA_EXT), a NULL upload or a cube face.
+/// once per upload, with the box and the stamp before the write; with the
+/// caller's pointer and the row pitch after GL_UNPACK_ROW_LENGTH and
+/// GL_UNPACK_ALIGNMENT (`src_row_bytes`) only when the caller's rows ARE the
+/// stored texels (GL_RGBA / GL_UNSIGNED_BYTE into RGBA8), with no rows for a
+/// conversion (LUMINANCE, BGRA_EXT); never for a NULL upload or a cube face.
 #[test]
-fn the_upload_hook_sees_the_callers_rgba_rows_and_nothing_else() {
+fn the_upload_hook_sees_the_callers_rgba_rows_and_no_converted_ones() {
     let gl = TestGl::new(8, 8);
     let name = new_tex();
     let px = ramp(16);
@@ -129,13 +129,17 @@ fn the_upload_hook_sees_the_callers_rgba_rows_and_nothing_else() {
     let gen1 = gl.ctx().objs_ref().textures[name as usize].content_gen;
     assert_eq!(up[0].b.content_gen, gen1);
     assert_ne!(gen1, gen0);
-    /* not the stored bytes: no call */
+    assert_eq!(up[0].prev_gen, gen0, "a copy of the stamp before lacks this box alone");
+    /* not the stored bytes: the box without rows */
     tex_image(0, 4, 4, GL_LUMINANCE, GL_UNSIGNED_BYTE, &ramp(4)[..16]);
     tex_image(0, 4, 4, GL_BGRA_EXT, GL_UNSIGNED_BYTE, &px);
     tex_image(0, 4, 4, GL_RGBA, GL_UNSIGNED_SHORT_4_4_4_4, &px[..32]);
+    let up = gl.uploads();
+    assert_eq!(up.len(), 3);
+    assert!(up.iter().all(|u| (u.src, u.stride, u.rect) == (0, 0, [0, 0, 4, 4])), "a conversion hands no rows");
     tex_image(0, 4, 4, GL_RGBA, GL_UNSIGNED_BYTE, &[]);
     assert_eq!(gl.error(), GL_NO_ERROR);
-    assert!(gl.uploads().is_empty(), "a conversion or a NULL upload is not the stored texels");
+    assert!(gl.uploads().is_empty(), "a NULL upload writes no texels");
     /* an XRGB8888 image stores B,G,R,X: RGBA rows are swapped on the way */
     let mut backing = vec![0u8; 64];
     let mem = external_mem(&mut backing);

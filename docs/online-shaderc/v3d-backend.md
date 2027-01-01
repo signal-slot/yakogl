@@ -3915,10 +3915,30 @@ after the write), when all of these hold:
 - the texture is stamped (not an EGLImage), not XRGB (`bgra`), and the
   sampler takes it (`texture::refusal`).
 
-Every other upload makes nothing. Its new stamp makes the next draw tile the
-storage, as before. This is v3d-tex's rules 3 to 5, minus one optimisation:
-a sub-box applied to a still-valid copy. Slint uploads no sub-boxes (0 in
-9,503), so that is left for when something needs it.
+A box of level 0, or a write to a level above it, is tiled into the copy the
+texture already has (`patch_copy`, issue #34069): only the box's texels, and
+the next draw tiles nothing.
+- The hook names the stamp the texels had before the write. Only a copy of
+  that stamp lacks this box alone; after a write the hook does not report (a
+  glCopyTexSubImage2D, a CPU mipmap) the stamps differ and the draw tiles the
+  storage.
+- The GPU changes texels without a new stamp. Every such path drops the
+  copies of the storage: a job drops those of each of its render targets when
+  it opens and when it is submitted (`drop_rendered`), and glGenerateMipmap
+  made by the TFU drops the texture's (`generate_mipmap`).
+- A copy no unfinished job samples is written in place. `Tiled::sampled_by`
+  says which job sampled it last; `last_kick` cannot, since an upload sets it
+  too. A copy the open job or a job in flight samples stays as it is for that
+  job: a new one is filled with its bytes and takes the box. Neither path
+  waits for the GPU.
+- The caller's rows are used when they are the stored texels (RGBA8). For
+  other formats the hook passes no rows and the box is read from the GL
+  core's storage.
+- A level the copy does not hold changes none of its texels: the copy takes
+  the new stamp and nothing is tiled.
+
+Every other upload makes nothing (all of level 0 of a texture sampled with
+its mip chain, for one). Its new stamp makes the next draw tile the storage.
 
 - The copy is tiled with `v3d_tex_store_box`. It refuses a stride shorter
   than a row; a refused copy is freed and nothing is kept.
@@ -3931,8 +3951,10 @@ Pinned in the rig (backend_tests):
 - a whole upload is tiled once, at the upload, and the draw tiles nothing;
   the copy is byte for byte the one a draw tiles from the storage (with the
   fake layer; the C's store_box against Mesa is tex_check's);
-- eight uploads that must make nothing make nothing; a sub-box of the next
-  stamp leads to the lazy tile at the draw;
+- eight uploads that must make nothing make nothing; a sub-box with no stamp
+  before it leads to the lazy tile at the draw;
+- tests/v3d_tex_patch.rs: the texels each draw samples and the texels tiled,
+  for partial updates of idle copies and of copies a job still samples;
 - a one-level copy is not found once the chain is sampled.
 
 Each was checked against its revert. No board run yet; the Slint frame times

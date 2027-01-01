@@ -122,6 +122,7 @@ unsafe extern "C" fn b_uploaded(
     _h: u32,
     _src: *const c_void,
     _stride: u32,
+    _prev_gen: u32,
 ) {
     // SAFETY: the core passes a live bind.
     let b = unsafe { &*b };
