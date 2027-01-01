@@ -1109,8 +1109,15 @@ fn the_pipeline_on_the_arch_7_references() {
     report(&results);
 }
 
+/// The arch-7 reference whose fragment shader reads a highp and a mediump
+/// varying of one slot: we load both at 32 bits, Mesa 26.2.1 at 16
+/// (nir/io_link.rs `unlower_io_to_vars`, issue #36833). Our words are held
+/// by `highp_slot_ours` (product_bifrost_tests.rs).
+pub(super) const MIXED_SLOT: &str = "fsload_hp_var2";
+
 /// The fragment shaders of the arch-7 references (as
-/// [`the_pipeline_on_the_arch_7_references`], `<pair>.fs.nir`).
+/// [`the_pipeline_on_the_arch_7_references`], `<pair>.fs.nir`); the one of
+/// [`MIXED_SLOT`] is not Mesa's.
 #[test]
 fn the_fragment_pipeline_on_the_arch_7_references() {
     let mut results = Vec::new();
@@ -1126,6 +1133,10 @@ fn the_fragment_pipeline_on_the_arch_7_references() {
             None,
         );
         std::eprintln!("{n}: {v:?}");
+        if n == MIXED_SLOT {
+            assert!(matches!(v, Verdict::Differ(_)), "{n}: {v:?}");
+            continue;
+        }
         results.push((n.clone(), v));
     }
     report_fragment(&results);

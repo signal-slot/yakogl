@@ -255,6 +255,33 @@ fn outputs_written_in_another_order_are_mesa_s() {
     programs_are_mesa_s("output_order");
 }
 
+/// tools/mali/testdata/v7/highp_slot: a highp varying in one slot with a
+/// mediump one, in programs Mesa loads it at 32 bits in: `highp_first` reads
+/// it first, `matrix` has it as the index of a matrix product.
+#[test]
+#[cfg(not(feature = "report-es2"))] // GLSL ES 3.00
+fn a_highp_varying_beside_a_mediump_one_is_mesa_s() {
+    programs_are_mesa_s("highp_slot");
+}
+
+/// tools/mali/testdata/v7/highp_slot_ours: the programs of such a slot that
+/// Mesa 26.2.1 loads at 16 bits, the highp varying with the mediump one it
+/// reads first (nir/io_link.rs `unlower_io_to_vars`). `<name>.fs.code` is
+/// Mesa's fragment program, `<name>.fs.ours` ours, which loads the slot at
+/// 32 bits. The vertex programs are Mesa's.
+#[test]
+#[cfg(not(feature = "report-es2"))] // GLSL ES 3.00
+fn a_highp_varying_beside_a_mediump_one_is_loaded_at_32_bits() {
+    programs_are_mesa_s("highp_slot_ours");
+    let dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tools/mali/testdata/v7/highp_slot_ours");
+    for n in ["half", "index", "whole"] {
+        let read = |ext: &str| std::fs::read_to_string(dir.join(format!("{n}.{ext}"))).unwrap();
+        let m = compile(&read("vert"), &read("frag")).unwrap_or_else(|e| panic!("{n}: {e}")).fs.messages;
+        assert!(m.iter().any(|m| m.enabled) && m.iter().all(|m| !(m.enabled && m.fp16)), "{n}: {m:?}");
+    }
+}
+
 /// tools/mali/testdata/v7/returns: a `return` before the end of `main` or of
 /// the shader's own function: in a loop, in a loop of a loop, in a branch
 /// that returns on some paths only or on all, beside calls and other
@@ -1097,7 +1124,9 @@ fn a_directory_of_pairs_is_mesa_s() {
 }
 
 /// Every pair of `tools/mali/testdata/v7/<dir>` compiles to Mesa's bytes
-/// and texture counts.
+/// and texture counts; a pair with an `<name>.fs.ours` has a highp and a
+/// mediump varying in one slot, and its fragment program is that one and
+/// not Mesa's (nir/io_link.rs `unlower_io_to_vars`, issue #36833).
 fn programs_are_mesa_s(dir: &str) {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tools/mali/testdata/v7").join(dir);
     let read = |n: &str, ext: &str| std::fs::read_to_string(dir.join(format!("{n}.{ext}")));
@@ -1110,7 +1139,11 @@ fn programs_are_mesa_s(dir: &str) {
     for n in &names {
         let p = compile(&read(n, "vert").unwrap(), &read(n, "frag").unwrap()).unwrap_or_else(|e| panic!("{n}: {e}"));
         let code = |v: &str| read(n, &format!("{v}.code")).unwrap_or_else(|e| panic!("{n}.{v}.code: {e}"));
-        assert!(is_mesa_s(&p.fs.stage.code, &[code("fs").trim()]), "{n}: fragment bytes");
+        let mesa_s = is_mesa_s(&p.fs.stage.code, &[code("fs").trim()]);
+        match read(n, "fs.ours") {
+            Ok(ours) => assert!(!mesa_s && is_mesa_s(&p.fs.stage.code, &[ours.trim()]), "{n}: our fragment bytes"),
+            Err(_) => assert!(mesa_s, "{n}: fragment bytes"),
+        }
         let pos = code("vs.position");
         let pos = pos.trim();
         let vs = &p.vs.stage.code;

@@ -1082,6 +1082,16 @@ const VARYING_SLOT_NAMES: [&str; 32] = [
 /// run-time offset, an array's slot that a direct access named first
 /// (Mesa makes the variable again as an array) or that another array
 /// covers, and a store that does not start at component 0.
+///
+/// One step is not Mesa 26.2.1's: a fragment input is mediump when every
+/// load of its slots is. `create_vars` takes the precision of the access it
+/// meets first (nir_unlower_io_to_vars.c:385-386), and `nir_opt_varyings`
+/// has put a highp varying into a mediump one's slot before: read second,
+/// the highp one is loaded at 16 bits on arch 7 (`nir_lower_mediump_io`),
+/// without the range and the precision GLSL ES gives it (issue #36833). A
+/// vertex output keeps Mesa's precision: it is stored at 32 bits either way.
+/// Mesa's b2c14af89276 gives the two varyings slots of their own; this step
+/// goes when the pinned Mesa has it.
 pub fn unlower_io_to_vars(sh: &mut Shader, counts: &mut IoCounts) -> R<bool> {
     const PASS: &str = "nir_unlower_io_to_vars";
     for v in (0..sh.num_vars()).map(VarId) {
@@ -1094,6 +1104,8 @@ pub fn unlower_io_to_vars(sh: &mut Shader, counts: &mut IoCounts) -> R<bool> {
 
     /* gather_component_masks (:165-216) */
     let mut masks = [0u8; 256];
+    /* the slots with a fragment input's load that is not of medium precision */
+    let mut highp = [false; 256];
     let mut any = false;
     let mut b = sh.start_block();
     while !b.is_none() {
@@ -1122,6 +1134,9 @@ pub fn unlower_io_to_vars(sh: &mut Shader, counts: &mut IoCounts) -> R<bool> {
             } << comp;
             let k = sem.location as usize + if m == mode::SHADER_OUT { 128 } else { 0 };
             masks[k] |= mask as u8;
+            if m == mode::SHADER_IN && !sem.medium_precision {
+                highp[k..k + sem.num_slots as usize].fill(true);
+            }
         }
         b = sh.block_cf_tree_next(b);
     }
@@ -1204,7 +1219,9 @@ pub fn unlower_io_to_vars(sh: &mut Shader, counts: &mut IoCounts) -> R<bool> {
                         interpolation,
                         centroid,
                         ty: Type { array: if indirect { slots as u32 } else { 0 }, ..Type::vec(base, comps) },
-                        precision: if sem.medium_precision { 2 } else { 1 },
+                        /* not Mesa's for a fragment input (the function's
+                         * comment) */
+                        precision: if sem.medium_precision && !highp[k..k + slots].contains(&true) { 2 } else { 1 },
                         location: sem.location as i32,
                         location_frac: 0,
                         driver_location: idx(sh, i, NirIndex::Base) as u32,
@@ -1909,6 +1926,76 @@ impl main {
             &mut |sh: &mut Shader| unlower_io_to_vars(sh, &mut IoCounts { num_inputs: 2, num_outputs: 2 }),
         );
     }
+
+    /// A fragment input whose slot holds a mediump and a highp varying is
+    /// highp, whichever is loaded first, and mediump when both are. The NIR
+    /// is Mesa's ahead of its pass, of `o_c = vec4(v_v, v_w)` with a mediump
+    /// `vec2 v_v` and a highp `vec2 v_w`; Mesa 26.2.1 makes a mediump
+    /// variable of it (create_vars, nir_unlower_io_to_vars.c:385-386).
+    #[test]
+    fn an_input_is_mediump_when_every_load_of_its_slot_is() {
+        for (before, want) in [(SLOT_MEDIUMP_FIRST, 1), (SLOT_HIGHP_FIRST, 1), (SLOT_MEDIUMP, 2)] {
+            let mut buf = std::vec![0u8; 1 << 20];
+            let arena = crate::shaderc::online::arena::Arena::new(&mut buf);
+            let mut sh = super::super::parse::shader(&arena, Stage::Fragment, before);
+            assert_eq!(unlower_io_to_vars(&mut sh, &mut IoCounts { num_inputs: 1, num_outputs: 1 }), Ok(true));
+            let inputs: std::vec::Vec<_> =
+                (0..sh.num_vars()).map(|v| *sh.var(VarId(v))).filter(|v| v.mode == mode::SHADER_IN).collect();
+            assert_eq!(inputs.len(), 1, "one variable of the slot");
+            assert_eq!((inputs[0].ty.vec, inputs[0].precision), (4, want), "{before}");
+        }
+    }
+
+    const SLOT_MEDIUMP_FIRST: &str = r"impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32x2   %1 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32x2   %2 = @load_interpolated_input (%1, %0 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1 mediump)
+    32     %3 = mov %2.x
+    32     %4 = mov %2.y
+    32x2   %5 = @load_interpolated_input (%1, %0 (0x0)) (base=0, component=2, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)
+    32     %6 = mov %5.x
+    32     %7 = mov %5.y
+    32x4   %8 = vec4 %3, %4, %6, %7
+                @store_output (%8, %0 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA0 slots=1, xfb())  // o_c
+                // succs: b1
+    block b1:
+}
+";
+
+    const SLOT_HIGHP_FIRST: &str = r"impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32x2   %1 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32x2   %2 = @load_interpolated_input (%1, %0 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)
+    32     %3 = mov %2.x
+    32     %4 = mov %2.y
+    32x2   %5 = @load_interpolated_input (%1, %0 (0x0)) (base=0, component=2, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1 mediump)
+    32     %6 = mov %5.x
+    32     %7 = mov %5.y
+    32x4   %8 = vec4 %3, %4, %6, %7
+                @store_output (%8, %0 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA0 slots=1, xfb())  // o_c
+                // succs: b1
+    block b1:
+}
+";
+
+    const SLOT_MEDIUMP: &str = r"impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32x2   %1 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32x2   %2 = @load_interpolated_input (%1, %0 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1 mediump)
+    32     %3 = mov %2.x
+    32     %4 = mov %2.y
+    32x2   %5 = @load_interpolated_input (%1, %0 (0x0)) (base=0, component=2, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1 mediump)
+    32     %6 = mov %5.x
+    32     %7 = mov %5.y
+    32x4   %8 = vec4 %3, %4, %6, %7
+                @store_output (%8, %0 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA0 slots=1, xfb())  // o_c
+                // succs: b1
+    block b1:
+}
+";
 
     const IO_INTRINSICS_BECOME_VARIABLES_AGAIN_BEFORE: &str = r"impl main {
     block b0:   // preds:
