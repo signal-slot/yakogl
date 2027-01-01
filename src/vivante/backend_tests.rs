@@ -869,29 +869,57 @@ fn the_real_compiler_refuses_a_split_instanced_draw_that_reads_gl_instance_id() 
 }
 
 /// ES 3.0 lets colour attachments differ in size (4.4.4.2); the render area
-/// is their intersection. The pixel engine clips to RT 0 alone, so a later
-/// target smaller than RT 0 in either dimension is refused by name (review
-/// R-02) and counted; one at least as large is drawn. Revert check: without
-/// the refusal the first draw goes in.
+/// is their intersection, which the one SE scissor and clip are set to. A
+/// later target smaller than RT 0 narrows it, one at least as large does
+/// not; no draw is refused. The three draws differ in RT 1's size alone, so
+/// the raster group's key has to hold the area.
 #[test]
-fn a_later_target_smaller_than_the_first_is_refused() {
+fn a_later_target_smaller_than_the_first_limits_the_render_area() {
     let rig = Rig::new();
     let base = gc_refused_draws();
     let mut d = rig.draw(3);
+    d.viewport = [0, 0, 64, 64];
     d.num_targets = 2;
-    d.targets[1] = GlesDrawTarget { gpu: TARGET_GPU + 0x10_0000, w: 64, h: 32, format: d.target_format, out_shift: 0 };
-    // SAFETY: a live draw.
-    let smaller = unsafe { gc_draw(&d) };
-    d.targets[1].h = 64;
-    // SAFETY: a live draw.
-    let same = unsafe { gc_draw(&d) };
-    d.targets[1].w = 128;
-    // SAFETY: a live draw.
-    let larger = unsafe { gc_draw(&d) };
-    assert_eq!((smaller, same, larger), (-crate::util::ENOTSUP, 0, 0));
-    assert_eq!(gc_refused_draws().wrapping_sub(base), 1);
-    let logs = rig._gl.logs();
-    assert!(logs.iter().any(|l| l.contains("smaller than the first")), "{logs:?}");
+    d.targets[1] = GlesDrawTarget { gpu: TARGET_GPU + 0x10_0000, w: 64, h: 64, format: d.target_format, out_shift: 0 };
+    for (w, h) in [(64, 64), (64, 32), (128, 64)] {
+        (d.targets[1].w, d.targets[1].h) = (w, h);
+        // SAFETY: a live draw.
+        assert_eq!(unsafe { gc_draw(&d) }, 0, "RT 1 of {w}x{h}");
+    }
+    assert_eq!(gc_flush(), 0);
+    let s = rig.last_stream();
+    assert_eq!(s.draws().len(), 3, "one stream, three draws");
+    let mut bottoms = std::vec::Vec::new();
+    walk(&s.0, |r, v, _| {
+        if r == GC_SE_SCISSOR_BOTTOM {
+            bottoms.push(v);
+        }
+    });
+    let bottom = |h: u32| (h << 16) + GC_SE_SCISSOR_MARGIN_BOTTOM;
+    assert_eq!(bottoms, std::vec![bottom(64), bottom(32), bottom(64)]);
+    assert_eq!(gc_refused_draws(), base);
+}
+
+/// The resolve engine's depth fill writes the whole padded image, so beside
+/// a colour target smaller than the image the clear is the quad, clipped.
+#[test]
+fn a_depth_clear_past_the_smallest_target_is_not_the_resolve_engines_fill() {
+    let rig = Rig::new();
+    gc_debug_rs_clear(true);
+    let mut d = rig.draw(0);
+    d.do_clear_depth = true;
+    d.clear_depth = 0.5;
+    d.num_targets = 2;
+    d.targets[1] = GlesDrawTarget { gpu: TARGET_GPU + 0x10_0000, w: 64, h: 64, format: d.target_format, out_shift: 0 };
+    let s = rig.submit(&d);
+    assert_eq!((s.writes(GC_RS_KICKER).1, s.draws().len()), (1, 0), "equal sizes: the fill");
+    for (w, h) in [(64, 32), (32, 64)] {
+        (d.targets[1].w, d.targets[1].h) = (w, h);
+        let s = rig.submit(&d);
+        assert_eq!((s.writes(GC_RS_KICKER).1, s.draws().len()), (0, 1), "RT 1 of {w}x{h}: the quad");
+        assert_eq!(s.reg(GC_SE_SCISSOR_RIGHT), (w << 16) + GC_SE_SCISSOR_MARGIN_RIGHT);
+        assert_eq!(s.reg(GC_SE_SCISSOR_BOTTOM), (h << 16) + GC_SE_SCISSOR_MARGIN_BOTTOM);
+    }
 }
 
 /// glDrawBuffers({GL_NONE, GL_COLOR_ATTACHMENT1}): the GL core's list is
@@ -3875,9 +3903,7 @@ fn a_draw_buffer_with_no_target_is_skipped_and_the_next_moves_down() {
     d.fs = &fs;
     d.num_targets = 3;
     d.targets[1] = GlesDrawTarget::ZERO;
-    /* C is wider than RT0 (a smaller one is refused, see
-     * a_later_target_smaller_than_the_first_is_refused), so its stride
-     * differs from RT0's */
+    /* C is wider than RT0, so its stride differs from RT0's */
     d.targets[2] = GlesDrawTarget { gpu: C_GPU, w: 128, h: 128, format: d.target_format, out_shift: 0 };
     let _ = rig.submit(&rig.draw(3)); /* past the first draw's one-off writes */
 
@@ -3964,6 +3990,61 @@ fn a_shared_depth_follows_its_object_and_each_stencil_keeps_its_own() {
     assert_eq!(ds_cache::planes_of(b), Some([Plane::UNDEFINED, Plane::LIVE]), "7's stencil stays in B");
     assert_eq!(depth_addr(&rig.submit(&pair_draw(&rig, (5, 1), (7, 1)))), b_addr);
     assert!(ds_words(b).iter().all(|&w| w & 0xff == 0x22), "stencil 7 kept its 0x22");
+    assert!(rig.faults().is_empty());
+}
+
+/// A depth or stencil clear with no scissor beside a colour target smaller
+/// than the image is clipped to that target: the plane keeps what it held
+/// past it, so it is live and not cleared to the value. Beside targets that
+/// cover the image it is the whole clear it always was.
+#[test]
+fn a_clear_clipped_by_a_smaller_target_leaves_the_plane_live() {
+    let rig = Rig::new();
+    let key = ds_key((5, 1), (5, 1));
+    let live = [Plane::LIVE; 2];
+    for (depth, stencil) in [(true, false), (false, true), (true, true)] {
+        for (w, h, covers) in [(32, 64, false), (64, 20, false), (32, 20, false), (64, 64, true)] {
+            rig.submit(&pair_draw(&rig, (5, 1), (5, 1)));
+            assert_eq!(ds_cache::planes_of(key), Some(live), "the draw wrote both planes");
+            let mut c = pair_draw(&rig, (5, 1), (5, 1));
+            (c.index_count, c.num_targets) = (0, 2);
+            c.targets[1] = GlesDrawTarget { gpu: TARGET_GPU + 0x10_0000, w, h, format: c.target_format, out_shift: 0 };
+            (c.do_clear_depth, c.clear_depth) = (depth, 0.5);
+            (c.do_clear_stencil, c.clear_stencil) = (stencil, 3);
+            rig.submit(&c);
+            let mut want = live;
+            if covers && depth {
+                want[0] = Plane::cleared(0.5f32.to_bits());
+            }
+            if covers && stencil {
+                want[1] = Plane::cleared(3);
+            }
+            assert_eq!(ds_cache::planes_of(key), Some(want), "RT 1 of {w}x{h}, depth {depth}, stencil {stencil}");
+        }
+    }
+    assert!(rig.faults().is_empty());
+}
+
+/// A plane that comes back from a clear's value is written back over the
+/// whole surface, whatever the sizes of the draw's colour targets: by the
+/// resolve engine's fill, not by a quad the smaller target clips.
+#[test]
+fn a_restored_clear_value_covers_the_image_beside_a_smaller_target() {
+    let rig = Rig::new();
+    let mut clear = pair_draw(&rig, (5, 1), (6, 1));
+    (clear.index_count, clear.do_clear_depth, clear.clear_depth) = (0, true, 0.25);
+    rig.submit(&clear);
+    /* the depth object beside another stencil: a surface of its own, whose
+     * depth is the value alone */
+    let mut d = pair_draw(&rig, (5, 1), (7, 1));
+    d.num_targets = 2;
+    d.targets[1] = GlesDrawTarget { gpu: TARGET_GPU + 0x10_0000, w: 32, h: 20, format: d.target_format, out_shift: 0 };
+    let s = rig.submit(&d);
+    assert_eq!((s.writes(GC_RS_KICKER).1, s.draws().len()), (1, 1), "one fill, then the draw");
+    assert_eq!(s.reg(rs_pipe_dest_addr(0)), depth_addr(&s));
+    assert_eq!(s.reg(GC_RS_WINDOW_SIZE), rs_window_width(64) | rs_window_height(64), "the whole surface");
+    assert_eq!(s.reg(rs_fill_value(0)) >> 8, 0x40_0000, "depth 0.25");
+    assert_eq!(s.reg(GC_SE_SCISSOR_BOTTOM), (20 << 16) + GC_SE_SCISSOR_MARGIN_BOTTOM, "the draw stays clipped");
     assert!(rig.faults().is_empty());
 }
 
