@@ -188,6 +188,11 @@ pub(crate) struct GcState {
     /// as needed, and the copy out of it the submit still owes.
     ms_pad: OsalGpuMem,
     ms_pad_bytes: u32,
+    /// The draw last taken into the stream was a 4x draw with no colour
+    /// surface ([`ms_depth_only`]): the stream holds 4x state no
+    /// `ms_dest_gpu` stands for, and a draw of another kind starts a new
+    /// stream as one that leaves a 4x colour target does ([`draw_one`]).
+    ms_depth_open: bool,
     ms_pad_copy: Option<PadCopy>,
 
     /* the clear quad's two shaders, uploaded once; the mipmap quad draws
@@ -262,6 +267,7 @@ impl GcState {
         ms_dest_owned: false,
         ms_pad: OsalGpuMem::ZERO,
         ms_pad_bytes: 0,
+        ms_depth_open: false,
         ms_pad_copy: None,
         clear_vs_code: OsalGpuMem::ZERO,
         clear_ps_code: OsalGpuMem::ZERO,
@@ -1556,13 +1562,39 @@ fn ms_resolvable(gl: &GlesDraw) -> bool {
     gl.target_w & 15 == 0 && gl.target_h & 3 == 0
 }
 
-/// The factor a multisampled target's surface is scaled by (1 = none).
+/// The factor a multisampled draw's surfaces are scaled by (1 = none): the
+/// colour scratch's ([`ms_via_scratch`]) and the depth image's, also of a 4x
+/// draw with no colour surface ([`ms_depth_only`]).
 fn ms_scale(gl: &GlesDraw) -> u32 {
-    if ms_via_scratch(gl) && GC_MSAA_RASTERISE {
+    if (ms_via_scratch(gl) || ms_depth_only(gl)) && GC_MSAA_RASTERISE {
         2
     } else {
         1
     }
+}
+
+/// Is this a draw into a 4x framebuffer object that has no colour surface in
+/// any slot (no colour attachment, or every draw buffer GL_NONE) and an
+/// owned depth/stencil image? ES 3.0 requires such a framebuffer, and Mesa's
+/// etnaviv draws it 4x: the sample count is the depth surface's where there
+/// is no colour buffer (etnaviv_state.c, "MSAA setup": `MAX2(nr_samples_depth,
+/// nr_samples_color)`), beside its dummy colour target.
+///
+/// "This draw is 4x" ([`ms_scale`]) and "this draw has a 4x colour scratch"
+/// ([`ms_via_scratch`]) are two questions, and this draw answers yes to the
+/// first only. It takes the multisample state ([`emit_msaa_state`],
+/// [`msaa_extras`], [`late_depth_msaa`]) and its depth image in place at the
+/// samples' size ([`owned_depth`]: the address and pitch of the 2 x 2
+/// layout, super-tiled, SINGLE_BUFFER 2 by [`depth_only_super`]). It has no
+/// scratch, no slot in msaa_fbo.rs's store, no reload and no resolve: the
+/// colour surface is the dummy one with no components and a stride of 0
+/// ([`ensure_no_colour_surface`]), and depth is never resolved by the GPU
+/// (a depth blit reads each pixel's first sample on the CPU).
+///
+/// Host-tested only (tests/gc_ms_depth_only.rs); what the part draws with
+/// these words is a board's to show.
+fn ms_depth_only(gl: &GlesDraw) -> bool {
+    fbo_draw(gl) && gl.target_gpu == 0 && gl.depth_owned_gpu != 0 && hw_target_list(gl).n == 1
 }
 
 /// Whether this draw renders into the scratch surface instead of the target:
@@ -4080,7 +4112,7 @@ fn rs_fill_rgb(format: u8, rgb: [f32; 3]) -> u32 {
 }
 
 fn rs_clear_of(gl: &GlesDraw, ds: (u32, u32, u32)) -> Option<rs_clear::Clear> {
-    if gl.scissor || ms_via_scratch(gl) || owned_mrt(gl).is_some() {
+    if gl.scissor || ms_scale(gl) > 1 || owned_mrt(gl).is_some() {
         return None;
     }
     let colour = if gl.do_clear {
@@ -5199,6 +5231,10 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         let retarget = gl.target_gpu != g.target_gpu;
         /* the 4x scratch is resolved at the end of the stream only (D2) */
         let leaves_4x = retarget && g.ms_dest_gpu != 0;
+        /* ...and so does a draw after 4x draws with no colour surface that
+         * is not one itself: a single-sampled draw does not write
+         * PS_MSAA_CONFIG ([`emit_msaa_state`]) */
+        let leaves_4x = leaves_4x || g.ms_depth_open && !ms_depth_only(gl);
         /* a change continues the stream only with room for the boundary:
          * the draw's own overflow is handled below */
         let room = w.used + TARGET_BOUNDARY_WORDS <= w.cap;
@@ -5219,6 +5255,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         g.target_gpu = gl.target_gpu;
         g.target_w = gl.target_w;
         g.target_h = gl.target_h;
+        g.ms_depth_open = ms_depth_only(gl);
     }
     if big && ensure_extra(need) != 0 {
         return -ENOMEM;
