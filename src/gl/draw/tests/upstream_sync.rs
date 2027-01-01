@@ -195,10 +195,9 @@ fn a_written_draw_buffer_0_leaves_the_list_unshifted() {
 /// A shifted frame target is that attachment's own storage, not a
 /// placeholder standing in for it: the frame target of
 /// glDrawBuffers({GL_NONE, GL_COLOR_ATTACHMENT1}) is the RGBA16F
-/// attachment itself, with its CPU view -- the GC7000 tiles a 64-bit
-/// target through a shadow that needs one (vivante::wide_target::wanted
-/// wants `target_cpu`, and writing such a target linearly puts the
-/// pixels in the wrong places, #6) -- and its own format (review).
+/// attachment itself, with its CPU view -- a back end that renders into a
+/// copy of its own and writes it back on the CPU needs one -- and its own
+/// format (review).
 #[test]
 fn a_shifted_64bit_target_carries_the_attachments_own_storage() {
     if crate::REPORT_ES2 {

@@ -14,7 +14,7 @@
 //! level's 16-padded row), and a colour renderbuffer is owned too (one
 //! TILED 2D level, `framebuffer::rb_owned_layout`, item owned-rb-colour),
 //! so it renders in place in its own storage as well: no target needs a
-//! tiled shadow (`wide_target.rs`) any more. This file checks, for
+//! tiled shadow. This file checks, for
 //!
 //! - two owned RGBA8 targets (two layers of one 2D array),
 //! - four owned RGBA16F targets (four 2D textures 24 texels wide, whose
@@ -510,7 +510,6 @@ fn two_owned_rgba8_layers_render_in_place() {
         draw_buffers(2);
         let pitch = layout.level[0].pitch;
         assert_eq!(pitch, 32 * 4, "the level's 16-padded row");
-        let wide0 = yakogl::vivante::wide_target::counts();
         draw_and_check(
             "two owned RGBA8 layers",
             w,
@@ -520,7 +519,6 @@ fn two_owned_rgba8_layers_render_in_place() {
                 Place::Owned(gpu + layout.layer_offset(0, 3) as u64, pitch),
             ],
         );
-        assert_eq!(yakogl::vivante::wide_target::counts(), wide0, "no shadow tiled in or out");
     });
 }
 
@@ -545,9 +543,7 @@ fn four_owned_rgba16f_targets_render_in_place() {
                 Place::Owned(gpu + u64::from(layout.level[0].off), layout.level[0].pitch)
             })
             .collect();
-        let wide0 = yakogl::vivante::wide_target::counts();
         let ws = draw_and_check("four owned RGBA16F", w, h, &places);
-        assert_eq!(yakogl::vivante::wide_target::counts(), wide0, "no shadow tiled in or out");
         let f16 = pe_color_format(yakogl::backend::GLES_SURF_RGBA16F).0;
         for rt in 1..4 {
             let cfg = last(&ws, pe_rt_config_8(rt)).expect("RT_CONFIG");
@@ -575,9 +571,7 @@ fn an_owned_layer_beside_a_renderbuffer_renders_tiled_both() {
             let own = Place::Owned(gpu + layout.layer_offset(0, 1) as u64, layout.level[0].pitch);
             assert!(matches!(rb, Place::Owned(_, 128)), "{what}: the renderbuffer's row is 32 texels of 4 bytes");
             let places = if owned_first { [own, rb] } else { [rb, own] };
-            let wide0 = yakogl::vivante::wide_target::counts();
             draw_and_check(what, w, h, &places);
-            assert_eq!(yakogl::vivante::wide_target::counts(), wide0, "{what}: no shadow tiled in or out");
 
             /* the PE model stores each target's pixels; both read back */
             assert_eq!(
@@ -626,14 +620,12 @@ fn an_owned_layer_beside_a_wider_renderbuffer() {
         let rb = renderbuffer(1, GL_RGBA16F, 8, w, h);
         assert!(matches!(rb, Place::Owned(_, 256)), "the renderbuffer's row is 32 texels of 8 bytes");
         draw_buffers(2);
-        let wide0 = yakogl::vivante::wide_target::counts();
         let ws = draw_and_check(
             "owned RGBA8 + RGBA16F renderbuffer",
             w,
             h,
             &[Place::Owned(gpu + layout.layer_offset(0, 2) as u64, layout.level[0].pitch), rb],
         );
-        assert_eq!(yakogl::vivante::wide_target::counts(), wide0, "no shadow tiled in or out");
         let f16 = pe_color_format(yakogl::backend::GLES_SURF_RGBA16F).0;
         let cfg = last(&ws, pe_rt_config_8(1)).expect("RT_CONFIG");
         assert_eq!(cfg & rt_config_format(0x3f), rt_config_format(f16), "RT1: the RGBA16F PE format");

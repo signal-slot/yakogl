@@ -531,7 +531,7 @@ mod gl_path {
     /// SINGLE_BUFFER 3 for pixels of 16 bits or fewer, else 2), no
     /// SUPER_TILED bit, at the 16-pixel row (of one 8-byte plane for a
     /// 128-bit surface), and no byte copied out of a shadow.
-    fn assert_surface(name: &str, surf: u8, w: &[(u32, u32)], rb: GLuint, copied_back: u64) {
+    fn assert_surface(name: &str, surf: u8, w: &[(u32, u32)], rb: GLuint) {
         let color = last(w, GC_PE_COLOR_FORMAT).unwrap();
         let tiled = rnndb("VIVS_PE_COLOR_FORMAT_SUPER_TILED") | rnndb("VIVS_PE_COLOR_FORMAT_SUPER_TILED_NEW");
         assert_eq!(color & tiled, 0, "{name}: no SUPER_TILED bit");
@@ -549,12 +549,6 @@ mod gl_path {
         assert_eq!(single, if bytes <= 2 { 3 } else { 2 }, "{name}: tiled");
         assert_eq!(stride, 16 * bytes.min(8), "{name}: the 16-pixel row");
         assert_eq!(u64::from(addr), storage(rb), "{name}: the storage itself");
-        assert_eq!(copied_back, 0, "{name}: no shadow");
-    }
-
-    /// Bytes untiled out of shadows since init.
-    fn untiled() -> u64 {
-        yakogl::vivante::wide_target::counts().1
     }
 
     /// One draw into each integer format: the PE format, the output mode,
@@ -567,7 +561,6 @@ mod gl_path {
                 let name = gles_surf_name(surf);
                 let rb = renderbuffer(internal);
                 framebuffer(&[rb]);
-                let untiled0 = untiled();
                 let (e, w) = draw(&fs_for(ty));
                 let Some((pe, mode)) = expected(surf).filter(|_| drawn(surf)) else {
                     assert_eq!(e, GL_INVALID_OPERATION, "{name}: refused by name");
@@ -618,7 +611,7 @@ mod gl_path {
                 let ctl = last(&w, rnndb("VIVS_PS_CONTROL")).expect("PS_CONTROL");
                 assert_eq!(ctl & rnndb("VIVS_PS_CONTROL_SATURATE_RT0"), 0, "{name}: an integer is not saturated");
                 assert_eq!(last(&w, rnndb("VIVS_PE_ALPHA_CONFIG")), Some(0), "{name}: never blended");
-                assert_surface(name, surf, &w, rb, untiled() - untiled0);
+                assert_surface(name, surf, &w, rb);
             });
         }
     }
@@ -681,7 +674,6 @@ mod gl_path {
             framebuffer(&[a, b]);
             let fs = "#version 300 es\nprecision mediump float;\nlayout(location = 0) out vec4 c;\n\
                       layout(location = 1) out highp uvec4 u;\nvoid main() { c = vec4(0.5); u = uvec4(1u); }\n";
-            let untiled0 = untiled();
             let (e, w) = draw(fs);
             assert_eq!(e, GL_NO_ERROR, "drawn");
             assert!(w.iter().any(|&(r, _)| r == pe_rt_config_8(1)), "the R,G plane reached the PE");
@@ -693,7 +685,6 @@ mod gl_path {
             assert_eq!(target_addr(&w, 1), storage(b), "RT1: the R,G plane");
             /* 16x16 texels of 8 bytes: the first plane's size */
             assert_eq!(target_addr(&w, 2), storage(b) + 16 * 16 * 8, "RT2: the B,A plane");
-            assert_eq!(untiled(), untiled0, "no shadow");
         });
     }
 
@@ -724,7 +715,6 @@ mod gl_path {
                                   layout(location = 1) out highp {ty} u;\nvoid main() {{ c = vec4(0.5); u = {ty}(1); }}\n"), [a, b])
                     };
                     framebuffer(&rbs);
-                    let untiled0 = untiled();
                     let (e, w) = draw(&fs);
                     let what = format!("{internal:#x} first={wide_first}");
                     assert_eq!(e, GL_NO_ERROR, "{what}: drawn");
@@ -736,7 +726,6 @@ mod gl_path {
                     for (rt, &rb) in rbs.iter().enumerate() {
                         assert_eq!(target_addr(&w, rt as u32), storage(rb), "{what}: RT{rt}'s storage");
                     }
-                    assert_eq!(untiled(), untiled0, "{what}: no shadow");
                 });
             }
         }
@@ -754,7 +743,6 @@ mod gl_path {
                 let rb = renderbuffer(internal);
                 framebuffer(&[rb]);
                 let kicks0 = with_platform(|p| p.kicks.len());
-                let untiled0 = untiled();
                 let bits: [u32; 4] = [0x8000_0001, 7, 0xffff_fff0, 0x1234_5678];
                 // SAFETY: four values; plain GL calls.
                 unsafe {
@@ -771,7 +759,7 @@ mod gl_path {
                 assert_eq!((color >> 24) & 0x7f, rnndb(pe), "{name}: the clear's FORMAT_EXT");
                 assert_eq!(last(&w, GC_PS_CONTROL_EXT).unwrap() & 0x7, rnndb(mode), "{name}: the clear's mode");
                 assert_eq!(last(&w, GC_PS_CONTROL).unwrap() & GC_PS_CONTROL_SATURATE_RT0, 0, "{name}");
-                assert_surface(name, surf, &w, rb, untiled() - untiled0);
+                assert_surface(name, surf, &w, rb);
                 /* the four values in a row in the fragment constant window */
                 let ps: Vec<u32> = w
                     .iter()

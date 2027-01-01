@@ -16,7 +16,7 @@
 //! pins that the framebuffers of the family's cases are complete and that
 //! their clears and draws are taken without a GL error, reach the pixel
 //! engine with every target tiled, and render each target into its own
-//! storage, with no shadow (`src/vivante/wide_target.rs`):
+//! storage:
 //!
 //! - the `array.{int,uint}` cases: three 64x64 attachments of one 64-bit
 //!   format, written through one fragment output array;
@@ -366,11 +366,6 @@ fn last(w: &[(u32, u32)], reg: u32) -> Option<u32> {
     w.iter().rev().find(|(r, _)| *r == reg).map(|(_, v)| *v)
 }
 
-/// Bytes untiled out of shadows since init.
-fn untiled() -> u64 {
-    yakogl::vivante::wide_target::counts().1
-}
-
 /// SINGLE_BUFFER of the stream's PE_LOGIC_OP.
 fn single_buffer(w: &[(u32, u32)]) -> u32 {
     let logic = last(w, GC_PE_LOGIC_OP).expect("PE_LOGIC_OP");
@@ -399,7 +394,6 @@ fn case(name: &str, atts: &[Att], w: u32, h: u32, fs: &str) {
     on_gc7000(|| {
         let rbs = framebuffer(atts, w, h);
         clear_each(atts);
-        let untiled0 = untiled();
         let (e, ws) = draw_elements(fs, w, h);
         assert_ne!(e, GL_INVALID_OPERATION, "{name}: glDrawElements is refused (the X2 failure)");
         assert_eq!(e, GL_NO_ERROR, "{name}: glDrawElements");
@@ -412,7 +406,6 @@ fn case(name: &str, atts: &[Att], w: u32, h: u32, fs: &str) {
         for (rt, &rb) in rbs.iter().enumerate() {
             assert_eq!(target_addr(&ws, rt as u32), storage(rb), "{name}: RT{rt} renders into its storage");
         }
-        assert_eq!(untiled(), untiled0, "{name}: no shadow");
     });
 }
 

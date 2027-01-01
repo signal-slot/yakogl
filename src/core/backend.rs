@@ -1728,7 +1728,7 @@ pub struct GlesDraw {
     /// layer of an FBO's colour buffer, or the default surface), null when
     /// the storage has none or there is no colour target: for a backend
     /// that renders into a copy of its own and writes it back on the CPU
-    /// (the GC7000's 64-bit targets, `vivante/wide_target.rs`).
+    /// (the GC7000's padded 4x resolve, `vivante/msaa_fbo.rs`).
     pub target_cpu: *mut c_void,
     /// Depth the depth plane of `depth_id` takes before this draw, or null.
     /// The CPU wrote the R32F texels of the depth texture at the depth
@@ -1821,9 +1821,9 @@ pub struct GlesDraw {
     /// face or layer, as [`GlesDraw::target_cpu`] is for the frame's own
     /// target; `[0]` is `target_cpu`), null for a slot with no memory or no
     /// CPU view and past `num_targets`: for a back end that renders several
-    /// targets into copies of its own and writes them back on the CPU (the
-    /// GC7000's draws with a 64-bit target among several,
-    /// `vivante/wide_target.rs`). Sits after the old tail.
+    /// targets into copies of its own and writes them back on the CPU (no
+    /// back end does since the GC7000's colour targets are owned levels,
+    /// issue #24). Sits after the old tail.
     pub target_cpus: [*mut c_void; GLES_MAX_TARGETS],
     /// The row pitch in pixels of each `targets[k]`'s storage where it is
     /// not the pair-padded `tex_pitch(targets[k].w)`, as

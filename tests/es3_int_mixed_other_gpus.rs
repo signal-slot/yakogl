@@ -685,7 +685,7 @@ mod gc {
 
     /// Byte offset of pixel (x, y) in a 4x4-tiled surface `tw` pixels wide at 8
     /// bytes a pixel: written here from the hardware's layout, not taken from
-    /// `wide_target.rs`, so that a wrong copy there shows.
+    /// the back end's own code, so that a wrong copy there shows.
     fn tiled_byte(x: u32, y: u32, tw: u32) -> usize {
         (((y / 4) * (tw / 4) + x / 4) * 16 + (y % 4) * 4 + x % 4) as usize * 8
     }
@@ -931,11 +931,6 @@ mod gc {
 
     fn last(w: &[(u32, u32)], reg: u32) -> Option<u32> {
         w.iter().rev().find(|(r, _)| *r == reg).map(|(_, v)| *v)
-    }
-
-    /// Bytes untiled out of shadows since init.
-    fn untiled() -> u64 {
-        yakogl::vivante::wide_target::counts().1
     }
 
     /// Did the draw reach the pixel engine at all?

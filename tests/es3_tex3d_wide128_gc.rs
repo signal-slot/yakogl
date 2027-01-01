@@ -5,7 +5,7 @@
 //! its second plane by Mesa's volume rule.
 //!
 //! A 128-bit texture is sampled as two G32R32 planes (R,G and B,A) from its
-//! owned 4x4-tiled storage (src/vivante/owned.rs, wide_target.rs). Mesa 26.2.1
+//! owned 4x4-tiled storage (src/vivante/owned.rs). Mesa 26.2.1
 //! etnaviv sizes a level of such a resource in setup_miptree
 //! (etnaviv_resource.c:311-346) on the 64-bit twin's layer_stride_l, twice
 //! (`mip->size *= 2`), with `depth_l = u_minify(depth0, l)` slices for a 3D

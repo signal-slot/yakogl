@@ -5,14 +5,13 @@
 //! fix-gc-rgba32-int-target; docs/notes/gc-128bit-render-targets.md).
 //!
 //! The pixel engine has no 128-bit format. Each such attachment is two
-//! 64-bit `G32R32F` hardware targets, its R,G plane and its B,A plane, in one
-//! 4x4-tiled shadow (`vivante::wide_target`), with the fragment shader's
+//! 64-bit `G32R32F` hardware targets, its R,G plane and its B,A plane, in the
+//! two planes of its owned 4x4-tiled level (`vivante::owned`), with the fragment shader's
 //! colour output split into two stores (`shaderc::rt_planes_variant`, the B,A
 //! half to companion output 4 + k) and the clear quad drawn in two passes,
 //! (R,G,B,A) into the R,G planes and (B,A,B,A) into the B,A planes
-//! (`GcDraw::clear_planes`). When the kick retires the
-//! shadow's planes are joined back into the 16-byte pixels of the storage,
-//! which glReadPixels reads.
+//! (`GcDraw::clear_planes`). glReadPixels joins the two planes back into
+//! 16-byte pixels (`owned::read_rect`).
 //!
 //! The GPU here is a stand-in OSAL that executes every submitted draw: at each
 //! DRAW of a stream it takes the state the stream has written so far, runs

@@ -421,7 +421,15 @@ only while the installed `g_backend` table is the GC7000's):
 Linear stays: compressed textures, the window's and pbuffer's colour, 4x
 colour renderbuffers of 32 bits a pixel or fewer (`msaa-fbo`; drawn in a
 super-tiled scratch and resolved), and storage imported through an EGLImage
-that carries no layout.
+that carries no layout. None of them has a tiled copy: the pixel engine
+draws a linear colour target of 32 bits or fewer LINEAR under
+SINGLE_BUFFER(1), alone or beside other linear ones. What it cannot draw
+so is refused: a linear target beside an owned one (one SINGLE_BUFFER value
+for every target of a draw; the GL core answers
+`GL_FRAMEBUFFER_UNSUPPORTED` for an EGLImage there,
+`tests/gc_fbo_unsupported.rs`), and a target of 64 bits a pixel or more in
+linear storage (the pixel engine misplaces such pixels, gl_test case 44),
+which the GL core never makes.
 
 The HALIGN SIXTEEN layer step of a layered chain is from Mesa (section 1);
 no board record shows it yet. `owned::PAD_X` is the one place to change to 4
@@ -461,7 +469,7 @@ OSAL runs no GPU.
 | 7 | glGenerateMipmap, GPU | for a plain RGBA8 2D texture `backend::generate_mipmap`, `mipmap::gc_generate_mipmap`, `generate_owned`, `chain_owned`, `gc_owned_chain` in place (cube faces and array layers too, for a caller that offers them); `gc_return_mipmap_chain` is the wait; `owned_cpu_chain` when the GPU refuses | `gc_tiled_storage_mipmap`, `gc_owned_mipmap_chain`, `gc_es2ctx_more_mipmap` |
 | 8 | glGenerateMipmap, CPU | `texture::owned_generate_mipmap` (2D, cube, array) and `generate_mipmap_3d`, through `read_texels` / `write_texels` | `gc_tiled_storage_mip3d` (3D), `gc_es2ctx_more_mipmap` (cube faces, and the 2D luminance and alpha formats); an array has none. **Not RGB10_A2** (below) |
 | 9 | render to texture: attach | `framebuffer::owned_attachment_storage`, `attachment_owned_n`, `depth_owned_place`; `chain_back` before a level above 0 is attached; `texture::widen_owned` for R8/RG8 | `gc_tiled_storage_render`, `_depth_rt`, `_widen` |
-| 10 | render to texture: draw, clear | `backend::owned_target`, `owned_mrt` (several targets, all TILED; a linear partner takes a `wide_target` shadow), `owned_depth`; a 128-bit level is two targets; `owned_target_refusal` refuses a partner with no tiled place and a bottom-up draw | `gc_tiled_storage_render`, `_clear`, `_mrt`, `_rt128`, `_rt_scratch`; `gc_owned_mrt_earlyz`, `gc_owned_depth_area`, `gc_es2ctx_more_clears` |
+| 10 | render to texture: draw, clear | `backend::owned_target`, `owned_mrt` (several targets, every one an owned level drawn TILED in place), `owned_depth`; a 128-bit level is two targets; `owned_target_refusal` refuses a linear partner, one storage in two slots and a bottom-up draw; `draw_one` refuses a target of 64 bits or more in linear storage | `gc_tiled_storage_render`, `_clear`, `_mrt`, `_rt128`, `_rt_scratch`; `gc_owned_mrt_earlyz`, `gc_owned_depth_area`, `gc_es2ctx_more_clears` |
 | 10 | renderbuffers and window depth | `framebuffer::rb_owned_layout`, `bind_window_depth`, then as row 10 | `gc_owned_rb_colour`, `gc_owned_rb_depth`, `gc_owned_window_depth` |
 | 11 | glReadPixels, PBO pack | `framebuffer::owned_read`, `hooks::read_texels`, `storage::gc_read_texels` | `gc_tiled_storage_readback`, `_pbo` |
 | 12 | glBlitFramebuffer colour | `blit.rs` `owned_scratch` (untile), the blit on the scratch, `owned_write_back` | `gc_tiled_storage_blit` |
@@ -482,8 +490,10 @@ and stencil image is `GL_FRAMEBUFFER_UNSUPPORTED`
 ### Open work (issue #24)
 
 - **Tables that are still there.** `grep -rnE 'const BUDGET|const
-  ENTRIES|fn lru_idle|fn victim' src/vivante/` no longer finds a twin; it
-  still matches `wide_target.rs` (the tiled shadows), `tiled_rt.rs` (the
+  ENTRIES|fn lru_idle|fn victim' src/vivante/` no longer finds a twin or the
+  tiled shadows of colour targets (the `wide_target` module is deleted: a colour
+  target is an owned level drawn in place, or the draw is refused by
+  name); it still matches `tiled_rt.rs` (the
   32-bit tiled shadow, behind `gc_tiled_rt`, off by default) and
   `ds_cache.rs` (the depth/stencil surfaces of what owned storage does not
   hold).

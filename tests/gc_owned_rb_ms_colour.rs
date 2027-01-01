@@ -14,7 +14,7 @@
 //!
 //! - the storage and the sample count GL reports;
 //! - a clear and a draw: into that storage in place, TILED at the layout's
-//!   row pitch, with no shadow (`vivante::wide_target::counts()`);
+//!   row pitch;
 //! - glBlitFramebuffer from it, whole and in part, into a texture, and into
 //!   the window where GL allows it: the texels placed in the tiles arrive;
 //! - what GL refuses (glReadPixels, glCopyTexImage2D, a blit into it) and
@@ -515,10 +515,6 @@ fn draw(prog: GLuint, what: &str) -> Vec<(u32, u32)> {
     w
 }
 
-fn no_shadow(what: &str) {
-    assert_eq!(yakogl::vivante::wide_target::counts(), (0, 0), "{what}: no shadow tiled in or out");
-}
-
 /* ---- the cases ----------------------------------------------------------- */
 
 #[test]
@@ -563,7 +559,6 @@ fn a_one_sample_storage_is_owned_and_rendered_in_place() {
                 assert_eq!(rt0, Some(scratch as u32), "{what}: RT0 is the 4x scratch");
                 assert_ne!(tiling, 0, "{what}: the scratch is super-tiled");
             }
-            no_shadow(what);
         });
     }
 }
@@ -631,7 +626,6 @@ fn an_owned_multisampled_renderbuffer_resolves_from_its_tiles() {
                 glFinish();
             }
             assert!(texels(f, rb) == f.pattern(), "{what}: the texels are as they were");
-            no_shadow(what);
         });
     }
 }
@@ -656,7 +650,6 @@ fn two_multisampled_draw_buffers_are_rendered_in_place() {
             let w = draw(program(FS2), &what);
             assert_eq!(last(&w, pe_pipe_color_addr(0)), Some(rb_storage(ra).0.gpu as u32), "{what}: RT0");
             assert_eq!(last(&w, pe_rt_addr_8_pipe(1, 0)), Some(rb_storage(rb).0.gpu as u32), "{what}: RT1");
-            no_shadow(&what);
         });
     }
 }
@@ -706,7 +699,6 @@ fn a_one_sample_depth_renderbuffer_serves_every_draw_beside_them() {
                 seen.push(depth_mode(&draw(prog, &what)));
             }
             assert_eq!(seen, [SUPER_TILED_DEPTH; 4], "0x{ds:x}: the surface's layout");
-            no_shadow("depth");
         });
     }
 }
