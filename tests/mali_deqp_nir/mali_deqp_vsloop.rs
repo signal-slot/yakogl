@@ -15,12 +15,11 @@
 //! the loops are unrolled with their jumps, each jump's condition folded
 //! in each pass, and the loop with no effect is removed.
 //!
-//! The G310 shapes at the bottom (`G310_SHAPES`) are not byte-equal on the
-//! old walks and share the one `g310_shapes_compare`, `#[ignore]`d there.
-//! On the old walks `Tip::Refused` ones are
-//! refused as a gap or compile (`g310_shapes_pinned` prints a move), and
-//! `Tip::Compiled` ones compile and differ from Mesa only by the cap's words
-//! (a tolerant compare in `g310_shapes_pinned`).
+//! The G310 shapes at the bottom (`G310_SHAPES`) share the one
+//! `g310_shapes_compare`, `#[ignore]`d on the old walks, which are not
+//! byte-equal for all of them. There `g310_shapes_pinned` holds each to its
+//! `Tip`: `Tip::Equal` ones are byte-equal, and `Tip::Compiled` ones compile
+//! and differ from Mesa in `vs.varying` alone.
 //!
 //! Every reference is drawn once on Mesa's drm-shim (`tools/mali/deqp_ref.sh
 //! --instrument shim`, `--uniform-values`). Mesa leaves no loop in any of
@@ -143,17 +142,11 @@ fn fn_nested() {
 // exactly. Their sources are dEQP's generators rebuilt (each `.license`
 // says how); Mesa 26.2.1 drm-shim drew them, as every reference here.
 
-/// `MaliError::LoopVertex`, for the tables below. (Kept apart from
-/// `LOOP_VERTEX` above, which plan #402 `lower-vsloop` removes with that
-/// table's last pin.)
-const VS_LOOP: &str = "a loop in a vertex shader";
-
-/// A reference's outcome at the tip.
+/// A reference's outcome on the old walks.
 #[derive(Clone, Copy, Debug)]
 enum Tip {
-    /// Refused at the gap this text names when drawn: refused as a gap or
-    /// compiled, a move printed ([`g310_shapes_pinned`]).
-    Refused(&'static str),
+    /// Compiles byte-equal to Mesa's.
+    Equal,
     /// Compiles, and `vs.varying` is the one region that differs: `ours`
     /// words against Mesa's `mesa` when drawn (the kept loop's pass cap, a
     /// deliberate deviation compared by `CapEdit` in
@@ -163,12 +156,12 @@ enum Tip {
 }
 
 /// Every new reference (without `deqp_vsloop_`), its step in the note's
-/// section 4 and its outcome at the tip.
+/// section 4 and its outcome on the old walks.
 const G310_SHAPES: &[(&str, &str, Tip)] = &[
-    ("do_con_conditional_body", "V1", Tip::Refused(VS_LOOP)),
-    ("fn_return_in_loop_if", "V1", Tip::Refused(VS_LOOP)),
-    ("for_dyn_infinite_with_unconditional_break_last", "V1", Tip::Refused(VS_LOOP)),
-    ("ret_dynamic_loop_always", "V1", Tip::Refused(VS_LOOP)),
+    ("do_con_conditional_body", "V1", Tip::Equal),
+    ("fn_return_in_loop_if", "V1", Tip::Equal),
+    ("for_dyn_infinite_with_unconditional_break_last", "V1", Tip::Equal),
+    ("ret_dynamic_loop_always", "V1", Tip::Equal),
     ("for_con_101_iterations", "V2", Tip::Compiled { ours: 27, mesa: 24 }),
     ("do_dyn_basic_mediump_float", "V2", Tip::Compiled { ours: 31, mesa: 27 }),
     ("for_dyn_double_continue", "V3", Tip::Compiled { ours: 37, mesa: 34 }),
@@ -176,7 +169,7 @@ const G310_SHAPES: &[(&str, &str, Tip)] = &[
     ("for_uni_infinite_with_conditional_break", "V3", Tip::Compiled { ours: 28, mesa: 24 }),
     ("do_dyn_infinite_with_conditional_break", "V3", Tip::Compiled { ours: 33, mesa: 29 }),
     ("wh_dyn_mixed_break_continue", "V4", Tip::Compiled { ours: 38, mesa: 38 }),
-    ("do_uni_mixed_break_continue", "V4", Tip::Refused(VS_LOOP)),
+    ("do_uni_mixed_break_continue", "V4", Tip::Compiled { ours: 41, mesa: 37 }),
     ("do_uni_nested_sequence", "V5", Tip::Compiled { ours: 48, mesa: 39 }),
     ("wh_uni_nested_tricky_dataflow_1", "V5", Tip::Compiled { ours: 42, mesa: 36 }),
     ("for_dyn_nested_tricky_dataflow_1", "V5", Tip::Compiled { ours: 48, mesa: 42 }),
@@ -242,14 +235,11 @@ fn g310_shapes_pinned() {
             continue;
         }
         match (tip, got) {
-            /* a refused shape is a gap's: refused as one, or compiling (printed) */
-            (Tip::Refused(t), Err(e)) if mali_ref::is_gap(&e) => {
-                if !e.contains(t) {
-                    println!("{full}: refused at another gap than {t:?}: {e}");
+            (Tip::Equal, Ok(p)) => {
+                let d = mali_ref::differences(&r, &p);
+                if !d.is_empty() {
+                    moved.push(format!("{full}: expected Mesa's words, got:\n{}", d.join("\n")));
                 }
-            }
-            (Tip::Refused(_), Ok(p)) => {
-                println!("{full}: compiles now; differences {:?}", mali_ref::differences(&r, &p));
             }
             /* vs.varying is the one region that differs; its word count
              * is the program's total, which a pass moves (printed) */

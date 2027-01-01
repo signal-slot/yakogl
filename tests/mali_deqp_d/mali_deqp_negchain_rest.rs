@@ -20,7 +20,7 @@
 //! programs verbatim (VK-GL-CTS 93bca01, the host's FMA-contracted
 //! generator), made with `tools/mali/deqp_ref.sh --instrument shim`
 //! (Mesa 26.2.1). The shader NIR path (the default build) compiles all eight
-//! byte-equal; [`SNIR_LOWERED`] holds seven to it, and `vertex_77` stays in
+//! byte-equal, and [`SNIR_LOWERED`] holds them to it. `vertex_77` is in
 //! [`DIFFERS`] for the old walks, which compile it with other words, for two
 //! causes outside these passes (its varying `v_color`): `exp(b2f(c))` is
 //! Mesa's `bcsel(c, e, 1.0)` (a `CSEL` of the folded constants) where the
@@ -62,13 +62,17 @@ const SNIR_LOWERED: &[&str] = &[
     "all_features_fragment_79",
     "all_features_vertex_6",
     "all_features_vertex_17",
+    "all_features_vertex_77",
     "all_features_vertex_94",
 ];
 #[cfg(not(mali_snir))]
 const SNIR_LOWERED: &[&str] = &[];
 
 /// The cases the old walks compile, not byte-equal yet (see above).
+#[cfg(not(mali_snir))]
 const DIFFERS: &[&str] = &["all_features_vertex_77"];
+#[cfg(mali_snir)]
+const DIFFERS: &[&str] = &[];
 
 #[cfg(not(mali_snir))]
 #[test]

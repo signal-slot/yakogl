@@ -34,6 +34,7 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 use crate::mali_ref;
 
+#[cfg(not(mali_snir))]
 const CONTROL_FLOW_AT_LINK: &str = "Valhall: control flow in a fragment shader that only a never-written varying's undef removes, linked with a vertex shader that writes that varying, is not lowered yet";
 /// The references the compiler matches byte for byte, without the
 /// `deqp_posvary_` prefix: a declared varying the vertex shader never
@@ -124,16 +125,33 @@ fn unwritten_declared_dead_read() {
     mali_ref::assert_matches("deqp_posvary_unwritten_declared_dead_read");
 }
 
-/// The same fragment shader beside a vertex shader that writes `var`: the
-/// link has no undef to fold, so it refuses the program when it builds the
-/// program's vertex shader (mali/mod.rs `program_reads`,
-/// `MaliError::ControlFlowAtLink`).
-#[test]
-fn unwritten_dead_read_written_refused_at_link() {
+/// The sources of `unwritten_declared_dead_read` with a vertex shader that
+/// writes `var`. Mesa drew no reference for this edited pair.
+fn dead_read_written() -> (String, String) {
     let r = mali_ref::Reference::load("deqp_posvary_unwritten_declared_dead_read");
     let vs = r.vs.replace("gl_Position = dEQP_Position;", "gl_Position = dEQP_Position;\n    var = dEQP_Position.x;");
     assert_ne!(vs, r.vs, "the reference's vertex shader changed");
-    mali_ref::assert_gap_or_compiles(&vs, &r.fs, CONTROL_FLOW_AT_LINK);
+    (vs, r.fs)
+}
+
+/// The same fragment shader beside a vertex shader that writes `var`: the
+/// old walks' link has no undef to fold, so it refuses the program when it
+/// builds the program's vertex shader (mali/mod.rs `program_reads`,
+/// `MaliError::ControlFlowAtLink`).
+#[cfg(not(mali_snir))]
+#[test]
+fn unwritten_dead_read_written_refused_at_link() {
+    let (vs, fs) = dead_read_written();
+    mali_ref::assert_gap_or_compiles(&vs, &fs, CONTROL_FLOW_AT_LINK);
+}
+
+/// The same pair compiles on the shader NIR path; its words are compared
+/// with nothing.
+#[cfg(mali_snir)]
+#[test]
+fn unwritten_dead_read_written_compiles() {
+    let (vs, fs) = dead_read_written();
+    mali_ref::compile_pair(&vs, &fs).unwrap_or_else(|e| panic!("the pair is refused: {e}"));
 }
 
 macro_rules! matched_ref {
