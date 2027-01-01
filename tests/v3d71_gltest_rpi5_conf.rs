@@ -7,8 +7,8 @@
 //! fits the SRAM window, a second screen) fails here, on the host, before a
 //! board run of about four minutes finds it.
 //!
-//! The files are read with `include_str!`, so the compiler reads them and
-//! tools/check.sh's TEST_TREE_PATHS needs no entry. The price: a change that
+//! The files are read with `include_str!`, so the compiler reads them. The
+//! price: a change that
 //! reaches only those files (driver/samples/zephyr/gl_test, driver/zephyr/
 //! lib/board/Kconfig, zephyr/Kconfig) does not select this test's row in a
 //! `--changed` run; the nightly run does.

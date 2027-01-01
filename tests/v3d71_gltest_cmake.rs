@@ -17,9 +17,8 @@
 //! An edit of the file (plan #403's STM32MP2 branch, for one) that moves a
 //! source across a branch fails here, on the host, before a Zephyr link does.
 //!
-//! The file is read with `include_str!`, so tools/check.sh's TEST_TREE_PATHS
-//! needs no entry, and no string literal here names a path of the checkout
-//! (the tree key scan reads those). The price: a change that reaches only the
+//! The file is read with `include_str!`, so the compiler reads it and no
+//! string literal here names a path of the checkout. The price: a change that reaches only the
 //! CMakeLists does not select this test's row in a `--changed` run; the
 //! nightly run does. The deqp sample's CMakeLists is item dqcmake71t's, a
 //! test of its own.

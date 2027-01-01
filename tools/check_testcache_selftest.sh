@@ -339,9 +339,11 @@ else
   echo "check_testcache_selftest: no cargo-nextest on this host; its arm was not checked"
 fi
 
-# The run-time inputs: the tree key moves with a file the tests read
-# (tools/shaders), never with a document or a source the binaries are
-# built from. The probes are untracked files.
+# The run-time inputs. The tree key is the whole tree (git's listing of the
+# index and every file changed or added in the working tree, by content): no
+# list says which files a test reads, so a test that reads a new path needs
+# no edit anywhere, and any change of the checkout moves the key. The
+# environment key does not read the tree. The probes are untracked files.
 keys0=$(row tools/check.sh --test-keys)
 env0=$(sed -n 's/^env //p' <<<"$keys0")
 tree0=$(sed -n 's/^tree //p' <<<"$keys0")
@@ -353,46 +355,97 @@ done
 for v in GLMARK2_CORPUS DEQP_PROGRAMS V3D_QPU_REF; do
   expect "the environment key reads $v" "(^| )$v( |$)" "$names"
 done
-echo probe > docs/.testcache-selftest-probe
-same "a document: the tree key" "$tree0" "$(key tree)" same
-rm -f docs/.testcache-selftest-probe
-echo '// probe' > tests/testcache_selftest_probe.rs
-same "an integration test source: the tree key" "$tree0" "$(key tree)" same
-rm -f tests/testcache_selftest_probe.rs
-echo probe > tools/shaders/.testcache-selftest-probe
-keys1=$(row tools/check.sh --test-keys)
-same "a shader the tests read: the tree key" "$tree0" "$(sed -n 's/^tree //p' <<<"$keys1")" differ
-same "the environment key does not read the tree" "$env0" "$(sed -n 's/^env //p' <<<"$keys1")" same
-rm -f tools/shaders/.testcache-selftest-probe
-# The tree key holds what the tests read (TEST_TREE_PATHS), not the whole
-# checkout: a file outside it does not move it, one inside does.
+same "the tree key is the same twice" "$tree0" "$(key tree)" same
+# tprobe <path> <what>: a file added there moves the tree key, and the key
+# is the first one again when the file is gone
 tprobe() {
   mkdir -p "$(dirname "$1")"
   echo probe > "$1"
-  same "$2: the tree key" "$tree0" "$(key tree)" "$3"
+  same "$2, added: the tree key" "$tree0" "$(key tree)" differ
   rm -f "$1"
+  same "$2, gone again: the tree key" "$tree0" "$(key tree)" same
 }
-tprobe driver/zephyr/.testcache-selftest-probe "a driver file no test reads" same
-tprobe tools/cts/.testcache-selftest-probe "a tool no test reads" same
-tprobe src/shaderc/.testcache-selftest-probe "a library source" same
-tprobe src/gl/.testcache-selftest-probe "a GL core source no test reads at run time" same
-tprobe src/osal/.testcache-selftest-probe "an OSAL header a test compiles" differ
-tprobe driver/src/v3d/.testcache-selftest-probe "a V3D source a test compiles" differ
-tprobe tests/fixtures/.testcache-selftest-probe "a fixture" differ
-tprobe tools/cts/wedge_probe/.testcache-selftest-probe "a wedge probe source" differ
-tprobe build/glmark2-host/shaders/.testcache-selftest-probe "the generated glmark2 corpus (outside git)" differ
-# Every path a literal in the test code names at run time is under the tree
-# key: the tree key row (tools/check.sh --tree-key-scan runs it alone, with
-# tools/check_tree_key_scan.py). The gate runs that row on its own; here is
-# its control: a probe test that reads a file outside the key is named, and
-# the row is red.
-out=$(row tools/check.sh --tree-key-scan)
-expect "the tree key row: green on the tree" '^check.sh: 1 ok, 0 failed' "$out"
-echo 'fn f() { let _ = std::fs::read("driver/zephyr/testcache-probe.txt"); }' > tests/testcache_selftest_probe.rs
-out=$(row tools/check.sh --tree-key-scan)
-expect "the control: a read outside the tree key is named" '^    tests/testcache_selftest_probe.rs:1 driver/zephyr/testcache-probe.txt$' "$out"
-expect "the control: the tree key row is red" '^check.sh: 0 ok, 1 failed' "$out"
-rm -f tests/testcache_selftest_probe.rs
+tprobe docs/.testcache-selftest-probe "a document"
+tprobe tests/testcache_selftest_probe.rs "an integration test source"
+tprobe tools/shaders/.testcache-selftest-probe "a file in a directory the tests list"
+tprobe driver/zephyr/.testcache-selftest-probe "a driver file"
+tprobe src/gl/.testcache-selftest-probe "a library source"
+tprobe tests/fixtures/.testcache-selftest-probe "a fixture"
+tprobe build/glmark2-host/shaders/.testcache-selftest-probe "the generated glmark2 corpus (outside git)"
+echo probe > tools/shaders/.testcache-selftest-probe
+same "the environment key does not read the tree" "$env0" "$(key env)" same
+rm -f tools/shaders/.testcache-selftest-probe
+# a tracked file edited in place, and deleted
+tfile=docs/ci.md
+cp "$tfile" "$work/tfile" || exit 2
+echo probe >> "$tfile"
+same "a tracked file edited: the tree key" "$tree0" "$(key tree)" differ
+rm -f "$tfile"
+same "a tracked file deleted: the tree key" "$tree0" "$(key tree)" differ
+cp "$work/tfile" "$tfile"
+same "the file as it was: the tree key" "$tree0" "$(key tree)" same
+# a path .gitignore ignores (build output, a row's scratch) is no input
+mkdir -p build/check && echo probe > build/check/.testcache-selftest-probe
+same "an ignored file: the tree key" "$tree0" "$(key tree)" same
+rm -f build/check/.testcache-selftest-probe
+
+# The cache end to end on a fixture package made here: a test that reads one
+# file and lists one directory at run time. A recorded binary is skipped
+# only in the tree that recorded it: it runs again when the file it reads
+# changes, when a file appears in the directory it lists, when its own
+# source changes, and when a file it never read changes (no record says
+# what a binary reads, so nothing is taken as unread); back in the recorded
+# tree it is skipped again. With no entry at all (another cache) it runs.
+fpkg=examples/triangle/check
+mkdir -p "$fpkg/tests" "$fpkg/testcache-fixture/listed" || exit 2
+echo one > "$fpkg/testcache-fixture/read.txt"
+echo a > "$fpkg/testcache-fixture/listed/a.txt"
+cat > "$fpkg/tests/testcache_fixture.rs" <<'RS'
+use std::fs;
+#[test]
+fn reads_and_lists() {
+    let d = concat!(env!("CARGO_MANIFEST_DIR"), "/testcache-fixture");
+    assert!(!fs::read_to_string(format!("{d}/read.txt")).unwrap().is_empty());
+    assert!(fs::read_dir(format!("{d}/listed")).unwrap().count() >= 1);
+}
+RS
+frow() { row "$@" tools/check.sh --cargo-test -p "$pkg" --test testcache_fixture; }
+ran() { expect "$1" "test binaries: $2 run, $3 skipped" "$4"; }
+out=$(frow)
+ran "fixture: no entry for the binary: it runs" 1 0 "$out"
+out=$(frow YAKOGL_CHECK_RECORD=f1x)
+expect "fixture: recorded, green" '^check.sh: 1 ok, 0 failed' "$out"
+ran "fixture: the recording run runs it" 1 0 "$out"
+out=$(frow)
+ran "fixture: the same tree: skipped" 0 1 "$out"
+expect "fixture: the skip names the commit that recorded it" '^skip   testcache_fixture \(.*\) \(passed on main f1x\)$' "$out"
+out=$(frow YAKOGL_TEST_OK="$work/cache-none")
+ran "fixture: a cache with no entry for it: it runs" 1 0 "$out"
+echo two > "$fpkg/testcache-fixture/read.txt"
+ran "fixture: the file it reads changed: it runs" 1 0 "$(frow)"
+echo one > "$fpkg/testcache-fixture/read.txt"
+ran "fixture: the file as recorded: skipped" 0 1 "$(frow)"
+echo b > "$fpkg/testcache-fixture/listed/b.txt"
+ran "fixture: a file appeared in the directory it lists: it runs" 1 0 "$(frow)"
+rm -f "$fpkg/testcache-fixture/listed/b.txt"
+ran "fixture: the directory as recorded: skipped" 0 1 "$(frow)"
+echo '// an edit of the test' >> "$fpkg/tests/testcache_fixture.rs"
+ran "fixture: its own source changed: it runs" 1 0 "$(frow)"
+sed -i '$d' "$fpkg/tests/testcache_fixture.rs"
+ran "fixture: the source as recorded: skipped" 0 1 "$(frow)"
+echo probe > docs/.testcache-selftest-probe
+ran "fixture: a file it never read changed: it runs (nothing says it is unread)" 1 0 "$(frow)"
+rm -f docs/.testcache-selftest-probe
+ran "fixture: the tree as recorded: skipped" 0 1 "$(frow)"
+# a failing run in a changed tree records nothing, and the pass of the
+# recorded tree is still the only entry
+echo two > "$fpkg/testcache-fixture/read.txt"
+rm -rf "$fpkg/testcache-fixture/listed"
+out=$(frow YAKOGL_CHECK_RECORD=f2x)
+expect "fixture: the directory it lists gone: red" '^check.sh: 0 ok, 1 failed' "$out"
+checks=$((checks + 1))
+! grep -rqx f2x "$cache" 2>/dev/null || { echo "FAIL fixture: a failing binary was recorded"; fails=$((fails + 1)); }
+rm -rf "$fpkg/tests" "$fpkg/testcache-fixture"
 
 # A keyed row end to end, on a real key function over a directory: record,
 # not run again, run again when a file under the directory is added; a run

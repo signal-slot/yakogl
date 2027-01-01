@@ -28,12 +28,6 @@
 #   mixed     the feature case's diff, docs/ci.md, a test file and
 #             src/lib.rs: the row that read docs/ci.md keeps its scope, beside
 #             the changed row
-#   list      f2b57cc14's shape, from the record's side: the record's commit
-#             has one TEST_TREE_PATHS entry less (and the feature case's
-#             check.rows), the change is docs/ci.md: the test rows' records
-#             answer, but for the row whose command differs; the tree key
-#             row, whose program gets the list, runs
-#   own       the change itself adds the entry: every test row runs
 #   narrow    two test files, which the whole-suite rows of tests/check.rows
 #             read: those rows run the targets the files are, but for one
 #             that holds no code in the V3D's feature set
@@ -84,7 +78,6 @@ grep -q $'^machinery\tsetup\t' "$tmp/defs" || { echo "FAIL: tools/check.sh did n
 own="tools   gate change.sh: a diff of only row definitions runs its rows and the gate's self-tests (change_selftest.sh)"
 reads="tools   tools/check_reads_selftest.sh"
 notice="tools   tools/notice_selftest.py"
-treekey="tools   tree key: every path a test names is under TEST_TREE_PATHS"
 IFS=$'\x1f' read -r -a pc_block < <(python3 -I tools/check_rows.py --blocks |
   awk -F'\x1f' '$1 == "row" && $2 == "tools/precompile/check.rows" && $3 ~ /^test / { print; exit }')
 pcrow=${pc_block[2]-}
@@ -120,7 +113,7 @@ t_same=$(alone_of <<<"$same_code") &&
   { echo "FAIL: no test file for the narrow case (same '${t_same-}', live '${t_live-}', empty '${t_empty-}')"; exit 1; }
 t_paths="tests/$t_live.rs tests/$t_empty.rs"
 t_wide=tests/fixtures/v3d_mesa_programs.txt
-for l in "$own" "$reads" "$notice" "$treekey" "$pcrow" "$testrow" "$fnsrow" "$v3drow" "${whole[@]}"; do
+for l in "$own" "$reads" "$notice" "$pcrow" "$testrow" "$fnsrow" "$v3drow" "${whole[@]}"; do
   grep -qxF -- "$l" <(grep $'^rowdef\t' "$tmp/defs" | cut -f2) || { echo "FAIL: no row '$l' in this tree's listing"; exit 1; }
 done
 python3 -I -c '
@@ -195,41 +188,13 @@ sys.stdout.write(head + row + run + ",report-es2" + nl + tail)' "$pc_file" "$pcr
 [ -n "$pc_commit" ]
 check "feature: a base commit with $pc_file giving '$pcrow' one feature more" $?
 cp "$tmp/base-feature.sh" "$tmp/base-mixed.sh" || exit 1
-# list_less: a python expression of s, tools/gate/tests.sh: s without the last entry of TEST_TREE_PATHS
-list_less='re.sub(r"(?ms)^(TEST_TREE_PATHS=\(\n.*?)^  [^\s#][^\n]*\n((?:  #[^\n]*\n)*\)\n)", r"\1\2", s, count=1)'
-ok=1
-base own s "part['tools/gate/tests.sh'] = (lambda s: $list_less)(part['tools/gate/tests.sh'])" || ok=0
-check "own: the base's TEST_TREE_PATHS has one entry less" $((1 - ok))
-# the list case's record: made at a commit that is the feature case's with
-# that list; its own script lists its rows, as for a record on main
-list_commit=
-list_blob=$(python3 -I -c '
-import re, sys
-s = open("tools/gate/tests.sh").read()
-t = eval(sys.argv[1])
-assert t != s, "no entry taken out"
-sys.stdout.write(t)' "$list_less" | env "${git_objs[@]}" git hash-object -w --stdin) &&
-  list_tree=$(env "${git_objs[@]}" GIT_INDEX_FILE="$tmp/pc-index" sh -c \
-    'git update-index --cacheinfo "100644,$1,tools/gate/tests.sh" && git write-tree' - "$list_blob") &&
-  list_commit=$(env "${git_objs[@]}" GIT_AUTHOR_NAME=selftest GIT_AUTHOR_EMAIL=selftest@invalid GIT_COMMITTER_NAME=selftest \
-    GIT_COMMITTER_EMAIL=selftest@invalid git commit-tree "$list_tree" -m "change_selftest: list case") &&
-  python3 -I -c '
-import json, sys
-r = json.load(open(sys.argv[1]))
-r["commit"] = sys.argv[2]
-json.dump(r, open(sys.argv[3], "w"))' "$tmp/record.json" "$list_commit" "$tmp/record-list.json"
-[ -n "$list_commit" ] && [ -s "$tmp/record-list.json" ]
-check "list: a record at a commit with one TEST_TREE_PATHS entry less" $?
-cp "$tmp/base-feature.sh" "$tmp/base-list.sh" || exit 1
 plan flow "tools/check.sh tests/$t_live.rs"
 plan defs tools/gate/defs.sh
 plan feature "$pc_file" "${git_objs[@]}" YAKOGL_CHECK_BASE_ROWS_AT="$pc_commit"
 plan mixed "$pc_file docs/ci.md tests/$t_live.rs src/lib.rs" "${git_objs[@]}" YAKOGL_CHECK_BASE_ROWS_AT="$pc_commit"
-plan own tools/gate/tests.sh
 plan narrow "$t_paths"
 plan none "tests/$t_empty.rs"
 plan widen "$t_paths $t_wide"
-plan list docs/ci.md "${git_objs[@]}" YAKOGL_CHECK_READS="$tmp/record-list.json" YAKOGL_CHECK_READS_SCRIPT=
 wait
 every_line='^      every row: '
 changed_rows() { sed -n 's/^      changed: //p' "$tmp/plan.$1"; }
@@ -251,7 +216,8 @@ has "feature: the changed row runs" "plan  $pcrow" "$out"
 has "feature: the reads self-test (reads tools/check.sh) runs" "plan  $reads" "$out"
 has "feature: this self-test (reads tools/check.sh) runs" "plan  $own" "$out"
 has "feature: a recorded row that does not read the change is skipped" "skip  $notice" "$out"
-has "feature: another recorded row is skipped" "skip  $treekey" "$out"
+has "feature: a recorded test row is skipped" "skip  $testrow" "$out"
+has "feature: so is one whose record names the functions it ran" "skip  $fnsrow" "$out"
 
 # defs: a comment of a part: no row changed, the self-tests alone
 out=$(cat "$tmp/plan.defs")
@@ -281,7 +247,7 @@ has "flow: a statement of the set-up is every row, by the set-up" "      every r
 st=$?
 check "flow: no row is skipped ($(grep -m1 '^skip  ' <<<"$out"))" $st
 has "flow: a recorded row that does not read it runs" "plan  $notice" "$out"
-has "flow: another recorded row runs" "plan  $treekey" "$out"
+has "flow: a recorded test row runs" "plan  $testrow" "$out"
 
 # mixed: the other path keeps its scope
 out=$(cat "$tmp/plan.mixed")
@@ -297,31 +263,7 @@ check "mixed: the scope notice names only the gate's path ($(notice_of mixed))" 
 has "mixed: the changed row runs" "plan  $pcrow" "$out"
 has "mixed: the row that read docs/ci.md runs" "plan  $notice" "$out"
 has "mixed: the reads self-test runs" "plan  $reads" "$out"
-has "mixed: a recorded row that read neither is skipped" "skip  $treekey" "$out"
-
-# list (f2b57cc14): the record's commit has another TEST_TREE_PATHS
-out=$(cat "$tmp/plan.list")
-! grep -qE "$every_line|: every row" <<<"$out"
-st=$?
-check "list: the record is used ($(grep -E "$every_line|: every row" <<<"$out"))" $st
-has "list: a test row's record answers: the list serves only its cache key" "skip  $testrow" "$out"
-has "list: the same with the functions the row ran recorded" "skip  $fnsrow" "$out"
-has "list: the tree key row, whose program gets the list, runs" "plan  $treekey" "$out"
-has "list: a test row whose command differs from the record's runs" "plan  $pcrow" "$out"
-[ "$(planned list | grep '^test ')" = "$pcrow" ]
-st=$?
-check "list: no other test row runs ($(planned list | grep -c '^test ') planned)" $st
-has "list: the row that read docs/ci.md runs" "plan  $notice" "$out"
-
-# own: a change that itself edits the list
-out=$(cat "$tmp/plan.own")
-! grep -qE "$every_line|: every row" <<<"$out"
-st=$?
-check "own: not every row ($(grep -E "$every_line|: every row" <<<"$out"))" $st
-has "own: a test row runs" "plan  $testrow" "$out"
-has "own: another test row runs" "plan  $fnsrow" "$out"
-has "own: the tree key row runs" "plan  $treekey" "$out"
-has "own: a row without the list is skipped" "skip  $notice" "$out"
+has "mixed: a recorded test row that read neither is skipped" "skip  $testrow" "$out"
 
 # The whole-suite rows of tests/check.rows
 # targets_of <case> <row>: what the row's command says of the targets of
@@ -377,7 +319,7 @@ done
 targets "none: the V3D row says no reached target holds code in its set" none "$v3drow" \
   "none: echo none of the targets the change reaches holds code in $v3dset (tools/check_live_tests.py): $t_empty"
 
-for c in feature defs flow mixed list own narrow none widen; do
+for c in feature defs flow mixed narrow none widen; do
   [ "$fails" -eq 0 ] || { echo "  the $c plan:"; grep -v '^skip  \|^left  \|^gap   ' "$tmp/plan.$c" | sed 's/^/  | /' | head -n 30; }
 done
 cd "$top" || exit 2

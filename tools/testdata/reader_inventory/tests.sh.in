@@ -1,9 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# Stand-in for tools/gate/tests.sh in the tree tools/check_reader_inventory_selftest.sh
-# makes: the two lists check_reader_inventory.py reads from it.
-TEST_TREE_PATHS=(
-  tools/shaders        # a corpus (a comment with (parentheses) in it)
-  docs/keyed.md
-)
-TREE_KEY_SCAN_DIRS=(tests 'src/*/check')

@@ -1,7 +1,0 @@
-// SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-// The c35b3702 shape for a test: it reads the document as it is today, and
-// the document is not under TEST_TREE_PATHS.
-fn today() -> String {
-    std::fs::read_to_string("docs/live.md").unwrap()
-}

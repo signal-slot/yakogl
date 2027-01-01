@@ -33,9 +33,8 @@
 //! up to a fixpoint (`depends on` is not checked: the confs are assumed
 //! valid).
 //!
-//! The files are read with `include_str!`, so tools/check.sh's
-//! TEST_TREE_PATHS needs no entry and no string literal here names a path of
-//! the checkout. Not gated on a feature, like tests/v3d71_glmark2_rpi5_conf.rs:
+//! The files are read with `include_str!`, so the compiler reads them and no
+//! string literal here names a path of the checkout. Not gated on a feature, like tests/v3d71_glmark2_rpi5_conf.rs:
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_glmark2_cmake
@@ -375,9 +374,8 @@ fn glmark2_cmakelists_adds_no_board_source() {
         if c.name.contains("sources") {
             let words = c_words(&c.args);
             assert!(
-                // Compared by component: a whole path literal of the
-                // checkout would need a TEST_TREE_PATHS entry (the tree key
-                // scan), though the file is only read by include_str!.
+                // Compared by component: no whole path literal of the
+                // checkout here, as the file is only read by include_str!.
                 // src/gm_hwperf_scene.c is the sample's own too (two
                 // measurement options of the PowerVR image, off by default),
                 // no board source.

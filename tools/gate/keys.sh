@@ -35,9 +35,10 @@ row_record() {
     echo "$YAKOGL_CHECK_RECORD" > "$d/$h.tmp.$BASHPID" && mv "$d/$h.tmp.$BASHPID" "$d/$h"
 }
 
-# tree_listing <pathspec>...: the tracked files under the pathspecs as git
+# tree_listing [<pathspec>...]: the tracked files under the pathspecs as git
 # has them (mode, blob id, path), then each file changed or added (and not
-# ignored) in the working tree, by its content, or `deleted`.
+# ignored) in the working tree, by its content, or `deleted`. No pathspec:
+# the whole tree (test_tree_key, tools/gate/tests.sh).
 tree_listing() {
   local p changed
   git ls-files -s -- "$@" || return 1
