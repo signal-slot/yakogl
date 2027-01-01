@@ -378,12 +378,15 @@ fn glmark2_cmakelists_adds_no_board_source() {
                 // checkout here, as the file is only read by include_str!.
                 // src/gm_hwperf_scene.c is the sample's own too (two
                 // measurement options of the PowerVR image, off by default),
-                // no board source.
+                // and so is src/gm_gc_experiment.c (the Vivante image's, off
+                // by default): no board source.
                 words.iter().all(|w| {
-                    w.split('/').eq(["src", "platform.c"]) || w.split('/').eq(["src", "gm_hwperf_scene.c"])
+                    w.split('/').eq(["src", "platform.c"])
+                        || w.split('/').eq(["src", "gm_hwperf_scene.c"])
+                        || w.split('/').eq(["src", "gm_gc_experiment.c"])
                 }),
                 "glmark2/CMakeLists.txt:{}: a C source other than the sample's own \
-                 (src/platform.c, src/gm_hwperf_scene.c): {words:?}",
+                 (src/platform.c, src/gm_hwperf_scene.c, src/gm_gc_experiment.c): {words:?}",
                 c.line
             );
         }
