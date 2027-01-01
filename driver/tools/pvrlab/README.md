@@ -773,3 +773,103 @@ prints `<form>: FAIL program`.
 A `PASS` of `mipmapped map` does not show where the ordering came from: where
 `glGenerateMipmap` waits for the render on the CPU, nothing is left for the GPU
 to order.
+
+## Case 274 (`fetchgang`): several texture fetches behind one wait
+
+The check for a fragment program that issues several texture fetches (`smp`)
+and then waits once (`wdf`) for all of them. PowerVR only. Our compiler and
+Mesa's wait after every fetch. glmark2 terrain's fragment shader has five
+fetches that do not depend on each other, so it waits five times. No compiler is
+known to emit the other order, so only the hardware can say whether it works
+and what it saves (issue #1199).
+
+Each form is a fragment program of generated words. It fetches from five
+mipmapped 512x512 textures with a trilinear filter, at five coordinates, sums
+the twenty channels and writes the 32 bits of the sum's float to a 512x512 RGBA8
+target. Every program declares 41 temporaries. The number in a name is the
+length of `each` in instruction groups; the other forms of that length have the
+same groups but for the waits (`alu`: and the fetches).
+
+| form | what it does |
+|---|---|
+| `each 50`, `each 255` | five times a fetch and its wait: the reference |
+| `gang 50`, `gang 255` | five fetches, one wait |
+| `pair 255` | two fetches, one wait (2 + 2 + 1) |
+| `split 255` | fetches on data-return channels 0 and 1 in turn, then both waits |
+| `alu 255` | the same arithmetic on the coordinates, no fetch |
+| `trivial` | a constant colour |
+
+Each form is drawn in two geometries: `quad`, one quad over the whole target,
+and `grid`, 12482 triangles of 21 pixels each. The quad isolates the cost of
+waiting. On the grid, a 2x2 pixel quad that a triangle's edge cuts is shaded
+once for each triangle: those are extra runs of the shader.
+
+**Run it in a boot of its own.** A wrong program can hang the GPU, and then
+nothing after it in the boot counts. It is not in the default list:
+
+```
+tools/cts/common-images.sh --cases 274 am62p tools/cts/common-tree.txt <img-dir> GT
+tools/board.sh am62p run <img-dir>/GT/zephyr/zephyr.bin <logdir>
+```
+
+(or `CONFIG_GL_TEST_CASES="274"` in a build made by hand). The image needs the
+in-process shader compiler, as every `am62p` image of that script has: the
+case's GLSL is in no offline table.
+
+**The verdict lines**, one for each geometry and form:
+
+```
+gl_test: fetchgang: <geometry>: <form>: <verdict>: D of 262144 pixels differ from each
+```
+
+`pair`, `gang` and `split` are compared bit for bit with the `each` of their
+length, drawn just before in the same geometry. The line of `each` and `alu`
+ends in `are not the expected value` (the value the CPU computes, within 0.08
+of a sum of 0 to 16 for `each`, which a wrong texture exceeds, and 1/256 for
+`alu`), that of `trivial` in `are not the constant`.
+
+| verdict | meaning |
+|---|---|
+| `PASS` | every pixel is right: for `pair`, `gang` and `split`, equal to `each` |
+| `FAIL pixels` | wrong pixels: fetches must not share a wait in this way |
+| `NO REFERENCE` | the `each` before it is wrong, so nothing is said about this form; fails the case |
+| `FAIL program` (no geometry) | a program did not compile or link, or did not take the hand-built words; the run ends |
+| `FAIL stopped`, `FAIL fence timeout`, `FAIL GPU recovery` | that program stopped the GPU; the run ends and the later forms say nothing |
+
+**The other lines:**
+
+- `<geometry>: drawing <form> (N dwords)` is printed before each form's first
+  draw in a geometry. If the log ends there, that program hung the board.
+- `<geometry>: <form>: first at (x,y) from the bottom left: 0x...` follows a
+  verdict with wrong pixels and gives the first one (float bits), with `each`'s
+  value where the form is compared with it.
+- `time: <geometry>: <form>: N us 3D busy a frame (median of 15, 512x512)`: the
+  GPU's fragment time, all forms and geometries drawn in turns. `time: FAIL ...`
+  means the GPU stopped during the timed frames.
+- `saved: <geometry>: <form>: N us, P % of each 50|255`: what the form saves
+  against its `each`; negative when it is slower. It counts only when the form
+  is `PASS`.
+- `edges: alu less trivial: quad A us, grid B us: grid/quad r.rr`: `r.rr` is how
+  many times as much shader work the grid's edges make.
+- `N of 16 pictures compared, F failed` closes the case. Fewer than 16 means the
+  run ended early. The case passes when all ran and none failed.
+
+**The decision rule.** Go on to a compiler change only if both hold:
+
+1. the pixels match: `quad: gang 255` and `grid: gang 255` are `PASS`;
+2. `saved: quad: gang 255` is at least 5.00 % of `each 255`.
+
+Otherwise the compiler keeps one wait a fetch.
+
+**The words**, the GLSL and the planes in `gl_test.c` are generated, never
+edited. `tests/pvr_fetch_gang_words.rs` builds them with the repository's
+encoder, and checks that the file holds exactly its output, that no result or
+coordinate register is touched between a fetch and its wait, and that the forms
+give one value on the host model. After a change to a form:
+
+```
+YAKOGL_WRITE_FETCHGANG=1 cargo test --no-default-features \
+  --features host-test,gpu-powervr,shaderc-online --test pvr_fetch_gang_words
+```
+
+then run it again without the variable.

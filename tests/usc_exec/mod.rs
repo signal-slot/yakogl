@@ -353,14 +353,14 @@ fn run_binary_decoded(
     /* Index register 0 (`Bank::Idx0`): set by a write of index 5, read
      * through by `3 | offset << 3` (the shared file at idx0 + offset). */
     let idx0 = std::cell::Cell::new(None::<u32>);
-    /* The temporaries an `ld` has written and no `wdf` on its data-return
+    /* The temporaries an `ld` or `smp` has written and no `wdf` on its data-return
      * channel has waited for yet, with that channel: the data is still on
      * its way, so a read of one is the missing wait the model reports. */
     let pending = std::cell::RefCell::new(BTreeMap::<u32, u32>::new());
     let read = |o: Operand, temp: &BTreeMap<u32, u32>, vtx: &Vec<u32>| -> Result<u32, String> {
         if regbank.name_of(o.bank) == Some("temp") {
             if let Some(drc) = pending.borrow().get(&o.index) {
-                return Err(format!("a read of temp {} before the wdf on drc{drc} that its ld needs", o.index));
+                return Err(format!("a read of temp {} before the wdf on drc{drc} that its ld or smp needs", o.index));
             }
         }
         match regbank.name_of(o.bank) {
@@ -795,7 +795,7 @@ fn run_binary_decoded(
                     temp.insert(dest + k, v);
                 }
             }
-            /* The data fence: every `ld` on its data-return channel (the
+            /* The data fence: every `ld` and `smp` on its data-return channel (the
              * header's `miscctl`, pco_map.py's wdf group) has returned, so
              * its destinations may be read. It changes no register. */
             "wdf" => {
@@ -1102,7 +1102,8 @@ fn run_binary_decoded(
              * values (sprite.frag's data block starts on a register in use),
              * so the hardware cannot be reading it for these forms. This
              * model used to require it zero, as the first pco program seen
-             * made it, and reported eleven of pco's programs unrunnable. */
+             * made it, and reported eleven of pco's programs unrunnable.
+             * The results are pending until a `wdf` on `drc`, as an `ld`'s. */
             "smp" => {
                 /* The level: implicit, or a data word after the coordinates
                  * that replaces it (textureLod: `lodm` replace with `pplod`)
@@ -1272,6 +1273,10 @@ fn run_binary_decoded(
                     for k in 0..4 {
                         temp.insert(dest.index + k, sample_model_at(marker, u, v, offset, k));
                     }
+                }
+                let drc = r.get("drc").unwrap_or(0);
+                for k in 0..4 {
+                    pending.borrow_mut().insert(dest.index + k, drc);
                 }
             }
             "bbyp0bm_imm32" => {
