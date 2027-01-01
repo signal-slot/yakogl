@@ -177,10 +177,12 @@ to 7, and the board agrees: bits 23:20 of its `GPU_ID 0xac740001` are 7
 
 ## 2. Method
 
-1. Build the shim: `tools/mali/drm_shim_ref.sh build
-   $CONNECTED_DEPS_DIR/downloads/mesa-26.2.1.tar.xz
-   $CONNECTED_DEPS_DIR/mesa-pan-shim`. It is the 26.2.1 tarball of
-   `third_party/mesa-26.2.1/UPSTREAM`, built unmodified.
+1. Build the shim: `tools/cts/deps-env.sh --build MESA_SHIM_WORK`, which
+   runs `tools/mali/drm_shim_ref.sh build` into
+   `$CONNECTED_DEPS_DIR/mesa-shim`. It is the 26.2.1 tarball of
+   `third_party/mesa-26.2.1/UPSTREAM` with
+   `tools/mali/mesa-drm-shim-g31.patch`, whose answers are for the Mali-G31
+   only. `g310_check.sh` builds no shim itself.
 2. Set up the default check. The script's default must still be the G610.
    Eight references were redrawn with `run` and no `--gpu`, then
    `pan_ref_diff.py extract --draw` was run with `--attributes` when the
@@ -287,8 +289,7 @@ already record the frame difference of items 1-4; it is not a shader
 reference to recheck.
 
 Method as in section 2 and the `7b540fee` recheck: the 26.2.1 tarball
-rebuilt unmodified with `drm_shim_ref.sh build` into
-`$CONNECTED_DEPS_DIR/mesa-pan-shim` (tarball sha256 checked against
+rebuilt unmodified with `drm_shim_ref.sh build` (tarball sha256 checked against
 `third_party/mesa-26.2.1/UPSTREAM`); each reference drawn with the first
 option set whose `pan_ref_diff.py extract --draw` (`--attributes` where the
 committed file has attributes) equals the committed file, `trace` aside,
@@ -363,8 +364,8 @@ so `g310_equiv2/cube.sh` draws those cases on both GPUs (ES 3 context, the
 one the references were made in). `run.sh` selects with `--since 7e27b1eb`
 (or another base) and every `*.expect.json` name. Rerun:
 `tools/mali/g310_equiv2/run.sh && tools/mali/g310_equiv2/cube.sh` (needs
-`CONNECTED_DEPS_DIR`; the shim builds on first use, about 3 minutes, and a
-rerun takes about 5 minutes).
+`CONNECTED_DEPS_DIR` and the shim of section 2, step 1; a run takes about 5
+minutes).
 
 ### The identity reached the driver
 

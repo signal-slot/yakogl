@@ -9,14 +9,20 @@
 # standing check tools/mali/g310_check.sh; its per-reference lines are
 # verdicts.txt. Needs TMPDIR and CONNECTED_DEPS_DIR (the Mesa drm-shim build).
 # Exit 1 if any differs. --probe: exit 0 when the host has CONNECTED_DEPS_DIR.
+# Without the shim or pan_shc (g310_check.py; nothing is built here) the row
+# is a gap (--probe-deps).
 #
 # gate-row: row: tools   g310_equiv15: G310v2 = G610 on the references added after 16e01877f
 # gate-row: run: tools/mali/g310_equiv15/run.sh
 # gate-row: plan-if: tools/mali/g310_equiv15/run.sh --probe
+# gate-row: gap-unless: tools/mali/g310_equiv15/run.sh --probe-deps
 set -euo pipefail
 if [ "${1:-}" = "--probe" ]; then
   [ -n "${CONNECTED_DEPS_DIR:-}" ] && [ -n "${TMPDIR:-}" ]
   exit
+fi
+if [ "${1:-}" = "--probe-deps" ]; then
+  exec "$(dirname "$0")/../g310_check.sh" --probe
 fi
 here="$(cd "$(dirname "$0")" && pwd)"
 scratch="${TMPDIR:?set TMPDIR}/g310_equiv15.$$"

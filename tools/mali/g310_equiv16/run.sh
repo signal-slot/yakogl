@@ -14,14 +14,20 @@
 # the .vert/.frag of v7/ it is drawn from. Needs TMPDIR and CONNECTED_DEPS_DIR
 # (the Mesa drm-shim build). Arguments go to g310_check.sh.
 # Exit 1 if any differs. --probe: exit 0 when the host has CONNECTED_DEPS_DIR.
+# Without the shim or pan_shc (g310_check.py; nothing is built here) the row
+# is a gap (--probe-deps).
 #
 # gate-row: row: tools   g310_equiv16: G310v2 = G610 on the references added after 31f0d776d
 # gate-row: run: tools/mali/g310_equiv16/run.sh
 # gate-row: plan-if: tools/mali/g310_equiv16/run.sh --probe
+# gate-row: gap-unless: tools/mali/g310_equiv16/run.sh --probe-deps
 set -euo pipefail
 if [ "${1:-}" = "--probe" ]; then
   [ -n "${CONNECTED_DEPS_DIR:-}" ] && [ -n "${TMPDIR:-}" ]
   exit
+fi
+if [ "${1:-}" = "--probe-deps" ]; then
+  exec "$(dirname "$0")/../g310_check.sh" --probe
 fi
 here="$(cd "$(dirname "$0")" && pwd)"
 data="$here/../testdata"
