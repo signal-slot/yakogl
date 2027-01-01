@@ -6131,8 +6131,11 @@ fn build_common(
             if let Some(vb) = vb.as_deref_mut().filter(|_| !raw.is_none()) {
                 /* the draw's vertex shader decodes this array
                  * (`raw_attrib_format`): its elements are moved as whole dwords,
-                 * in place, as the fetch reads float32 */
-                pa.components = raw.dwords() as u8;
+                 * in place, as the fetch reads float32, and no more of them
+                 * than the input has components: a component never lies in a
+                 * later dword than its own index, and the register after the
+                 * input's is the next input's (`powervr::abi::vtxin_reg`) */
+                pa.components = (raw.dwords() as u8).min(sa.components);
                 pa.format = GLES_ATTRIBF_RAW;
                 pa.stride = attrib_stride(&ga);
                 /* the vertices' elements in the source format lie inside the

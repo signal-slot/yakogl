@@ -190,10 +190,6 @@ const FS: &str = "precision mediump float; void main() { gl_FragColor = vec4(1.0
 const FS_BAD: &str =
     "precision mediump float; varying vec4 never_written; void main() { gl_FragColor = never_written; }";
 
-/// Registers between two columns of a matrix: the PowerVR counts dwords, a
-/// column padded to four.
-const COLUMN_REGS: u8 = if cfg!(feature = "gpu-powervr") { 4 } else { 1 };
-
 /// Where the tests bind `m` to move it. The PowerVR's record has a row per
 /// column, and each follows the binding. The other compilers' records have
 /// one row a matrix, and `attrib_app_index` moves its first column only, so
@@ -277,15 +273,18 @@ fn draw() -> (GLenum, Vec<Drawn>) {
 }
 
 /// The current program's draw fetches exactly the `want`ed inputs: (name,
-/// generic attribute, columns, components of a column).
+/// generic attribute, columns, components of a column). A matrix's columns
+/// follow each other: the PowerVR counts dwords, so they are a column's
+/// components apart; the others count registers of four.
 fn fetches(what: &str, want: &[(&str, u8, u8, u8)]) {
     let (e, drawn) = draw();
     assert_eq!((e, drawn.len()), (GL_NO_ERROR, 1), "{what}: one draw");
     let d = &drawn[0];
     let mut rows = BTreeMap::new();
     for &(name, generic, columns, components) in want {
+        let apart = if cfg!(feature = "gpu-powervr") { components } else { 1 };
         for k in 0..columns {
-            rows.insert(d.regs[name] + k * COLUMN_REGS, (generic + k, components));
+            rows.insert(d.regs[name] + k * apart, (generic + k, components));
         }
     }
     assert_eq!(d.rows, rows, "{what}: register -> (generic attribute, components); inputs at {:?}", d.regs);

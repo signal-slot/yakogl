@@ -1778,8 +1778,9 @@ fn compile_powervr<'s>(
              * dEQP attribute_location.bind_aliasing.max_inactive_*). Too
              * many read is the link's error (gl/program.rs
              * `attrib_layout`). */
-            None if super::powervr::abi::attribs_placed(&lowered.module)
-                .is_ok_and(|placed| placed >> crate::gl::context::MAX_VERTEX_ATTRIBS != 0) =>
+            None if super::powervr::abi::attribs_placed(&lowered.module).is_ok_and(|placed| {
+                super::powervr::abi::placed_mask(placed) >> crate::gl::context::MAX_VERTEX_ATTRIBS != 0
+            }) =>
             {
                 let (sh, names) = deferred_vertex(&lowered.module, lowered.reflection.attribs, keep, deferred_error)?;
                 return Ok((sh, Blocks::of(&lowered.reflection).named(names)));

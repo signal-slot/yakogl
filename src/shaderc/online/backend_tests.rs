@@ -2340,14 +2340,14 @@ fn attributes_that_alias_only_at_link_compile_there() {
 
     let (rc, _, log) = relink(&|k| k as u8);
     assert_ne!(rc, 0, "32 locations do not fit");
-    /* the PowerVR's vertex-input register file; the GC7000's 16 rows;
-     * the V3D's 16 attribute locations */
+    /* the PowerVR record's 16 rows (32 floats fit its register file, packed);
+     * the GC7000's 16 rows; the V3D's 16 attribute locations */
     let why = if cfg!(feature = "gpu-vivante") {
         "TooManyIo"
     } else if cfg!(feature = "gpu-v3d") {
         "AttribLocation { location: 16 }"
     } else {
-        "VtxIn"
+        "TooManyAttribs"
     };
     assert!(log.contains(why), "{log}");
     release(&vs);

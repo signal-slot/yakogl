@@ -94,12 +94,12 @@ pub struct UscProgram<'a> {
     /// DMAs attribute `i`'s `components` dwords into vtxin from `vi_reg`, so
     /// `vi_reg` must be where selection reads it: [`vtxin_reg`].
     pub attribs: &'a [AttribRow<'a>],
-    /// Bit `n` set when attribute location `n` gets vertex-input registers
+    /// The vertex-input registers each attribute location gets
     /// ([`attribs_placed`]: every location of an attribute the program reads
-    /// any part of). A declared attribute the program never reads is
-    /// left out of the record, as pco leaves it out: it gets no stream and
-    /// no location an application could bind.
-    pub attribs_read: u32,
+    /// any part of, by its declared width). A declared attribute the program
+    /// never reads is left out of the record, as pco leaves it out: it gets
+    /// no stream and no location an application could bind.
+    pub attribs_read: VtxinWidths,
     /// The uniform rows the GL core resolves names through, and the block
     /// size in dwords. A uniform's dword `k` is shared register
     /// `dword_off + k` (selection reads it there; no sampler base exists
@@ -114,11 +114,35 @@ pub struct UscProgram<'a> {
     pub meta_off: Option<u16>,
 }
 
-/// Which attribute locations `m` reads, as a mask for
-/// [`UscProgram::attribs_read`]. A location of 32 or more sets nothing, and
-/// `assemble` then leaves that attribute out, which is a program that reads
-/// an attribute the driver never fetches -- so it is refused there instead
-/// of silently.
+/// The vertex-input registers of every attribute location: four bits a
+/// location, location 0 in the lowest, holding the registers it takes (1 to
+/// 4), or 0 for a location that gets none. Built by [`attribs_placed`], read
+/// by [`vtxin_reg`] and [`placed_mask`].
+pub type VtxinWidths = u128;
+
+/// The registers location `loc` takes in `placed`; 0 when it is not placed.
+const fn vtxin_width(placed: VtxinWidths, loc: u32) -> u32 {
+    if loc < 32 {
+        (placed >> (4 * loc)) as u32 & 0xf
+    } else {
+        0
+    }
+}
+
+/// The locations `placed` gives registers, one bit each.
+pub const fn placed_mask(placed: VtxinWidths) -> u32 {
+    let (mut mask, mut loc) = (0u32, 0u32);
+    while loc < 32 {
+        if vtxin_width(placed, loc) != 0 {
+            mask |= 1 << loc;
+        }
+        loc += 1;
+    }
+    mask
+}
+
+/// Which attribute locations `m` reads, as a mask. A location of 32 or more
+/// is an error: the program would read an attribute the driver never fetches.
 pub fn attribs_read(m: &crate::shaderc::online::ir::Module<'_>) -> Result<u32, UscAbiError> {
     use crate::shaderc::online::ir::{IoSlot, Op};
     let mut mask = 0u32;
@@ -133,22 +157,41 @@ pub fn attribs_read(m: &crate::shaderc::online::ir::Module<'_>) -> Result<u32, U
     Ok(mask)
 }
 
-/// The attribute locations that get vertex-input registers: every location
-/// of each attribute the program reads any part of ([`attribs_read`]) --
-/// all columns of a matrix read in only one, since the record lists and the
-/// vertex fetch writes the whole attribute. [`vtxin_reg`]'s ranking is over
-/// this set, the same one selection, the record and the id registers use.
-pub fn attribs_placed(m: &crate::shaderc::online::ir::Module<'_>) -> Result<u32, UscAbiError> {
+/// The attribute locations that get vertex-input registers, and how many:
+/// every location of each attribute the program reads any part of
+/// ([`attribs_read`]) -- all columns of a matrix read in only one, since the
+/// record lists and the vertex fetch writes the whole attribute.
+/// [`vtxin_reg`] places over this, the same one selection, the record and
+/// the id registers use.
+///
+/// A location is as wide as its attribute is DECLARED (a matrix, one
+/// column), and as the widest of the attributes the link bound to it, not as
+/// wide as what the program reads of it: the record's `components` is the
+/// declared width and the vertex fetch moves that many dwords, whatever the
+/// program reads and whatever the application's array holds (the GL core
+/// widens a narrower array with 0, 0, 0, 1 and takes only the input's
+/// components of a wider one). It is also what Mesa counts
+/// (pvr_arch_pipeline.c `pvr_alloc_vs_attribs`).
+pub fn attribs_placed(m: &crate::shaderc::online::ir::Module<'_>) -> Result<VtxinWidths, UscAbiError> {
     use crate::shaderc::online::ir::IoKind;
     let read = attribs_read(m)?;
     let floor = compile_placed_floor();
-    let mut placed = read;
+    let mut width = [0u8; 32];
     for io in m.inputs.iter().filter(|io| io.kind == IoKind::Attribute) {
-        let cols = u32::from(matrix_columns(io.gl_type).unwrap_or(1));
-        let span = (0..cols).map(|c| u32::from(io.location) + c).filter(|l| *l < 32).fold(0u32, |m, l| m | 1 << l);
-        if span & (read | floor) != 0 {
-            placed |= span;
+        let first = usize::from(io.location);
+        let cols = usize::from(matrix_columns(io.gl_type).unwrap_or(1));
+        let span = first.min(32)..(first + cols).min(32);
+        if span.clone().any(|l| (read | floor) & (1 << l) != 0) {
+            for w in &mut width[span] {
+                *w = (*w).max(io.components.clamp(1, 4));
+            }
         }
+    }
+    let mut placed: VtxinWidths = 0;
+    for (l, w) in width.iter().enumerate() {
+        /* a read no declaration covers (a module built by hand): a vec4 */
+        let w = if *w == 0 && read & (1 << l) != 0 { 4 } else { *w };
+        placed |= VtxinWidths::from(w) << (4 * l);
     }
     Ok(placed)
 }
@@ -160,7 +203,7 @@ static COMPILE_PLACED_FLOOR: core::sync::atomic::AtomicU32 = core::sync::atomic:
 
 /// Set the attribute locations the vertex compile in progress places even
 /// when its module reads none of them: [`attribs_placed`] then counts every
-/// declared attribute with a location in `mask`, so the ranking
+/// declared attribute with a location in `mask`, so the placement
 /// [`vtxin_reg`] gives -- in the record (chain.rs), in selection
 /// (select.rs) and for the id registers ([`vs_id_regs`]) -- is the one of
 /// the shader whose table `mask` is. Returns the old floor for the caller
@@ -169,8 +212,8 @@ static COMPILE_PLACED_FLOOR: core::sync::atomic::AtomicU32 = core::sync::atomic:
 /// A uniform-value variant (`online::backend::uniform_variant`) is the
 /// program's vertex shader with a branch on a uniform folded before the
 /// chain sees it (`dead_branch::fold`): an attribute only the dropped arm
-/// read is no longer read, and every attribute after it would be ranked
-/// four registers early. The draw fetches by the PROGRAM's table
+/// read is no longer read, and every attribute after it would be placed
+/// that attribute's registers early. The draw fetches by the PROGRAM's table
 /// (`gl::draw` `vertex_inputs(&p.rvs)`), so the variant read the wrong
 /// attribute (dEQP-GLES3 shaders.random.all_features.vertex.28 on the
 /// AM62P: `o` at vtxin 8, where the fetch put `b`). The variant is
@@ -191,7 +234,7 @@ pub fn compile_placed_floor() -> u32 {
 /// declaration index or its whole name, takes the map's location for its first column and the ones after
 /// it for the rest, in the module's declarations, in every load and in its
 /// reflection row. Two attributes the map binds to one location then load
-/// the same slot, and [`vtxin_reg`]'s ranking over the placed locations
+/// the same slot, and [`vtxin_reg`]'s placement over the placed locations
 /// gives them one location's registers -- which is what lets a program
 /// declare more attributes than there are registers, as long as they alias.
 /// The declarations are kept in ascending location, as the module promises.
@@ -294,23 +337,30 @@ pub const fn matrix_columns(gl_type: u16) -> Option<u8> {
 }
 
 /// The vtxin register attribute location `loc`, component `lane`, is read
-/// from, in a program that reads the locations `read` ([`attribs_read`]).
+/// from, in a program that places the locations `placed` ([`attribs_placed`]).
 /// One definition, used by selection and by the record, so the DMA and the
-/// reads cannot disagree. Four registers per READ location, in location
-/// order, whatever the attribute's width, which wastes registers pco would
-/// pack (it gave texture.vert's vec2 at location 0 `vi_reg` 4 and the vec4
-/// at 1 `vi_reg` 0) and costs nothing the corpus comes near.
+/// reads cannot disagree. The placed locations follow each other in location
+/// order with no gap, each taking its width, as Mesa packs them: glmark2
+/// terrain's 3 + 3 + 3 + 2 components are 11 registers (docs/notes/
+/// pvr-terrain-heavy-kick.md, fix 12). pco's order is its own (it gave
+/// texture.vert's vec2 at location 0 `vi_reg` 4 and the vec4 at 1 `vi_reg`
+/// 0); the record says ours.
 ///
-/// Ranked among the read locations, not placed at `4 * loc`: a declared
-/// attribute the program never reads takes no register. dEQP-GLES2
-/// attribute_location.bind_aliasing.max_inactive_* declare 32 attributes
-/// of which 16 are read, interleaved, so the read ones sat at locations up
-/// to 30 and the program was refused (VtxIn needed 65 of 64; AM62P host
-/// pre-run). Aliasing that is read (max_cond_*) needs the link-time layout
-/// (SHADERC_NOTES, "Attribute registers decided at link").
-pub const fn vtxin_reg(read: u32, loc: u8, lane: u32) -> u16 {
-    let below = if loc >= 32 { read } else { read & ((1u32 << loc) - 1) };
-    below.count_ones() as u16 * 4 + lane as u16
+/// Only placed locations count: a declared attribute the program never reads
+/// takes no register. dEQP-GLES2 attribute_location.bind_aliasing.
+/// max_inactive_* declare 32 attributes of which 16 are read, interleaved,
+/// so the read ones sit at locations up to 30. Aliasing that is read
+/// (max_cond_*) needs the link-time layout (SHADERC_NOTES, "Attribute
+/// registers decided at link").
+///
+/// With `loc` 32 or more: the first register after every attribute.
+pub const fn vtxin_reg(placed: VtxinWidths, loc: u8, lane: u32) -> u16 {
+    let (mut reg, mut l) = (lane, 0u32);
+    while l < loc as u32 && l < 32 {
+        reg += vtxin_width(placed, l);
+        l += 1;
+    }
+    reg as u16
 }
 
 /// The vtxin registers a vertex shader reads `gl_VertexID` and
@@ -323,26 +373,12 @@ pub const fn vtxin_reg(read: u32, loc: u8, lane: u32) -> u16 {
 /// and by the record.
 pub fn vs_id_regs(m: &crate::shaderc::online::ir::Module<'_>) -> (Option<u16>, Option<u16>) {
     use crate::shaderc::online::ir::{IoSlot, Op};
-    let read = attribs_placed(m).unwrap_or(0);
-    let mut past = 0u16;
-    let (mut vid, mut iid) = (false, false);
-    for op in m.instrs {
-        if let Op::LoadInput { slot, .. } = op {
-            match slot {
-                IoSlot::Attrib(loc) => past = past.max(vtxin_reg(read, *loc, 0) + 4),
-                IoSlot::VertexId => vid = true,
-                IoSlot::InstanceId => iid = true,
-                _ => {}
-            }
-        }
-    }
-    /* a variant placed to its program's table: the locations of the floor
-     * get their registers whether or not this module still reads them, and
-     * the draw fetches into them, so the ids go past them too */
-    let floor = read & compile_placed_floor();
-    for loc in (0..32u8).filter(|l| floor & (1 << l) != 0) {
-        past = past.max(vtxin_reg(read, loc, 0) + 4);
-    }
+    /* past every placed location, read or not: the fetch also writes the
+     * columns of a matrix the program does not read, and in a variant the
+     * attributes of its program's table (the floor) */
+    let past = vtxin_reg(attribs_placed(m).unwrap_or(0), 32, 0);
+    let reads = |id: IoSlot| m.instrs.iter().any(|op| matches!(op, Op::LoadInput { slot, .. } if *slot == id));
+    let (vid, iid) = (reads(IoSlot::VertexId), reads(IoSlot::InstanceId));
     let v = vid.then_some(past);
     let i = iid.then_some(past + u16::from(vid));
     (v, i)
@@ -553,7 +589,7 @@ pub fn assemble_named<'a>(p: &UscProgram<'a>) -> Result<(ShcShader, RowNames<'a>
         let read = |a: &&AttribRow<'_>| {
             (0..rows(a)).any(|c| {
                 let l = a.location as u32 + c as u32;
-                l < 32 && p.attribs_read & (1 << l) != 0
+                vtxin_width(p.attribs_read, l) != 0
             })
         };
         /* One row per LOCATION: attributes the link bound to one location
