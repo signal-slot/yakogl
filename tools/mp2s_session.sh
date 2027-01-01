@@ -41,8 +41,9 @@
 #             --expect-default N), then the reboot (default reboots nothing)
 #   console   the watch's end: anything but exit 0 is a FAIL
 #   comeback  tools/mp2s_comeback.sh (else ssh answers within MP2S_BACK s)
-#   record    tools/mp2s_record_check.py on the stamped log, and a login prompt
-#             in the raw log
+#   record    tools/mp2s_record_check.py on the stamped log, and a console login
+#             line in the raw log, waiting or automatic (the record check also
+#             takes 'Reached target' for Linux, which is no login)
 #   undo      the runner's nodefault, then uninstall
 #   env       the runner's printenv again; tools/mp2s_env_diff.py BEFORE AFTER and
 #             tools/mp2s_guard.py --for oneshot
@@ -122,7 +123,8 @@ COUNT=2
 IMAGE_LINE=
 WDOG_MARKER='gc_wdog_arm: armed'   # the runner's MARKER
 USAGE="usage: tools/mp2s_session.sh [--dry-run] [--count 1-9] [--image-line REGEX] [--image-name NAME] IMAGE"
-LOGIN_RE='(^|[[:space:]])[[:alnum:]-]+ login: ?$'
+# a whole line: '<host> login: ' or '<host> login: <user> (automatic login)' (the DK's)
+LOGIN_RE='^[[:alnum:]-]+ login:( ?| [[:alnum:]_.-]+ \(automatic login\))$'
 STEPS="precheck capture console runner comeback record undo env manifest"
 
 DRY=0

@@ -57,7 +57,9 @@ h[56:60] = struct.pack("<I", 0x644d5241)
 open(sys.argv[1], "wb").write(h)
 PY
 
-# canned console logs: good, without 'boots left 0', and cut off (no Linux)
+# canned console logs: good (a waiting login prompt), good with the DK's
+# automatic login, Linux without a login line, without 'boots left 0', and cut
+# off (no Linux)
 python3 -I - "$T" <<'PY'
 import sys
 t = sys.argv[1]
@@ -72,8 +74,16 @@ image = ("*** Booting Zephyr OS build v4.0 ***\n"
          "mp2: mp2_hello done: PSCI SYSTEM_RESET at 20000 ms\n")
 linux = ("mp2s: default used up, booting Linux\nSCRIPT FAILED: continuing...\n"
          "Starting kernel ...\n\nstm32mp2 login: ")
+auto = linux + "root (automatic login)\n"
+# Linux for the record check ('Reached target', 'login:'), but no login line
+noprompt = linux.replace("stm32mp2 login: ", "systemd[1]: Reached target Multi-User System.\n"
+                         "auth: Failed to login: \n"
+                         "auth: stm32mp2 login: root (automatic login)\n"
+                         "stm32mp2 login: timed out\n")
 for name, text in (
         ("good", bl2() + left(1) + load + image + bl2() + left(0) + load + image + bl2() + linux),
+        ("auto", bl2() + left(1) + load + image + bl2() + left(0) + load + image + bl2() + auto),
+        ("noprompt", bl2() + left(1) + load + image + bl2() + left(0) + load + image + bl2() + noprompt),
         ("noleft0", bl2() + left(1) + load + image + bl2() + load + image + bl2() + linux),
         ("cut", bl2() + left(1) + load + image + bl2() + left(0) + load + image + bl2())):
     open(f"{t}/{name}.log", "w").write(text.replace("\n", "\r\n"))
@@ -199,6 +209,20 @@ check "good run: nodefault and uninstall once, at the end" \
     "$(count_is '^runner nodefault' "$STATE/calls" 1 && count_is '^runner uninstall' "$STATE/calls" 1; echo $?)"
 check "good run: env restored, /boot the same" "$(in_out '^mp2s-env: restored' && in_out '^mp2s-boot: same'; echo $?)"
 check "good run: the board host is never printed" "$(! in_out stubhost; echo $?)"
+
+scenario "$T/tools" auto.log ok
+rc=$?
+check "automatic login: exit 0, final line PASS" "$([ "$rc" = 0 ] && last_is 'mp2s-session: PASS'; echo $?)"
+check "automatic login: record, env and manifest ok" \
+    "$(step_is record ok && step_is env ok && step_is manifest ok; echo $?)"
+check "automatic login: env restored, /boot the same" "$(in_out '^mp2s-env: restored' && in_out '^mp2s-boot: same'; echo $?)"
+
+scenario "$T/tools" noprompt.log ok
+check "'login:' inside other messages only: FAIL record" \
+    "$(last_is 'mp2s-session: FAIL record' && in_out '^VERDICT: PASS' && in_out 'no login prompt in raw.log'; echo $?)"
+
+scenario "$T/tools" cut.log lenient
+check "cut off before Linux, past the watch: FAIL record" "$(t last_is 'mp2s-session: FAIL record')"
 
 scenario "$T/tools" noleft0.log lenient
 check "no 'boots left 0': FAIL record" "$(t last_is 'mp2s-session: FAIL record')"
