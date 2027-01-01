@@ -8,9 +8,11 @@
 //! rule M of `docs/notes/lazy-mip-chain.md` and candidate 2 of
 //! `docs/notes/terrain-mip-usage.md` ("Candidate 1, the bound").
 //!
-//! The module depends on `std` only and on no crate module. It has its own
-//! input types: a later change converts the GL core's shader reflection and
-//! draw state into them (see the handoff of the change that added it).
+//! The module depends on `core` and `alloc` only and on no crate module, so
+//! a build without `std` that has an allocator takes it as it is. It has its
+//! own input types: the PowerVR back end's lazy mipmap chain converts a
+//! draw's shader sources and state into them (`src/pvr/lazy_chain.rs`,
+//! feature `pvr-lazy-chain`), which is also where the module is declared.
 //!
 //! The proof is conservative. [`prove_magnified`] answers
 //! [`MagVerdict::ProvenMagnified`] only when all of these hold:
@@ -33,7 +35,14 @@
 //! fetch under non-uniform control flow, `discard` before a fetch) must
 //! encode it as [`Expr::Other`], which the proof never sees through.
 
-use std::collections::{BTreeMap, HashMap};
+extern crate alloc;
+
+use alloc::boxed::Box;
+use alloc::collections::BTreeMap;
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec;
+use alloc::vec::Vec;
 
 /// The largest rho bound (texels a pixel) that counts as magnified.
 ///
@@ -146,8 +155,8 @@ pub struct DrawState {
     /// same value at every vertex, or a disabled array's current value) is a
     /// constant. Components the source leaves out take GL's defaults
     /// (0, 0, 0, 1).
-    pub attributes: HashMap<String, AttribSource>,
-    pub uniforms: HashMap<String, UniformValue>,
+    pub attributes: BTreeMap<String, AttribSource>,
+    pub uniforms: BTreeMap<String, UniformValue>,
     /// The level-0 size of the texture bound to the sampler.
     pub texture: TextureSize,
 }
@@ -263,7 +272,7 @@ enum Stage<'a> {
     /// Attributes resolve through the draw's sources.
     Vertex,
     /// Varyings resolve to their vertex-stage forms.
-    Fragment(&'a HashMap<String, Result<Aff, Unknown>>),
+    Fragment(&'a BTreeMap<String, Result<Aff, Unknown>>),
 }
 
 fn prove(program: &Program, sampler: &str, draw: &DrawState) -> Result<f64, Unknown> {
@@ -322,7 +331,7 @@ fn prove(program: &Program, sampler: &str, draw: &DrawState) -> Result<f64, Unkn
 
     // 3. The varyings' vertex-stage forms (an error is kept and reported
     //    only if a coordinate reads that varying).
-    let mut varyings = HashMap::new();
+    let mut varyings = BTreeMap::new();
     for (name, e) in &program.vertex.varyings {
         varyings.insert(name.clone(), affine(e, &Stage::Vertex, draw));
     }

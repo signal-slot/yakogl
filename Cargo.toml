@@ -339,6 +339,21 @@ pvr-twiddled-maps = ["yakogl-pvr?/pvr-twiddled-maps"]
 # on with the driver's Kconfig YAKOGL_DRV_GPU_PVR_TQ_FENCE (default n), a
 # CMake build with YAKOGL_PVR_TQ_FENCE.
 pvr-tq-fence = ["yakogl-pvr?/pvr-tq-fence"]
+# The PowerVR back end leaves a glGenerateMipmap chain that the transfer
+# queue would take pending instead of making it, and makes it before the
+# first use that can see a level above 0: a draw that samples the texture
+# unless every look-up of it is proven magnified (src/gl/mag_proof.rs), a
+# render into the texture when its kick is submitted, a CPU read or write of
+# it. The texture's next glGenerateMipmap or its deletion drops a chain still
+# pending (issue #1199, docs/notes/lazy-mip-chain.md; src/pvr/lazy_chain.rs).
+# It changes nothing without the transfer-queue chain's feature, which it
+# needs beside it, and works with or without `pvr-tq-fence`. It allocates
+# (the C archive gets its allocator with it). Off by default, the gain is
+# not measured on a board: without it every chain is made at its call, as
+# before. A board image turns it on with the driver's Kconfig
+# YAKOGL_DRV_GPU_PVR_LAZY_CHAIN (default n), a CMake build with
+# YAKOGL_PVR_LAZY_CHAIN.
+pvr-lazy-chain = ["yakogl-pvr?/pvr-lazy-chain"]
 # Host tests only: links std so the test harness can unwind, and starts with a
 # null `g_backend` (the tests install mocks). Never enable it in a product:
 # it is a compile error on bare-metal targets and in the C archive.

@@ -259,6 +259,14 @@ if(CONFIG_YAKOGL)
   else()
     set(YAKOGL_PVR_TQ_FENCE OFF)
   endif()
+  # The PowerVR lazy mipmap chain (the crate's `pvr-lazy-chain` feature),
+  # off unless the image selects the driver's option;
+  # yakogl_add_capi_archive() reads this variable too.
+  if(CONFIG_YAKOGL_DRV_GPU_PVR_LAZY_CHAIN)
+    set(YAKOGL_PVR_LAZY_CHAIN ON)
+  else()
+    set(YAKOGL_PVR_LAZY_CHAIN OFF)
+  endif()
   # The Mali's shader NIR compile path (the crate's `mali-shader-nir`
   # feature), on unless the image deselects it (then `mali-old-walks`).
   if(CONFIG_YAKOGL_MALI_SHADER_NIR)

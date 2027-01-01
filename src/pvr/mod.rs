@@ -41,6 +41,15 @@ pub mod ffi;
 /// Where up to four colour targets go: output registers or tile buffers, and
 /// the end-of-tile program that emits them (RC14, pure, not wired in yet).
 pub use yakogl_core::gpu::pvr::mrt_layout;
+/// A glGenerateMipmap chain that no draw can sample is not built (feature
+/// `pvr-lazy-chain`, off by default, beside `pvr-tq-mipmap`).
+#[cfg(all(feature = "pvr-lazy-chain", feature = "pvr-tq-mipmap"))]
+pub mod lazy_chain;
+/// The per-draw magnification proof the lazy chain asks (the GL front end's
+/// file, which depends on nothing of it; declared here, where it is used).
+#[cfg(all(feature = "pvr-lazy-chain", feature = "pvr-tq-mipmap"))]
+#[path = "../gl/mag_proof.rs"]
+pub mod mag_proof;
 /// The partial render's depth/stencil words (docs/notes/pvr-pr-zs.md).
 pub mod pr_zs;
 /// The partial render's SPM scratch size and PBE store words (Mesa's

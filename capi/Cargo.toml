@@ -95,6 +95,11 @@ pvr-twiddled-maps = ["yakogl/pvr-twiddled-maps"]
 # the GPU (the yakogl crate's own feature; CMake YAKOGL_PVR_TQ_FENCE, Kconfig
 # YAKOGL_DRV_GPU_PVR_TQ_FENCE). Off by default.
 pvr-tq-fence = ["yakogl/pvr-tq-fence"]
+# The PowerVR transfer-queue mipmap chain that no draw can sample is not
+# built (the yakogl crate's own feature; CMake YAKOGL_PVR_LAZY_CHAIN, Kconfig
+# YAKOGL_DRV_GPU_PVR_LAZY_CHAIN). It allocates: the archive has its global
+# allocator with it (src/lib.rs). Off by default.
+pvr-lazy-chain = ["yakogl/pvr-lazy-chain"]
 # The Mali's shader NIR compile path by name (the yakogl crate's own feature;
 # CMake YAKOGL_MALI_SHADER_NIR, Kconfig YAKOGL_MALI_SHADER_NIR, both on by
 # default for a Mali archive, which takes the path without it too).
