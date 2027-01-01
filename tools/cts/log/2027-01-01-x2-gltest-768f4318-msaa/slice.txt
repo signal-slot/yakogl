@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-x2-gltest-768f4318-msaa: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the Armadillo-X2
+board=x2
+set=gltest
+commit=768f431814447a2022a96e85c51873e71d3e0a17
+date=2027-01-01
+result=cases
+variant=msaa
+scope=gl_test cases 0-47, the list 162,177 and the list 177,214,223, built with msaa-fbo.conf and CONFIG_GC_GL_TEST_MSAA=y (4x pbuffers and 4x framebuffer objects), one boot each; on the Armadillo-X2, not the Verdin i.MX8MP

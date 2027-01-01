@@ -1,0 +1,138 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-x2-gltest-768f4318-msaa: console of gt-msaa-l162, the list 162,177 with the 4x options, measured on the Armadillo-X2
+04:13:50 [   42.354371] persist_file (1873): drop_caches: 2
+04:13:51 [   42.834173] psci: CPU1 killed (polled 0 ms)
+04:13:51 [   42.877225] psci: CPU2 killed (polled 0 ms)
+04:13:51 [   42.912904] psci: CPU3 killed (polled 0 ms)
+04:13:51 [   43.241785] sysrq: Trigger a crash
+04:13:51 [   43.249083] Kernel panic - not syncing: sysrq triggered crash
+04:13:51 [   43.258645] CPU: 0 UID: 0 PID: 1889 Comm: kexec_zephyr Kdump: loaded Not tainted 6.12.105-0-at #1-Alpine
+04:13:51 [   43.272013] Hardware name: Atmark-Techno Armadillo-X2 Board (DT)
+04:13:51 [   43.281889] Call trace:
+04:13:51 [   43.288156]  dump_backtrace.part.0+0xcc/0xe0
+04:13:51 [   43.296260]  show_stack+0x18/0x30
+04:13:51 [   43.303361]  dump_stack_lvl+0x60/0x80
+04:13:51 [   43.310765]  dump_stack+0x18/0x24
+04:13:51 [   43.317758]  panic+0x154/0x34c
+04:13:51 [   43.324432]  sysrq_reset_seq_param_set+0x0/0x9c
+04:13:51 [   43.332508]  __handle_sysrq+0xac/0x1dc
+04:13:51 [   43.339704]  write_sysrq_trigger+0xb0/0xe0
+04:13:51 [   43.347182]  proc_reg_write+0x88/0xe4
+04:13:51 [   43.354167]  vfs_write+0xd0/0x414
+04:13:51 [   43.360765]  ksys_write+0x68/0x104
+04:13:51 [   43.367429]  __arm64_sys_write+0x18/0x24
+04:13:51 [   43.374621]  invoke_syscall.constprop.0+0x40/0xe0
+04:13:51 [   43.382614]  el0_svc_common.constprop.0+0x38/0xe0
+04:13:51 [   43.390590]  do_el0_svc+0x1c/0x28
+04:13:51 [   43.397124]  el0_svc+0x24/0x68
+04:13:51 [   43.403376]  el0t_64_sync_handler+0xc8/0xdc
+04:13:51 [   43.410738]  el0t_64_sync+0x174/0x178
+04:13:51 [   43.417797] Starting crashdump kernel...
+04:13:51 [   43.424805] Bye!
+04:13:52 x2 display: adopt (LCDIF3 scanning a frame buffer), 1920x1080 32 bpp pitch 7680 at 0xb0100000
+04:13:52 I: GPC: gpu-share-logic on
+04:13:52 I: GPC: gpu-3d on
+04:13:52 I: identity 0x14010000: GC7000 rev 0x6204 product 0x70003 customer 0x11 eco 0 (built 20181228 13363800)
+04:13:52 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+04:13:52 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+04:13:52 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+04:13:52 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+04:13:52 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+04:13:52 I: GC7000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0x80000000+128M)
+04:13:52 *** Booting Zephyr OS build af17c0c8aa2a ***
+04:13:52 yk-record: 594b0502 000000a1 0000003f 00000002
+04:13:52 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+04:13:52 Secondary CPU core 1 (MPID:0x1) is up
+04:13:52 Secondary CPU core 2 (MPID:0x2) is up
+04:13:52 Secondary CPU core 3 (MPID:0x3) is up
+04:13:52 I: the LCDIF runs 1920x1080 inside the 1920x1200 buffer: cropped
+04:13:52 I: adopting the LCDIF: 1920x1080, 32 bpp, pitch 7680 at 0xb0100000, scan-out kept
+04:13:52 I: gc_gl_test: gc_debug_msaa=1 (4x MSAA and its EGL config on)
+04:13:52 I: gc_gl_test: case 7 on the GC7000UL, skipping 25,26,39
+04:13:52 yk-record: 594b0503 00000101 0000006a 00000003
+04:13:52 yk-record: 594b0504 00000101 0000006f 00000004
+04:13:52 yk-record: 594b0505 00000102 00000073 00000005
+04:13:52 I: carveout: 0x80000000 (128 MiB) at 0x68000000
+04:13:52 yk-record: 594b0506 00000103 0000007b 00000006
+04:13:52 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+04:13:52 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+04:13:52 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+04:13:52 yk-record: 594b0507 00000104 0000009c 00000007
+04:13:52 I: mmu: MTLB at 0x80000000, carveout 0x80000000+131072K identity-mapped in 32 slave tables
+04:13:52 yk-record: 594b0508 00000105 000000ac 00000008
+04:13:52 I: irq 35 connected
+04:13:52 yk-record: 594b0509 00000106 000000b2 00000009
+04:13:52 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+04:13:52 yk-record: 594b050a 00000107 000000bd 0000000a
+04:13:52 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+04:13:52 yk-record: 594b050b 00000108 000000c7 0000000b
+04:13:52 I: render service up: 30 events, pool 130688 KiB free
+04:13:52 I: gc_gl_test: list 0, 2 cases
+04:13:52 gl_test: start (case=-1 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+04:13:52 yk-record: 594b050c 00000101 000000d9 0000000c
+04:13:52 yk-record: 594b050d 00000101 000000dd 0000000d
+04:13:52 I: osal(gc): ready
+04:13:52 gl_test: dskeep: 33 framebuffer(s) drew with no error, framebuffer -1 refused (GL_OUT_OF_MEMORY)
+04:13:52 gl_test:   dskeep: fb 0 below the diagonal ( 8,55) = 0xffff0000  want 0xffff0000  ok  [check 2]
+04:13:52 gl_test:   dskeep: fb 0 above the diagonal (55, 8) = 0xff00ff00  want 0xff00ff00  ok  [check 3]
+04:13:52 gl_test: dskeep: 33 of 33 framebuffer(s) still have their depth
+04:13:52 gl_test: case 162 dskeep: PASS
+04:13:52 yk-record: 594b0701 00000001 00000000 00000000
+04:13:52 gl_test:   zonly: programs linked       = 0x00000003  want 0x00000003  ok  [check 1]
+04:13:52 gl_test:   zonly: error after setup     = 0x00000000  want 0x00000000  ok  [check 2]
+04:13:52 gl_test:   zonly: status                = 0x00008cd5  want 0x00008cd5  ok  [check 3]
+04:13:52 gl_test:   zonly: error after the draw  = 0x00000000  want 0x00000000  ok  [check 4]
+04:13:52 gl_test:   zonly: error after sampling  = 0x00000000  want 0x00000000  ok  [check 5]
+04:13:52 gl_test:   zonly: pass 1 top            (32, 4) = 0xff0000b8  want 0xff0000b7  ok  [check 6]
+04:13:52 gl_test:   zonly: pass 1 left           ( 4,32) = 0xff000049  want 0xff000048  ok  [check 7]
+04:13:52 gl_test:   zonly: pass 1 bottom         (32,59) = 0xff00004b  want 0xff00004a  ok  [check 8]
+04:13:52 gl_test:   zonly: pass 1 right          (59,32) = 0xff0000b6  want 0xff0000b5  ok  [check 9]
+04:13:52 gl_test:   zonly: pass 2 target         = 0x00008cd5  want 0x00008cd5  ok  [check 10]
+04:13:52 gl_test:   zonly: pass 2 top            (32, 4) = 0xff000043  want 0xff000044  ok  [check 11]
+04:13:52 gl_test:   zonly: pass 2 left           ( 4,32) = 0xff00007b  want 0xff00007c  ok  [check 12]
+04:13:52 gl_test:   zonly: pass 2 bottom         (32,59) = 0xff00007a  want 0xff00007b  ok  [check 13]
+04:13:52 gl_test:   zonly: pass 2 right          (59,32) = 0xff000044  want 0xff000045  ok  [check 14]
+04:13:52 gl_test: case 177 zonly: PASS
+04:13:52 yk-record: 594b0702 40000001 00000000 00000000
+04:13:52 gl_test: all: 0 of 2 cases failed (2 passed; 0 timed out; first failure case -1 at index -1; second failure case -1; 0 skipped, first skip case -1); precompiled hits 0, compiler runs 11
+04:13:52 gl_test: done
+04:13:52 I: gc_gl_test: the suite took 0 s
+04:13:52 osal(gc): pending frees: high-water 0/128, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept), held peak 0 KiB
+04:13:52 osal(gc): ds surfaces: none allocated, ds given up 0, ds refused 0 (all live 0, no surface 0)
+04:13:52 osal(gc): log: 0 causes logged once, 0 repeats not printed
+04:13:52 yk-record: 594b07ff 00000000 0000ff00 00008001
+04:13:52 I: gc_gl_test: 2 of 2 cases passed; failures: first case -1, second case -1; 0 skipped, the first case -1
+04:13:52 I: gc_gl_test: PASS
+04:13:52 I: resetting the SoC
+04:13:52 U-Boot SPL 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+04:13:52 DDRINFO: start DRAM init
+04:13:52 DDRINFO: DRAM rate 4000MTS
+04:13:53 DDRINFO:ddrphy calibration done
+04:13:53 DDRINFO: ddrmix config done
+04:13:53 Normal Boot
+04:13:53 Trying to boot from BOOTROM
+04:13:53 image offset 0x0, pagesize 0x200, ivt offset 0x0
+04:13:53 NOTICE:  BL31: v2.4(release):2020.04-at28
+04:13:53 NOTICE:  BL31: Built : 05:54:19, Oct 10 2025
+04:13:53 
+04:13:53 
+04:13:53 U-Boot 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+04:13:53 
+04:13:53 CPU:   i.MX8MP[8] rev1.1 1600 MHz (running at 1200 MHz)
+04:13:53 CPU:   Industrial temperature grade (-40C to 105C) at 53C
+04:13:53 Model: Atmark-Techno Armadillo X2 Series
+04:13:53 DRAM:    Hold key pressed for tests: t (fast) / T (slow)
+04:13:53 2 GiB
+04:13:54 WDT:   Started with servicing (10s timeout)
+04:13:54 MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+04:13:54 Loading Environment from MMC... OK
+04:13:54 In:    serial
+04:13:54 Out:   serial
+04:13:54 Err:   serial
+04:13:54 
+04:13:54  BuildInfo:
+04:13:54   - ATF 2020.04
+04:13:54   - U-Boot 2020.04-at30
+04:13:54 
+04:13:54 reset cause: watchdog
