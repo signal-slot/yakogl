@@ -67,6 +67,8 @@
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
 
+mod mali_ref;
+
 use core::ffi::c_char;
 use yakogl::shaderc::online::backend::release;
 use yakogl::shaderc::online::mali::fau::FauWord;
@@ -83,14 +85,6 @@ const EQUAL: &[&str] = &[
     "sampler_aoa_cut",
     "sampler_aoa_resized",
 ];
-
-/// Whether this build reads a cube of the vertex shader `vs` as six array
-/// layers (a build that reports ES 2.0, docs/notes/mali-cube-noseam.md):
-/// the vertex stage then has other words and FAU words than Mesa's, and
-/// only the fragment stage is compared. The ES 3.0 rows compare both.
-fn layered_cube(vs: &str) -> bool {
-    cfg!(feature = "report-es2") && vs.contains("textureCube")
-}
 
 fn testdata(name: &str) -> String {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/mali_snir_sampler_aoa").join(name);
@@ -163,8 +157,8 @@ fn differences(name: &str, vs: &[u64], fs: &[u64]) -> Vec<String> {
         want_vs.extend(var);
     }
     let want_fs = region_words(&json, "fs.fragment").expect("the reference has fs.fragment");
-    let layered = layered_cube(&testdata(&format!("{name}.vert")));
-    let mut d = Vec::new();
+    let layered = mali_ref::layered_vertex_cube(&reference(name));
+    let mut d: Vec<String> = if layered { mali_ref::unlayered(vs).into_iter().collect() } else { Vec::new() };
     for (stage, ours, theirs) in [("vertex", trim(vs), trim(&want_vs)), ("fragment", trim(fs), trim(&want_fs))] {
         if ours != theirs && !(layered && stage == "vertex") {
             let at = ours.iter().zip(&theirs).position(|(a, b)| a != b).unwrap_or(ours.len().min(theirs.len()));
@@ -178,6 +172,14 @@ fn differences(name: &str, vs: &[u64], fs: &[u64]) -> Vec<String> {
         }
     }
     d
+}
+
+/// The fixture `name` as `mali_ref`'s reference, for its rule of a vertex
+/// cube (`mali_ref::layered_vertex_cube`).
+fn reference(name: &str) -> mali_ref::Reference {
+    let read = |ext: &str| testdata(&format!("{name}.{ext}"));
+    let (vs, fs, json) = (read("vert"), read("frag"), read("expect.json"));
+    mali_ref::Reference { name: name.to_string(), vs, fs, json, uniform_values: false }
 }
 
 fn pair(name: &str) -> (String, String) {
@@ -282,7 +284,7 @@ fn the_records_hold_mesa_s_texture_descriptors() {
             regions.push(("vs.varying", vr.fau));
         }
         for (region, fau) in regions {
-            if layered_cube(&vs_src) && region != "fs.fragment" {
+            if mali_ref::layered_vertex_cube(&reference(name)) && region != "fs.fragment" {
                 continue;
             }
             d.extend(fau_differences(name, region, &json, fau));

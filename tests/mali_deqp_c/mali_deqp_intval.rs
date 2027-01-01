@@ -71,12 +71,6 @@ const LOWERED: &[&str] = &[
 /// The references that compile with other words than Mesa's: none.
 const DIFFERS: &[&str] = &[];
 
-/// The references whose vertex shader reads a cube: a build that reports
-/// ES 2.0 reads it as the 2D array of its faces (`cube_noseam`), other words
-/// than the reference's, so their tests are ignored there and `contract` only
-/// checks that they compile.
-const VS_CUBE: &[&str] = &["uniapi_mixvec", "uniapi_texmixed"];
-
 /// Mesa's words on the shader NIR path (the default build) only: the old
 /// walks refuse these pairs or compile them with other words, so their tests
 /// are ignored there.
@@ -264,10 +258,6 @@ fn uniapi_mixm16odd() {
 /// puts each right before its own (nir/opt_move.rs `rebuild_together`).
 #[test]
 #[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
-#[cfg_attr(
-    all(feature = "report-es2", mali_snir),
-    ignore = "a build that reports ES 2.0 compiles the cube look-ups of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
-)]
 fn uniapi_mixvec() {
     mali_ref::assert_matches("deqp_intval_uniapi_mixvec");
 }
@@ -275,10 +265,6 @@ fn uniapi_mixvec() {
 /// The old walks refuse it.
 #[test]
 #[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
-#[cfg_attr(
-    all(feature = "report-es2", mali_snir),
-    ignore = "a build that reports ES 2.0 compiles the cube look-ups of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
-)]
 fn uniapi_texmixed() {
     mali_ref::assert_matches("deqp_intval_uniapi_texmixed");
 }
@@ -286,11 +272,5 @@ fn uniapi_texmixed() {
 /// The contract of every `deqp_intval_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    let mut lowered = [LOWERED, SNIR_LOWERED].concat();
-    let mut differs: Vec<&str> = DIFFERS.to_vec();
-    if cfg!(feature = "report-es2") {
-        differs.extend(lowered.iter().copied().filter(|n| VS_CUBE.contains(n)));
-        lowered.retain(|n| !VS_CUBE.contains(n));
-    }
-    mali_ref::assert_contract("deqp_intval_", &lowered, &differs);
+    mali_ref::assert_contract("deqp_intval_", &[LOWERED, SNIR_LOWERED].concat(), DIFFERS);
 }

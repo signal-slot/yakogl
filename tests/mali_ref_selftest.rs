@@ -7,7 +7,10 @@
 //! one refused shape and the gap-or-compile check, the uniform words of
 //! each GL type, and the struct member values of the `deqp_fclane2_*`
 //! references against gl_ref.py's
-//! (python3, a `GAP` without it) and against the words of their FAU.
+//! (python3, a `GAP` without it) and against the words of their FAU, and
+//! the stages compared of a reference whose vertex shader reads a cube map
+//! (both stages; with `report-es2` the fragment stage and the layered form
+//! of the vertex stage) beside an ordinary one's.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_ref_selftest
@@ -37,6 +40,56 @@ fn a_changed_shader_is_reported_with_a_word_diff() {
     assert!(!d.is_empty(), "a different colour must differ from the reference");
     assert!(d.iter().any(|m| m.starts_with("fs.fragment")), "{d:?}");
     assert!(d.iter().all(|m| !m.starts_with("vs.")), "{d:?}");
+}
+
+/// An ordinary reference (no cube in its vertex shader) is compared in both
+/// stages on every build.
+#[test]
+fn an_ordinary_reference_is_compared_in_both_stages() {
+    let r = mali_ref::Reference::load("tri_varying");
+    assert!(!mali_ref::layered_vertex_cube(&r));
+    let mut pair = mali_ref::compile_pair(&r.vs, &r.fs).expect("the pair compiles");
+    assert_eq!(mali_ref::differences(&r, &pair), Vec::<String>::new());
+    pair.vs.code[0] ^= 1;
+    pair.fs.code[0] ^= 1;
+    let d = mali_ref::differences(&r, &pair);
+    assert!(d.iter().any(|m| m.starts_with("vs.position")), "{d:?}");
+    assert!(d.iter().any(|m| m.starts_with("fs.fragment")), "{d:?}");
+}
+
+/// A reference whose vertex shader reads a cube map. A build that reports
+/// ES 2.0 reads that cube as six array layers: the fragment stage is
+/// compared with Mesa's words, the vertex stage with the layered form. Any
+/// other build compares both stages with Mesa's words.
+#[test]
+fn a_vertex_cube_reference_is_compared_by_the_build() {
+    let es2 = cfg!(feature = "report-es2");
+    let r = mali_ref::Reference::load("deqp_texcoord_uapi_struct_cube_both");
+    assert_eq!(mali_ref::layered_vertex_cube(&r), es2);
+    let pair = mali_ref::compile_pair(&r.vs, &r.fs).expect("the pair compiles");
+    assert_eq!(mali_ref::differences_but_cap(&r, &pair), Vec::<String>::new());
+    /* the layered form is what only the ES 2.0 build's vertex stage has */
+    assert_eq!(mali_ref::unlayered(&pair.vs.code).is_none(), es2);
+    let mut wrong = mali_ref::compile_pair(&r.vs, &r.fs).expect("the pair compiles");
+    wrong.fs.code[0] ^= 1;
+    let d = mali_ref::differences(&r, &wrong);
+    assert!(d.iter().any(|m| m.starts_with("fs.fragment")), "a wrong fragment word: {d:?}");
+    /* a vertex stage without the read is a difference on both builds */
+    let tri = mali_ref::Reference::load("tri");
+    let mut wrong = mali_ref::compile_pair(&r.vs, &r.fs).expect("the pair compiles");
+    wrong.vs = mali_ref::compile_pair(&tri.vs, &tri.fs).expect("the pair compiles").vs;
+    let d = mali_ref::differences(&r, &wrong);
+    assert!(d.iter().any(|m| m.starts_with("vs")), "another vertex program: {d:?}");
+}
+
+/// A `textureCube` whose result is overwritten samples nothing: Mesa's
+/// vertex words have no cube look-up, so both stages are compared with them
+/// on every build.
+#[test]
+fn an_unread_vertex_cube_is_compared_in_both_stages() {
+    let r = mali_ref::Reference::load("deqp_snir_texub_texv24");
+    assert!(r.vs.contains("textureCube"));
+    assert!(!mali_ref::layered_vertex_cube(&r));
 }
 
 /// A vertex shader that writes gl_PointSize is compared by its position

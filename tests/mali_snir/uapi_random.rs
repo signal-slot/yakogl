@@ -38,7 +38,7 @@
 //!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir uapi_random::
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
-use crate::{es2, mali_ref};
+use crate::mali_ref;
 
 /// Each refused case of the slice: `uniform_api.random.<N>` and its
 /// reference.
@@ -106,7 +106,7 @@ fn path_program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
 /// words, which the product's record fills after the path.
 fn path_differences(r: &mali_ref::Reference) -> Result<Vec<String>, String> {
     let pair = path_program(&r.vs, &r.fs)?;
-    let d = es2::compared(r, mali_ref::differences(r, &pair));
+    let d = mali_ref::differences(r, &pair);
     Ok(d.into_iter().filter(|d| !d.contains(": FAU words ours")).collect())
 }
 
@@ -131,7 +131,7 @@ fn the_product_gives_mesa_s_words() {
     let mut bad = Vec::new();
     for &(n, name) in PROGRAMS {
         let r = mali_ref::Reference::load(name);
-        match mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| es2::compared(&r, mali_ref::differences(&r, &pair))) {
+        match mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences(&r, &pair)) {
             Ok(d) if d.is_empty() => {}
             Ok(d) => bad.push(format!("random.{n}: the product differs:\n  {}", d.join("\n  "))),
             Err(e) => bad.push(format!("random.{n}: the product refuses: {e}")),

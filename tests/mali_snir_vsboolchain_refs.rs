@@ -20,21 +20,6 @@ mod mali_ref;
 /// The pair `name` on the route, EQUAL to its reference under `either`.
 fn assert_equal(name: &str) {
     let r = mali_ref::Reference::load(name);
-    /* a build that reports ES 2.0 reads the cube look-ups of rnd41's vertex
-     * shader as six array layers (docs/notes/mali-cube-noseam.md), other
-     * words than Mesa's: its fragment stage alone is compared there, by the
-     * same rule */
-    if cfg!(feature = "report-es2") && r.vs.contains("textureCube") {
-        let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-        let fragment = |members_set| {
-            let mut d = mali_ref::differences_members(&r, &pair, members_set);
-            d.retain(|d| d.starts_with("fs"));
-            d
-        };
-        let d = fragment(true);
-        assert!(d.is_empty() || fragment(false).is_empty(), "{name}: the fragment stage differs:\n{}", d.join("\n"));
-        return;
-    }
     let m = mali_ref::measure(&r.vs, &r.fs, Some(&r.json), mali_ref::Rule::Either);
     assert_eq!(m.verdict, "EQUAL", "{name}: {}", m.detail);
 }

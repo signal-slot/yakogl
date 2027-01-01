@@ -88,10 +88,6 @@ fn statements(vs: &str) -> usize {
 /// of 1474 instructions.
 #[test]
 #[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
-#[cfg_attr(
-    all(feature = "report-es2", mali_snir),
-    ignore = "a build that reports ES 2.0 compiles the cube look-ups of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
-)]
 fn rand3_matches() {
     mali_ref::assert_matches("deqp_ivtex_rand3");
 }
@@ -100,10 +96,6 @@ fn rand3_matches() {
 /// instructions), the same chain in the fragment shader (825).
 #[test]
 #[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
-#[cfg_attr(
-    all(feature = "report-es2", mali_snir),
-    ignore = "a build that reports ES 2.0 compiles the cube look-ups of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
-)]
 fn rand79_matches() {
     mali_ref::assert_matches("deqp_ivtex_rand79");
 }

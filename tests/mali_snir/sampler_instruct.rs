@@ -47,7 +47,7 @@
 //!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir_sampler_instruct
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
-use crate::es2;
+use crate::mali_ref;
 
 use core::ffi::c_char;
 use yakogl::shaderc::online::backend::release;
@@ -165,8 +165,8 @@ fn differences(name: &str, vs: &[u64], fs: &[u64]) -> Vec<String> {
         want_vs.extend(var);
     }
     let want_fs = region_words(&json, "fs.fragment").expect("the reference has fs.fragment");
-    let layered = es2::layered_cube(&testdata(&format!("{name}.vert")));
-    let mut d = Vec::new();
+    let layered = mali_ref::layered_vertex_cube(&reference(name));
+    let mut d: Vec<String> = if layered { mali_ref::unlayered(vs).into_iter().collect() } else { Vec::new() };
     for (stage, ours, theirs) in [("vertex", trim(vs), trim(&want_vs)), ("fragment", trim(fs), trim(&want_fs))] {
         if ours != theirs && !(layered && stage == "vertex") {
             let at = ours.iter().zip(&theirs).position(|(a, b)| a != b).unwrap_or(ours.len().min(theirs.len()));
@@ -180,6 +180,14 @@ fn differences(name: &str, vs: &[u64], fs: &[u64]) -> Vec<String> {
         }
     }
     d
+}
+
+/// The fixture `name` as `mali_ref`'s reference, for its rule of a vertex
+/// cube (`mali_ref::layered_vertex_cube`).
+fn reference(name: &str) -> mali_ref::Reference {
+    let read = |ext: &str| testdata(&format!("{name}.{ext}"));
+    let (vs, fs, json) = (read("vert"), read("frag"), read("expect.json"));
+    mali_ref::Reference { name: name.to_string(), vs, fs, json, uniform_values: false }
 }
 
 fn pair(name: &str) -> (String, String) {
@@ -287,7 +295,7 @@ fn the_records_publish_mesa_s_descriptor_order() {
     let json = testdata("sampler_instruct_72_whole.expect.json");
     let mut d = Vec::new();
     for (region, fau) in [("vs.position", vr.fau), ("vs.varying", vr.fau), ("fs.fragment", fr.fau)] {
-        if es2::layered_cube(&vs_src) && region != "fs.fragment" {
+        if mali_ref::layered_vertex_cube(&reference("sampler_instruct_72_whole")) && region != "fs.fragment" {
             continue;
         }
         d.extend(fau_differences("sampler_instruct_72_whole", region, &json, fau));
