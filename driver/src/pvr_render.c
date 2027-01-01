@@ -470,7 +470,8 @@ bool pvr_render_fl_ready_pages = PVR_FL_READY_PAGES_DEFAULT;
  * refusehang). Independent of the grow knob. Opt-in, default n; the board
  * records are in tools/cts/log/ (newest:
  * 2027-01-01-am62p-gltest-bbe9c628-pr-regress/ and
- * 2027-01-01-am62p-gltest-bbe9c628-pr-paths/). */
+ * 2027-01-01-am62p-gltest-bbe9c628-pr-paths/, and for the stop of a frame
+ * without partial-render state 2027-01-01-am62p-gltest-a7be37c6-pr-nostate/). */
 #ifndef PVR_PARTIAL_RENDER_DEFAULT
 #define PVR_PARTIAL_RENDER_DEFAULT 0
 #endif

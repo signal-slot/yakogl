@@ -225,7 +225,8 @@ With `CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=y`:
   - a colour frame queues no 3D_PR: no FENCE_PR, no UPDATE behind it, and the
     geometry command's fence words are those of the knob off. Only the
     geometry timeline UPDATE remains. `submit` says "has no partial-render
-    state ... no 3D_PR queued" once a boot, and the 10 s stop names the kick
+    state ... no 3D_PR queued" once a boot, and the stop that ends such a kick,
+    the early one below or the 10 s one, names it
     (`say_stopped_without_3d_pr`). The intent is that running out of parameter
     memory stops by name, where a copy of the 3D as 3D_PR could lose colour
     with no message;
@@ -236,15 +237,30 @@ With `CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=y`:
   (tools/cts/log/2027-01-01-am62p-gltest-bbe9c628-pr-paths/, `270-f-on.log`):
   the firmware reports out of memory, goes to its SPM state "PR blocked" and
   stays there, with no partial render, no assert and no GPU recovery. The
-  driver ends it with the cause-4 stop and names the kick.
+  driver of that commit ended it with the cause-4 stop and named the kick; it
+  now stops it at once (below).
 - At a free list at its maximum the knob changes the stop (`ccb.rs`
-  `at_maximum_awaits_pr` in place of `at_maximum`): no cause-2 stop; the
-  driver says "awaiting the firmware's partial render" and waits, bounded by
-  the render service's stop for a fence that does not move for
-  `STOP_WAIT_MS` (10 s, cause 4). A partial-render notice clears the wait
-  (`partial_render_arrived`). The line is printed for any kick, also one
-  without a 3D_PR, where no partial render can come and the driver still waits
-  (the same log). With the knob off a full list stops with cause 2.
+  `at_maximum_awaits_pr` in place of `at_maximum`): the driver says "awaiting
+  the firmware's partial render" and waits, bounded by the render service's
+  stop for a fence that does not move for `STOP_WAIT_MS` (10 s, cause 4). A
+  partial-render notice clears the wait (`partial_render_arrived`).
+- The exception is a kick that queued no 3D_PR and certainly has no way on.
+  It stops at once with cause 2, without the "awaiting" line, and the stop
+  names it. This needs all of the following:
+  - when it was posted: every earlier kick had completed, the FWCCB held
+    nothing unread, every growing list was at its maximum, and the firmware
+    held no ready pages of one and no grow under way (render.rs
+    `no_way_on_at_maximum`);
+  - after the notice: it is still the oldest in flight with its geometry
+    unfinished (`stuck_without_3d_pr`), and the batch of FWCCB commands has no
+    grow request and no partial-render notice after the notice (`ccb.rs`
+    `fwccb_service_with`).
+
+  Any other kick without a 3D_PR waits as above. This early stop prints no
+  stall dump and no firmware trace.
+  Measured on the board with the same arm
+  (tools/cts/log/2027-01-01-am62p-gltest-a7be37c6-pr-nostate/).
+- With the knob off a full list stops with cause 2, as before.
 - With the knob off nothing changes: no new command, no new word, the HWRT
   RTA words zero, `frag_pr` zero.
 
@@ -293,6 +309,12 @@ with a zero `frag_pr`. Newer images, knob on unless said:
   render from a reused scratch slot gives right pixels (arm g, leg `270-g-on`).
   The slot's constants buffer and DMA data were rewritten in place; its scratch
   memory was replaced, the earlier size's being too small. Case 217 passes.
+- tools/cts/log/2027-01-01-am62p-gltest-a7be37c6-pr-nostate/: after the
+  early-stop change, the frame with two colour attachments stops by name right
+  after its out-of-memory notice; cases 175 and 217 pass through a partial
+  render; glmark2's common set completes with one kick in flight, with no stop.
+  No kick of the glmark2 leg lacked state or ran out of memory, so that leg
+  does not test the early stop's decision.
 
 What these runs do not show, from their READMEs and the code:
 
@@ -303,6 +325,9 @@ What these runs do not show, from their READMEs and the code:
   pixels), and 4x at 1024x1024.
 - The depth read back after a partial render anywhere but case 217.
 - A four-dword target, or a mipmap level, running out of parameter memory.
+- A kick without a 3D_PR that still waits 10 s (for one: submitted behind an
+  unfinished kick, or whose list reached its maximum during it). Only host
+  tests cover these.
 - A depth-only frame running out of parameter memory, with its copy of the 3D
   as 3D_PR.
 
