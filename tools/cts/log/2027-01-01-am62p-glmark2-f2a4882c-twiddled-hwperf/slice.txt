@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-am62p-glmark2-f2a4882c-twiddled-hwperf: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=glmark2
+commit=f2a4882c056650800e032a14fe366185c22abf5f
+date=2027-01-01
+result=cases
+value=ms
+variant=hwperf-twiddled
+scope=glmark2-es2 800x600, terrain alone (-b terrain), HWPerf drain of terrain's first 8 frames (CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF=y), standalone boot from the board's eMMC (BOARD_BOOT=uboot-mmc); arm TWIDDLED; not a score; GPU resets in the run: 0
