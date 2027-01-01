@@ -10392,8 +10392,9 @@ fn mip3_program(b: &mut Backend) -> bool {
 const TQ_WAIT_US: u32 = 2_000_000;
 
 /// The chain `lv` of the texture at `base_gpu` on the transfer queue
-/// (feature `pvr-tq-mipmap`, Kconfig `YAKOGL_DRV_GPU_PVR_TQ_MIPMAP`, off by
-/// default; issue #1199 candidate 8, docs/notes/pvr-tq-mipmap.md): one
+/// (feature `pvr-tq-mipmap`, not a default feature; Kconfig
+/// `YAKOGL_DRV_GPU_PVR_TQ_MIPMAP`, on by default for the AM62P's Zephyr
+/// images; issue #1199 candidate 8, docs/notes/pvr-tq-mipmap.md): one
 /// TQ_3D blit a level instead of one render kick a level, all queued by one
 /// OSAL query ([`osal::OSAL_QUERY_PVR_TQ_CHAIN`]) behind the last render
 /// kick submitted -- the open frame, which rendered level 0 if anything
