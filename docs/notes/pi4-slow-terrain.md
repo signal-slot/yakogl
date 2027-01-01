@@ -27,12 +27,20 @@ and run on one day: `2026-12-31-pi4-glmark2-07d901c6-rerun`,
   `07d901c6` record prints no ARM clock.
 - **Code.** In the same-day runs `8316b958` is slower on terrain than
   `07d901c6`, so a change in `07d901c6..8316b958` costs time. `e3261504`
-  wins back part of that and is still slower than `07d901c6`.
-  `2026-12-20-pi4-glmark2-a4d5a0aa` already agrees with the first `8316b958`
-  record, which points to `07d901c6..a4d5a0aa` (an inference: `a4d5a0aa` was
-  not run again). The commit is not known. An untested candidate is
-  `ad3996d3c` (a window's swap waits only for its previous frame; `4157ca675`
-  in the history of `a4d5a0aa`).
+  wins back part of that and is still slower than `07d901c6`. The cause is
+  `ad3996d3c` (a window's swap waits only for its previous frame), measured on
+  2027-01-01 against its parent `5378294b` on the same day
+  (`2027-01-01-pi4-glmark2-5378294b-arms` and
+  `2027-01-01-pi4-glmark2-ad3996d3-arms`, with
+  `2027-01-01-pi4-glmark2-8316b958-arms` as that day's control). The same
+  commit makes refract and shadow faster, so it stays. The mechanism is
+  inferred from those runs and the code, not measured directly: a parked V3D
+  job starts only when the CPU looks at the GPU, and the swap's copy to the
+  screen does not look, so the window's draw waits until the copy ends
+  (`v3d-pending-start.md`). refract has a slowdown of its own: `f868cbd8f`, a
+  correctness fix for look-ups that helper lanes need, measured against its
+  parent `c1c68550` (`2027-01-01-pi4-glmark2-c1c68550-arms` and
+  `2027-01-01-pi4-glmark2-f868cbd8-arms`).
 
 Terrain is no longer a slow scene on the Pi 4: it runs at **31.899 ms a
 frame (32 fps)** at `3e950f0f`, against 34.745 ms (29 fps) at
