@@ -99,6 +99,11 @@ pub const fn partition_dwords(samples: u32, pixel_regs: u32) -> u32 {
 /// `pixel_regs` output registers: as many partitions as the reserved store
 /// holds, at most 6, at least 1 (`isp_tiles_in_flight`,
 /// `src/pvr/backend.rs:604-616`). 6 at 1x and 2 at 4x with four registers.
+///
+/// This mirror assumes small fragment programs: the back end's own function
+/// also caps the tiles by the frame's largest shared-register count
+/// (`fs_shared_tiles_in_flight` there), which changes nothing up to 592
+/// registers at 1x and 1792 at 4x with four registers a pixel.
 pub const fn isp_tiles_in_flight(samples: u32, pixel_regs: u32) -> u32 {
     let p = partition_dwords(samples, pixel_regs);
     let all = p * MAX_PARTITIONS;

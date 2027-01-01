@@ -982,10 +982,13 @@ fn pixel_width_regs(width: u32) -> u32 {
 /// (tools/cts/log/2026-12-30-am62p-gltest-71b4dafc). That is what is shown;
 /// that the over-commit caused the lockup is inferred, as no run changed
 /// only the tile count.
-fn isp_tiles_in_flight(samples: u32, pixel_regs: u32) -> u32 {
+///
+/// `fs_shared_dw`, the most shared registers a fragment program of the frame
+/// takes, caps the tiles further ([`fs_shared_tiles_in_flight`]), as Mesa
+/// takes the minimum of the two.
+fn isp_tiles_in_flight(samples: u32, pixel_regs: u32, fs_shared_dw: u32) -> u32 {
     const USC_MIN_OUTPUT_REGS: u32 = 2; /* usc_min_output_registers_per_pix */
     const TILE_DWORDS: u32 = 16 * 16; /* tile_size_x * tile_size_y */
-    const ISP_MAX_TILES_IN_FLIGHT: u32 = 6;
     let width = pixel_regs.max(USC_MIN_OUTPUT_REGS).next_power_of_two();
     let partition = width * samples.clamp(1, 4) * TILE_DWORDS;
     let usable = RESERVED_PARTITION_DWORDS.min(partition * BXS_MAX_PARTITIONS);
@@ -993,7 +996,32 @@ fn isp_tiles_in_flight(samples: u32, pixel_regs: u32) -> u32 {
     /* one phantom (num_raster_pipes): the USC's tiles are the partitions,
      * the ISP's at most isp_max_tiles_in_flight of them (version 2 caps the
      * total by the partitions again, which changes nothing here) */
-    ISP_MAX_TILES_IN_FLIGHT.min(partitions_available).max(1)
+    ISP_MAX_TILES_IN_FLIGHT.min(partitions_available).min(fs_shared_tiles_in_flight(fs_shared_dw)).max(1)
+}
+
+/// The BXS-4-64's `isp_max_tiles_in_flight` (Mesa
+/// common/device_info/bxs-4-64.h).
+const ISP_MAX_TILES_IN_FLIGHT: u32 = 6;
+
+/// The tiles in flight the common store has room for when the largest
+/// fragment program takes `fs_shared_dw` shared registers, as Mesa's
+/// `pvr_arch_calc_fscommon_size_and_tiles_in_flight` (vulkan/pvr_arch_device.c,
+/// Mesa 26.2.1, MIT) computes it for the BXS-4-64 (common/device_info/
+/// bxs-4-64.h: s8xe with one raster pipe, so one allocation a tile; ERN 38748,
+/// so no spare one): the available shared registers over twice the count, the
+/// double being Mesa's margin for fragmentation. The count is in whole units
+/// of 16, as the PPP state allocates it, and 0 is no cap. Six tiles up to 592
+/// registers, then 5 from 608, 4 from 720, 3 from 912, 2 from 1200 and 1 from
+/// 1808.
+fn fs_shared_tiles_in_flight(fs_shared_dw: u32) -> u32 {
+    const AVAILABLE_SHAREDS: u32 = 7168; /* reserved_shared_size - max_coeffs */
+    const FRAGMENTATION: u32 = 2;
+    const SHARED_UNIT: u32 = 16; /* TA_STATE_PDS_SIZEINFO2.usc_sharedsize */
+    if fs_shared_dw == 0 {
+        return ISP_MAX_TILES_IN_FLIGHT;
+    }
+    let size = fs_shared_dw.next_multiple_of(SHARED_UNIT);
+    (AVAILABLE_SHAREDS / (size * FRAGMENTATION)).clamp(1, ISP_MAX_TILES_IN_FLIGHT)
 }
 
 /// CR_ISP_CTL as Mesa's `pvr_render_job_ws_fragment_state_init`
@@ -1006,9 +1034,11 @@ fn isp_tiles_in_flight(samples: u32, pixel_regs: u32) -> u32 {
 /// clears it: a divergence from Mesa kept to keep today's bytes, an open
 /// question), `dbias_is_int` for an integer ZLS format
 /// on a core with ERN 42307, and `pipe_enable` = tiles in flight - 1
-/// ([`isp_tiles_in_flight`] for the frame's samples and pixel width).
-/// 0x8003_5000 at one sample, 0x8003_1000 at 4x, with four registers a pixel.
-fn isp_ctl(samples: u32, pixel_regs: u32, dbias_is_int: bool) -> u32 {
+/// ([`isp_tiles_in_flight`] for the frame's samples, pixel width and largest
+/// fragment shared-register count).
+/// 0x8003_5000 at one sample, 0x8003_1000 at 4x, with four registers a pixel
+/// and at most 592 shared registers.
+fn isp_ctl(samples: u32, pixel_regs: u32, fs_shared_dw: u32, dbias_is_int: bool) -> u32 {
     csb_pack!(
         ROGUE_CR_ISP_CTL_pack,
         1,
@@ -1017,7 +1047,7 @@ fn isp_ctl(samples: u32, pixel_regs: u32, dbias_is_int: bool) -> u32 {
             process_empty_tiles: true,
             sample_pos: true,
             dbias_is_int,
-            pipe_enable: isp_tiles_in_flight(samples, pixel_regs) - 1,
+            pipe_enable: isp_tiles_in_flight(samples, pixel_regs, fs_shared_dw) - 1,
             ..Default::default()
         }
     )[0]
@@ -2163,6 +2193,7 @@ struct Frame {
     frame_loads_color: bool,
     frame_quads: u32,
     frame_tile_buffers: u32,
+    frame_fs_shared_dw: u32,
     ndbias: u32,
     dbias_last: [f32; 3],
     nscissor: u32,
@@ -2460,6 +2491,9 @@ struct Backend {
     /// Tile buffers this frame's fragment shaders spilled outputs into: the
     /// end-of-tile program loads the last attachment back from one.
     frame_tile_buffers: u32,
+    /// The most shared registers a fragment program recorded in this frame
+    /// takes: caps the kick's tiles in flight ([`fs_shared_tiles_in_flight`]).
+    frame_fs_shared_dw: u32,
     eot_data_off: u32,
     eot_data_local: u32,
     /// The partial render's own end-of-tile PDS data (docs/notes/pvr-pr-eot.md
@@ -4117,6 +4151,7 @@ fn frame_save(b: &Backend) -> Frame {
         frame_loads_color: b.frame_loads_color,
         frame_quads: b.frame_quads,
         frame_tile_buffers: b.frame_tile_buffers,
+        frame_fs_shared_dw: b.frame_fs_shared_dw,
         ndbias: b.ndbias,
         dbias_last: b.dbias_last,
         nscissor: b.nscissor,
@@ -4183,6 +4218,7 @@ fn frame_load(b: &mut Backend, f: &Frame) {
     b.frame_loads_color = f.frame_loads_color;
     b.frame_quads = f.frame_quads;
     b.frame_tile_buffers = f.frame_tile_buffers;
+    b.frame_fs_shared_dw = f.frame_fs_shared_dw;
     b.ndbias = f.ndbias;
     b.dbias_last = f.dbias_last;
     b.nscissor = f.nscissor;
@@ -8848,6 +8884,7 @@ fn frame_begin_with(p: &mut Pvr, d: &GlesDraw, (frame_ds, frame_s): (DsStore, Ds
     b.term_gpu = 0;
     b.frame_quads = 0;
     b.frame_tile_buffers = 0;
+    b.frame_fs_shared_dw = 0;
     b.prims = 0;
     b.ndbias = 0;
     b.nscissor = 0;
@@ -13584,6 +13621,8 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
     }
     b.dbg_draws_left = b.dbg_draws_left.saturating_sub(1);
     b.ndraws += 1;
+    /* here, not where the count is made: a draw that fails is not in the kick */
+    b.frame_fs_shared_dw = b.frame_fs_shared_dw.max(shared_dw);
     clock.lap(Step::BackEmit);
     0
 }
@@ -14028,8 +14067,9 @@ fn flush_frame(p: &mut Pvr) -> i32 {
      * PASS set; the regression set 37/1 both ways, identical per case. */
     let dbias_is_int = b.frame_ds.buf().is_some();
     /* the ISP's tiles in flight from the same pixel width as the output
-     * control above (Mesa pvr_arch_setup_tiles_in_flight) */
-    b.kick.frag.isp_ctl = isp_ctl(b.samples, pixel_width_regs(pixel_width), dbias_is_int);
+     * control above (Mesa pvr_arch_setup_tiles_in_flight), capped by the
+     * largest fragment program's shared registers */
+    b.kick.frag.isp_ctl = isp_ctl(b.samples, pixel_width_regs(pixel_width), b.frame_fs_shared_dw, dbias_is_int);
     b.kick.frag.event_pixel_pds_info = if tb_emit && b.st.event_pixel_pds_info_tb_n[nrt as usize] != 0 {
         b.st.event_pixel_pds_info_tb_n[nrt as usize]
     } else if b.st.event_pixel_pds_info_n[nrt as usize] != 0 {
