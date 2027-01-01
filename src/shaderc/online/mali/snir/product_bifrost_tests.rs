@@ -1335,6 +1335,16 @@ fn matrix_elements_in_expressions_are_mesa_s() {
     programs_are_mesa_s("matrix_element");
 }
 
+/// tools/mali/testdata/v7/uniform_overlap: two loads of the uniform block
+/// that share words, in two branches, in a loop and after it, in a vertex
+/// shader, with 16-bit uniforms, one load within another, and with more
+/// uniforms than the FAU holds. Each load is pushed whole, a shared word with
+/// each (fau.rs `push_ubo`).
+#[test]
+fn loads_that_share_uniform_words_are_mesa_s() {
+    programs_are_mesa_s("uniform_overlap");
+}
+
 /// tools/mali/testdata/v7/min_max: mins, maxes and clamps in each other with
 /// constants and uniforms. `limits_*`: a value between two constants keeps
 /// both; `dropped_*`: an operand that changes nothing is dropped; `saturate_*`:
