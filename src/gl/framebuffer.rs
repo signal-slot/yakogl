@@ -3656,9 +3656,11 @@ pub(super) fn renderbuffer_bits(internalformat: GLenum, samples: u8) -> Attachme
     }
 }
 
-/// The bits of a texture level's image, from the format and type it was
-/// specified with (the store does not keep the sized name; an RGB565 or
-/// RGBA4 texture reads as 8 bits a channel, which is what it is stored at).
+/// The bits of a texture level's image: a sized depth format's from the
+/// name it was specified with (`GlTexture::depth_bits`), whatever the back
+/// end stores it as; every other from the format and type (the store does
+/// not keep a colour's sized name; an RGB565 or RGBA4 texture reads as 8 bits
+/// a channel, which is what it is stored at).
 pub(super) fn texture_bits(t: &context::GlTexture) -> AttachmentBits {
     if t.mem.impl_.is_null() && t.width == 0 {
         return AttachmentBits::NONE;
@@ -3667,6 +3669,11 @@ pub(super) fn texture_bits(t: &context::GlTexture) -> AttachmentBits {
      * GL_RGBA_INTEGER and such, which the table below does not know */
     if let Some(e) = super::es3_formats::by_index(t.es3_fmt) {
         return es3_texture_bits(e, t.texfmt);
+    }
+    if t.depth_bits != 0 {
+        let component_type = if t.depth_bits == 32 { GL_FLOAT } else { GL_UNSIGNED_NORMALIZED };
+        let stencil = if t.format == GL_DEPTH_STENCIL { 8 } else { 0 };
+        return AttachmentBits { depth: t.depth_bits.into(), stencil, component_type, ..AttachmentBits::NONE };
     }
     /* sRGB texels (SRGB8_ALPHA8, or SRGB8 with its alpha byte 255) */
     if t.texfmt == backend::GLES_TEXFMT_SRGB8_A8 {
@@ -3686,8 +3693,8 @@ pub(super) fn texture_bits(t: &context::GlTexture) -> AttachmentBits {
         GL_RED | GL_LUMINANCE => AttachmentBits::color([bits, 0, 0, 0], ct),
         GL_ALPHA => AttachmentBits::color([0, 0, 0, bits], ct),
         GL_LUMINANCE_ALPHA => AttachmentBits::color([bits, 0, 0, bits], ct),
-        /* depth: one float a texel (R32F storage, texture.rs `sized_format`),
-         * filled from the transfer type; a float depth keeps all 32 bits
+        /* an unsized depth: one float a texel (R32F storage, texture.rs
+         * `sized_format`), filled from the transfer type; a float depth keeps all 32 bits
          * (dEQP state_query.fbo.framebuffer_attachment_x_size_texture
          * wants DEPTH_COMPONENT32F at least 32) */
         GL_DEPTH_COMPONENT if !crate::REPORT_ES2 && t.type_ == GL_FLOAT => {

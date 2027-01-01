@@ -509,10 +509,12 @@ fn a_fixed_point_depth_texture_is_words_where_the_back_end_samples_them() {
     assert_eq!(gl.error(), GL_NO_ERROR);
     assert_eq!((word(d16, 0, 0), word(d16, 1, 0), word(d16, 7, 7)), (TOP, 0x80_0000, 0x80_0000));
 
-    /* a depth blit of the whole image */
+    /* a depth blit of the whole image (into another D16: a D24 destination
+     * is another format) */
+    let to = depth_tex(GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT, &0x4000u16.to_ne_bytes());
     // SAFETY: plain GL calls.
     unsafe {
-        for (target, f, t) in [(GL_READ_FRAMEBUFFER, fbo[0], d16), (GL_DRAW_FRAMEBUFFER, fbo[1], d24)] {
+        for (target, f, t) in [(GL_READ_FRAMEBUFFER, fbo[0], d16), (GL_DRAW_FRAMEBUFFER, fbo[1], to)] {
             glBindFramebuffer(target, f);
             glFramebufferTexture2D(target, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
             glFramebufferTexture2D(target, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, t, 0);
@@ -521,7 +523,7 @@ fn a_fixed_point_depth_texture_is_words_where_the_back_end_samples_them() {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
     }
     assert_eq!(gl.error(), GL_NO_ERROR);
-    assert_eq!((word(d24, 0, 0), word(d24, 1, 0)), (TOP, 0x80_0000));
+    assert_eq!((word(to, 0, 0), word(to, 1, 0)), (TOP, 0x80_0000));
 }
 
 /// A colour texture and a depth texture (8x8) attached to a new

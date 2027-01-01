@@ -617,6 +617,12 @@ pub struct GlTexture {
     /// and render the one TILED resource (issue #24, Mesa etnaviv's image of
     /// a resource: its layout is the resource's). Sits in what was padding.
     pub external_tiled: bool,
+    /// The depth bits of the sized depth internal format the application
+    /// specified (16, 24 or 32, which is a float depth; `texture.rs`
+    /// `sized_depth_bits`). `type_` cannot tell: DEPTH_COMPONENT16 takes
+    /// GL_UNSIGNED_INT too. 0: colour, or an unsized depth format, whose
+    /// bits follow `type_`. Sits in what was padding.
+    pub depth_bits: u8,
 }
 
 impl GlTexture {
