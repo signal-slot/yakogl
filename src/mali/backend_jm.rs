@@ -430,6 +430,11 @@ fn grow_pool(g: &mut MaliState, label: &str, need: usize, align: u64) -> bool {
 /// Record one draw's or clear's part of the open frame on an arch-7 GPU
 /// ([`record_in`] for arch 10).
 pub(super) fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
+    /* whatever becomes of `d`, the draw before it is no longer the last:
+     * `add_draw` says which draw may be drawn again */
+    if let Some(o) = open_mut(g) {
+        o.last = None;
+    }
     check(d)?;
     if !g.up || g.jm.is_none() {
         glog_once!("{}", NO_MALI_OSAL);
@@ -657,11 +662,10 @@ fn add_draw(g: &mut MaliState, d: &GlesDraw, quad: bool) -> Result<(), Fail> {
     /* the frame is drawn into where it is, not in a copy of it (2 KiB, each
      * way, a draw); a refused draw puts back what it changed */
     let before = o.mark();
-    o.last = None;
     let drawn = programs::draw(d, counter, j.gpu_id, &j.ctx, views, o);
     match drawn {
         Err(_) => o.undo(before),
-        Ok(moved) => o.last = (!quad).then_some(LastDraw { record: d, moved }),
+        Ok(job) => o.last = job.filter(|_| !quad).map(|moved| LastDraw { record: d, moved }),
     }
     let (key, target, no_colour, draws) = (o.key, o.target, o.no_colour, o.frame.draws);
     match drawn {
@@ -1405,8 +1409,10 @@ mod programs {
     }
 
     /// The draw of `d` into the open frame `o`, its program the one its
-    /// link compiled for GPU `gpu_id`; whether that moved fragment uniforms
-    /// into the vertex shader.
+    /// link compiled for GPU `gpu_id`. None for a draw that recorded no job
+    /// which [`repeat`] may record again (one that leaves no pixel records
+    /// none at all); else whether the link moved fragment uniforms into the
+    /// vertex shader.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn draw(
         d: &GlesDraw,
@@ -1415,7 +1421,7 @@ mod programs {
         ctx: &jm::frame::Context,
         views: &DepthViews,
         o: &mut JmFrame,
-    ) -> Result<bool, FrameError> {
+    ) -> Result<Option<bool>, FrameError> {
         let JmFrame { arenas: a, vary, frame: open, target, blend, .. } = o;
         let target = *target;
         let mut clock = Timer::start();
@@ -1499,7 +1505,7 @@ mod programs {
         };
         let drawn = Jm::add_draw(open, &mut a.desc, vary, ctx, &target, false, &draw, bounds);
         clock.lap(Step::BackEmit);
-        drawn.map(|()| !c.program.vs.moved.is_empty())
+        drawn.map(|()| open.frame.repeat.last.map(|_| !c.program.vs.moved.is_empty()))
     }
 
     /// The last draw of `o` again ([`super::repeat`]). Its program is looked
@@ -1631,7 +1637,7 @@ mod programs {
         _ctx: &jm::frame::Context,
         _views: &DepthViews,
         _o: &mut JmFrame,
-    ) -> Result<bool, FrameError> {
+    ) -> Result<Option<bool>, FrameError> {
         Err(FrameError::NotBuilt(NOT_BUILT_JM_COMPILE))
     }
 

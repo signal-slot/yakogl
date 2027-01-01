@@ -834,6 +834,9 @@ pub fn add_draw(
     d: &DrawCall<'_, Program<'_>>,
     bounds: Option<IndexBounds>,
 ) -> Result<Option<DrawBlocks>, FrameError> {
+    /* the last draw is this one from here on, however it ends: only the job
+     * below may be drawn again */
+    open.repeat.last = None;
     let (vs, fs) = (&d.vs.info, &d.fs.info);
     if vs.stage != Stage::Vertex || fs.stage != Stage::Fragment {
         return Err(FrameError::Invalid(INVALID_STAGE));
@@ -1179,7 +1182,6 @@ pub fn add_draw(
     }
     .pack()?;
     let tiler_ptr = TilerPointer { address: tiler }.pack()?;
-    open.repeat.last = None;
     if vs.idvs {
         let bytes = &mut open.repeat.job.0;
         put(bytes, IndexedVertexJob::INVOCATION_OFFSET, invocation);
