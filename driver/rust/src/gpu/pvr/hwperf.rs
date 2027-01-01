@@ -529,6 +529,15 @@ impl Lane {
         }
     }
 
+    /// Whether the render service kicks this lane's tasks: only then is the
+    /// task's `ui32ExtJobRef` a render kick's `seq`, the number a [`Join`]
+    /// knows. The transfer context numbers its jobs on its own
+    /// (`transfer.rs`, `tq.seq`), so a transfer job's ref can equal that of a
+    /// render kick still in the post ring.
+    pub fn is_render(self) -> bool {
+        matches!(self, Lane::Ta | Lane::ThreeD | Lane::ThreeDSpm)
+    }
+
     /// The lane's name in the drain's record line ([`drain`]).
     pub fn name(self) -> &'static str {
         match self {
@@ -560,12 +569,14 @@ pub struct Task {
     pub bg: Option<u64>,
     /// When the task's own kick was posted, in the packets' ticks
     /// (`CR_TIMER`), joined through `ext_job_ref` ([`Join`]); `None` when
-    /// there was no join, the ref was 0, or the post time was gone.
+    /// there was no join, the ref was 0, the post time was gone, or the task
+    /// is not a render kick's ([`Lane::is_render`]).
     pub post: Option<u64>,
     /// The GL context that submitted the task's kick, joined like `post`
     /// (the kick's `PvrRenderKick::ctx`, kept in the render's post ring);
     /// `None` when the join has no entry for the kick, `Some(0)` when the
-    /// kick named no context.
+    /// kick named no context. Also `None` for a task that is not a render
+    /// kick's.
     ///
     /// Not the packet's `ui32DMContext`: the driver builds one firmware
     /// render context for the whole process (`render::ctx_init`, called once
@@ -583,6 +594,13 @@ pub struct Task {
     /// task's ref and lane ([`Lane::dm`]), seen in the same stretch before
     /// its start. Each is one check the firmware made, found unmet and made
     /// again later; a packet counts once whatever its element count.
+    ///
+    /// The 3D and 3D transfer lanes check on one data master and number their
+    /// jobs apart, so the context decides between them (`ui32DMContext`, the
+    /// same field in HW and UFO packets, `rgx_hwperf_common.h:646`, `:974`):
+    /// a 3D transfer job takes the checks of its own context only, and every
+    /// other task leaves those of the transfer context (that of the stretch's
+    /// first `3DTQKICK`) alone.
     pub ufo_fail: u32,
 }
 
@@ -879,47 +897,72 @@ struct Open {
 }
 
 /// Kicks [`summarize_with`] holds failed fence checks for until they start:
-/// one entry per data master and `ui32ExtJobRef` (a kick retried many times
-/// stays one entry). When all are taken, the oldest is dropped; its checks
+/// one entry per data master, `ui32ExtJobRef` and `ui32DMContext` (a kick
+/// retried many times stays one entry). When all are taken, the oldest is dropped; its checks
 /// stay in [`Summary::ufo_fail`] only.
 pub const UFO_PENDING: usize = 8;
 
-/// Failed checks waiting for their kick's start: (`eDM`, `ui32ExtJobRef`,
-/// count), oldest first.
+/// Failed checks waiting for their kick's start, oldest first.
 struct UfoPending {
-    e: [(u32, u32, u32); UFO_PENDING],
+    e: [UfoCount; UFO_PENDING],
     n: usize,
+}
+
+#[derive(Clone, Copy)]
+struct UfoCount {
+    dm: u32,
+    ext: u32,
+    ctx: u32,
+    count: u32,
 }
 
 impl UfoPending {
     const fn new() -> Self {
-        UfoPending { e: [(0, 0, 0); UFO_PENDING], n: 0 }
+        UfoPending { e: [UfoCount { dm: 0, ext: 0, ctx: 0, count: 0 }; UFO_PENDING], n: 0 }
     }
 
-    fn fail(&mut self, dm: u32, ext: u32) {
-        if let Some(e) = self.e[..self.n].iter_mut().find(|e| e.0 == dm && e.1 == ext) {
-            e.2 += 1;
+    fn fail(&mut self, u: &UfoData) {
+        let same = |e: &&mut UfoCount| (e.dm, e.ext, e.ctx) == (u.dm, u.ext_job_ref, u.dm_context);
+        if let Some(e) = self.e[..self.n].iter_mut().find(same) {
+            e.count += 1;
             return;
         }
         if self.n == UFO_PENDING {
             self.e.copy_within(1.., 0);
             self.n -= 1;
         }
-        self.e[self.n] = (dm, ext, 1);
+        self.e[self.n] = UfoCount { dm: u.dm, ext: u.ext_job_ref, ctx: u.dm_context, count: 1 };
         self.n += 1;
     }
 
-    /// The count for a kick of `ext` starting on `lane`, removed.
-    fn take(&mut self, lane: Lane, ext: u32) -> u32 {
-        let dm = lane.dm();
-        let Some(i) = self.e[..self.n].iter().position(|e| e.0 == dm && e.1 == ext) else {
-            return 0;
-        };
-        let c = self.e[i].2;
-        self.e.copy_within(i + 1..self.n, i);
-        self.n -= 1;
-        c
+    /// The count for a task of `ext` in context `ctx` starting on `lane`,
+    /// removed. `tq_ctx` is the transfer context, if known
+    /// ([`Task::ufo_fail`]).
+    fn take(&mut self, lane: Lane, ext: u32, ctx: u32, tq_ctx: Option<u32>) -> u32 {
+        let mut count = 0;
+        let mut kept = 0;
+        for i in 0..self.n {
+            let e = self.e[i];
+            let own = if lane == Lane::ThreeDTq { e.ctx == ctx } else { Some(e.ctx) != tq_ctx };
+            if e.dm == lane.dm() && e.ext == ext && own {
+                count += e.count;
+            } else {
+                self.e[kept] = e;
+                kept += 1;
+            }
+        }
+        self.n = kept;
+        count
     }
+}
+
+/// The transfer context of a stretch: `ui32DMContext` of its first
+/// `3DTQKICK`, `None` without one.
+fn tq_context(buf: &[u8]) -> Option<u32> {
+    Reader::new(buf).map_while(Result::ok).find_map(|p| match p.event {
+        Event::Hw(h) if p.hdr.ty == ev::HW_3DTQKICK => Some(h.dm_context),
+        _ => None,
+    })
 }
 
 /// Read every packet of `buf`, pair each lane's start with its finish, write
@@ -934,7 +977,9 @@ pub fn summarize(buf: &[u8], out: &mut [Task]) -> (Summary, usize) {
 /// when `join` is given: the start packet's `ext_job_ref` (the kick's `seq`,
 /// docs/notes/pvr-hwperf.md) names the post time. A task without one (ref 0,
 /// a post time the ring overwrote, or a post after the start) falls back to
-/// the last `FW_BGSTART`; the counts are in [`Summary`].
+/// the last `FW_BGSTART`; the counts are in [`Summary`]. A task that is not a
+/// render kick's ([`Lane::is_render`]: a transfer job) is never joined and
+/// falls back the same way.
 pub fn summarize_with(buf: &[u8], out: &mut [Task], join: Option<&Join>) -> (Summary, usize) {
     let mut n = 0usize;
     let mut s = for_each_task(buf, join, &mut |t, _| {
@@ -963,6 +1008,7 @@ fn for_each_task(buf: &[u8], join: Option<&Join>, done: &mut dyn FnMut(&Task, u6
     let mut last_ts = 0u64;
     let mut busy = Busy::new();
     let mut ufo = UfoPending::new();
+    let tq_ctx = tq_context(buf);
 
     for r in Reader::new(buf) {
         let p = match r {
@@ -989,7 +1035,7 @@ fn for_each_task(buf: &[u8], join: Option<&Join>, done: &mut dyn FnMut(&Task, u6
                 };
                 let q = &mut open[lane.idx()];
                 if start {
-                    let posted = join.and_then(|j| Some((j, j.lookup(h.ext_job_ref)?)));
+                    let posted = join.filter(|_| lane.is_render()).and_then(|j| Some((j, j.lookup(h.ext_job_ref)?)));
                     match q.iter_mut().find(|e| e.is_none()) {
                         Some(slot) => {
                             *slot = Some(Open {
@@ -1000,7 +1046,7 @@ fn for_each_task(buf: &[u8], join: Option<&Join>, done: &mut dyn FnMut(&Task, u6
                                 bg: last_bg,
                                 post: posted.and_then(|(j, p)| j.clock.cpu_to_cr(p.cpu)),
                                 ctx: posted.map(|(_, p)| p.ctx),
-                                ufo_fail: ufo.take(lane, h.ext_job_ref),
+                                ufo_fail: ufo.take(lane, h.ext_job_ref, h.dm_context, tq_ctx),
                             })
                         }
                         None => s.open_overflow += 1,
@@ -1058,7 +1104,7 @@ fn for_each_task(buf: &[u8], join: Option<&Join>, done: &mut dyn FnMut(&Task, u6
                 s.ufo += 1;
                 if matches!(u.ev, ufo_ev::CHECK_FAIL | ufo_ev::PRCHECK_FAIL) {
                     s.ufo_fail += 1;
-                    ufo.fail(u.dm, u.ext_job_ref);
+                    ufo.fail(&u);
                 }
             }
             Event::Other => s.other += 1,
@@ -1307,7 +1353,9 @@ pub fn drain_log(k: &YdPvrKm, from: u32, core_hz: u32) -> i32 {
 /// none, so a count of 0 means checked and never failed. `ctx=0xN` follows
 /// when the line comes from a join (`join`, always so in [`drain_log_with`]):
 /// the GL context that submitted the kick ([`Task::ctx`]), `0x0` for a kick
-/// that named none, `none` when the post ring has no entry for it. New
+/// that named none, `none` when the post ring has no entry for it. A transfer
+/// job's line (`lane=3dtq|tla|tdm`) has its own numbering in `seq`, so it is
+/// never joined: `src=fb` or `none`, `post_ns=none`, `ctx=none`. New
 /// fields go at the end, so older readers keep working.
 struct KickLine<'a> {
     t: &'a Task,
@@ -2315,6 +2363,100 @@ mod tests {
         assert!(line(3).starts_with("pvr-hwperf kick seq=2 lane=3d "), "{}", line(3));
         assert!(line(3).ends_with(" ctx=0x2"), "{}", line(3));
         assert!(line(8).ends_with(" post_ns=none start_ns=1289600 end_ns=1305600 ctx=none"), "{}", line(8));
+    }
+
+    // ---- transfer jobs: their own numbers, never a render kick's --------------
+
+    /// The transfer context's `ui32DMContext` (the render's is `hw`'s 0x1000).
+    const TQ_CTX: u32 = 0x2000;
+
+    /// A transfer job's start and finish: `ext` is the transfer context's own
+    /// job number (driver/rust/src/gpu/pvr/transfer.rs, `tq.seq`).
+    fn tq_job(b: &mut Buf, ty: (u32, u32), start: u64, ext: u32) {
+        for (ty, ts) in [(ty.0, start), (ty.1, start + 20)] {
+            let mut d = [0u32; HW_DATA_SIZE / 4];
+            (d[3], d[5]) = (TQ_CTX, ext);
+            b.pkt(ty, ts, &d);
+        }
+    }
+
+    const TQ: (u32, u32) = (ev::HW_3DTQKICK, ev::HW_3DTQFINISHED);
+    const TDM: (u32, u32) = (ev::HW_TDMKICK, ev::HW_TDMFINISHED);
+    const TLA: (u32, u32) = (ev::HW_TLAKICK, ev::HW_TLAFINISHED);
+
+    #[test]
+    fn a_transfer_job_never_takes_a_render_kicks_post_time() {
+        use std::string::ToString;
+        // Render kicks 1 and 2 are in the post ring. Transfer jobs 1 and 2
+        // carry the same numbers: job 2 runs after render kick 2's post (its
+        // post would pass for the job's own), job 1 before render kick 1's.
+        let mut r = render();
+        for seq in 1..=2u32 {
+            r.post_ring.record(seq, 5000 + 1000 * u64::from(seq) - 10, 7);
+        }
+        let mut b = Buf::new();
+        b.fw(ev::FW_BGSTART, 500, dm::GP);
+        tq_job(&mut b, TQ, 530, 1);
+        kick(&mut b, 1000, 1);
+        kick(&mut b, 2000, 2);
+        b.fw(ev::FW_BGSTART, 2500, dm::GP);
+        tq_job(&mut b, TQ, 2530, 2);
+        tq_job(&mut b, TDM, 2560, 2);
+        tq_job(&mut b, TLA, 2590, 2);
+        let (s, t) = drain_run(&b, &r);
+
+        let (render_tasks, transfers): (Vec<&Task>, Vec<&Task>) =
+            t.iter().partition(|t| matches!(t.lane, Lane::Ta | Lane::ThreeD));
+        assert_eq!((render_tasks.len(), transfers.len()), (4, 4));
+        for t in render_tasks {
+            assert!(matches!(t.k2s(), Some(K2s::Ref(_))), "{t:?}");
+            assert_eq!((t.post.is_some(), t.ctx), (true, Some(7)), "{t:?}");
+        }
+        for t in transfers {
+            assert_eq!(
+                (t.post, t.ctx, t.k2s()),
+                (None, None, Some(K2s::Fallback(if t.lane == Lane::ThreeDTq { 30 } else { t.start - 2500 }))),
+                "{t:?}"
+            );
+            let line = KickLine { t, hz: CLK.core_hz.into(), base: 500, ufo: false, join: true }.to_string();
+            assert!(line.contains(" src=fb ") && line.contains(" post_ns=none "), "{line}");
+            assert!(line.ends_with(" ctx=none"), "{line}");
+            let k = kick_record(t, CLK.core_hz.into(), 500);
+            assert_eq!((k.flags, k.ctx), (KICK_K2S_FB, KICK_CTX_NONE));
+        }
+        assert_eq!(s.k2s_neg_n, 0);
+        assert_eq!(s.lane_k2s_ref_n[Lane::ThreeDTq.idx()], 0);
+    }
+
+    #[test]
+    fn a_transfer_jobs_fence_checks_and_a_render_kicks_stay_apart() {
+        // Both check on the 3D data master with the same number: the context
+        // tells them apart, whichever of the two starts first.
+        let fail = |b: &mut Buf, ts: u64, ctx: u32| {
+            let d = [ufo_ev::CHECK_FAIL, 0, 0, 3, 0, ctx, 1 << 16 | UFO_DATA_SIZE as u32, dm::DM_3D, 0x7000, 0, 1];
+            b.pkt(ev::UFO, ts, &d);
+        };
+        for tq_first in [true, false] {
+            let mut b = Buf::new();
+            fail(&mut b, 10, TQ_CTX);
+            fail(&mut b, 11, 0x1000);
+            fail(&mut b, 12, 0x1000);
+            if tq_first {
+                tq_job(&mut b, TQ, 100, 3);
+            }
+            b.hw(ev::HW_3DKICK, 200, 3, 0xA000);
+            b.hw(ev::HW_3DFINISHED, 220, 3, 0xA000);
+            if !tq_first {
+                tq_job(&mut b, TQ, 300, 3);
+            }
+            let mut out = [EMPTY_TASK; 2];
+            let (s, n) = summarize(&b.0, &mut out);
+            assert_eq!((n, s.ufo_fail), (2, 3));
+            for t in &out {
+                let want = if t.lane == Lane::ThreeDTq { 1 } else { 2 };
+                assert_eq!(t.ufo_fail, want, "tq_first {tq_first}: {t:?}");
+            }
+        }
     }
 
     #[test]
