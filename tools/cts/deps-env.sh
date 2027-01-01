@@ -60,8 +60,9 @@
 #     --build of the entries of one board that the gate image holds beside
 #     the board-less ones: those a gate row names as `$NAME` (check.sh's
 #     ROW_PATHS; today DEQP_STAGE1 of imx8mp), each with its own board. Run
-#     by tools/env/build-gate-image.sh and gate.yml's job `image`, never by a
-#     job that checks. Exit 1 when one is not made.
+#     by tools/env/build-gate-image.sh and gate.yml's job `image`; of the jobs
+#     that check only by the full run on main, for now (gate-env's input
+#     board-trees, issue #33911). Exit 1 when one is not made.
 #   tools/cts/deps-env.sh --packages <apt|portage|brew>
 #     The distribution packages of all entries, one per line, for a host or
 #     image recipe (tools/setup-gate-host.sh uses it).

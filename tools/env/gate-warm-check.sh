@@ -77,7 +77,8 @@
 #
 # A board's tree a gate row names (deps_env.image_entries: DEQP_STAGE1) is in
 # the image too, made by the image job (`deps-env.sh --build-image`). A job
-# builds none of them: a missing one is a `::warning::` line naming it, and
+# builds none of them (but the full run on main, for now: gate-env's input
+# board-trees): a missing one is a `::warning::` line naming it, and
 # the job goes ahead (the row is a gap; an image older than the tree is not
 # the change's fault). With --stamp it is an `::error::`, exit 1 and no
 # stamp: the image job must not leave a machine without it to be captured.

@@ -266,18 +266,40 @@ run "$tmp/rows" "$tmp/rows.toml" --stamp c0ffee
 hasnt "row's tree there: nothing named" "DEQP_STAGE1" "$out"
 
 # 13. the image makes the row's tree: the image job (the action, before its
-# warm check) and build-gate-image.sh, which fails when it cannot
+# warm check) and build-gate-image.sh, which fails when it cannot. For now the
+# full run on main builds it too (the input board-trees, issue #33911): the
+# nightly and a dispatch on main, no other run
 act=$here/../../.github/actions/gate-env/action.yml
 out=$(python3 -I - "$act" 2>&1 <<'PY'
 import re, sys
 steps = re.split(r"^    - name: ", open(sys.argv[1]).read(), flags=re.M)[1:]
-build = [i for i, s in enumerate(steps) if re.search(r"tools/cts/deps-env\.sh --build-image$", s, re.M)]
+def cond(s):
+    return re.search(r"^      if: (.*)$", s, re.M).group(1)
+calls = [i for i, s in enumerate(steps) if re.search(r"^[^#\n]*tools/cts/deps-env\.sh --build-image( \|\|)?$", s, re.M)]
+build = [i for i in calls if cond(steps[i]) == "inputs.warm-check == 'after'"]
+full = [i for i in calls if cond(steps[i]) == "inputs.warm-check != 'after' && inputs.board-trees == 'true'"]
 stamp = [i for i, s in enumerate(steps) if "gate-warm-check.sh --stamp" in s]
 assert len(build) == 1 and len(stamp) == 1 and build[0] < stamp[0], "no --build-image step before the stamp"
-assert "if: inputs.warm-check == 'after'" in steps[build[0]], "--build-image is not the image job's alone"
+assert len(full) == 1 and len(calls) == 2, "--build-image runs under another condition"
+warm = [i for i, s in enumerate(steps) if "--base-toml" in s]
+assert len(warm) == 1 and warm[0] < full[0], "the full run's --build-image comes before the warm check"
 PY
-) && ok "the image job builds the rows' trees before it stamps, and no other job does" ||
+) && ok "the image job builds the rows' trees before it stamps, a job that checks only with board-trees" ||
   bad "gate-env: --build-image" "$out"
+out=$(python3 -I - "$act" "$wf" "${wf%/*}/main-watch.yml" 2>&1 <<'PY'
+import re, sys
+act, gate, watch = (open(p).read() for p in sys.argv[1:])
+inp = re.search(r"^  board-trees:\n((?:    .*\n)+)", act, re.M).group(1)
+assert "default: 'false'" in inp, "board-trees is not off by default"
+given = re.findall(r"^ +board-trees: (.*)$", gate, re.M)
+assert given == ["${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') "
+                 "&& github.ref == 'refs/heads/main' }}"], f"gate.yml gives board-trees: {given}"
+check = re.search(r"^  check:\n((?:    .*\n|\n)+)", gate, re.M).group(1)
+assert check.index("board-trees: ") < check.index("tools/check.sh 2>&1"), "not before check.sh, in job check"
+assert "board-trees" not in watch, "main-watch.yml gives board-trees"
+PY
+) && ok "gate.yml: only the nightly and a dispatch on main build the rows' trees in job check, before check.sh" ||
+  bad "gate.yml: board-trees" "$out"
 # build-gate-image.sh on a tree of stand-ins: its calls, and a failed
 # --build-image failing it
 img=$tmp/image
