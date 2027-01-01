@@ -74,6 +74,9 @@ imx8mp_zephyr_env() {
 		echo "imx8mp: preset ZEPHYR_BASE=$ZEPHYR_BASE is not in ZEPHYR_WS; using $zb" >&2
 	fi
 	export ZEPHYR_BASE=$zb
+	# The SDK in its real spelling too, as ZEPHYR_BASE above: the path may go through a symlink.
+	[ -d "$ZEPHYR_SDK_INSTALL_DIR" ] || { echo "imx8mp: ZEPHYR_SDK_INSTALL_DIR=$ZEPHYR_SDK_INSTALL_DIR is not a directory (the Zephyr SDK)" >&2; exit 2; }
+	ZEPHYR_SDK_INSTALL_DIR=$(cd "$ZEPHYR_SDK_INSTALL_DIR" && pwd -P) || exit 2
 	export ZEPHYR_SDK_INSTALL_DIR
 	mkdir -p "$IMX8MP_OUT" "$IMX8MP_IMG_OUT"
 	# The module list, explicitly: a workspace whose manifest is a checkout of the full platform would otherwise

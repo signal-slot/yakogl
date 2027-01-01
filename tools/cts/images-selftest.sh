@@ -220,6 +220,7 @@ echo
 echo "== 6. imx8mp-gltest-build.sh"
 G=$R/tools/cts/imx8mp-gltest-build.sh
 export ZEPHYR_WS=$T/ws ZEPHYR_VENV=$T/venv ZEPHYR_SDK_INSTALL_DIR=$T/sdk IMX8MP_OUT=$T/imx
+mkdir -p "$T/sdk"   # imx8mp-env.sh refuses an SDK directory that does not exist
 out=$("$G" sweep1 96 2>&1); rc=$?
 [ "$rc" = 0 ] && ok "build rc 0" || bad "rc=$rc: $out"
 check "rc line" "rc=0" "$out"
