@@ -38,6 +38,11 @@ pub fn uniform_of_stage<'m>(
                 && dword < u.dword_off + u.dwords.max(1)
         })
         .ok_or(MaliError::Defect(Defect::IrIndex))?;
+    /* the walks of the front end's IR take square matrices alone: a
+     * program with another is the shader NIR path's */
+    if matrix_layout(u.gl_type).is_some() && matrix_cols(u.gl_type).is_none() {
+        return Err(MaliError::UniformType);
+    }
     if u.array_len > 1 {
         /* a float, vec2, vec3 or vec4 array, read element by element
          * ([`array_element`]; gl_test cases 149 and 150's shape,
@@ -130,9 +135,35 @@ pub(in super::super) fn matrix_cols(gl_type: u16) -> Option<(u16, u16, u16)> {
     }
 }
 
-/// A square float matrix array's (columns, rows, front-end column stride,
+/// The components uniform `u` takes in Mesa's packed block, of the types
+/// the shader NIR path declares: [`uniform_of_stage`]'s, and every float
+/// matrix (a mat2x3's 6 words, `glsl_count_dword_slots`).
+#[cfg(any(test, feature = "host-test", mali_snir))]
+pub(in super::super) fn block_extent(m: &Module<'_>, u: &ir::UniformDecl<'_>) -> Result<u16, MaliError> {
+    match matrix_layout(u.gl_type) {
+        Some(_) if u.array_len > 1 => Ok(u.dwords),
+        Some((cols, rows, _)) => Ok(cols * rows),
+        None => super::super::nir_fs::uniform_extent(m, u.dword_off).map(|(_, comps)| comps),
+    }
+}
+
+/// [`matrix_cols`] of every float matrix type: matCxR is C columns of R
+/// rows.
+pub(in super::super) fn matrix_layout(gl_type: u16) -> Option<(u16, u16, u16)> {
+    match gl_type as u32 {
+        GL_FLOAT_MAT2x3 => Some((2, 3, 4)),
+        GL_FLOAT_MAT2x4 => Some((2, 4, 4)),
+        GL_FLOAT_MAT3x2 => Some((3, 2, 2)),
+        GL_FLOAT_MAT3x4 => Some((3, 4, 4)),
+        GL_FLOAT_MAT4x2 => Some((4, 2, 2)),
+        GL_FLOAT_MAT4x3 => Some((4, 3, 4)),
+        _ => matrix_cols(gl_type),
+    }
+}
+
+/// A float matrix array's (columns, rows, front-end column stride,
 /// front-end element stride): the front end lays an element's columns as a
-/// matrix's ([`matrix_cols`]) and the elements one after another, the last
+/// matrix's ([`matrix_layout`]) and the elements one after another, the last
 /// one cut after its last row (reflect.rs `type_layout`). Mesa's block
 /// holds a plain mediump one as fp16 halves, a column from a word of its
 /// own (a mat2 element two words, a mat3 six, a mat4 eight:
@@ -143,7 +174,7 @@ pub(in super::super) fn matrix_array(u: &ir::UniformDecl<'_>) -> Option<(u16, u1
     if u.array_len <= 1 {
         return None;
     }
-    let (cols, rows, stride) = matrix_cols(u.gl_type)?;
+    let (cols, rows, stride) = matrix_layout(u.gl_type)?;
     let elem = cols * stride;
     /* in 32 bits, as [`array_element`] */
     let (n, dwords, e) = (u32::from(u.array_len), u32::from(u.dwords), u32::from(elem));

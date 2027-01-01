@@ -562,7 +562,7 @@ fn vectors_of_matrix_products_are_mesa_s() {
 /// condition's built-ins and look-ups. `armlocal_m` reads a highp varying
 /// in a mediump one's slot and has our own fragment program
 /// (`armlocal_m.fs.ours`, nir/io_link.rs `unlower_io_to_vars`).
-/// (on arch 10, tests/mali_snir/plain_programs.rs).
+/// The words of arch 10 are in tests/mali_snir/plain_programs.rs.
 #[test]
 fn a_matrix_product_in_a_branch_stays_in_it() {
     programs_are_mesa_s("branchmat");
@@ -596,6 +596,19 @@ fn a_look_up_in_a_branch_stays_in_it() {
 #[test]
 fn a_look_up_of_es_3_00_in_a_branch_stays_in_it() {
     programs_are_mesa_s("branchtex30");
+}
+
+/// tools/mali/testdata/v7/matrix_types:
+/// The six non-square matrix types of GLSL ES 3.00 as uniforms, array
+/// elements (`arri`), structure members (`st`), attributes and varyings
+/// (`io`), constants and locals: their products with a vector from both
+/// sides and with each other, operations by column, constructors, and
+/// columns and elements at constant and run-time indices.
+/// The words of arch 10 are in tests/mali_snir/plain_programs.rs.
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn every_non_square_matrix_type_is_mesa_s() {
+    programs_are_mesa_s("matrix_types");
 }
 
 /// tools/mali/testdata/v7/matlane:

@@ -744,7 +744,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     }
 
     /// `flattening_tmp = f2fmp(x)` or `f162f(x)` of the matrix variable
-    /// `x` of `cols` columns, to `want` bits: the conversion
+    /// `x`, every column of it, to `want` bits: the conversion
     /// `lower_precision` puts on a matrix read in a lowered tree (:728-733)
     /// or on a lowered matrix root (:853-856), and on a 32-bit matrix
     /// stored to a 16-bit one (:1160-1191), is an expression of a matrix
@@ -753,8 +753,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// (lower_mat_op_to_vec.cpp:361-381; locals.rs [`Tx::flatten`]): the
     /// column's left-hand side first, then the column's read and its
     /// conversion. The temporary.
-    pub(super) fn convert_matrix(&mut self, x: VarId, cols: u8, want: u8) -> Result<VarId, PassError> {
-        let rows = self.b.sh.var(x).ty.vec;
+    pub(super) fn convert_matrix(&mut self, x: VarId, want: u8) -> Result<VarId, PassError> {
+        let (rows, cols) = (self.b.sh.var(x).ty.vec, self.b.sh.var(x).ty.cols);
         let t = self.var(mode::FUNCTION_TEMP, rows, cols, 0, 0, -1, "flattening_tmp")?;
         if want == 16 {
             self.b.sh.var_mut(t).ty.base = BaseType::Float16;
