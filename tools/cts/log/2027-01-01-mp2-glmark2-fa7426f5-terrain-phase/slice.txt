@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-mp2-glmark2-fa7426f5-terrain-phase: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=fa7426f51f1462b30a0bf4a7ac080e0c447c2198
+date=2027-01-01
+result=cases
+value=ms
+variant=kick-log
+scope=sixteen pairs of terrain with bloom and tilt-shift off (45 frames in the first eight pairs, 48 in the last eight) and default terrain (12 frames), three boots of one image on the STM32MP257F-DK (HDMI connected, 800x600 window): the per-kick log (signal set SH0, 64 kicks a scene) and the frame series on, lane-z at its default; README.md has the build, the prediction, the verdict lines and the readings
