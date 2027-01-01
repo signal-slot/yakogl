@@ -1,0 +1,152 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-imx8mn-gltest-fa7426f5-streams16: cold start 2, the console from U-Boot SPL to the jog image's first line after the reset
+18:18:10 U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+18:18:10 DDRINFO: start DRAM init
+18:18:10 DDRINFO: DRAM rate 3200MTS
+18:18:10 DDRINFO:ddrphy calibration done
+18:18:10 DDRINFO: ddrmix config done
+18:18:10 SEC0:  RNG instantiated
+18:18:10 Normal Boot
+18:18:10 Trying to boot from BOOTROM
+18:18:10 Boot Stage: Primary boot
+18:18:10 image offset 0x0, pagesize 0x200, ivt offset 0x0
+18:18:10 Failed to find node!, err: -1!
+18:18:10 Failed to find node!, err: -1!
+18:18:10 jog: full U-Boot
+18:18:10 
+18:18:11 
+18:18:11 U-Boot 2026.04-g35ccdb119a1d-dirty (Dec 28 2026 - 09:30:09 +0900)
+18:18:11 
+18:18:11 Reset cause: POR
+18:18:11 
+18:18:11 CPU:   NXP i.MX8MNano Quad Rev1.0 A53 at 1200 MHz
+18:18:11 CPU:   Consumer temperature grade (0C to 95C) at 44C
+18:18:11 Model: NXP i.MX8MNano EVK board
+18:18:11 DRAM:  2 GiB
+18:18:11 optee optee: OP-TEE api uid mismatch
+18:18:11 Core:  216 devices, 31 uclasses, devicetree: separate
+18:18:11 MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+18:18:11 Loading Environment from MMC... Reading from MMC(2)... OK
+18:18:11 In:    serial
+18:18:11 Out:   serial
+18:18:11 Err:   serial
+18:18:11 SEC0:  RNG instantiated
+18:18:11 switch to partitions #0, OK
+18:18:11 mmc2(part 0) is current device
+18:18:11 flash target is MMC:2
+18:18:11 Fastboot: Normal
+18:18:11 Normal Boot
+18:18:11 Hit any key to stop autoboot: 0
+18:18:11 jog: stopped
+18:18:11 Net:   eth0: ethernet@30be0000
+18:18:11 
+18:18:11 u-boot=> <INTERRUPT>
+18:18:12 u-boot=> fatload mmc 2:1 0x60000000 /yakogl/zephyr.bin
+18:18:12 3326728 bytes read in 35 ms (90.6 MiB/s)
+18:18:12 u-boot=> crc32 0x60000000 0x32c308
+18:18:12 crc32 for 60000000 ... 6032c307 ==> 9bab0c76
+18:18:12 u-boot=> dcache off
+18:18:12 u-boot=> icache off
+18:18:13 u-boot=> go 0x60000000
+18:18:13 ## Starting application at 0x60000000 ...
+18:18:13 gc_power: imx8mn gpu at 0x38000000, ccm 0x30380000, gpc 0x303a0000, src pulsed
+18:18:13 gc_power: step 1 pll, roots
+18:18:13 gc_power: GPU PLL: 1200000000 Hz (programmed)
+18:18:13 gc_power: step 2 gates
+18:18:13 gc_power: step 3 gpumix
+18:18:13 gc_power: step 4 src reset
+18:18:13 gc_power: step 5 handshake
+18:18:13 gc_power: GPC: gpumix on
+18:18:13 gc_power: step 6 settle
+18:18:13 gc_power: clk 30360064=0xa0000a00 30360068=0x0012c031 30388180=0x11000001 30388200=0x11000001
+18:18:13 gc_power: imx8mn gpu power: roots 0xf gates 0x3 was_down 0x0 adb_no_ack false reset true
+18:18:13 gc_power: imx8mn power-up rc=0
+18:18:13 gc_power: clock diagnosis: gc-clock-400 off, gpu_core and gpu_shader roots set to 600000000 Hz
+18:18:13 gc_power: rev6203 gating diagnosis: gpipe-cg-off off, module-cg-off off
+18:18:13 gc_power: rev6203 init diagnosis: init-as-galcore off
+18:18:13 I: identity 0x14010000: GC7000 rev 0x6203 product 0x70003 customer 0x4 eco 0 (built 20180816 09364500)
+18:18:13 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+18:18:13 I: gc_specs: 048=0xa2210960 09c=0x00008149 streams=8
+18:18:13 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+18:18:13 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+18:18:13 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+18:18:13 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+18:18:13 I: GC7000 bring-up milestone 1 complete (Rust; core clock 600000000 Hz, carveout 0x80000000+128M)
+18:18:13 *** Booting Zephyr OS build af17c0c8aa2a ***
+18:18:13 yk-record: 594b0502 000000a1 00000079 00000002
+18:18:13 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+18:18:13 Secondary CPU core 1 (MPID:0x1) is up
+18:18:13 Secondary CPU core 2 (MPID:0x2) is up
+18:18:13 Secondary CPU core 3 (MPID:0x3) is up
+18:18:13 I: gc_gl_test: case 278 on the GC7000UL, skipping 25,26,39
+18:18:13 yk-record: 594b0503 00000101 00000092 00000003
+18:18:13 yk-record: 594b0504 00000101 00000096 00000004
+18:18:13 yk-record: 594b0505 00000102 0000009a 00000005
+18:18:13 I: carveout: 0x80000000 (128 MiB) at 0x68000000
+18:18:13 yk-record: 594b0506 00000103 000000a3 00000006
+18:18:13 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+18:18:13 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+18:18:13 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+18:18:13 yk-record: 594b0507 00000104 000000c3 00000007
+18:18:13 I: mmu: MTLB at 0x80000000, carveout 0x80000000+131072K identity-mapped in 32 slave tables
+18:18:13 yk-record: 594b0508 00000105 000000d3 00000008
+18:18:13 I: irq 35 connected
+18:18:13 yk-record: 594b0509 00000106 000000d9 00000009
+18:18:13 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+18:18:13 yk-record: 594b050a 00000107 000000e4 0000000a
+18:18:13 I: fe: running the idle loop at 0x80044000 (WAIT 18310 cycles)
+18:18:13 yk-record: 594b050b 00000108 000000ee 0000000b
+18:18:13 I: render service up: 30 events, pool 130688 KiB free
+18:18:13 gl_test: start (case=278 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+18:18:13 yk-record: 594b050c 00000101 000000fe 0000000c
+18:18:13 yk-record: 594b050d 00000101 00000102 0000000d
+18:18:13 I: osal(gc): ready
+18:18:13 gl_test:   streams16: program linked    = 0x00000001  want 0x00000001  ok  [check 1]
+18:18:13 gl_test:   streams16: buffers: wrong pixels = 0x00000000  want 0x00000000  ok  [check 2]
+18:18:13 gl_test:   streams16: constants: wrong pixels = 0x00000000  want 0x00000000  ok  [check 3]
+18:18:13 gl_test:   streams16: error after the draws = 0x00000000  want 0x00000000  ok  [check 4]
+18:18:13 gl_test: case 278 streams16: PASS
+18:18:13 gl_test: done
+18:18:13 I: gc_gl_test: the suite took 0 s
+18:18:13 osal(gc): pending frees: high-water 0/128, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept), held peak 0 KiB
+18:18:13 osal(gc): log: 0 causes logged once, 0 repeats not printed
+18:18:13 yk-record: 594b010e 0116ff01 00000004 00000000
+18:18:13 I: gc_gl_test: PASS
+18:18:14 I: resetting the SoC
+18:18:14 U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+18:18:14 DDRINFO: start DRAM init
+18:18:14 DDRINFO: DRAM rate 3200MTS
+18:18:14 DDRINFO:ddrphy calibration done
+18:18:14 DDRINFO: ddrmix config done
+18:18:14 SEC0:  RNG instantiated
+18:18:14 Normal Boot
+18:18:14 Trying to boot from BOOTROM
+18:18:14 Boot Stage: Primary boot
+18:18:14 image offset 0x0, pagesize 0x200, ivt offset 0x0
+18:18:14 Failed to find node!, err: -1!
+18:18:14 Failed to find node!, err: -1!
+18:18:14 gc_power: imx8mn gpu at 0x38000000, ccm 0x30380000, gpc 0x303a0000, src pulsed
+18:18:14 gc_power: step 1 roots
+18:18:14 gc_power: step 2 gates
+18:18:14 gc_power: step 3 gpumix
+18:18:14 gc_power: step 4 src reset
+18:18:14 gc_power: step 5 handshake
+18:18:14 gc_power: GPC: gpumix on
+18:18:14 gc_power: step 6 settle
+18:18:14 gc_power: imx8mn gpu power: roots 0xf gates 0x3 was_down 0x0 adb_no_ack false reset true
+18:18:14 gc_power: imx8mn power-up rc=0
+18:18:14 I: identity 0x14010000: GC7000 rev 0x6203 product 0x70003 customer 0x4 eco 0 (built 20180816 09364500)
+18:18:14 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+18:18:14 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+18:18:14 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+18:18:14 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+18:18:14 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+18:18:14 I: GC7000 bring-up milestone 1 complete (Rust; core clock 600000000 Hz, carveout 0x80000000+128M)
+18:18:14 *** Booting Zephyr OS build v4.4.0-9848-gaf17c0c8aa2a ***
+18:18:14 yk-record: 594b0502 000000a1 00000001 00000002
+18:18:14 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+18:18:14 Secondary CPU core 1 (MPID:0x1) is up
+18:18:14 Secondary CPU core 2 (MPID:0x2) is up
+18:18:14 Secondary CPU core 3 (MPID:0x3) is up
+18:18:14 jog: the Jog Display at 800x800
