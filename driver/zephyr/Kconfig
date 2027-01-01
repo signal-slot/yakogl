@@ -99,12 +99,10 @@ config YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER
 	  the programs can be had (pr_fill, src/pvr/backend.rs).
 	  Without this option every command and word is what it was.
 	  Independent of YAKOGL_DRV_GPU_PVR_FL_GROW_ON_DEMAND.
-	  Opt-in, default n. The board records are in tools/cts/log/; the
-	  newest of the regression set with the knob off and on is
-	  2027-01-01-am62p-gltest-bbe9c628-pr-regress/, and of the partial
-	  render's paths 2027-01-01-am62p-gltest-bbe9c628-pr-paths/ and, for
-	  the stop of a frame without partial-render state,
-	  2027-01-01-am62p-gltest-a7be37c6-pr-nostate/.
+	  Opt-in, default n. The board records are the directories
+	  tools/cts/log/*-am62p-*-pr-*/ (the regression set with the knob off
+	  and on ends in -pr-regress), and docs/notes/pvr-pr-landed.md says
+	  what has and has not run on the board.
 
 config YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT
 	int "Where the 3D and 3D_PR carry pds_pr_bgnd (0: none, 4: D) (experimental)"
