@@ -46,8 +46,10 @@
 //!   text.
 //! * [`assert_gap_or_compiles`] / [`assert_gap_or_compiles_ref`] /
 //!   [`refusal_change`]: a shape no lowering takes yet is refused as a gap
-//!   or compiles (compared with its reference, when it has one, and the
-//!   verdict printed); a gap that closes is never a failure.
+//!   or compiles; with a reference, it compiles to Mesa's words or fails,
+//!   unless the test marks it as differing ([`differing_refusal_change`],
+//!   with its cause). A gap that closes with Mesa's words is never a
+//!   failure.
 //! * [`unlowered_change`] / [`assert_unlowered`]: a reference a test does
 //!   not list as lowered (its REFUSED list) compiles byte-equal (printed:
 //!   move it to LOWERED), compiles to other words only when marked
@@ -1138,14 +1140,54 @@ pub fn assert_gap_or_compiles_ref(name: &str, gap: &str) {
 /// table checks every reference and names each one that broke at once. A
 /// reference refused as a gap ([`is_gap`]), or with the text it is pinned
 /// with (a known defect the pin names with its issue), is None, and so is
-/// one that compiles: its verdict against the reference is printed
-/// (byte-equal: its `#[ignore]` and its pin can go), as
-/// [`assert_contract_with`] prints an unlisted reference's. Any other
-/// refusal with no gap's message is Some.
+/// one that compiles byte-equal (printed: its `#[ignore]` and its pin can
+/// go). One that compiles to other words than its reference's is Some, as
+/// is any other refusal with no gap's message. A program known to differ is
+/// [`differing_refusal_change`]'s.
 pub fn refusal_change(name: &str, gap: &str) -> Option<String> {
-    match outcome(name) {
+    reference_change(&Reference::load(name), gap, Product::Equal)
+}
+
+/// [`refusal_change`] of a program known to compile to other words than its
+/// reference's in this build: those words are printed, not a failure.
+/// `cause` says why they differ, or that the difference is unexplained. A
+/// program that differs in one build only is marked in that build only.
+pub fn differing_refusal_change(name: &str, gap: &str, cause: &str) -> Option<String> {
+    println!("{name}: marked as differing: {cause}");
+    reference_change(&Reference::load(name), gap, Product::Differs)
+}
+
+/// [`refusal_change`] of a reference as the caller holds it, marked with
+/// `product`.
+pub fn reference_change(r: &Reference, gap: &str, product: Product) -> Option<String> {
+    match compile_pair(&r.vs, &r.fs).map(|pair| drawn_differences(r, &pair)) {
         Err(e) if e.contains(gap) => None,
-        got => unlowered_change(name, &got, Product::Differs, gap),
+        got => unlowered_change(&r.name, &got, product, gap),
+    }
+}
+
+/// [`differences_but_cap`] as `r` was drawn. The expect.json does not say
+/// whether the draw set the uniforms (gl_ref.py's `--uniform-values`), and
+/// a family but `deqp_*` has references drawn either way: one that differs
+/// with the values set is Mesa's words when it is them with every uniform
+/// word 0 ([`Reference::load_unset`]).
+fn drawn_differences(r: &Reference, pair: &Pair) -> Vec<String> {
+    let set = differences_but_cap(r, pair);
+    if set.is_empty() || r.name.starts_with("deqp_") {
+        return set;
+    }
+    let unset = Reference {
+        name: r.name.clone(),
+        vs: r.vs.clone(),
+        fs: r.fs.clone(),
+        json: r.json.clone(),
+        uniform_values: false,
+    };
+    let unset = differences_but_cap(&unset, pair);
+    if unset.len() < set.len() {
+        unset
+    } else {
+        set
     }
 }
 

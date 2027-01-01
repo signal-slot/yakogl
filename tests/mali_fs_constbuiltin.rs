@@ -70,7 +70,7 @@ fn fsconstb_exponential_25() {
     }
 }
 
-/// The constant `sign` and `!=` fold; the next refusal is a later arm's gap (or the pair compiles).
+/// The constant `sign` and `!=` fold; the next refusal is a later arm's gap (or Mesa's words).
 #[test]
 fn fsconstb_all_features_62() {
     mali_ref::assert_gap_or_compiles_ref(
@@ -79,7 +79,7 @@ fn fsconstb_all_features_62() {
     );
 }
 
-/// The constant `exp2`s fold; the next refusal is a later arm's gap (or the pair compiles).
+/// The constant `exp2`s fold; the next refusal is a later arm's gap (or Mesa's words).
 #[test]
 fn fsconstb_all_features_37() {
     mali_ref::assert_gap_or_compiles_ref(

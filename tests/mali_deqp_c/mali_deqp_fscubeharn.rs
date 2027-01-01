@@ -24,7 +24,7 @@
 //! Mesa's 49, the struct shapes then refused at the look-up beside a cube
 //! look-up). Each refused reference is pinned in [`REFUSED`] with its whole
 //! `MaliError` message (`mali_ref::refusal_change` prints a refusal that
-//! moves, or a compile with its verdict against the reference).
+//! moves or a byte-equal compile, and fails other words).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_fscubeharn::

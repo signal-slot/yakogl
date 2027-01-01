@@ -31,7 +31,8 @@
 //! Mali build) gives Mesa's words for every reference and their tests run
 //! there. The old walks (`mali-old-walks`) do not, and the tests are ignored
 //! there: [`REFUSED`] pins the ones the old walks refuse at a later gap
-//! (`mali_ref::refusal_change` prints a refusal that moves or a compile),
+//! (`mali_ref::refusal_change` prints a refusal that moves or a byte-equal
+//! compile, and fails other words),
 //! and `r4_all_features_vertex_77` compiles to other words.
 //!
 //! ```text
@@ -116,7 +117,7 @@ fn on_disk() -> Vec<String> {
 /// Every `deqp_cfrand_r3_*` and `deqp_cfrand_r4_*` reference has an
 /// outcome here, its trace is its own and its pair is the
 /// `deqp_shapes/cfrand_*` pair; on the old walks each of [`REFUSED`] is
-/// refused with its text or compiles (printed).
+/// refused with its text or compiles to Mesa's words (printed).
 #[test]
 fn refusals_pinned() {
     let mut listed = SNIR_LOWERED.to_vec();

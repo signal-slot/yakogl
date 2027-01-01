@@ -4,7 +4,8 @@
 //! program against an expect.json reference. Two references the compiler
 //! already matches (`tools/mali/testdata/cases.txt`: `tri` and
 //! `tri_varying`, every region `equal`), a changed shader that must differ,
-//! one refused shape and the gap-or-compile check, the uniform words of
+//! one refused shape and the gap-or-compile check, that a refusal pin fails
+//! on other words unless marked, the uniform words of
 //! each GL type, and the struct member values of the `deqp_fclane2_*`
 //! references against gl_ref.py's
 //! (python3, a `GAP` without it) and against the words of their FAU, and
@@ -127,6 +128,28 @@ fn a_gap_or_a_compile_both_pass() {
     let r = mali_ref::Reference::load("tri");
     mali_ref::assert_gap_or_compiles(&r.vs, &r.fs, "anything");
     mali_ref::assert_gap_or_compiles_ref("tri", "anything");
+}
+
+/// A program that compiles to other words than its reference's fails
+/// [`mali_ref::refusal_change`] (here through
+/// [`mali_ref::reference_change`], with `tri`'s fragment shader changed)
+/// unless it is marked as differing.
+#[test]
+fn other_words_fail_a_refusal_pin_unless_marked() {
+    use mali_ref::Product;
+    let mut r = mali_ref::Reference::load("tri");
+    assert_eq!(mali_ref::reference_change(&r, "anything", Product::Equal), None);
+    r.fs = "precision mediump float; void main() { gl_FragColor = vec4(0.25, 0.5, 0.75, 1.0); }".to_string();
+    let m = mali_ref::reference_change(&r, "anything", Product::Equal).expect("other words fail");
+    assert!(m.starts_with("tri: compiles to other words than its reference"), "{m}");
+    assert_eq!(mali_ref::reference_change(&r, "anything", Product::Differs), None);
+}
+
+/// A `gm2_*` reference with uniforms that was drawn without
+/// `--uniform-values` is compared as it was drawn: no difference.
+#[test]
+fn a_refusal_pin_compares_a_reference_as_it_was_drawn() {
+    assert_eq!(mali_ref::refusal_change("gm2_fma_1", "anything"), None);
 }
 
 #[test]
