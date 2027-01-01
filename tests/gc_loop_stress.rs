@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2027 Signal Slot, Inc.
-//! gl_test case 280 `loopstress` (driver/tools/pvrlab/gl_test_loopstress.inc):
+//! gl_test case 281 `loopstress` (driver/tools/pvrlab/gl_test_loopstress.inc):
 //! on the GC7000UL the loop arm's vertex program has a backward branch and
 //! the control arm's has none. The case asks on the board whether the GPU
 //! hang of glmark2's [loop] scenes (issue #36745) needs a vertex loop; this
