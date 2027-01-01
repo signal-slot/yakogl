@@ -354,7 +354,7 @@ pub fn submit_parked() {
 /// `kick_id()` is past the number taken out for it.
 pub fn next_kick() -> u32 {
     match (hooks().open_frame.last_kick)() {
-        Some(last) => last.wrapping_add(1),
+        Some(last) => crate::kick_order::next(last),
         None => crate::backend::kick_id(),
     }
 }

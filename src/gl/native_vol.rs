@@ -281,7 +281,7 @@ pub fn copy_bytes(phys: (u32, u32, u32), bpp: u32, levels: u32) -> u32 {
 /// draw lands in when the back end ends the open frame for it
 /// (`gl::draw::restamp_draw`). Kicks complete in order.
 fn in_flight(e: &Entry) -> bool {
-    e.handed != 0 && (backend::kick_pending(e.handed) || backend::kick_pending(e.handed.wrapping_add(1)))
+    e.handed != 0 && (backend::kick_pending(e.handed) || backend::kick_pending(crate::kick_order::next(e.handed)))
 }
 
 /// The twiddled copy of 3D texture `t` as from its base level ([`view`]),

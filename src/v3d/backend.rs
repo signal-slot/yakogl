@@ -18,6 +18,7 @@
 //! reproduce is refused, never drawn against a wrong depth
 //! (docs/online-shaderc/v3d-backend.md, "M6").
 
+use core::cmp::Reverse;
 use core::ffi::c_void;
 
 use super::clear_mrt::{self, ClearClass};
@@ -29,6 +30,7 @@ use super::zskeep71::{Plane71, ZsRefusal71};
 use crate::backend::*;
 use crate::draw_steps::{Step, Timer};
 use crate::ds_retention::{self, Parked};
+use crate::kick_order;
 use crate::msaa_hw::v3d as msaa_v3d;
 use crate::msaa_store::MsaaStore;
 use crate::osal::{
@@ -2183,7 +2185,7 @@ fn rt_sample(g: &mut V3dState, b: &GlesTextureBind) -> Option<(V3dTexLayout, u32
     if !rt_eligible(b) {
         return None;
     }
-    let now = g.kicks.wrapping_add(1);
+    let now = kick_order::next(g.kicks);
     let levels = texture::levels_sampled(b);
     let Some(i) = rt_find(g, b.base_gpu, b.width, b.height, b.stride_texels) else {
         rt_register(g, b, levels, now);
@@ -2257,7 +2259,7 @@ fn rt_for_render(g: &mut V3dState, target: &Target) -> Option<usize> {
         }
     }
     let i = found?;
-    let now = g.kicks.wrapping_add(1);
+    let now = kick_order::next(g.kicks);
     g.rt_images[i].used = now;
     if !g.rt_images[i].has_image() {
         let levels = g.rt_images[i].levels;
@@ -2626,7 +2628,7 @@ fn generate_mipmap(g: &mut V3dState, b: *const GlesTextureBind, levels: u32) -> 
         return Err(NotRt);
     }
     let i = rt_find(g, b.base_gpu, b.width, b.height, b.stride_texels).ok_or(NotFound)?;
-    let now = g.kicks.wrapping_add(1);
+    let now = kick_order::next(g.kicks);
     g.rt_images[i].used = now;
     if g.rt_images[i].seen_gen != b.content_gen {
         return Err(Stamp);
@@ -3785,7 +3787,7 @@ fn submit_job(g: &mut V3dState) -> i32 {
         glog_once!("yakogl/v3d: submit failed ({})", fence);
         return -EIO;
     }
-    g.kicks += 1;
+    g.kicks = kick_order::next(g.kicks);
     g.arenas.kick = g.kicks;
     g.ended = JobRecord::of(&g.j, g.kicks);
     g.queued = g.in_flight.take();
@@ -5126,9 +5128,9 @@ fn copy_image_for(g: &mut V3dState, b: &GlesTextureBind) -> Result<(V3dTexLayout
      * change submits the job before it), and a draw sampling its own target
      * is a feedback loop, which GL leaves undefined. A completed render
      * costs nothing (v3d_kick_pending asks the OSAL's fence). */
-    if b.target_kick != 0 && b.target_kick <= g.kicks && v3d_kick_pending(b.target_kick) {
+    if b.target_kick != 0 && !kick_order::is_recording(b.target_kick, g.kicks) && v3d_kick_pending(b.target_kick) {
         let by_alias =
-            [g.queued, g.in_flight].into_iter().flatten().any(|f| b.target_kick < f.kick && b.target_kick == f.alias);
+            [g.queued, g.in_flight].into_iter().flatten().any(|f| b.target_kick != f.kick && b.target_kick == f.alias);
         g.tex_waits = g.tex_waits.wrapping_add(1);
         g.tex_waits_alias = g.tex_waits_alias.wrapping_add(u32::from(by_alias));
         if wait_in_flight(g) < 0 {
@@ -5315,11 +5317,13 @@ fn tiled_copy(
     if key.content_gen == 0 {
         return Err(KeptMiss::Unstamped);
     }
-    let now = g.kicks.wrapping_add(1);
+    let now = kick_order::next(g.kicks);
     let sampled_by = if at == TILE_KEPT_AT_DRAW { now } else { 0 };
     if let Some(t) = g.tiled.iter_mut().find(|t| t.live() && t.key == key) {
         t.last_kick = now;
-        t.sampled_by = t.sampled_by.max(sampled_by);
+        if sampled_by != 0 {
+            t.sampled_by = sampled_by; /* the newest id there is */
+        }
         return Ok(t.image_gpu);
     }
     /* another stamp of the same storage is out of date */
@@ -5354,7 +5358,7 @@ fn tiled_copy(
          * arena can take the newcomer: one larger than the arena (dEQP
          * texture.size 2048x2048, 8-12 MiB tiled) has no other way to be
          * drawn, and evicts as before */
-        let age = now.wrapping_sub(g.tiled[victim].last_kick) as i32;
+        let age = kick_order::age(g.tiled[victim].last_kick, now);
         if age <= 1 && image_bytes + 4096 + 64 <= TEX_BYTES {
             g.kept_refused += 1;
             return Err(KeptMiss::WorkingSetFull);
@@ -5423,7 +5427,7 @@ fn tiled_copy(
 fn tiled_victim(g: &V3dState, now: u32) -> Option<usize> {
     (0..TILED_ENTRIES)
         .filter(|&i| g.tiled[i].live())
-        .min_by_key(|&i| (g.tiled[i].last_kick.wrapping_sub(now) as i32, g.tiled[i].bytes))
+        .min_by_key(|&i| (Reverse(kick_order::age(g.tiled[i].last_kick, now)), g.tiled[i].bytes))
 }
 
 /// glTexImage2D / glTexSubImage2D stored the caller's rows `src` (rows
@@ -5512,7 +5516,7 @@ pub unsafe extern "C" fn v3d_texture_uploaded(
 /// jobs' aliases do not count (`v3d_kick_pending`): the mark is taken when
 /// the draw is recorded, so it names the job that holds it.
 fn copy_busy(g: &V3dState, sampled_by: u32) -> bool {
-    sampled_by > g.kicks
+    kick_order::is_recording(sampled_by, g.kicks)
         || [g.queued, g.in_flight].into_iter().flatten().any(|f| f.kick == sampled_by && !fence_done(f.fence))
 }
 
@@ -6552,7 +6556,7 @@ pub unsafe extern "C" fn v3d_tfu_counters(jobs: *mut u32, failed: *mut u32) {
 #[no_mangle]
 pub extern "C" fn v3d_tiled_dump() -> u32 {
     let g = g();
-    let now = g.kicks.wrapping_add(1);
+    let now = kick_order::next(g.kicks);
     let mut n = 0u32;
     for (i, t) in g.tiled.iter().enumerate().filter(|(_, t)| t.live()) {
         glog!(
@@ -6564,7 +6568,7 @@ pub extern "C" fn v3d_tiled_dump() -> u32 {
             t.key.levels,
             t.key.format,
             t.bytes,
-            now.wrapping_sub(t.last_kick)
+            kick_order::age(t.last_kick, now)
         );
         n += 1;
     }
@@ -7421,7 +7425,7 @@ pub unsafe extern "C" fn v3d_query_result(handle: u32, samples: *mut u64) -> i32
 pub unsafe extern "C" fn v3d_draw(draw: *const GlesDraw) -> i32 {
     /* the id the GL core stamped this draw's target, textures and buffers
      * with (`v3d_kick_id`, asked before this call) */
-    let stamped = g().kicks.wrapping_add(1);
+    let stamped = kick_order::next(g().kicks);
     /* each part of the draw is a step of draw_steps.rs: draw_call and what
      * it calls lap their own, and what they leave is BackRest, on every
      * return */
@@ -7429,7 +7433,7 @@ pub unsafe extern "C" fn v3d_draw(draw: *const GlesDraw) -> i32 {
     // SAFETY: the caller's contract, passed on.
     let rc = unsafe { draw_call(draw, &mut clock) };
     let g = g();
-    if g.j.open && g.kicks.wrapping_add(1) != stamped {
+    if g.j.open && !kick_order::is_recording(stamped, g.kicks) {
         /* the draw ended the job it was stamped for and is in this one:
          * what it uses stays pending until this job has run (dEQP
          * fbo.render.texsubimage on 8f2c90a3 and 5ff3076c: the render into
@@ -7843,13 +7847,14 @@ pub extern "C" fn v3d_wait_kick(kick_id: u32) -> i32 {
     if kick_id == 0 {
         return 0;
     }
-    if kick_id > g.kicks || (g.j.open && kick_id == g.open_alias) {
+    if kick_order::is_recording(kick_id, g.kicks) || (g.j.open && kick_id == g.open_alias) {
         let rc = flush_job(g);
         let waited = wait_in_flight(g);
         return if rc < 0 { rc } else { waited };
     }
     /* `v3d_kick_pending`'s rule: the job is that kick or a newer one */
-    let answers = |f: Option<InFlight>| f.is_some_and(|f| kick_id >= f.kick || f.alias == kick_id);
+    let answers =
+        |f: Option<InFlight>| f.is_some_and(|f| kick_order::at_or_before(f.kick, kick_id) || f.alias == kick_id);
     if answers(g.in_flight) {
         /* the newer job: the older one runs before it */
         wait_in_flight(g)
@@ -7928,7 +7933,7 @@ pub extern "C" fn v3d_refused_draws() -> u32 {
 /// buffer paths). The PowerVR's contract (`pvr_backend_kick_id`: the last
 /// fence + 1).
 pub extern "C" fn v3d_kick_id() -> u32 {
-    g().kicks.wrapping_add(1)
+    kick_order::next(g().kicks)
 }
 
 /// Whether kick `kick_id` has not run yet: the one being recorded (the GL
@@ -7943,12 +7948,12 @@ pub extern "C" fn v3d_kick_id() -> u32 {
 pub extern "C" fn v3d_kick_pending(kick_id: u32) -> bool {
     let g = g();
     kick_id != 0
-        && (kick_id > g.kicks
+        && (kick_order::is_recording(kick_id, g.kicks)
             || (g.j.open && kick_id == g.open_alias)
             || [g.queued, g.in_flight]
                 .into_iter()
                 .flatten()
-                .any(|f| (kick_id >= f.kick || kick_id == f.alias) && !fence_done(f.fence)))
+                .any(|f| (kick_order::at_or_before(f.kick, kick_id) || kick_id == f.alias) && !fence_done(f.fence)))
 }
 
 pub extern "C" fn v3d_heap_base(heap: GlesHeap) -> u64 {
@@ -7956,6 +7961,16 @@ pub extern "C" fn v3d_heap_base(heap: GlesHeap) -> u64 {
         GLES_HEAP_SHADER | GLES_HEAP_PROGRAM => V3D_HEAP_SHADER,
         _ => V3D_HEAP_DATA,
     }
+}
+
+/// Count on from `last` as the last kick submitted, for a test that crosses
+/// the wrap of the counter (tests/v3d_kick_wrap.rs). Every job submitted has
+/// been waited for and none is open.
+#[cfg(feature = "host-test")]
+pub fn set_last_kick(last: u32) {
+    let g = g();
+    assert!(!g.j.open && g.in_flight.is_none() && g.queued.is_none(), "a job is open or outstanding");
+    g.kicks = last;
 }
 
 /// The jobs submitted and the CPU waits for one since init (also the host

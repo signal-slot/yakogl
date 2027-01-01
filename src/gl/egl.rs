@@ -2774,8 +2774,8 @@ pub unsafe extern "C" fn eglSwapBuffers(dpy: EGLDisplay, surface: EGLSurface) ->
     }
     if leaves_frame_running {
         /* the last kick of the frame just submitted: kick_id names the next
-         * one. 0 is "no kick ids" (or the one id a wrap of the u32 passes
-         * through): the next swap then keeps "every kick but the last" */
+         * one, and is never 1 but before the first (crate::kick_order). 0 is
+         * "no kick ids": the next swap then keeps "every kick but the last" */
         e.surf[i].swap_kick = (kick != 0).then(|| kick.wrapping_sub(1));
     }
     /* whether the show already waited one vertical period of the interval */

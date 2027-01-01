@@ -10,6 +10,7 @@
 //! ("Cached copies" below).
 #![allow(non_snake_case)]
 
+use core::cmp::Reverse;
 use core::ffi::c_void;
 use core::fmt::Write as _;
 
@@ -20,6 +21,7 @@ use super::names::{self, Kind};
 use super::types::*;
 use crate::backend;
 use crate::draw_steps::{self, Step};
+use crate::kick_order;
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
 use crate::util::{self, FmtBuf, Global};
 
@@ -1087,19 +1089,23 @@ fn take_retired(group: u8, h: GLuint, bytes: usize) -> Option<(OsalGpuMem, Dirty
 /// Keep `mem`, the storage buffer `h` moved off, for a later write to it;
 /// it holds the buffer's current bytes, so its dirty list starts empty. When
 /// the buffer already keeps [`RETIRED_PER_BUFFER`] storages, or every slot is
-/// taken, the oldest one (the lowest kick id) is freed to make room.
+/// taken, the oldest one (its kick the furthest before the one being
+/// recorded: `kick_order::age`) is freed to make room.
 fn retire(group: u8, h: GLuint, kick: u32, mem: &mut OsalGpuMem) {
     // SAFETY: single-threaded by contract.
     let slots = unsafe { RETIRED.get() };
     let own = slots.iter().filter(|r| r.buffer == h && r.group == group).count();
+    /* every id here was taken from `kick_id` earlier, so none is after it */
+    let now = backend::kick_id();
+    let age = |r: &Retired| kick_order::age(r.kick, now);
     let pick = if own >= RETIRED_PER_BUFFER {
-        slots.iter().enumerate().filter(|(_, r)| r.buffer == h && r.group == group).min_by_key(|(_, r)| r.kick)
+        slots.iter().enumerate().filter(|(_, r)| r.buffer == h && r.group == group).min_by_key(|(_, r)| Reverse(age(r)))
     } else {
         slots
             .iter()
             .enumerate()
             .find(|(_, r)| r.buffer == 0)
-            .or_else(|| slots.iter().enumerate().min_by_key(|(_, r)| r.kick))
+            .or_else(|| slots.iter().enumerate().min_by_key(|(_, r)| Reverse(age(r))))
     };
     let i = pick.map_or(0, |(i, _)| i);
     let r = &mut slots[i];
@@ -3741,6 +3747,67 @@ mod tests {
         want[40] = 3;
         assert_eq!(contents(&gl, h), want);
         assert_eq!(gl.error(), GL_NO_ERROR);
+    }
+
+    /// A write to buffer `h`, which running kick `id` reads: its storage is
+    /// retired. The storage's address, and the addresses freed for it.
+    fn retire_at(gl: &TestGl, h: GLuint, id: u32) -> (u64, Vec<u64>) {
+        let gpu = gl.ctx().buffer_record(h).unwrap().mem.gpu;
+        make_busy(gl, h, id);
+        gl.mem_events();
+        // SAFETY: a plain GL call.
+        unsafe { glBindBuffer(GL_ARRAY_BUFFER, h) };
+        sub_data(GL_ARRAY_BUFFER, 0, &[id as u8]);
+        assert_eq!(gl.error(), GL_NO_ERROR);
+        assert_ne!(gl.ctx().buffer_record(h).unwrap().mem.gpu, gpu, "moved off kick {id}'s storage");
+        let freed = gl.mem_events().into_iter().filter_map(|e| match e {
+            MemEvent::Free { gpu } => Some(gpu),
+            MemEvent::Alloc { .. } => None,
+        });
+        (gpu, freed.collect())
+    }
+
+    /// A buffer past its share of retired storages gives up the one of the
+    /// oldest kick, also when the kick ids wrapped in between (issue #29208).
+    #[test]
+    fn a_buffer_gives_up_its_oldest_retired_storage_across_the_wrap() {
+        /* no kick has id 0, nor 1 after the wrap (`kick_order`) */
+        for ids in [[5, 6, 7, 8], [u32::MAX - 1, u32::MAX, 2, 3], [u32::MAX, 2, 3, 4]] {
+            let gl = TestGl::new(8, 8);
+            let h = buffer_with(GL_ARRAY_BUFFER, &[1; 64]);
+            let mut kept = Vec::new();
+            for id in ids {
+                gl.set_last_kick(id.wrapping_sub(1));
+                let (gpu, freed) = retire_at(&gl, h, id);
+                let want: Vec<u64> = if kept.len() == RETIRED_PER_BUFFER { [kept.remove(0)].into() } else { [].into() };
+                assert_eq!(freed, want, "{ids:?}: the storage retired at kick {id}");
+                kept.push(gpu);
+            }
+        }
+    }
+
+    /// With every slot taken, the oldest storage of all buffers goes, those
+    /// retired before the wrap first.
+    #[test]
+    fn the_oldest_of_all_retired_storages_goes_first_across_the_wrap() {
+        let gl = TestGl::new(8, 8);
+        let half = RETIRED_SLOTS as u32 / 2;
+        /* the newer half first, so that no slot order gives the answer */
+        let ids = (2..2 + half).chain(u32::MAX - (half - 1)..=u32::MAX);
+        gl.set_last_kick(1 + half);
+        let mut kept: Vec<(u32, u64)> = Vec::new();
+        for id in ids {
+            let (gpu, freed) = retire_at(&gl, buffer_with(GL_ARRAY_BUFFER, &[1; 64]), id);
+            assert!(freed.is_empty(), "a slot is free for kick {id}");
+            kept.push((id, gpu));
+        }
+        kept.rotate_left(half as usize); /* by age */
+        for (i, (old, gpu)) in kept.into_iter().enumerate() {
+            let id = 2 + half + i as u32;
+            gl.set_last_kick(id - 1);
+            let (_, freed) = retire_at(&gl, buffer_with(GL_ARRAY_BUFFER, &[1; 64]), id);
+            assert_eq!(freed, [gpu], "the storage of kick {old} goes for kick {id}'s");
+        }
     }
 
     /* ---- dEQP-GLES3 buffer.map: every target, then a draw reads the result ---- */
