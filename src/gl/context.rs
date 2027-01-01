@@ -2643,7 +2643,9 @@ pub unsafe fn destroy_with(c: *mut GlContext, release_external: &mut dyn FnMut(&
     super::es3::release_context_samplers(ctx.index, ctx.group);
     /* so are vertex arrays: their heap records go back to the heap */
     super::vao::reset_context(ctx.index);
-    super::program::set_current(ctx, 0); /* a program flagged for deletion may go now */
+    /* its captures end first: a program flagged for deletion may go now */
+    super::tf::end_all(ctx);
+    super::program::set_current(ctx, 0);
 
     /* The objects belong to the share group, so the context only gives its
      * reference back: they go with the last holder, which may be another
