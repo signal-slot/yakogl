@@ -4,9 +4,10 @@
 
 The STM32MP257F-DK's glmark2-es2 on HDMI: the memory map above 0xa0000000,
 the image and its build, the run length, the display path, and what the board
-shows now: every default scene is right in the console frame dump and on the
-HDMI output, and the window is scanned in place. The 5x5 blur, terrain and
-refract are slower than the display; terrain and refract are bound by the GPU.
+shows now: the verdict on each default scene, in the console frame dump and on
+the HDMI output, is in the table of section 6.2, and the window is scanned in
+place. The 5x5 blur, terrain and refract are slower than the display; terrain
+and refract are bound by the GPU.
 
 No score, frame time or count of a run is written here: they live in the
 slice directories under `tools/cts/log/` that the sections name. Issues #7
@@ -198,8 +199,8 @@ None is listed here: open work is in GitHub issues.
 
 ### 6.1 Runs
 
-The slices below are at one commit, a799bb7f, with the image's default lane-z
-profile and the flop reset on, at 800x600.
+The slices below are of one commit, which each `slice.txt` names, with the
+image's default lane-z profile and the flop reset on, at 800x600.
 
 - `tools/cts/log/2027-01-01-mp2-glmark2-a799bb7f/`: the 33 default scenes,
   booted standalone from the microSD, a by-eye verdict per scene and boot from
