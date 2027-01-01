@@ -611,6 +611,22 @@ fn every_non_square_matrix_type_is_mesa_s() {
     programs_are_mesa_s("matrix_types");
 }
 
+/// tools/mali/testdata/v7/matrix_function:
+/// `transpose` (`tr*`), `outerProduct` (`outer`, `op*`), `determinant`
+/// (`det*`) and `inverse` (`inv*`) of GLSL ES 3.00. The second part of a
+/// name is the argument (a uniform, a local, a member, an array's element,
+/// a sum, a constructor, a constant, another call), the third the use: a
+/// product from either side, a column, an element, a sum, an assignment
+/// again, in an `if` or a loop. `tr_uni_if_mat2x3_fm` reads a highp varying
+/// in a mediump one's slot and has our own fragment program (`.fs.ours`,
+/// nir/io_link.rs `unlower_io_to_vars`).
+/// The words of arch 10 are in tests/mali_snir/plain_programs.rs.
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn transpose_outer_product_determinant_and_inverse_are_mesa_s() {
+    programs_are_mesa_s("matrix_function");
+}
+
 /// tools/mali/testdata/v7/matlane:
 /// a matrix constructor of swizzled, negated and constant arguments
 /// (on arch 10, tests/mali_snir/plain_programs.rs).
