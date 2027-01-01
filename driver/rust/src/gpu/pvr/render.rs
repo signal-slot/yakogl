@@ -340,8 +340,12 @@ pub const fn pr_bgnd_dw(p: u32) -> PrBgndDw {
 static FRAG_PR_FILLED_LOGGED: AtomicBool = AtomicBool::new(false);
 
 /// Set by the first kick with the knob on that queued no 3D_PR
-/// ([`stores_colour`] with a zero `frag_pr`): said once per boot, and again
-/// when the 10 s stop finds such a kick ([`kick_without_3d_pr`]).
+/// ([`stores_colour`] with a zero `frag_pr`): [`submit`]'s "no 3D_PR queued"
+/// line is said once per boot. The stop line that names such a kick
+/// ([`say_stopped_without_3d_pr`]) does not look at this flag: with the knob
+/// on it is said at the 10 s stop of a wait, and at the early stop at a
+/// list's maximum ([`stuck_without_3d_pr`]), each time only if the oldest
+/// kick that did not complete queued no 3D_PR ([`kick_without_3d_pr`]).
 static NO_3D_PR_LOGGED: AtomicBool = AtomicBool::new(false);
 
 /// True the first time it is called on `flag`, false after (the submit path
