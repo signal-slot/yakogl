@@ -216,19 +216,19 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             r
         });
         let (Some(op), None) = (readers.next(), readers.next()) else { return false };
-        let (src, lanes) = match *op {
+        let (src, mask, n) = match *op {
             Op::StoreLocal { local, src, write_mask, .. } => {
-                let n = m.locals.get(local.0 as usize).map_or(4, |d| d.ty.comps);
-                (src, (0..n).filter(|&c| write_mask >> c & 1 != 0).count() as u8)
+                (src, write_mask, m.locals.get(local.0 as usize).map_or(4, |d| d.ty.comps))
             }
             Op::StoreOutput { slot, src } => {
-                (src, m.outputs.iter().find(|d| d.slot() == slot).map_or(4, |d| d.components.clamp(1, 4)))
+                let n = m.outputs.iter().find(|d| d.slot() == slot).map_or(4, |d| d.components.clamp(1, 4));
+                (src, 0xf, n)
             }
             _ => return false,
         };
-        /* read whole, lane for lane: a bare dereference */
-        let whole = lanes == comps && (0..usize::from(lanes)).all(|i| usize::from(src.swizzle[i]) == i);
-        !whole
+        /* read whole, lane for lane, from whichever lane on it is stored
+         * (`vec4(k, v)` stores `v` to `yzw`): a bare dereference */
+        !(0..n).filter(|&c| mask >> c & 1 != 0).map(|c| src.swizzle[usize::from(c) & 3]).eq(0..comps)
     }
 
     /// The width every reader of `v` reads it at: a 16-bit operation (a

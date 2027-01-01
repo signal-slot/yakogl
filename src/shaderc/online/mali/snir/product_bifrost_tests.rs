@@ -246,6 +246,16 @@ fn varyings_read_in_another_order_are_mesa_s() {
     programs_are_mesa_s("varying_order");
 }
 
+/// tools/mali/testdata/v7/ctor_varying: `vec4(k, v)` with a whole mediump varying after a highp value, in the
+/// last lanes and in the middle, written there, in a local, a built-in's
+/// argument and a condition: the varying is a bare dereference, as in
+/// `vec4(v, k)`, and is converted once (nir/from_ir/precision.rs
+/// `swizzled_rhs_read`; refused without that).
+#[test]
+fn a_varying_in_the_later_lanes_of_a_constructor_is_mesa_s() {
+    programs_are_mesa_s("ctor_varying");
+}
+
 /// tools/mali/testdata/v7/output_order: fragment shaders that write their
 /// mediump outputs in another order than they declare them. The outputs are
 /// converted in the order of the declarations (from_ir/inputs.rs).
