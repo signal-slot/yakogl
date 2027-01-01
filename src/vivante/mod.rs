@@ -37,6 +37,7 @@
 //! | [`mipmap`] | glGenerateMipmap on the GPU: a 2D RGBA8 chain drawn level by level into the storage |
 //! | `gc_chain_open_kick` | knob (`gc_debug_set_chain_open_kick`, `test-knobs`, off by default): the [`mipmap`] chain stays in the open kick, no submit before or after it, and the CPU reader waits for its kick by id (docs/notes/gc-kick-continue.md C5) |
 //! | [`msaa_fbo`] | the samples of 4x framebuffer objects across jobs: one supertiled scratch per live 4x colour target, keyed on its address (`msaa-fbo`) |
+//! | [`ms_colour`] | the layout of 4x colour held in its own storage, and the resolve engine's window and words that average it (issue #24; pure, no draw uses it yet) |
 //! | [`profile`] | the part: the ids, limits and feature bits of its hardware database row |
 //! | [`tiled_texels`] | pure CPU tiling and untiling of a sub-rectangle of a 4x4-tiled level (1 to 16-byte texels, the 128-bit two-plane split), and the layout formulas of a tiled chain |
 //! | [`owned`] | the layout of a texture this back end owns as one TILED resource (Mesa's setup_miptree, 16x4 or 4x4 padding, the 128-bit two planes) and the CPU write and read of a rectangle of one layer of one level in it (issue #24; nothing calls it yet) |
@@ -75,6 +76,7 @@ pub mod layout;
 #[path = "../../tests/reference/gc_clear_shader.rs"]
 pub mod mesa_clear_shader;
 pub mod mipmap;
+pub mod ms_colour;
 pub mod msaa_fbo;
 pub mod narrow_rt;
 pub mod owned_desc;
