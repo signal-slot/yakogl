@@ -764,7 +764,8 @@ The pattern, the same for the four:
   `pvr-instance-divisor` test row and the bare-metal lint name the
   package), `tools/gate/rows/pvr-knob-tests.sh` (`-p yakogl-pvr -p
   yakogl-gl`), `tools/check.sh` (the tier loop, the compiler-less lint),
-  `tools/check_tree_key_scan.py` (the build script is not a test's read).
+  the tree key scanner (the build script is not a test's read; the scanner
+  went in 2027-01 with the test cache's path list, docs/ci.md section 3.2).
 
 7b, the GC7000 (`yakogl-vivante`):
 
@@ -793,7 +794,7 @@ The pattern, the same for the four:
   `vivante-st` test row and the bare-metal lint name the package),
   `tools/gate/rows/vivante-knob-tests.sh` (`-p yakogl-vivante -p
   yakogl-gl`), `tools/check.sh` (the tier loop, the compiler-less lint),
-  `tools/check_tree_key_scan.py`.
+  the tree key scanner (gone since 2027-01).
 
 7c, the V3D (`yakogl-v3d`):
 

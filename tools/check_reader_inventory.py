@@ -6,7 +6,7 @@
 """Every reader of a live committed path, and whether a change of the path reaches it.
 
 usage: tools/check_reader_inventory.py [--root <dir>] [--record <record.json> [--selection <selection.json>]]
-                                       [--keyed <path>... --scan <dir>...] [--unresolved]
+                                       [--unresolved]
 
 A self-test or a test that reads the live state of a committed document or a
 growing tree (not a fixture of its own) passes or fails with that file. When
@@ -14,10 +14,9 @@ a change of the file does not make the gate of the same pull request run the
 reader, the change can land green and break the reader on main: c35b3702
 added a table to docs/es3-cts-failures.md, and the self-test that read the
 document as it was that day failed on every later pull request for 15.5
-hours (plan #374, criterion c3). This lists every such reader, from two
-sources, and classifies each entry (reader, path):
-
-- the reads record (tools/check_reads.py): each row of the record that is a
+hours (plan #374, criterion c3). This lists every such reader from the
+reads record (tools/check_reads.py) and classifies each entry (reader,
+path): each row of the record that is a
   self-test (it ran a tracked file whose name holds `selftest`) or a test
   (its label's kind is `test`), and each of its reads that is live: a
   document (a file under a docs/ directory, or a .md, .tsv, .txt or .csv
@@ -30,32 +29,26 @@ sources, and classifies each entry (reader, path):
   change of that path reaches the row in the selection record
   (--selection, the record a pull request's `--changed` run is given; the
   record itself without it) by check_reads.py's rule (Cover, the rule of
-  `plan`); a row the selection has no record of runs for any change;
-- the tree-key scan (tools/check_tree_key_scan.py): each string literal in
-  the scanned test code that names a path of the tree (the scanner's
-  LITERAL, without its comments, compiler reads and NOT_READ files). A test
-  binary runs in its row only when the test cache key changes
-  (tools/gate/tests.sh: test_tree_key hashes the files under
-  TEST_TREE_PATHS); the recording run runs every binary, so the record
-  selects the row for each file the binary opens. The entry is `reached`
-  when the path is one of TEST_TREE_PATHS or under one. Strictly: a literal
-  that names a directory above a keyed path (the scanner's leniency, for a
-  root a path is joined to) is not reached, as a file under it that is not
-  keyed does not change the key.
+  `plan`); a row the selection has no record of runs for any change.
+
+Until 2027-01 a second source scanned the test code for path literals and
+held each against the hand-kept list of the test cache's key. The list is
+gone: the key is the whole tree (test_tree_key, tools/gate/tests.sh), so no
+file a test reads can be outside it, and the record selects a test row for
+each file its binaries open.
 
 An entry whose path is under tools/testdata or tests/fixtures is `fixture`:
 the reader reads test data that is its own, not the live state of the tree
 (its change is the test's change). Any other entry is `unresolved`.
 
---root is the checkout to inventory (default: this script's); --keyed and
---scan default to TEST_TREE_PATHS and TREE_KEY_SCAN_DIRS as
-<root>/tools/gate/tests.sh assigns them. Prints one line per entry (only the
-unresolved ones with --unresolved), the fields separated by a tab:
+--root is the checkout to inventory (default: this script's). Prints one
+line per entry (only the unresolved ones with --unresolved), the fields
+separated by a tab:
 
     <class><TAB><source><TAB><reader><TAB><path><TAB><what>
 
-(<reader> is a row's label or `<file>:<line>` of a literal; <what> is the
-read's kind, or the literal), then a summary line, and exits 1 when an entry
+(<source> is `record`; <reader> is a row's label; <what> is the read's
+kind), then a summary line, and exits 1 when an entry
 is unresolved, 0 otherwise. Its self-test is
 tools/check_reader_inventory_selftest.sh.
 
@@ -66,8 +59,6 @@ import argparse
 import importlib.util
 import json
 import os
-import re
-import shlex
 import subprocess
 import sys
 
@@ -86,23 +77,6 @@ def load(name, path):
 
 def under(path, dirs):
     return any(path == d or path.startswith(d + "/") for d in dirs)
-
-
-def shell_array(text, name):
-    """The words of `NAME=( ... )` in a shell file (one line or several, its
-    comments left out)."""
-    m = re.search(r"^%s=\(" % re.escape(name), text, re.M)
-    if not m:
-        sys.exit("check_reader_inventory.py: no %s=( ... ) in tools/gate/tests.sh" % name)
-    words = []
-    for line in text[m.end():].split("\n"):
-        for w in shlex.split(line, comments=True):
-            if w == ")":
-                return words
-            if w.endswith(")"):
-                return words + [w[:-1]]
-            words.append(w)
-    sys.exit("check_reader_inventory.py: %s=( ... ) in tools/gate/tests.sh has no end" % name)
 
 
 def is_live(kind, path):
@@ -160,46 +134,17 @@ def record_entries(reads, got):
                 yield cls, "record", label, path or ".", kind
 
 
-def tree_key_entries(scan, keyed, dirs):
-    for f in scan.scanned_files(dirs, scan.ROOT):
-        with open(os.path.join(scan.ROOT, f), errors="replace") as src:
-            text = scan.blank_comments(src.read())
-        for off, lit, manifest in scan.sites(text):
-            p, open_end = scan.resolve(f, lit, manifest, scan.ROOT)
-            if p is None:
-                if not re.fullmatch(r"(\.\./)*" + scan.TOP + "/", lit):
-                    continue  # another tree's file: no path of ours
-                p, open_end = lit.rstrip("/"), False  # a whole directory: listed, as before
-            if under(p, FIXTURE_DIRS):
-                cls = "fixture"
-            elif scan.under(p, keyed, open_end):
-                cls = "reached"
-            else:
-                cls = "unresolved"
-            yield cls, "tree-key", "%s:%d" % (f, text.count("\n", 0, off) + 1), p, lit
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--root", default=os.path.dirname(HERE))
     ap.add_argument("--record")
     ap.add_argument("--selection")
-    ap.add_argument("--keyed", nargs="+")
-    ap.add_argument("--scan", nargs="+")
     ap.add_argument("--unresolved", action="store_true", help="print only the unresolved entries")
     args = ap.parse_args()
     if args.selection and not args.record:
         ap.error("--selection needs --record")
     root = os.path.realpath(args.root)
-    keyed, dirs = args.keyed, args.scan
-    if keyed is None or dirs is None:
-        with open(os.path.join(root, "tools/gate/tests.sh")) as f:
-            text = f.read()
-        keyed = keyed if keyed is not None else shell_array(text, "TEST_TREE_PATHS")
-        dirs = dirs if dirs is not None else shell_array(text, "TREE_KEY_SCAN_DIRS")
-    scan = load("check_tree_key_scan", os.path.join(HERE, "check_tree_key_scan.py"))
     reads = load("check_reads", os.path.join(HERE, "check_reads.py"))
-    scan.ROOT = root
     os.chdir(root)  # check_reads.py's git commands run in the tree
     entries = []
     got = record_rows(args)
@@ -210,7 +155,6 @@ def main():
         if subprocess.run(["git", "cat-file", "-e", got[2] + "^{commit}"], capture_output=True).returncode:
             sys.exit("check_reader_inventory.py: the record's commit %s is not here" % got[2])
         entries += record_entries(reads, got)
-    entries += tree_key_entries(scan, keyed + scan.KEYED_OUTSIDE_GIT, dirs)
     count = {"reached": 0, "fixture": 0, "unresolved": 0}
     for e in entries:
         count[e[0]] += 1

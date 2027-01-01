@@ -11,7 +11,7 @@
 //!   and was not PASS in the 1a22bd38 record; the tool now orders the
 //!   records by their run date and reports no SHRINK. That half reads the
 //!   board records and is pinned by `tools/mali/sweep-shrink-selftest.py`,
-//!   not here (`tools/cts/log` is outside the test rows' tree key);
+//!   not here;
 //! - case 128 uniidxj was PASS until 1a22bd38 and REFUSED compile at
 //!   d9efa418: `gl_FragColor = vec4(v_color.rg, fcols[fidx].ba)`, two lanes
 //!   of a mediump varying beside the second word of a vec4 uniform array

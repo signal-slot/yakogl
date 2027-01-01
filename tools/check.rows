@@ -33,13 +33,3 @@ needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 row: zephyr  rpi4 gl_test image with msaa-fbo.conf, -Werror on our C files
 run: zephyr_werror_image rpi_4b gl_test rpi4-msaa -DEXTRA_CONF_FILE=msaa-fbo.conf
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
-
-# The tree key scan (tree_key_scan, tools/check.sh): every path a literal
-# in the test code names is under TEST_TREE_PATHS. A file a test reads
-# outside them leaves the test cache blind to it. A file scan of a few
-# seconds, with no build. It reads every .rs file under TREE_KEY_SCAN_DIRS
-# and lists their directories, so a pull request that only adds a test
-# reaches it. The test cache self-test keeps the control: a probe read
-# outside the key is named.
-row: tools   tree key: every path a test names is under TEST_TREE_PATHS
-run: tree_key_scan

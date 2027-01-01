@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # The modes that run one piece of the machinery and exit, for the
-# self-tests and for a row's script: --test-keys, --tree-key-scan,
+# self-tests and for a row's script: --test-keys,
 # --lockwait-summary, --tests-as-declared, --live-test-args,
 # --order-cargo-test, --keyed-row, --cargo-test and the demos of the pool.
 # A part of tools/check.sh, which loads it last, above its rows.
@@ -16,12 +16,6 @@ if [ "${1-}" = "--test-keys" ]; then
   echo "tree $(test_tree_key)"
   echo "names $(test_env_names | tr '\n' ' ')"
   exit 0
-fi
-# --tree-key-scan: the tree key row alone, and the summary
-# (tools/check_testcache_selftest.sh).
-if [ "${1-}" = "--tree-key-scan" ]; then
-  step "$TREE_KEY_ROW" tree_key_scan
-  summary
 fi
 # --lockwait-summary <rows dir> <slots>: lockwait_summary on a directory of
 # n.sched and n.out files, and exit (tools/check_lockwait_selftest.sh).

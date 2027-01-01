@@ -60,8 +60,8 @@ After step 2 (a row runs its binaries concurrently, `cargo_test` in
 | `test host-test,gpu-vivante,shaderc-online` (52 binaries) | 405 s (test run) | 63 s (build check and run) |
 
 The binaries' own run-time inputs are part of the cache key, not only
-their bytes. Since step 4 that part of the key is the files the tests
-open while they run (`TEST_TREE_PATHS` in `tools/gate/tests.sh`), measured: the
+their bytes. From step 4 until 2027-01 that part of the key was a hand-kept
+list of the files the tests open while they run, measured: the
 580 binaries of every test row run under strace opened, inside the
 checkout, only `tools/shaders`, `tests/fixtures`, `tests/reference`, a few
 files under `tools/cts`, `tools/testdata` and `driver/`, the C sources
@@ -69,7 +69,8 @@ files under `tools/cts`, `tools/testdata` and `driver/`, the C sources
 (The library's unit tests also read `src/` and `tests/` then: the rules
 of `src/test_rules.rs`, which are now the gate row `tools   source rules`,
 `tools/source_rules.py`.) Before step 4 it was every tracked file except
-the documents and the CI files.
+the documents and the CI files. Since 2027-01 it is the whole tree again,
+with no exception and no list (section 3.2, "The tree key").
 
 After step 3 (`[profile.test] opt-level = 3`), the three slow binaries,
 the same binaries back to back (two runs per arm), load 2 to 8:
@@ -236,7 +237,7 @@ row's own shell are traced too: the whole run, check.sh's shells included,
 is under the library. Each row writes into a directory of its own (its
 shell sets `ROWTRACE_DIR`; outside the rows nothing is written). The test
 cache skips no binary in that run, so a test row's record names what its
-binaries read while they run (not every file under `TEST_TREE_PATHS`); the
+binaries read while they run (not the tree the cache's key lists); the
 cache's own keys are made outside the trace. As a row ends,
 `tools/check_reads.py reduce-row` gives it, if it passed, the files its
 processes read, the directories it listed, the paths it looked for and did
@@ -293,12 +294,7 @@ command's functions names. The words named too much: `cargo_test`'s text
 one line of `report_row` (e1b4b3593324, which no row runs) left the record
 of 2026-12-20 answering for only a small part of its rows. With the functions it
 ran, a row runs the same commands when they, its command, its environment
-and the values they name are the same. One value is taken as the record's:
-a difference in `TEST_TREE_PATHS` alone leaves the test rows' records
-valid, because the list only makes the test cache's key (section 3.2) and
-changes nothing a test row runs or reads; the tree key row, whose program
-gets the list, still runs, and so does every test row in a pull request
-that itself edits the list. A function only some runs call (as
+and the values they name are the same. A function only some runs call (as
 `order_runs`, for a changed test) is not in the set; main's change of it
 reaches no row by itself, as for a file. A record without `fns` (made
 before) defines a row by its words. Every row runs when there is no record, when the
@@ -401,16 +397,6 @@ whole-directory V3D row (`--tests` with the `gpu-v3d` feature set) does not
 narrow to targets; a function that runs a root target says so with
 `tests_row <target>`. The log says `check.sh: tests: targets ...`. The
 nightly run on main is the backstop.
-
-**The tree key row** (`tools   tree key: every path a test names is under
-TEST_TREE_PATHS`) scans the test code for string literals that name a file
-of the tree. It fails when one is not under `TEST_TREE_PATHS`: the test
-cache would not see a change of that file (section 3.2). It is a file scan
-of a few seconds, with no build (`tools/check_tree_key_scan.py`). It reads
-the `.rs` files under `TREE_KEY_SCAN_DIRS` in `tools/gate/tests.sh` (`src`,
-`tests`, `tools/yakogl-tools/src`, `tools/precompile/src`, `driver/rust/src`
-and the samples' `check/src`). Its record lists those directories, so a
-new test file reaches it, and a docs change does not.
 
 **A change of `tools/check.sh`** runs the rows whose definition it changed,
 not every row (issue #25313: 36 of 53 slow every-row pull request runs had
@@ -697,18 +683,55 @@ a time and with a pool whose next row waits for the failing row's place.
 ### 3.2 Never redo work whose inputs did not change (new)
 
 **Test binaries.** cargo already rebuilds only what changed. The gate
-extends that to running: a test binary is run only when its bytes are new.
-`cargo test --no-run --message-format=json` names the executables; the
-gate hashes each one (sha256 of the file) together with the row's
-environment key (the toolchain, the dependency layout's tool ids from
-`tools/cts/deps-env.sh --check`); a hash that passed on a green run of
-main is a pass, recorded as `$CARGO_TARGET_DIR/../test-ok/<hash>`; any
-other hash runs. This is exact dependency tracking for free: a change to
-`src/gl/draw.rs` relinks every yakogl test binary, so every one runs; a
-change to `tests/es3_ubo.rs` changes one binary, so one runs; a change to
-`tools/` or `docs/` changes none. The record is written only by a run on
+extends that to running: a test binary is not run again when the same
+binary already passed on main with the same arguments, in the same
+directory, under the same environment and in the same tree.
+`cargo test --no-run --message-format=json` names the executables; for
+each one the gate hashes together the binary (sha256 of the file), the
+arguments it gets, its directory, the row's environment key (the
+toolchain, the dependency layout's tool ids from `tools/cts/deps-env.sh
+--check`) and the tree key (next paragraph). A hash that passed on a
+green run of main is a pass, recorded as
+`$CARGO_TARGET_DIR/../test-ok/<hash>`; any other hash runs. A change to
+any file of the tree, a source, a test, a tool or a document, changes the
+tree key and with it every binary's hash, so every binary of the rows
+that run is run: which rows a change needs is decided by `--changed`
+(section 3.1), not by this cache. The record is written only by a run on
 main (never by a pull request's run), so a pull request can only reuse
 passes of what is already on main.
+
+**The tree key.** What a binary opens while it runs is part of its key
+too. The key holds the whole tree: git's listing of the index and every
+file changed or added in the working tree, by content (`test_tree_key`,
+`tools/gate/tests.sh`), and the generated glmark2 corpus outside git. So a
+recorded pass is found again only in the same tree: for the binary that
+two rows of one run on main both build, and in a run of the same tree
+again. No list says which files a test reads, so a test that reads a
+new path edits nothing, and no row checks such a list.
+
+Until 2027-01 the key held a hand-kept list of those paths
+(`tools/gate/tests.sh`), a scanner of the test code checked the list, and
+the reader inventory held each path literal against it. A correct new test
+that read a new path turned those rows red on main (7d7494015 and
+1c459e043 on 2026-12-31). What the list could buy was a pass found again
+across commits that left the listed paths alone. In the window looked at
+it found none: the gate runs of 2026-12-30 to 2027-01-01 that published
+their summary (`gate-summary` notices) were 25 pull-request runs, which
+skipped 0 of 69,692 test binaries, and 16 push runs on main, which
+skipped 11,471 of 110,618 (10.4 %). The push runs' skips are taken to be
+of the first kind, the same binary in two rows of the run that records
+it. That is inferred, not read from the runs' logs: the last green
+`gate.yml` run on main, the only kind a machine image keeps entries from,
+was on 2026-12-22, and 621 of the 2,278 commits on main since then
+changed a listed path, so no earlier run's entry could match. The window
+therefore does not show what the list would have found with main green
+day after day: then it could have skipped binaries across commits, and
+the whole-tree key does not. The whole-tree key keeps the skips inside
+one run and needs no list. A key from the reads record (section 3.1) was
+the other candidate; the record is one set of paths for a row, not for a
+binary, so a row the change reaches has a changed path by definition and
+its binaries would all run, and the binary two rows share would be found
+under neither row's key.
 
 **Non-cargo rows** with a slow run get an input key (`rowkey` in
 `check.sh`, step 4): the files the row reads (git blob ids, and the
@@ -732,7 +755,7 @@ take about a second.
 
 Both caches live on the runner (`~/.cache/yakogl/`), next to the cargo
 target directory that already persists between runs. A cache entry is a
-claim about identical bytes, so there is no staleness; a wrong entry can
+claim about identical inputs, so there is no staleness; a wrong entry can
 only come from a wrong key, and the key is printed next to each skipped
 row (`skip   test ... (passed on main a1b2c3d4, hash 9f...)`), so a skip is
 visible and attributable.
@@ -1275,7 +1298,7 @@ place; to be replaced by measured runs as each step lands.
    four slow binaries before and after in the commit message.
 4. Done: `check.sh` runs rows through a pool (`--jobs`; `gate.yml` set
    4, the cores since issue #25313 with the rows' weights), the slow rows outside cargo have input keys, the test binaries'
-   tree key holds only what the tests read, and the artefact row builds
+   tree key held only what the tests read (the whole tree since 2027-01, section 3.2), and the artefact row builds
    its archives in four directories at once. Measured in section 1: a full
    run on 8 cores 1174 s with one job, 547 to 593 s with four, 87 s when
    the same commit's record exists.

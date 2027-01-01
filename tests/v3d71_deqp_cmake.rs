@@ -37,8 +37,8 @@ fn branch(code: &str, cond: &str) -> (usize, String) {
     (at, body[..end].to_string())
 }
 
-/// A file of the sample's `src/` as the CMakeLists spells it (built, so the
-/// tree key scan does not read it as a path of the checkout).
+/// A file of the sample's `src/` as the CMakeLists spells it (built from its
+/// directory and name).
 fn src(name: &str) -> String {
     format!("{}/{name}", "src")
 }

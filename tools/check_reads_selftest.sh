@@ -154,8 +154,9 @@ hasnt "reduce: a row that ran cargo with no dep-info has no record" "I files " "
 has "reduce: a unit cargo found fresh is known by its fingerprint" "J files docs/b.md" "$rec"
 has "reduce: git in another repository reads nothing of the tree" "G git " "$rec"
 hasnt "reduce: a row the trace never saw has no record" "H files " "$rec"
-# issue #25328: a test row read every file under TEST_TREE_PATHS, so one
-# change there reached every test row. Now a binary's own reads are its row's.
+# issue #25328: a test row read every file the test cache's key listed, so
+# one change there reached every test row. Now a binary's own reads are its
+# row's.
 has "reduce: a test binary's reads at run time are its row's, and nothing else of the test tree" \
   "K files data/one.txt tests/t.rs" "$rec"
 has "reduce: a path a test binary or cargo looked for and did not find is a probe" "K probes .cargo/config.toml data/opt.txt" "$rec"
@@ -1443,9 +1444,9 @@ rm -rf "$demo_dir"
 #            machinery; the rows whose program reads tools/check.sh (the
 #            gate's self-tests) run, a recorded row that did not read the
 #            change is skipped
-#   data     one row's list in the set-up (TREE_KEY_SCAN_DIRS, which only
-#            the tree key row's tree_key_scan names) one entry short: that
-#            row runs, not every row
+#   data     a list in the set-up that one function of the rows names
+#            (KNOB_V3D_SYMBOLS, the artefact rows' knob list) one letter
+#            short: the rows that have the function run, not every row
 #   feature  #23638's shape, one row's feature list, today in a check.rows
 #            file (the merge base is a commit with tools/precompile/check.rows
 #            edited, in an object directory of its own whose alternates are
@@ -1455,7 +1456,7 @@ rm -rf "$demo_dir"
 #   machdata a constant the machinery reads (ROW_DEF_VOLATILE, fn_tokens):
 #            every row
 notice="tools   tools/notice_selftest.py"
-treekey="tools   tree key: every path a test names is under TEST_TREE_PATHS"
+artrows=("no Mesa reference in the artefact" "no table in the artefact" "no test knob in the artefact")
 IFS=$'\x1f' read -r -a pc_block < <(python3 -I tools/check_rows.py --blocks |
   awk -F'\x1f' '$1 == "row" && $2 == "tools/precompile/check.rows" && $3 ~ /^test / { print; exit }')
 pcrow=${pc_block[2]-}
@@ -1463,9 +1464,10 @@ python3 -I -c '
 import json, sys
 r = json.load(open(sys.argv[1]))
 r["rows"][sys.argv[2]] = {"files": ["tools/notice_selftest.py"], "dirs": [], "git": []}
-r["rows"][sys.argv[3]] = {"files": ["tools/check_tree_key_scan.py"], "dirs": [], "git": []}
-r["rows"][sys.argv[4]] = {"files": ["tools/precompile/Cargo.toml"], "dirs": [], "git": []}
-json.dump(r, open(sys.argv[5], "w"))' "$tmp/here.json" "$notice" "$treekey" "$pcrow" "$tmp/machinery.json" || exit 1
+r["rows"][sys.argv[3]] = {"files": ["tools/precompile/Cargo.toml"], "dirs": [], "git": []}
+for label in sys.argv[5:]:
+    r["rows"][label] = {"files": ["README.md"], "dirs": [], "git": []}
+json.dump(r, open(sys.argv[4], "w"))' "$tmp/here.json" "$notice" "$pcrow" "$tmp/machinery.json" "${artrows[@]}" || exit 1
 # machinery_case <case> <python expression of s, the script with its parts> [<env>...]
 machinery_case() {
   local c=$1 expr=$2
@@ -1480,8 +1482,8 @@ open(sys.argv[2], "w").write(t)' "$expr" "$tmp/base-$c.sh" || { echo "FAIL: mach
     YAKOGL_CHECK_PLAN=1 YAKOGL_CHECK_PATHS="${MACHINERY_PATHS:-tools/check.sh}" tools/check.sh --no-clippy --changed HEAD 2>&1 |
     sed 's/\x1b\[[0-9;]*m//g' > "$tmp/machinery.$c" &
 }
-machinery_case comment 's.replace("NO_CLIPPY=0\n", "NO_CLIPPY=0  # until --no-clippy\n\n", 1).replace("\n  { echo \"check.sh: a line that loads a part", "\n      { echo \"check.sh: a line that loads a part", 1).replace("\n  tools/shaders ", "\n  tools/shaders  # the corpus\n  ", 1)'
-machinery_case data 's.replace(" driver/rust/src ", " ", 1) if "TREE_KEY_SCAN_DIRS=(src tests tools/yakogl-tools/src tools/precompile/src driver/rust/src " in s else s'
+machinery_case comment 's.replace("NO_CLIPPY=0\n", "NO_CLIPPY=0  # until --no-clippy\n\n", 1).replace("\n  { echo \"check.sh: a line that loads a part", "\n      { echo \"check.sh: a line that loads a part", 1).replace("\nORDER_ONE=4\n", "\nORDER_ONE=4  # the runs in one thread\n", 1)'
+machinery_case data 's.replace("KNOB_V3D_SYMBOLS=\"v3d_debug_set_draw_targets\"", "KNOB_V3D_SYMBOLS=\"v3d_debug_set_draw_target\"", 1)'
 machinery_case flow 's.replace("JOBS=${YAKOGL_CHECK_JOBS:-1}\n", "JOBS=${YAKOGL_CHECK_JOBS:-2}\n", 1)'
 machinery_case machdata 's.replace("ROW_DEF_VOLATILE=\" ROW_FNS_RAN ", "ROW_DEF_VOLATILE=\" ROW_FNS_RAN ROW_X ", 1)'
 objs=$tmp/objects
@@ -1523,13 +1525,15 @@ has "machinery, a comment of the set-up: a recorded test row is skipped" "skip  
 out=$(cat "$tmp/machinery.data")
 ! grep -qE "$every_line" <<<"$out"
 st=$?
-check "machinery, one row's list in the set-up: not every row ($(grep -E "$every_line" <<<"$out"))" $st
-[ "$(changed_rows data)" = "$treekey" ]
+check "machinery, one function's list in the set-up: not every row ($(grep -E "$every_line" <<<"$out"))" $st
+[ "$(changed_rows data | LC_ALL=C sort)" = "$(printf '%s\n' "${artrows[@]}" | LC_ALL=C sort)" ]
 st=$?
-check "machinery, one row's list in the set-up: the row that reads it is the one changed ($(changed_rows data | tr '\n' ';'))" $st
-has "machinery, one row's list in the set-up: that row runs" "plan  $treekey" "$out"
-has "machinery, one row's list in the set-up: a recorded row that does not read it is skipped" "skip  $notice" "$out"
-has "machinery, one row's list in the set-up: a recorded test row is skipped" "skip  $testrow" "$out"
+check "machinery, one function's list in the set-up: the rows that have the function are the ones changed ($(changed_rows data | tr '\n' ';'))" $st
+for l in "${artrows[@]}"; do
+  has "machinery, one function's list in the set-up: $l runs" "plan  $l" "$out"
+done
+has "machinery, one function's list in the set-up: a recorded row that does not read it is skipped" "skip  $notice" "$out"
+has "machinery, one function's list in the set-up: a recorded test row is skipped" "skip  $testrow" "$out"
 if [ -n "$pc_commit" ]; then
   out=$(cat "$tmp/machinery.feature")
   ! grep -qE "$every_line" <<<"$out"
@@ -1552,7 +1556,7 @@ has "machinery, a constant the machinery reads: a recorded row that does not rea
 # A recording run of a real test row (the small package yakogl-tools): a
 # binary that passed before is run again, so the record names what it reads
 # at run time (driver/tools/pvrlab/gl_test.c, which its tests open), and
-# none of TEST_TREE_PATHS that it does not read.
+# no file that only the test cache's key lists (git's listing of the tree).
 if command -v cargo > /dev/null 2>&1; then
   cache=$(mktemp -d "$top/build/check/reads-cache.XXXXXX") || exit 1
   env -u YAKOGL_CHECK_READS YAKOGL_TEST_OK="$cache" YAKOGL_CHECK_NEXTEST=0 YAKOGL_CHECK_RECORD=deadbeef \
@@ -1586,9 +1590,9 @@ r = json.load(open(sys.argv[1]))["rows"]["test    -p yakogl-tools"]
 print("\n".join("file " + f for f in r["files"]))
 print("\n".join("names " + s for s in r["ls_names"] + r["ls_contents"] + r["git"]))' "$tmp/rec/record.json" 2>&1)
   has "recording: the record names a file a test binary reads at run time" "file driver/tools/pvrlab/gl_test.c" "$rec"
-  hasnt "recording: the record does not name a file of TEST_TREE_PATHS no binary reads" "file tools/mali/check.sh" "$rec"
+  hasnt "recording: the record does not name a file no binary reads" "file tools/mali/check.sh" "$rec"
   grep -q '^names ' <<<"$rec"
-  check "recording: the test cache's keys (ls-files -s of TEST_TREE_PATHS) are not the row's reads" $((!$?))
+  check "recording: the test cache's key (ls-files -s of the tree) is not the row's read" $((!$?))
   fns=$(python3 -I -c '
 import json, sys
 print(" ".join(json.load(open(sys.argv[1]))["rows"]["test    -p yakogl-tools"].get("fns", ["none"])))' "$tmp/rec/record.json" 2>&1)
