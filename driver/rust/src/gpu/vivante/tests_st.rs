@@ -308,13 +308,8 @@ fn a_submit_outside_the_carveout_is_refused_on_the_st_identity() {
 
 /* ---- the PPU flop reset at every ring init (hw::HwOptions::flop_reset) ---- */
 
-const OFF: hw::HwOptions = hw::HwOptions {
-    ahb_reset_release: false,
-    flop_reset: false,
-    sh_eu_cg_off: false,
-    clock_gate_part: None,
-    st_vendor_setup: hw::StVendorSetup::Off,
-};
+const OFF: hw::HwOptions =
+    hw::HwOptions { ahb_reset_release: false, flop_reset: false, sh_eu_cg_off: false, clock_gate_part: None };
 const ON: hw::HwOptions = hw::HwOptions { flop_reset: true, ..OFF };
 
 /// The words of the ring where the job's segment starts (right after the
@@ -605,7 +600,7 @@ fn flop_reset_runs_once_at_init_resume_and_recover() {
             b.m.set_gc_idle_state(None);
             let bus = FollowDma {
                 m: &b.m,
-                pta_end: (phys + OFF_MMU_CMD as u64) as u32 + 8,
+                pta_end: (phys + OFF_MMU_CMD as u64) as u32 + 64,
                 ring: (phys + OFF_RING as u64) as u32,
                 done: job_done_at(phys),
                 dma: Default::default(),
@@ -840,101 +835,73 @@ fn sh_eu_cg_off_option_on_adds_bit_10_on_the_st_identity_only() {
     assert_eq!(ul_rest, ul_base);
 }
 
-/* ---- the setup of ST's galcore (hw::HwOptions::st_vendor_setup) ---- */
+/* ---- the MMU's setup stream (mmu::build_st_setup on the ST part alone) ---- */
 
 use super::c_golden as golden;
-use super::hw::StVendorSetup;
 
-const VENDOR_VALUES: [(u32, StVendorSetup); 3] =
-    [(1, StVendorSetup::MmuWords), (2, StVendorSetup::PulseEater), (3, StVendorSetup::Init)];
-
-fn vendor(setup: StVendorSetup) -> hw::HwOptions {
-    hw::HwOptions { st_vendor_setup: setup, ..OFF }
-}
-
-/// The register writes of the reset, the init and the MMU enable, each in
-/// order, the first words of the MMU's setup stream as pairs, and the
-/// experiment's console lines.
+/// What one MMU enable did: its register writes, and the first words of the
+/// setup stream as pairs.
 #[derive(Debug, PartialEq)]
-struct Setup {
-    reset: Vec<(u32, u32)>,
-    init: Vec<(u32, u32)>,
-    mmu: Vec<(u32, u32)>,
+struct MmuSetup {
+    writes: Vec<(u32, u32)>,
     stream: Vec<(u32, u32)>,
-    lines: Vec<String>,
 }
 
-/// A first bring-up and two recoveries over the same registers and carveout,
-/// in the shim's order. Before each init the registers it reads hold a worst
-/// case: every bit galcore clears set, every bit it sets clear. The model
-/// keeps register values over a reset, so the test puts them there; 0x10C
-/// stays what the reset wrote.
-fn vendor_runs(st: bool, opts: hw::HwOptions) -> Vec<Setup> {
+/// The MMU enables of a first bring-up and two recoveries over the same
+/// registers and carveout, in the shim's order. The stream's words are zeroed
+/// before each enable, so a later one that did not write them would show.
+fn mmu_setups(poke: fn(&Model)) -> Vec<MmuSetup> {
     let m = Model::new();
-    if st {
-        poke_st_identity(&m);
-    } else {
-        super::tests::poke_identity(&m);
-    }
+    poke(&m);
+    let e = TestEnv::default();
     let regs = m.base(GC);
-    let id = hw::identify(&m, regs, &TestEnv::default()).unwrap();
+    let id = hw::identify(&m, regs, &e).unwrap();
     let mut mem = vec![0u64; CARVEOUT / 8];
-    let take = || {
-        let w = writes(&gc_only(m.accesses()));
-        m.clear_log();
-        w
-    };
-    let mut runs = Vec::new();
+    let mut setups = Vec::new();
     for _ in 0..3 {
-        let e = TestEnv::default();
+        // the core reset clears the MMU's enable (the model keeps it)
         m.poke(GC, VIVS_MMUv2_SEC_CONTROL, 0);
-        m.clear_log();
-        hw::reset_with(&m, regs, &e, &id, opts).unwrap();
-        let reset = take();
-        for (reg, v) in [(0x100, 0x0014_0020), (0x104, 0), (0x414, 0x0230_0e00), (0x090, 0x0000_0011)] {
-            m.poke(GC, reg, v);
-        }
-        m.clear_log();
-        hw::init_with(&m, regs, &e, opts);
-        let init = take();
+        hw::reset(&m, regs, &e, &id).unwrap();
+        hw::init(&m, regs, &e);
         let mut c = GcCore::new(regs, mem.as_mut_ptr().cast(), BASE_STM32MP257F, CARVEOUT);
         c.id = &id;
         mmu::init(&mut c, &e).unwrap();
         for i in 0..20 {
             c.mem().w32(OFF_MMU_CMD + i * 4, 0);
         }
-        mmu::enable_with(&mut c, &m, &e, opts).unwrap();
+        m.clear_log();
+        mmu::enable(&mut c, &m, &e).unwrap();
         assert!(c.mmu_on);
         let word = |i: usize| c.mem().r32(OFF_MMU_CMD + i * 4);
         let stream = (0..10).map(|i| (word(2 * i), word(2 * i + 1))).collect();
-        let lines = e.lines.borrow().iter().filter(|l| l.1.contains("vendor-setup")).map(|l| l.1.clone()).collect();
-        runs.push(Setup { reset, init, mmu: take(), stream, lines });
+        setups.push(MmuSetup { writes: writes(&gc_only(m.accesses())), stream });
     }
-    runs
+    setups
 }
 
-/// The C kernel side's recorded writes: what main writes without the option.
-fn recorded(t: &[(u8, u32, u32)]) -> Vec<(u32, u32)> {
-    t.iter().filter(|a| a.0 == b'W').map(|a| (a.1, a.2)).collect()
-}
-
-/// [`recorded`] of the init over [`vendor_runs`]' values, 0x10C with `pe`.
-fn recorded_init(pe: u32) -> Vec<(u32, u32)> {
-    recorded(golden::HW_INIT)
-        .into_iter()
-        .map(|(o, v)| match o {
-            0x100 => (o, v | 0x0014_0020),
-            0x10c => (o, pe),
-            _ => (o, v),
+/// The C kernel side's recorded writes of the MMU enable, at this file's
+/// carveout, with the front end started over `words` 64-bit words in place of
+/// the record's 2 (PTA_CONFIG and END).
+fn recorded_mmu_enable(words: u32) -> Vec<(u32, u32)> {
+    golden::MMU_ENABLE
+        .iter()
+        .filter(|a| a.0 == b'W')
+        .map(|&(_, o, v)| {
+            if o == VIVS_FE_COMMAND_CONTROL || o == VIVS_MMUv2_SEC_COMMAND_CONTROL {
+                (o, v - 2 + words)
+            } else if v >> 16 == 0x5800 {
+                (o, v - BASE_IMX8MP as u32 + BASE_STM32MP257F as u32)
+            } else {
+                (o, v)
+            }
         })
         .collect()
 }
 
-/// The MMU's setup stream from PTA_CONFIG's word on, and the unused word pair
-/// after it.
-fn vendor_stream(pta: u32) -> [(u32, u32); 10] {
-    [
-        (0x0801_006b, pta),
+#[test]
+fn the_st_parts_mmu_setup_sends_the_two_states_at_every_init() {
+    let stream = [
+        (0x0801_006b, 0),           // PTA_CONFIG, index 0
         (0x0801_0e12, 0x0149_0000), // 0x3848
         (0x0801_0e1e, 0x010a_0000), // 0x3878, selects 0 to 3
         (0x0801_0e1e, 0x010a_0001),
@@ -944,169 +911,22 @@ fn vendor_stream(pta: u32) -> [(u32, u32); 10] {
         (0x4800_0000, 0x0000_0701), // stall
         (0x1000_0000, 0),           // END
         (0, 0),
-    ]
-}
-
-/// The MMU enable's writes with the front end started over `words` 64-bit
-/// words in place of the 2 of PTA_CONFIG and END.
-fn with_prefetch(mmu: &[(u32, u32)], words: u32) -> Vec<(u32, u32)> {
-    let started = |o: u32| o == VIVS_FE_COMMAND_CONTROL || o == VIVS_MMUv2_SEC_COMMAND_CONTROL;
-    mmu.iter().map(|&(o, v)| if started(o) { (o, v - 2 + words) } else { (o, v) }).collect()
-}
-
-#[test]
-fn vendor_setup_off_writes_what_the_driver_always_wrote() {
-    assert_eq!(hw::HwOptions::default().st_vendor_setup, StVendorSetup::Off);
-    for st in [true, false] {
-        for run in vendor_runs(st, OFF) {
-            assert_eq!(run.reset, recorded(golden::RESET), "st {st}");
-            assert_eq!(run.init, recorded_init(0x015f_0881), "st {st}");
-            // the addresses are this carveout's; the rest is the record's
-            let want: Vec<(u32, u32)> = recorded(golden::MMU_ENABLE)
-                .into_iter()
-                .map(
-                    |(o, v)| {
-                        if v >> 16 == 0x5800 {
-                            (o, v - BASE_IMX8MP as u32 + BASE_STM32MP257F as u32)
-                        } else {
-                            (o, v)
-                        }
-                    },
-                )
-                .collect();
-            assert_eq!(run.mmu, want, "st {st}");
-            assert_eq!(run.stream[..2], [(0x0801_006b, 0), (0x1000_0000, 0)], "st {st}");
-            assert!(run.stream[2..].iter().all(|w| *w == (0, 0)), "st {st}");
-            assert!(run.lines.is_empty(), "st {st}: {:?}", run.lines);
-        }
-    }
-    // no register is read for it either
-    assert_eq!(init_log(true, OFF), init_log(false, OFF));
-}
-
-/// Value 1: the stream alone. Value 2: and 0x10C with bit 17 set and bit 18
-/// clear. Every other write is the default's.
-#[test]
-fn vendor_setup_1_and_2_change_the_stream_and_0x10c_alone() {
-    let off = vendor_runs(true, OFF);
-    for (value, setup, pe) in [(1, StVendorSetup::MmuWords, 0x015f_0881), (2, StVendorSetup::PulseEater, 0x015b_0881)] {
-        for (run, off) in vendor_runs(true, vendor(setup)).iter().zip(&off) {
-            assert_eq!(run.reset, off.reset, "value {value}");
-            assert_eq!(run.init, recorded_init(pe), "value {value}");
-            assert_eq!(run.stream, vendor_stream(0), "value {value}");
-            assert_eq!(run.mmu, with_prefetch(&off.mmu, 9), "value {value}");
-            assert_eq!(run.lines, [format!("hw init: vendor-setup {value} (experiment) 10c=0x{pe:08x}")]);
-        }
-    }
-}
-
-/// Value 3: galcore's writes in galcore's order, 0x008 not among them.
-#[test]
-fn vendor_setup_3_makes_galcores_reset_and_init() {
-    let off = vendor_runs(true, OFF);
-    for (run, off) in vendor_runs(true, vendor(StVendorSetup::Init)).iter().zip(&off) {
-        // the reset: 0x10C's third write, and 0x3A8 released after it is set
-        let mut reset = off.reset.clone();
-        let at = |r: &[(u32, u32)], w: (u32, u32)| r.iter().position(|x| *x == w).unwrap() + 1;
-        reset.insert(at(&reset, (0x10c, 0x015b_0881)), (0x10c, 0x015b_0880));
-        reset.insert(at(&reset, (0x3a8, 1)), (0x3a8, 0));
-        assert_eq!(run.reset, reset);
-        let init = [
-            (0x55c, 0x00ff_ffff),
-            (0x414, 0x0200_0e00),
-            (0x3a8, 0x0000_0002),
-            (0x03c, 0xffff_ffff),
-            (0x03c, 0x0000_0000),
-            (0x100, 0x0014_0021),
-            (0x104, 0x0043_0400),
-            (0x10c, 0x015b_0880),
-            (0x090, 0x0000_0051),
-            (0x014, 0xffff_ffff),
-        ];
-        assert_eq!(run.init, init);
-        assert_eq!(run.stream, vendor_stream(0xfffe_0000));
-        assert_eq!(run.mmu, with_prefetch(&off.mmu, 9));
-        assert_eq!(run.lines, ["hw init: vendor-setup 3 (experiment) 10c=0x015b0880"]);
+    ];
+    for (n, s) in mmu_setups(poke_st_identity).iter().enumerate() {
+        assert_eq!(s.stream, stream, "init {n}");
+        assert_eq!(s.writes, recorded_mmu_enable(9), "init {n}");
     }
 }
 
 #[test]
-fn vendor_setup_does_nothing_on_another_part() {
-    let off = vendor_runs(false, OFF);
-    for (value, setup) in VENDOR_VALUES {
-        assert_eq!(vendor_runs(false, vendor(setup)), off, "value {value}");
+fn another_parts_mmu_setup_is_the_recorded_one() {
+    for (n, s) in mmu_setups(super::tests::poke_identity).iter().enumerate() {
+        assert_eq!(s.stream[..2], [(0x0801_006b, 0), (0x1000_0000, 0)], "init {n}");
+        assert!(s.stream[2..].iter().all(|w| *w == (0, 0)), "init {n}: {:?}", s.stream);
+        assert_eq!(s.writes, recorded_mmu_enable(2), "init {n}");
     }
+    assert!(hw::is_st_part(&GcIdentity { model: 0x8000, revision: 0x6205, ..Default::default() }));
     for (model, revision) in [(0x7000, 0x6203), (0x7000, 0x6204), (0x8000, 0x6204), (0x7000, 0x6205)] {
-        let id = GcIdentity { model, revision, ..Default::default() };
-        assert_eq!(hw::st_vendor_setup_of(&id, vendor(StVendorSetup::Init)), StVendorSetup::Off);
-    }
-}
-
-/// The path from C: one `yd_gc_st_vendor_setup` (the board's power-on), then
-/// `yd_gc_hw_init` and `yd_gc_mmu_enable` again and again, on a register block
-/// in memory. The only test that calls the setter, whose state is global; it
-/// keeps to the values that leave 0x100 and 0x104 alone, which
-/// tests_clockgate.rs reads through the same entry points.
-#[cfg(not(target_arch = "aarch64"))]
-#[test]
-fn vendor_setup_from_c_holds_for_every_later_init() {
-    use crate::env::YdEnv;
-    use crate::ffi::{yd_gc_hw_init, yd_gc_mmu_enable, yd_gc_st_vendor_setup};
-    use core::ffi::c_void;
-    extern "C" fn us(_: *mut c_void, _: u32) {}
-    extern "C" fn log(_: *mut c_void, _: u32, _: *const u8, _: usize) {}
-    extern "C" fn i2c_w(_: *mut c_void, _: u32, _: *const u8, _: usize) -> i32 {
-        -1
-    }
-    extern "C" fn i2c_wr(_: *mut c_void, _: u32, _: *const u8, _: usize, _: *mut u8, _: usize) -> i32 {
-        -1
-    }
-    extern "C" fn gpio(_: *mut c_void, _: u32, _: u32) -> i32 {
-        -1
-    }
-    let env = YdEnv {
-        ctx: core::ptr::null_mut(),
-        busy_wait_us: us,
-        sleep_ms: us,
-        log,
-        i2c_write: i2c_w,
-        i2c_write_read: i2c_wr,
-        gpio_set: gpio,
-    };
-    let run = || -> (u32, u32) {
-        let (mut block, mut mem) = (vec![0u32; 0x1000 / 4], vec![0u64; CARVEOUT / 8]);
-        block[VIVS_HI_CHIP_MODEL as usize / 4] = 0x8000;
-        block[VIVS_HI_CHIP_REV as usize / 4] = 0x6205;
-        block[VIVS_HI_IDLE_STATE as usize / 4] = !0;
-        block[VIVS_PM_PULSE_EATER as usize / 4] = 0x015b_0881;
-        let id = GcIdentity { model: 0x8000, revision: 0x6205, secure_ahb: true, ..Default::default() };
-        let mut c = GcCore::new(block.as_mut_ptr() as usize, mem.as_mut_ptr().cast(), BASE_STM32MP257F, CARVEOUT);
-        c.id = &id;
-        // SAFETY: `regs` is the block above, which outlives the call; `env` is valid.
-        assert_eq!(unsafe { yd_gc_hw_init(&mut c, &env) }, 0);
-        mmu::init(&mut c, &env).unwrap();
-        // SAFETY: as above; `c` has its carveout and its identity.
-        assert_eq!(unsafe { yd_gc_mmu_enable(&mut c, &env) }, 0);
-        // SAFETY: inside the block the calls wrote through its address.
-        let pe = unsafe { core::ptr::read_volatile((c.regs + VIVS_PM_PULSE_EATER as usize) as *const u32) };
-        (pe, c.mem().r32(OFF_MMU_CMD + 8))
-    };
-    const END: u32 = 0x1000_0000;
-    const STATE_3848: u32 = 0x0801_0e12;
-    assert_eq!(run(), (0x015f_0881, END), "off until a board calls");
-    for (value, want) in [
-        (1, (0x015f_0881, STATE_3848)),
-        (2, (0x015b_0881, STATE_3848)),
-        (4, (0x015f_0881, END)),
-        (0, (0x015f_0881, END)),
-    ] {
-        yd_gc_st_vendor_setup(value);
-        for init in 0..3 {
-            assert_eq!(run(), want, "value {value} init {init}");
-        }
-    }
-    for (value, setup) in VENDOR_VALUES {
-        assert_eq!(StVendorSetup::from_c(value), setup);
-        assert_eq!(setup as u32, value);
+        assert!(!hw::is_st_part(&GcIdentity { model, revision, ..Default::default() }), "{model:#x} {revision:#x}");
     }
 }

@@ -154,9 +154,9 @@ what the driver writes.
 | MMU mode | 4 KiB (1024 x 1024) | 1 KiB by default (gcdENABLE_MMU_1KMODE) | as kept |
 | unused master entries | exception bit | 0 | as kept |
 | MMU setup stream: PTA_CONFIG | 0 (index 0) | 0xFFFE0000: index 0, the unused bits 31:17 set (FUNC `_ProgramMMUStates`) | 0xFFFE0000 |
-| MMU setup stream: state 0x3848 | not sent | 0x01490000 (bits 16, 19, 22, 24) | 0x01490000 |
-| MMU setup stream: state 0x3878 | not sent | four writes, 0x010A0000 to 0x010A0003 | the same four |
-| MMU setup stream: before END | nothing | FE-to-PE semaphore and stall | the same semaphore and stall |
+| MMU setup stream: state 0x3848 | not sent; on the STM32MP257F as galcore | 0x01490000 (bits 16, 19, 22, 24) | 0x01490000 |
+| MMU setup stream: state 0x3878 | not sent; on the STM32MP257F as galcore | four writes, 0x010A0000 to 0x010A0003 | the same four |
+| MMU setup stream: before END | nothing; on the STM32MP257F as galcore | FE-to-PE semaphore and stall | the same semaphore and stall |
 | MMU setup stream: END's second word | 0 | galcore's execute count, a debug number | as kept |
 | WAIT delay | core clock >> 15 (24414 at 800 MHz) | 200 | as kept |
 | stream count | 8 (galcore's DB, now) | 8. The C's etnaviv-derived table said 16; nothing in the driver reads it | as kept |

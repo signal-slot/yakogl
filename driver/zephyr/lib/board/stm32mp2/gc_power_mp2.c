@@ -79,11 +79,6 @@ void yd_gc_ahb_reset_release(bool on);
 void yd_gc_flop_reset(bool on);
 void yd_gc_sh_eu_cg_off(bool on);
 
-/* ffi/vivante.rs: how much of the setup of ST's galcore every later reset, init
- * and MMU enable repeats (0: none). An experiment; its console line is the
- * driver's, "hw init: vendor-setup <value> (experiment) 10c=0x...". */
-void yd_gc_st_vendor_setup(uint32_t value);
-
 int gc_board_power_on(mm_reg_t regs);
 int gc_board_power_on(mm_reg_t regs)
 {
@@ -163,6 +158,5 @@ int gc_board_power_on(mm_reg_t regs)
 	} else {
 		printk("gc_power: sh-eu-cg-off off\n");
 	}
-	yd_gc_st_vendor_setup(CONFIG_YAKOGL_STM32MP2_GC_VENDOR_SETUP);
 	return 0;
 }

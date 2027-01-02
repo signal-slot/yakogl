@@ -820,20 +820,25 @@ glmark2-kick: NAME: f=F n=N id=ID to=ADDR/WxH targets=P draws=D clears=C verts=V
 | FE | FE read bandwidth | vertex shader instructions | texture memory reads, in 8 bytes |
 
 `ra` is the quads left after early depth in every set. The table says what the
-selects ask for. **In the default image `sh`, `tx` and `mc` read nothing on the
-STM32MP257F-DK and the i.MX8MP**: do not use them, whatever the set; `ra`
-counts. On the DK `sh` and `tx` are 0 and `mc` is 0 or a few counts that go up
-and down again (some lines show a value just under 2^32). On the i.MX8MP the
-shader counters read 0 in other tools' records too.
+selects ask for. What counts depends on the board:
 
-**Module clock gating is not the reason on the DK.** It was tested with module
-clock gating off, and with the shader's pulse eater off too: `mc`, `sh` and
-`tx` of set SH1 still read 0
-(`tools/cts/log/2027-01-02-mp2-glmark2-0cc782ee-counters/`). The other sets
-and the i.MX8MP were not run that way. What is not known is why they are empty.
-ST's own driver reads `mc` at the same register (`MC_PROFILE_MC_READ`, 0x468)
-with the same selects, so the address is not a guess, but no board has shown
-that this GPU counts there.
+- **STM32MP257F-DK: `sh`, `tx` and `ra` count**, in the units of the table.
+  **`mc` does not**: it is 0, or a few counts that go up and down again (some
+  lines show a value just under 2^32), so a level `mc` excludes no client
+  (`tools/cts/log/2027-01-02-mp2-glmark2-201012f8-counter-setup/`).
+- **i.MX8MP: `sh`, `tx` and `mc` read nothing**: do not use them, whatever the
+  set; `ra` counts. The shader counters read 0 in other tools' records too.
+
+**On the DK `sh` and `tx` count because of the MMU's setup stream.** The driver
+sends two states there that ST's own driver sends too (`build_st_setup` in
+`driver/rust/src/gpu/vivante/mmu.rs`), on that GPU alone. A DK console from an
+image without them shows `sh` and `tx` as 0, which says nothing about the draw.
+Module clock gating was not the reason
+(`tools/cts/log/2027-01-02-mp2-glmark2-0cc782ee-counters/`).
+
+Why `mc` is empty is not known. ST's own driver reads it at the same register
+(`MC_PROFILE_MC_READ`, 0x468) with the same selects, so the address is not a
+guess, but no board has shown that this GPU counts there.
 
 **Reading it:**
 

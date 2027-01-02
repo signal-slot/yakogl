@@ -174,6 +174,10 @@ fn every_part_gets_the_recorded_reset_init_and_mmu_writes() {
             let want = writes(golden::MMU_ENABLE);
             assert_eq!(regs(&b.mmu), regs(&want), "{what}");
             let control = |w: &[(u32, u32)]| w.iter().find(|w| w.0 == VIVS_FE_COMMAND_CONTROL).unwrap().1;
+            if part == ST {
+                // its setup stream is its own and longer (tests_st.rs pins it)
+                continue;
+            }
             assert_eq!(control(&b.mmu), control(&want), "{what}");
             assert_eq!(b.stream[..4], golden::MMU_CMD[..4], "{what}");
             assert!(b.stream[4..].iter().all(|w| *w == 0), "{what}");
