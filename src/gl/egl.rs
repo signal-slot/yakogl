@@ -705,6 +705,16 @@ impl EglState {
             /* the OSAL defers the free until the kicks recorded so far are done */
             osal::gpu_free(&mut m);
         }
+        if owner.is_none() && !s.owned {
+            /* the caller's pages (a native pixmap), known by physical
+             * address only: no reference can be held on them, so the GPU
+             * work that names them is over before this returns */
+            crate::gl::hooks::submit_parked();
+            let (flushed, finished) = (backend::flush(), backend::finish());
+            if flushed != 0 || finished != 0 {
+                glog!("egl: the wait for a released native buffer failed (flush {flushed}, finish {finished}); the GPU may still use it");
+            }
+        }
         /* the render resource of the storage goes with it (deferred the
          * same way: the kick that copies it back is among those) */
         osal::gpu_free(&mut s.render);
