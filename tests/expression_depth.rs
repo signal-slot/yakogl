@@ -193,7 +193,8 @@ fn a_long_expression_does_not_end_the_process() {
     }
 }
 
-/// A chain as the argument before one that writes what the chain reads:
+/// A chain as the argument before one that writes what the chain reads, and
+/// as the index of an element whose new value writes it:
 /// `argument_is_early` (lower/index_order.rs) walks it, in the Mali build
 /// alone, whose shader NIR path has the origin table. As `place_reads` was
 /// without its loop, 2,000 operators ended the process there.
@@ -201,15 +202,23 @@ fn a_long_expression_does_not_end_the_process() {
 fn a_chain_in_an_argument_read_early_takes_no_stack() {
     for n in [20, 2000, 5000, 20000] {
         for op in ["+", "-", "*"] {
-            for call in ["g(E, h())", "gs(S(E, a), h())", "g(E + G, h() + E)"] {
+            for stmt in [
+                "r = g(E, h());",
+                "r = gs(S(E, a), h());",
+                "r = g(E + G, h() + E);",
+                "e[int(E)] = h();",
+                "e[int(G)] = h() + E;",
+            ] {
                 let e = chain("G", &format!(" {op} a"), n);
-                let call = call.replace('E', &e);
+                let stmt = stmt.replace('E', &e);
                 let src = format!(
                     "precision highp float; uniform float a; float G; struct S {{ float x; float y; }};\n\
                      float h() {{ G = 1.0; return a; }}\n\
                      float g(float x, float y) {{ return x * y; }}\n\
                      float gs(S s, float y) {{ return s.x * y + s.y; }}\n\
-                     void main() {{ G = a; gl_FragColor = vec4({call}); }}"
+                     void main() {{ float r = 0.0; float e[2]; e[0] = a; e[1] = a; G = a;\n\
+                     {stmt}\n\
+                     gl_FragColor = vec4(r + e[0] + e[1]); }}"
                 );
                 let r = whole_source(STACK, src);
                 println!("{n} {op}: {r:?}");
