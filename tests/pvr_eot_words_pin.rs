@@ -705,11 +705,15 @@ struct Seen {
     doutu: u64,
     /// WORD0, WORD1 per slot, the address bits (low six) cleared.
     words: Vec<[u32; 2]>,
+    /// What the draw logged.
+    log: Vec<String>,
 }
 
 /// Draws one triangle into the given attachments and returns the last
-/// end-of-tile call of the frame, one entry per attachment.
-fn draw(fmts: &[&Fmt]) -> Option<Seen> {
+/// end-of-tile call of the frame, one entry per attachment; the log when the
+/// draw is refused. The log is read here, under the file's lock: once this
+/// returns, the next test's rig clears it and that test's draw fills it.
+fn draw(fmts: &[&Fmt]) -> Result<Seen, Vec<String>> {
     let _r = rig(0);
     let tys: Vec<Ty> = fmts.iter().map(|f| f.ty).collect();
     let gl: Vec<GLenum> = fmts.iter().map(|f| f.gl).collect();
@@ -728,13 +732,14 @@ fn draw(fmts: &[&Fmt]) -> Option<Seen> {
     assert_eq!(err(), GL_NO_ERROR);
     let after = kicks();
     release(fb, &rbs);
+    let log = logs();
     if after == before {
-        return None;
+        return Err(log);
     }
     let e = EOT.lock().unwrap_or_else(|e| e.into_inner());
-    let last = e.last().unwrap_or_else(|| panic!("an end-of-tile call: {:?}", logs()));
+    let last = e.last().unwrap_or_else(|| panic!("an end-of-tile call: {log:?}"));
     let words = (0..fmts.len()).map(|i| [last.words[2 * i] & !0x3f_u32, last.words[2 * i + 1] & !0x3f]).collect();
-    Some(Seen { doutu: last.doutu, words })
+    Ok(Seen { doutu: last.doutu, words, log })
 }
 
 fn source_pos(w1: u32) -> u32 {
@@ -749,9 +754,9 @@ fn mrt_index(w1: u32) -> u32 {
 /// and WORD1 of every slot with the literals. The slot's output-register
 /// start (`source_pos`) and `mrt_index` are checked against the layout the
 /// formats' dword counts imply: each slot starts where the previous one
-/// ended, a two-dword source at an even register.
-fn pin(fmts: &[&Fmt], doutu: u64, word1: &[u32]) {
-    let s = draw(fmts).unwrap_or_else(|| panic!("draw refused: {:?}", logs()));
+/// ended, a two-dword source at an even register. Returns the draw's log.
+fn pin(fmts: &[&Fmt], doutu: u64, word1: &[u32]) -> Vec<String> {
+    let s = draw(fmts).unwrap_or_else(|log| panic!("draw refused: {log:?}"));
     assert_eq!(s.doutu, doutu, "end-of-tile program");
     let got: Vec<u32> = s.words.iter().map(|w| w[1]).collect();
     assert_eq!(got, word1, "STATE_WORD1 (address bits cleared) {got:#010x?}");
@@ -764,6 +769,7 @@ fn pin(fmts: &[&Fmt], doutu: u64, word1: &[u32]) {
         assert_eq!(mrt_index(got[i]), i as u32, "{} (slot {i}) mrt_index", f.name);
         next += f.dwords;
     }
+    s.log
 }
 
 /* One target of each class: the program of one target (0x1001), source 0,
@@ -838,11 +844,13 @@ fn two_rg32i() {
  * three of them spill the third to tile buffer 0 (`eot3_tb`). */
 #[test]
 fn rgba8_beside_rgb10_a2() {
-    pin(&[&RGBA8, &RGB10_A2], 0x1002, &[0x0008_2000, 0x0001_a700]);
-    pin(&[&RGB10_A2, &RGBA8], 0x1002, &[0x0000_2700, 0x0009_a000]);
-    pin(&[&RGB10_A2, &RGB10_A2], 0x1002, &[0x0000_2700, 0x0001_a700]);
-    pin_spilled(&[&RGB10_A2, &RGB10_A2, &RGB10_A2], 2, 0x2003, &[0x0000_2700, 0x0001_a700, 0x0002_2700]);
-    assert!(!logs().iter().any(|l| l.contains("RGB10_A2 colour attachment beside")), "{:?}", logs());
+    let logs = [
+        pin(&[&RGBA8, &RGB10_A2], 0x1002, &[0x0008_2000, 0x0001_a700]),
+        pin(&[&RGB10_A2, &RGBA8], 0x1002, &[0x0000_2700, 0x0009_a000]),
+        pin(&[&RGB10_A2, &RGB10_A2], 0x1002, &[0x0000_2700, 0x0001_a700]),
+        pin_spilled(&[&RGB10_A2, &RGB10_A2, &RGB10_A2], 2, 0x2003, &[0x0000_2700, 0x0001_a700, 0x0002_2700]),
+    ];
+    assert!(!logs.iter().flatten().any(|l| l.contains("RGB10_A2 colour attachment beside")), "{logs:?}");
 }
 
 /* Two RGBA16F and two R32F targets: the GL core keys the draw with the plain
@@ -872,9 +880,9 @@ fn two_r32f() {
 
 /// [`pin`] for a list whose last `fmts.len() - in_registers` targets come
 /// back from tile buffers: the register targets walk the registers as
-/// `pin` checks, the spilled ones read from position 0.
-fn pin_spilled(fmts: &[&Fmt], in_registers: usize, doutu: u64, word1: &[u32]) {
-    let s = draw(fmts).unwrap_or_else(|| panic!("draw refused: {:?}", logs()));
+/// `pin` checks, the spilled ones read from position 0. Returns the draw's log.
+fn pin_spilled(fmts: &[&Fmt], in_registers: usize, doutu: u64, word1: &[u32]) -> Vec<String> {
+    let s = draw(fmts).unwrap_or_else(|log| panic!("draw refused: {log:?}"));
     assert_eq!(s.doutu, doutu, "end-of-tile program");
     let got: Vec<u32> = s.words.iter().map(|w| w[1]).collect();
     assert_eq!(got, word1, "STATE_WORD1 (address bits cleared) {got:#010x?}");
@@ -889,7 +897,8 @@ fn pin_spilled(fmts: &[&Fmt], in_registers: usize, doutu: u64, word1: &[u32]) {
         assert_eq!(mrt_index(got[i]), i as u32, "{} (slot {i}) mrt_index", f.name);
         next += f.dwords;
     }
-    assert!(!logs().iter().any(|l| l.contains("not emitted")), "{:?}", logs());
+    assert!(!s.log.iter().any(|l| l.contains("not emitted")), "{:?}", s.log);
+    s.log
 }
 
 #[test]
@@ -919,7 +928,7 @@ fn three_rgba32ui_spill_the_last_two() {
 fn dwords_per_format_from_source_positions() {
     for (f, dw) in [(&RGBA8, 1), (&R32UI, 1), (&RG32I, 2), (&RGBA16F, 2), (&R32F, 1)] {
         assert_eq!(f.dwords, dw, "{} table", f.name);
-        let s = draw(&[f, f]).unwrap_or_else(|| panic!("{} pair refused", f.name));
+        let s = draw(&[f, f]).unwrap_or_else(|log| panic!("{} pair refused: {log:?}", f.name));
         assert_eq!(source_pos(s.words[1][1]), dw, "{}: the second target's source_pos", f.name);
     }
     assert_eq!(RGBA32UI.dwords, 4);
