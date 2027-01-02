@@ -3522,14 +3522,95 @@ unsafe fn texture_write_rect(
     ok
 }
 
+/// Are (`format`, `type_`) texels byte for byte what the storage of `t`
+/// holds, so that an upload copies them as they are? The conversions this
+/// leaves out are the ones [`convert_owned_row`] would make without changing
+/// a byte; of a float's, only a NaN's payload differs (kept here). Not so: a
+/// depth (clamped to [0, 1]), GL_BYTE's signed normalised texels (-128 is
+/// stored as -127), R11F_G11F_B10F and RGB9_E5 (an infinity is clamped, an
+/// exponent normalised).
+fn stored_as_given(t: &GlTexture, format: GLenum, type_: GLenum) -> bool {
+    if let Some(e) = es3_formats::by_index(t.es3_fmt).filter(|_| t.block_bytes == 0) {
+        return e.accepts(format, type_)
+            && match t.texfmt {
+                backend::GLES_TEXFMT_RGBA32F => format == GL_RGBA,
+                backend::GLES_TEXFMT_RGB10A2 => true,
+                /* an integer format in its own class, not in a wider one */
+                f => e.is_integer() && es3_formats::texel_bytes(format, type_) == es3_formats::storage_bytes(f),
+            };
+    }
+    match t.texfmt {
+        GLES_TEXFMT_RGBA16F => format == GL_RGBA && is_half_float(type_),
+        GLES_TEXFMT_R16F => format == GL_RED && is_half_float(type_),
+        GLES_TEXFMT_R32F => format == GL_RED && type_ == GL_FLOAT,
+        _ if type_ != GL_UNSIGNED_BYTE => false,
+        GLES_TEXFMT_L8 => format == GL_LUMINANCE,
+        GLES_TEXFMT_A8 => format == GL_ALPHA,
+        GLES_TEXFMT_LA8 => format == GL_LUMINANCE_ALPHA,
+        GLES_TEXFMT_R8 => format == GL_RED,
+        GLES_TEXFMT_RG8 => format == GL_RG,
+        f if backend::gles_texfmt_is_rgba8_bytes(f) => {
+            format == if t.bgra || t.pe_order { GL_BGRA_EXT } else { GL_RGBA }
+        }
+        _ => false,
+    }
+}
+
+/// Texels of one row [`convert_owned_row`] takes at most.
+const OWNED_ROW_MAX: u32 = 64;
+
+/// Convert `n` (at most [`OWNED_ROW_MAX`]) texels of (format, type) at `src`
+/// into `dst` as the storage of `t` holds them, as the linear arms of
+/// [`texture_write_rect`] do. False for a pair the format does not take.
+///
+/// # Safety
+/// `src` holds the `n` texels.
+unsafe fn convert_owned_row(
+    t: &GlTexture,
+    dst: &mut [u8],
+    src: *const u8,
+    n: u32,
+    format: GLenum,
+    type_: GLenum,
+) -> bool {
+    let es3 = es3_formats::by_index(t.es3_fmt).filter(|_| t.block_bytes == 0);
+    let float = matches!(t.texfmt, GLES_TEXFMT_RGBA16F | GLES_TEXFMT_R16F | GLES_TEXFMT_R32F | GLES_TEXFMT_Z24X8);
+    let bytes = if es3.is_some() || float {
+        n as usize * src_bpp(format, type_) as usize
+    } else {
+        src_used_bytes(n, format, type_)
+    };
+    // SAFETY: no more than the n texels (caller's contract).
+    let s = core::slice::from_raw_parts(src, bytes);
+    if let Some(e) = es3 {
+        return es3_formats::convert_row(e, t.texfmt, s, format, type_, n as usize, dst);
+    }
+    if float {
+        convert_row_float(dst, s, n, format, type_, t.texfmt);
+    } else if is_narrow(t.texfmt) {
+        let mut rgba = [0u8; OWNED_ROW_MAX as usize * 4];
+        convert_row(&mut rgba, s, n, format, type_);
+        pack_narrow(dst, &rgba, n as usize, t.texfmt);
+    } else {
+        convert_row(dst, s, n, format, type_);
+        if t.bgra || t.pe_order {
+            swap_red_blue(&mut dst[..n as usize * 4]);
+        }
+    }
+    true
+}
+
 /// [`texture_write_rect`] of a texture whose layout the back end owns
-/// ([`owned_layout_of`]): each chunk of a row converted into the storage's
-/// format as the linear arms convert it, then handed to
-/// [`hooks::write_texels`] at its level, layer and place. `y` counts rows of
-/// the stack of layers, as every caller gives it on a back end with
-/// [`backend::native_layered_textures`] (layer `k` starts at row `k * lh`).
-/// False when the back end could not write a chunk; the ones after it are
-/// not tried.
+/// ([`owned_layout_of`]), through [`hooks::write_texels`] at its level, layer
+/// and place. Texels the storage holds as they are given
+/// ([`stored_as_given`]) go there in one call, from the application's rows at
+/// their stride. Others are converted on the stack a block at a time: one row
+/// of the layout's 4x4 tiles high, so that no tile is written by two calls
+/// (but at the edges of the rectangle), and as many columns as the buffer
+/// holds. `y` counts rows of the stack of layers, as every caller gives it on
+/// a back end with [`backend::native_layered_textures`] (layer `k` starts at
+/// row `k * lh`). False when the back end could not write a block; the ones
+/// after it are not tried.
 ///
 /// # Safety
 /// As [`texture_write_rect`]; (x, y, w, h) lie inside one layer of the level.
@@ -3546,7 +3627,7 @@ unsafe fn texture_write_rect_owned(
     format: GLenum,
     type_: GLenum,
 ) -> bool {
-    const ROW_MAX: u32 = 64;
+    const TILE: u32 = 4;
     let sbpp = src_bpp(format, type_) as usize;
     let srow = src_row_bytes(c, w, format, type_);
     let t = &mut c.objs().textures[ti];
@@ -3558,47 +3639,39 @@ unsafe fn texture_write_rect_owned(
     let (layer, y) = (y / lh, y % lh);
     let b = owned_bind(t);
     let src = pixels as *const u8;
-    let mut row = [0u8; ROW_MAX as usize * 16];
-    let mut rgba = [0u8; ROW_MAX as usize * 4];
-    for j in 0..h {
-        let mut x0 = 0u32;
-        while x0 < w {
-            let n = (w - x0).min(ROW_MAX);
-            let at = src.add(j as usize * srow + x0 as usize * sbpp);
-            let converted = if let Some(e) = es3_formats::by_index(t.es3_fmt).filter(|_| t.block_bytes == 0) {
-                // SAFETY: n texels of the application's row j from texel x0.
-                let s = core::slice::from_raw_parts(at, n as usize * sbpp);
-                es3_formats::convert_row(e, t.texfmt, s, format, type_, n as usize, &mut row)
-            } else if matches!(t.texfmt, GLES_TEXFMT_RGBA16F | GLES_TEXFMT_R16F | GLES_TEXFMT_R32F | GLES_TEXFMT_Z24X8)
-            {
-                // SAFETY: as above.
-                let s = core::slice::from_raw_parts(at, n as usize * sbpp);
-                convert_row_float(&mut row, s, n, format, type_, t.texfmt);
-                true
-            } else if is_narrow(t.texfmt) {
-                // SAFETY: as above.
-                let s = core::slice::from_raw_parts(at, src_used_bytes(n, format, type_));
-                convert_row(&mut rgba, s, n, format, type_);
-                pack_narrow(&mut row, &rgba, n as usize, t.texfmt);
-                true
-            } else {
-                // SAFETY: as above.
-                let s = core::slice::from_raw_parts(at, src_used_bytes(n, format, type_));
-                convert_row(&mut row, s, n, format, type_);
-                if t.bgra || t.pe_order {
-                    swap_red_blue(&mut row[..n as usize * 4]);
-                }
-                true
-            };
+    let whole = TexelRect { level: level as u8, layer, x, y, w, h, ..Default::default() };
+    if let (true, Ok(pitch)) = (stored_as_given(t, format, type_), u32::try_from(srow)) {
+        // SAFETY: `src` holds h rows of w texels `srow` bytes apart (caller's
+        // contract), and a texel given is one of the storage's.
+        return hooks::write_texels(&b, &whole, src, pitch);
+    }
+    /* small: this runs on RTOS and kernel thread stacks */
+    let mut block = [0u8; OWNED_ROW_MAX as usize * 16];
+    /* columns of a block: whole tiles of as many rows as it can have */
+    let cols = (block.len() as u32 / (h.clamp(1, TILE) * bpp)).min(OWNED_ROW_MAX) & !(TILE - 1);
+    let mut j = 0u32;
+    while j < h {
+        let rows = (h - j).min(TILE - (y + j) % TILE);
+        let mut i = 0u32;
+        while i < w {
+            let n = (w - i).min(cols - (x + i) % TILE);
+            let pitch = n * bpp;
+            let mut converted = true;
+            for k in 0..rows {
+                let at = src.add((j + k) as usize * srow + i as usize * sbpp);
+                // SAFETY: n texels of the application's row j + k from texel i.
+                converted &= convert_owned_row(t, &mut block[(k * pitch) as usize..], at, n, format, type_);
+            }
             if converted {
-                let r = TexelRect { level: level as u8, layer, x: x + x0, y: y + j, w: n, h: 1, ..Default::default() };
-                // SAFETY: `row` holds the n converted texels of the one row of `r`.
-                if !hooks::write_texels(&b, &r, row.as_ptr(), n * bpp) {
+                let r = TexelRect { x: x + i, y: y + j, w: n, h: rows, ..whole };
+                // SAFETY: `block` holds the n converted texels of each row of `r`.
+                if !hooks::write_texels(&b, &r, block.as_ptr(), pitch) {
                     return false;
                 }
             }
-            x0 += n;
+            i += n;
         }
+        j += rows;
     }
     true
 }
