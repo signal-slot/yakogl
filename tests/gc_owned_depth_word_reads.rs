@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000UL (i.MX8MP, Armadillo-X2): the owned depth and stencil readers
-//! and writers load each D24S8 word with one aligned 32-bit read (issue
-//! #24). Here random rectangles go through `owned::read_depth_rect`,
+//! and writers load D24S8 words with aligned reads of whole words, one or
+//! the four of a run at once (issue #24). Here random rectangles go through `owned::read_depth_rect`,
 //! `write_depth_rect` (SUPER_TILED) and `read_window_depth_rect`,
 //! `write_window_depth_rect` (row-linear), and each result, every byte of
 //! it, is what a plain model that moves single bytes gives. The model's
