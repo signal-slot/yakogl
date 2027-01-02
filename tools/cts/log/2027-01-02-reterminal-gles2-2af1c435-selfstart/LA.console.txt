@@ -1,0 +1,264 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) dEQP-GLES2 image LA at 2af1c435: the console of the run (README.md)
+07:52:24 [!p]104[?7h[6n[32766;32766H[6n[   62.830730] ------------[ cut here ]------------
+07:52:24 [   62.836399] WARNING: CPU: 1 PID: 1 at drivers/gpu/drm/vc4/vc4_hvs.c:1064 __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+07:52:24 [   62.848791] Modules linked in: xt_connmark xt_conntrack xt_MASQUERADE xt_tcpudp xt_mark nft_compat nft_chain_nat nf_nat nf_conntrack nf_defrag_ipv6 nf_defrag_ipv4 snd_seq_dummy snd_hrtimer snd_seq snd_seq_device tun nf_tables rfcomm cmac algif_hash aes_arm64 aes_generic algif_skcipher af_alg bnep brcmfmac_wcc binfmt_misc hci_uart btbcm brcmfmac bluetooth brcmutil cfg80211 v3d ecdh_generic gpu_sched ecc drm_shmem_helper rfkill bcm2835_v4l2(C) bcm2835_codec(C) bcm2835_isp(C) raspberrypi_hwmon als_ltr30x(O) libaes industrialio_triggered_buffer bcm2835_mmal_vchiq(C) kfifo_buf rpi_hevc_dec industrialio lis331dlh_i2c(O) vc_sm_cma(C) v4l2_mem2mem i2c_brcmstb videobuf2_dma_contig videobuf2_vmalloc joydev videobuf2_memops videobuf2_v4l2 videodev raspberrypi_gpiomem videobuf2_common gpio_keys snd_bcm2835(C) mc nvmem_rmem sch_fq_codel i2c_dev zram lz4_compress fuse nfnetlink ip_tables x_tables ipv6 vc4 snd_soc_hdmi_codec snd_soc_core gpio_pca953x pinctrl_mcp23s08_i2c rtc_pcf8563 pinctrl_mcp23s08 regmap_i2c mipi_dsi(O)
+07:52:24 [   62.848983]  snd_compress snd_pcm_dmaengine snd_pcm snd_timer snd drm_display_helper drm_dma_helper drm_kms_helper drm i2c_bcm2835 drm_panel_orientation_quirks backlight cec uio_pdrv_genirq uio
+07:52:24 [   62.972366] CPU: 1 UID: 0 PID: 1 Comm: systemd-shutdow Tainted: G        WC O       6.12.47+rpt-rpi-v8 #1  Debian 1:6.12.47-1+rpt1
+07:52:24 [   62.986425] Tainted: [W]=WARN, [C]=CRAP, [O]=OOT_MODULE
+07:52:24 [   62.992790] Hardware name: Raspberry Pi Compute Module 4 Rev 1.0 (DT)
+07:52:24 [   63.000386] pstate: 80000005 (Nzcv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+07:52:24 [   63.008520] pc : __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+07:52:24 [   63.015097] lr : __vc4_hvs_stop_channel+0x50/0x180 [vc4]
+07:52:24 [   63.021570] sp : ffffffc08002b8b0
+07:52:24 [   63.025973] x29: ffffffc08002b8c0 x28: 0000000000000004 x27: ffffff8041d3d400
+07:52:24 [   63.034263] x26: ffffffd07e6fbbb8 x25: 0000000e9f6c26d2 x24: ffffff80466ff000
+07:52:24 [   63.042545] x23: ffffff8044455c00 x22: 0000000000000001 x21: ffffff8046704508
+07:52:24 [   63.050821] x20: ffffff8043278080 x19: 0000000000000001 x18: ffffffffffffffff
+07:52:24 [   63.059090] x17: 656e2f74656e7265 x16: ffffffd086be1910 x15: 0000000000000000
+07:52:24 [   63.067356] x14: 0000000000000000 x13: 0000000000000000 x12: 00000000000000eb
+07:52:24 [   63.075611] x11: 00000000000000c0 x10: 0000000000001a40 x9 : ffffffd07e46a124
+07:52:24 [   63.083856] x8 : ffffff8040239aa0 x7 : 7fffffffffffffff x6 : 0000000eac0bda00
+07:52:24 [   63.092092] x5 : 0000000000000056 x4 : 0000000000000000 x3 : 0000000040000000
+07:52:24 [   63.100326] x2 : 0000000000000000 x1 : 0000000010000000 x0 : 0000000000000000
+07:52:24 [   63.108548] Call trace:
+07:52:25 [   63.111991]  __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+07:52:25 [   63.118118]  vc4_hvs_stop_channel+0x38/0x50 [vc4]
+07:52:25 [   63.123892]  vc4_crtc_disable+0x13c/0x1e8 [vc4]
+07:52:25 [   63.129477]  vc4_crtc_atomic_disable+0xa4/0xe0 [vc4]
+07:52:25 [   63.135496]  disable_outputs+0x22c/0x350 [drm_kms_helper]
+07:52:25 [   63.141992]  drm_atomic_helper_commit_modeset_disables+0x24/0x60 [drm_kms_helper]
+07:52:25 [   63.150573]  vc4_atomic_commit_tail+0xe4/0x958 [vc4]
+07:52:25 [   63.156599]  commit_tail+0xa8/0x1b0 [drm_kms_helper]
+07:52:25 [   63.162627]  drm_atomic_helper_commit+0x184/0x1c0 [drm_kms_helper]
+07:52:25 [   63.169878]  drm_atomic_commit+0xc0/0x110 [drm]
+07:52:25 [   63.175552]  drm_atomic_helper_disable_all+0x204/0x220 [drm_kms_helper]
+07:52:25 [   63.183242]  drm_atomic_helper_shutdown+0x94/0x158 [drm_kms_helper]
+07:52:25 [   63.190570]  vc4_platform_drm_shutdown+0x1c/0x30 [vc4]
+07:52:25 [   63.196745]  platform_shutdown+0x2c/0x48
+07:52:25 [   63.201652]  device_shutdown+0x150/0x278
+07:52:25 [   63.206547]  kernel_restart+0x48/0xc0
+07:52:25 [   63.211179]  __do_sys_reboot+0x1a8/0x240
+07:52:25 [   63.216069]  __arm64_sys_reboot+0x2c/0x40
+07:52:25 [   63.221040]  invoke_syscall+0x50/0x120
+07:52:25 [   63.225731]  el0_svc_common.constprop.0+0x48/0xf0
+07:52:25 [   63.231380]  do_el0_svc+0x24/0x38
+07:52:25 [   63.235601]  el0_svc+0x30/0xf8
+07:52:25 [   63.239550]  el0t_64_sync_handler+0x120/0x130
+07:52:25 [   63.244809]  el0t_64_sync+0x190/0x198
+07:52:25 [   63.249355] ---[ end trace 0000000000000000 ]---
+07:52:25 [   63.279722] gpio-keys gpio_keys: failed to configure IRQ 42 as wakeup source: -22
+07:52:25 [   63.288174] gpio-keys gpio_keys: failed to shutdown
+07:52:52 [   63.294040] reboot: Restarting system with command '0 tryboot'
+07:52:53  27.95 [sdcard] pieeprom.upd not found
+07:52:53  27.96 [sdcard] recover4.elf not found
+07:52:53  27.00 [sdcard] recovery.elf not found
+07:52:53  27.44 Read start4.elf bytes  2299008 hnd 0x64fb
+07:52:53  27.48 Read fixup4.dat bytes     5496 hnd 0x257
+07:52:53  27.50 0x00c03140 0x00000000 0x00001fff
+07:52:53  27.54 MEM GPU: 76 ARM: 948 TOTAL: 1024
+07:52:53  27.09 Starting start4.elf @ 0xfec00200 partition 0
+07:52:53  27.33 PCI0 reset
+07:52:53  27.83 +
+07:52:53 
+07:52:53 MESS:00:00:28.083245:0: arasan: arasan_emmc_open
+07:52:53 MESS:00:00:28.084907:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+07:52:53 MESS:00:00:28.205153:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+07:52:53 MESS:00:00:28.218022:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+07:52:53 MESS:00:00:28.268846:0: boot-part: 0 fs-type: 0
+07:52:53 MESS:00:00:28.270259:0: boot-part: 0 fs-type: 3
+07:52:53 MESS:00:00:28.274636:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+07:52:53 MESS:00:00:28.441359:0: brfs: File read: /mfs/sd/tryboot.txt
+07:52:53 MESS:00:00:28.444205:0: brfs: File read: 162 bytes
+07:52:53 MESS:00:00:28.529066:0: HDMI1:EDID error reading EDID block 0 attempt 0
+07:52:53 MESS:00:00:28.533574:0: HDMI1:EDID giving up on reading EDID block 0
+07:52:53 MESS:00:00:28.539910:0: brfs: File read: /mfs/sd/tryboot.txt
+07:52:53 MESS:00:00:28.544279:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+07:52:53 MESS:00:00:28.551242:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+07:52:54 MESS:00:00:29.053125:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+07:52:54 MESS:00:00:29.058766:0: *** Restart logging
+07:52:54 MESS:00:00:29.061410:0: brfs: File read: 162 bytes
+07:52:54 MESS:00:00:29.131754:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+07:52:54 MESS:00:00:29.136779:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+07:52:54 MESS:00:00:29.148861:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+07:52:54 MESS:00:00:29.158843:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+07:52:54 MESS:00:00:29.163017:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+07:52:54 MESS:00:00:29.171413:0: HDMI0: hdmi_pixel_encoding: 300000000
+07:52:54 MESS:00:00:29.176903:0: HDMI1: hdmi_pixel_encoding: 300000000
+07:52:54 MESS:00:00:29.193208:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+07:52:54 MESS:00:00:29.208498:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+07:52:54 MESS:00:00:29.211794:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+07:52:54 MESS:00:00:29.252638:0: brfs: File read: 56810 bytes
+07:52:54 MESS:00:00:29.270180:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+07:52:54 MESS:00:00:29.335638:0: brfs: File read: 5887 bytes
+07:52:54 MESS:00:00:29.340941:0: brfs: File read: /mfs/sd/tryboot.txt
+07:52:54 MESS:00:00:29.388581:0: brfs: File read: 162 bytes
+07:52:54 MESS:00:00:29.391242:0: brfs: File read: /mfs/sd/cmdline.txt
+07:52:54 MESS:00:00:29.395757:0: Read command line from file 'cmdline.txt':
+07:52:54 MESS:00:00:29.401591:0: 'console=serial0,115200 console=tty1 root=PARTUUID=<partuuid> rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+07:52:54 MESS:00:00:29.551251:0: brfs: File read: 195 bytes
+07:52:56 MESS:00:00:31.434179:0: brfs: File read: /mfs/sd/yakogl-LA.bin
+07:52:56 MESS:00:00:31.436906:0: Loaded 'yakogl-LA.bin' to 0x200000 size 0xacaf68
+07:52:56 MESS:00:00:31.443346:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+07:52:56 MESS:00:00:31.452118:0: uart: Set PL011 baud rate to 103448.300000 Hz
+07:52:56 MESS:00:00:31.458653:0: uart: Baud rate change done...
+07:52:56 MESS:00:00:31.460672:0:board: watchdog armed
+07:52:56 *** Booting Zephyr OS build af17c0c8aa2a ***
+07:52:56 I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+07:52:56 v3d_deqp: build 2af1c4351
+07:52:56 board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+07:52:56 v3d_deqp: the record at 210 s after boot at the latest
+07:52:56 V3D clock 250000000 -> 500000000 Hz (0)
+07:52:56 board: ARM clock requested 1500000000 Hz
+07:52:56 board: ARM clock measured 1500345728 Hz at boot (36 ms after boot)
+07:52:56 deqp: case filter 'dEQP-GLES2.functional.light_amount.*'
+07:52:56 Writing test log into deqp.qpa
+07:52:56 dEQP Core vulkan-cts-<192.0.2-1>-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+07:52:56   target implementation = 'YakoGL-Zephyr'
+07:52:56 I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+07:52:56 I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+07:52:56 osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+07:52:56 osal(v3d): UIFCFG 0x00000045
+07:52:56 osal(v3d): ready: carve-out 48 MiB at phys 0x2265000, GPU VA 0x181000..0x3100000
+07:52:56 yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+07:52:56 yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+07:52:56 yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+07:52:56 yakogl/v3d: clear program built: 400 bytes of code
+07:52:56 
+07:52:56 Test case 'dEQP-GLES2.functional.light_amount.10dir'..
+07:52:56 yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+07:52:56 deqp: Pass dEQP-GLES2.functional.light_amount.10dir
+07:52:57 v3d_deqp: case #0 P 197ms k2/15 c20140/20140 r0 dEQP-GLES2.functional.light_amount.10dir
+07:52:57   Pass (Pass)
+07:52:57 
+07:52:57 Test case 'dEQP-GLES2.functional.light_amount.10omni'..
+07:52:57 osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201011 ca 0x201011 ra 0x0 qba 0x201000 qea 0x201011 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+07:52:57 deqp: Pass dEQP-GLES2.functional.light_amount.10omni
+07:52:57 v3d_deqp: case #1 P 149ms k2/16 c20140/20140 r0 dEQP-GLES2.functional.light_amount.10omni
+07:52:57   Pass (Pass)
+07:52:57 
+07:52:57 Test case 'dEQP-GLES2.functional.light_amount.12dir'..
+07:52:57 deqp: Pass dEQP-GLES2.functional.light_amount.12dir
+07:52:57 v3d_deqp: case #2 P 95ms k2/16 c20140/20140 r0 dEQP-GLES2.functional.light_amount.12dir
+07:52:57   Pass (Pass)
+07:52:57 
+07:52:57 Test case 'dEQP-GLES2.functional.light_amount.12omni'..
+07:52:57 deqp: Pass dEQP-GLES2.functional.light_amount.12omni
+07:52:57 v3d_deqp: case #3 P 148ms k2/17 c20140/20140 r0 dEQP-GLES2.functional.light_amount.12omni
+07:52:57   Pass (Pass)
+07:52:57 
+07:52:57 Test case 'dEQP-GLES2.functional.light_amount.14dir'..
+07:52:57 deqp: Pass dEQP-GLES2.functional.light_amount.14dir
+07:52:57 v3d_deqp: case #4 P 101ms k2/17 c20140/20140 r0 dEQP-GLES2.functional.light_amount.14dir
+07:52:57   Pass (Pass)
+07:52:57 
+07:52:57 Test case 'dEQP-GLES2.functional.light_amount.14omni'..
+07:52:57 deqp: Pass dEQP-GLES2.functional.light_amount.14omni
+07:52:57 v3d_deqp: case #5 P 167ms k2/18 c20140/20140 r0 dEQP-GLES2.functional.light_amount.14omni
+07:52:57   Pass (Pass)
+07:52:57 
+07:52:57 Test case 'dEQP-GLES2.functional.light_amount.16dir'..
+07:52:57 deqp: Pass dEQP-GLES2.functional.light_amount.16dir
+07:52:57 v3d_deqp: case #6 P 109ms k2/18 c20140/20140 r0 dEQP-GLES2.functional.light_amount.16dir
+07:52:57   Pass (Pass)
+07:52:57 
+07:52:57 Test case 'dEQP-GLES2.functional.light_amount.16omni'..
+07:52:57 deqp: Pass dEQP-GLES2.functional.light_amount.16omni
+07:52:57 v3d_deqp: case #7 P 186ms k2/19 c20140/20140 r0 dEQP-GLES2.functional.light_amount.16omni
+07:52:57   Pass (Pass)
+07:52:57 
+07:52:57 Test case 'dEQP-GLES2.functional.light_amount.1dir'..
+07:52:57 deqp: Pass dEQP-GLES2.functional.light_amount.1dir
+07:52:58 v3d_deqp: case #8 P 53ms k2/19 c20140/20140 r0 dEQP-GLES2.functional.light_amount.1dir
+07:52:58   Pass (Pass)
+07:52:58 
+07:52:58 Test case 'dEQP-GLES2.functional.light_amount.1omni'..
+07:52:58 deqp: Pass dEQP-GLES2.functional.light_amount.1omni
+07:52:58 v3d_deqp: case #9 P 65ms k2/19 c20140/20140 r0 dEQP-GLES2.functional.light_amount.1omni
+07:52:58   Pass (Pass)
+07:52:58 
+07:52:58 Test case 'dEQP-GLES2.functional.light_amount.2dir'..
+07:52:58 deqp: Pass dEQP-GLES2.functional.light_amount.2dir
+07:52:58 v3d_deqp: case #10 P 58ms k2/19 c20140/20140 r0 dEQP-GLES2.functional.light_amount.2dir
+07:52:58   Pass (Pass)
+07:52:58 
+07:52:58 Test case 'dEQP-GLES2.functional.light_amount.2omni'..
+07:52:58 deqp: Pass dEQP-GLES2.functional.light_amount.2omni
+07:52:58 v3d_deqp: case #11 P 69ms k2/19 c20140/20140 r0 dEQP-GLES2.functional.light_amount.2omni
+07:52:58   Pass (Pass)
+07:52:58 
+07:52:58 Test case 'dEQP-GLES2.functional.light_amount.4dir'..
+07:52:58 deqp: Pass dEQP-GLES2.functional.light_amount.4dir
+07:52:58 v3d_deqp: case #12 P 67ms k2/19 c20140/20140 r0 dEQP-GLES2.functional.light_amount.4dir
+07:52:58   Pass (Pass)
+07:52:58 
+07:52:58 Test case 'dEQP-GLES2.functional.light_amount.4omni'..
+07:52:58 deqp: Pass dEQP-GLES2.functional.light_amount.4omni
+07:52:58 v3d_deqp: case #13 P 84ms k2/19 c20140/20140 r0 dEQP-GLES2.functional.light_amount.4omni
+07:52:58   Pass (Pass)
+07:52:58 
+07:52:58 Test case 'dEQP-GLES2.functional.light_amount.6dir'..
+07:52:58 deqp: Pass dEQP-GLES2.functional.light_amount.6dir
+07:52:58 v3d_deqp: case #14 P 77ms k2/19 c20140/20140 r0 dEQP-GLES2.functional.light_amount.6dir
+07:52:58   Pass (Pass)
+07:52:58 
+07:52:58 Test case 'dEQP-GLES2.functional.light_amount.6omni'..
+07:52:58 deqp: Pass dEQP-GLES2.functional.light_amount.6omni
+07:52:58 v3d_deqp: case #15 P 100ms k2/19 c20140/20140 r0 dEQP-GLES2.functional.light_amount.6omni
+07:52:58   Pass (Pass)
+07:52:58 
+07:52:58 Test case 'dEQP-GLES2.functional.light_amount.8dir'..
+07:52:58 deqp: Pass dEQP-GLES2.functional.light_amount.8dir
+07:52:58 v3d_deqp: case #16 P 84ms k2/19 c20140/20140 r0 dEQP-GLES2.functional.light_amount.8dir
+07:52:58   Pass (Pass)
+07:52:58 
+07:52:58 Test case 'dEQP-GLES2.functional.light_amount.8omni'..
+07:52:58 deqp: Pass dEQP-GLES2.functional.light_amount.8omni
+07:52:58 v3d_deqp: case #17 P 115ms k2/19 c20140/20140 r0 dEQP-GLES2.functional.light_amount.8omni
+07:52:58   Pass (Pass)
+07:52:58 
+07:52:58 Test case 'dEQP-GLES2.functional.light_amount.none'..
+07:52:58 deqp: Pass dEQP-GLES2.functional.light_amount.none
+07:52:58 v3d_deqp: case #18 P 38ms k2/19 c20140/20140 r0 dEQP-GLES2.functional.light_amount.none
+07:52:58   Pass (Pass)
+07:52:58 
+07:52:58 DONE!
+07:52:58 
+07:52:58 Test run totals:
+07:52:58   Passed:        19/19 (100.0%)
+07:52:58   Failed:        0/19 (0.0%)
+07:52:58   Not supported: 0/19 (0.0%)
+07:52:58   Warnings:      0/19 (0.0%)
+07:52:58   Waived:        0/19 (0.0%)
+07:52:58 deqp: done: 19 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+07:52:58 deqp: summary: 19 cases begun, 19 with a result, 0 without
+07:52:58 board: ARM clock measured 1500398464 Hz at the end of the run (2040 ms after boot)
+07:52:58 v3d_deqp DONE, all passed: build 2af1c4351, filter 'dEQP-GLES2.functional.light_amount.*'
+07:52:58   19 cases in 1962 ms, record at 2 s after boot, reset at ~250 s
+07:52:58   totals: P 19  (R: not passed, a draw was refused in it; passed with one refused: 0)
+07:52:58   done: 19 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+07:52:58   summary: 19 cases begun, 19 with a result, 0 without
+07:52:58   keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 19; slowest #0 197 ms
+07:52:58   carve-out (KiB, of 48636): after #0 20140, last 20140, high-water 20140
+07:52:58   jobs: slow in 0 cases; no job hung or timed out
+07:52:58 BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201011 ca 0x201011 ra 0x0 qba 0x201000 qea 0x201011 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+07:52:58 FIRST FAILURE: none (no timeout)
+07:52:58 slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+07:52:58 binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+07:52:58 binning by interrupt (IRQ 106): 38 interrupts, 0 overflow blocks fed by the ISR
+07:52:58 parked jobs start from the interrupt (CONFIG_YAKOGL_V3D_SELF_START): the ISR ended 19 jobs, started 0 parked jobs, ran 0 queued TFU jobs and stopped 0 times for the thread
+07:52:58 carve-out: 20095488 bytes used now, 20623872 at most, of 49803264; 0 frees held
+07:52:58 osal(v3d): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+07:52:58 carve-out find: 18 calls, 5031 map reads (279 a call, at most 1153 in one); free runs 1, longest 29707776 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+07:52:58 packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 19 jobs ended; emitted 0, skipped 0; groups compared 0, mismatches 0
+07:52:58 allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+07:52:58 UIFCFG 0x00000045 (read at init)
+07:52:58 log: 0 causes logged once, 0 repeats not printed
+07:52:58 case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+07:52:58     0 PPPPPPPPPPPPPPPPPPP
+07:52:58 driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+07:52:58 driver: osal(v3d): UIFCFG 0x00000045
+07:52:59 driver: osal(v3d): ready: carve-out 48 MiB at phys 0x2265000, GPU VA 0x181000..0x3100000
+07:52:59 driver: ... 6 more lines (UART)
+07:52:59 v3d_deqp: build 2af1c4351 DONE, all passed: 19 cases, P 19 F 0 R 0 N 0 other 0
