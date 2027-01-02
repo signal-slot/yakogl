@@ -330,6 +330,19 @@ int gc_render_recover(const char *why);
 int gc_render_reset_idle(void);
 
 /*
+ * gc_render_reset_idle() for a caller whose last kicks may still run, a
+ * measurement that resets the GPU between two pieces of work: first every
+ * fence handed out is waited for, up to `timeout_ms`. Unlike gc_render_wait()
+ * it never recovers: -ETIMEDOUT when a kick is still in flight then, with the
+ * GPU not touched and no fence lost. Otherwise gc_render_reset_idle()'s
+ * result; 0 leaves gc_render_resets() and every fence as they were. After an
+ * error of the reset or the re-init the GPU is unusable.
+ * The GPU's registers are back at their reset and init values: a client that
+ * counts on a register an earlier kick wrote has to write it again.
+ */
+int gc_render_reset_when_idle(uint32_t timeout_ms);
+
+/*
  * Stop the render service and the GPU for good, before the system is powered
  * down (the i.MX8MP route-3 A53 restart): no submit gets past this call, the
  * work submitted is waited for (up to `timeout_ms`), then the core is reset,
