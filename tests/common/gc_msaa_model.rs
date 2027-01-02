@@ -5,16 +5,15 @@
 //!
 //! The real `yakogl_backend_vivante` runs on a stand-in OSAL (host memory,
 //! every kick kept), as `tests/es3_mrt4_gc.rs`; its table is copied with
-//! `draw` and `attachment_gone` replaced by recorders that forward to the
-//! real ones ([`SEEN`], [`GONE`]). The stand-in hands a freed allocation's
+//! `draw` replaced by a recorder that forwards to the real one ([`SEEN`]) and
+//! `attachment_gone`, which the table leaves empty, by a recorder ([`GONE`]). The stand-in hands a freed allocation's
 //! address out again to the next allocation of the same size, as a real pool
 //! may, so a respecified renderbuffer comes back at its old address.
 //!
 //! **The GPU model** (the kick is not executed here). At each submit the
 //! stand-in walks the stream: a draw into a SUPER_TILED colour surface (an
 //! image of 4x samples: a 4x colour renderbuffer's own storage, which the GL
-//! core allocates as its samples, or the scratch the back end keeps for a 4x
-//! surface in linear rows) takes the next of the test's queued [`Layer`]s
+//! core allocates as its samples, or a 4x surface's image of them) takes the next of the test's queued [`Layer`]s
 //! and writes it into the image's samples, at `PE_PIPE_COLOR_ADDR` with
 //! `PE_COLOR_STRIDE` as the padded row (`vivante::layout::offset`,
 //! SUPER_TILED); an RS job with `DOWNSAMPLE_X`/`_Y` averages each 2x2 of
@@ -58,7 +57,7 @@ use std::sync::{Mutex, OnceLock};
 use yakogl::backend::*;
 use yakogl::gl::state::glFinish;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
-use yakogl::vivante::backend::{gc_attachment_gone, gc_draw, yakogl_backend_vivante};
+use yakogl::vivante::backend::{gc_draw, yakogl_backend_vivante};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::layout::{self, Layout};
 use yakogl::vivante::regs::*;
@@ -556,7 +555,6 @@ unsafe extern "C" fn rec_draw(d: *const GlesDraw) -> i32 {
 
 unsafe extern "C" fn rec_gone(id: u32) {
     GONE.lock().unwrap().push(id);
-    gc_attachment_gone(id)
 }
 
 /// The Vivante table with the two recorders in; built once, from the real
@@ -575,7 +573,7 @@ fn table() -> &'static YakoglBackend {
     unsafe { &*(p as *const YakoglBackend) }
 }
 
-/// A multiple of 16 wide and of 4 high: the RS can resolve it (`ms_resolvable`).
+/// A multiple of 16 wide and of 4 high: the RS can resolve it.
 pub const SIZE: u32 = 16;
 
 /// Run `case` with the Vivante back end up on the stand-in OSAL and a fresh

@@ -84,11 +84,11 @@ const GC_HEAP_COMMAND: u64 = 0x6000_0000;
 /// the GPU (`finish_previous`: everything but the frame just swapped), so the
 /// streams of one whole swap-frame are running while the next one records.
 /// A swap-frame is one kick when its stream fits, but a full stream, glFlush
-/// or leaving a multisampled target (its resolve ends the stream,
-/// docs/notes/gc-kick-continue.md D2) closes a kick early, and a stream slot
-/// is reused only once its kick has completed (`frame_open`) -- with two
-/// slots a two-kick frame made the next frame's first kick wait for this
-/// frame's first, which undid most of the overlap. Four leave room for two kicks a frame.
+/// or a single-sampled draw after a multisampled one (`draw_one`) closes a
+/// kick early, and a stream slot is reused only once its kick has completed
+/// (`frame_open`) -- with two slots a two-kick frame made the next frame's
+/// first kick wait for this frame's first, which undid most of the overlap.
+/// Four leave room for two kicks a frame.
 const GC_FRAMES: usize = 4;
 /// Room for the slots the test knob [`gc_debug_set_stream_slots`] may ask
 /// for; without `test-knobs` there is no such knob and no such room.
@@ -138,7 +138,7 @@ pub(crate) struct GcState {
     refused_nlogged: usize,
 
     /* the target of the last draw recorded; a change ends the kick only when
-     * a 4x target is left (its resolve runs at the end of the stream) */
+     * a single-sampled draw follows a 4x one */
     target_gpu: u64,
     target_w: u32,
     target_h: u32,
@@ -165,50 +165,20 @@ pub(crate) struct GcState {
     /// ends (`frame_submit`), and its room is kept free until then.
     ext_owed: Option<ExtTarget>,
 
-    /* The scratch surface a multisampled draw rasterises into, and where the
-     * resolve engine has to copy it back to when the frame ends. */
-    msaa: OsalGpuMem,
-    msaa_bytes: u32,
+    /// The surface the flip study's copies go through ([`rs_flip_study`]).
+    flip_scratch: OsalGpuMem,
     /* The colour surface a draw with no colour target names
      * ([`ensure_no_colour_surface`]); never written. */
     no_colour: OsalGpuMem,
-    ms_dest_gpu: u64,
-    ms_dest_w: u32,
-    ms_dest_h: u32,
-    ms_dest_bpp: u32,
-    /// The multisampled target's surface format (picks the resolve's RS format).
-    ms_dest_surf: u8,
-    /// The destination's row pitch in bytes (`draw_pitch` x bpp: a window
-    /// that is a view into a wider buffer keeps its own).
-    ms_dest_stride: u32,
-    /// The scratch the multisampled target renders into and the resolve
-    /// reads: `msaa` for the window, the target's own slot for a 4x
-    /// framebuffer object (msaa_fbo.rs).
-    ms_dest_scratch: u64,
-    /// The CPU view of `ms_dest_gpu` (`GlesDraw::target_cpu`), as an
-    /// address: where a padded resolve's rectangle is copied ([`PadCopy`]).
-    ms_dest_cpu: usize,
-    /// `ms_dest_gpu` is a level of an owned layout ([`owned_target`]): the
-    /// resolve writes it TILED, at `ms_dest_stride` (its 16-padded row),
-    /// over the whole padded window, which the layout's 16x4 padding holds
-    /// ([`emit_resolve`]); never through `ms_pad`.
-    ms_dest_owned: bool,
-    /// The linear temporary a padded resolve writes (a 4x framebuffer object
-    /// whose size is not the RS's alignment, msaa_fbo.rs `needs_pad`), grown
-    /// as needed, and the copy out of it the submit still owes.
+    /// The linear temporary of a padded resolve: a 4x surface whose rows the
+    /// resolve engine cannot write ([`MsSurface::direct`]), or the copies of
+    /// such a linear image ([`ExtTarget::direct`]). Grown as needed.
     ms_pad: OsalGpuMem,
     ms_pad_bytes: u32,
-    /// The draw last taken into the stream was a 4x draw without a scratch
-    /// ([`ms_no_scratch`]: no colour surface, [`ms_depth_only`], or a colour
-    /// target drawn in its own samples, [`ms_in_place`]): the stream holds
-    /// 4x state no `ms_dest_gpu` stands for, and a draw of another kind
-    /// starts a new stream as one that leaves a 4x colour target does
+    /// The draw last taken into the stream was a 4x draw ([`ms_scale`]): the
+    /// stream holds 4x state, and a single-sampled draw starts a new one
     /// ([`draw_one`]).
     ms_depth_open: bool,
-    ms_pad_copy: Option<PadCopy>,
-    /// The room of the scratch's resolve ([`RS_BLIT_WORDS`]) is kept free in
-    /// the stream being recorded ([`ms_resolve_reserve`]).
-    ms_room: bool,
     /// The 4x surface the stream being recorded has drawn into and not yet
     /// averaged into its rows ([`MsSurface`]): the resolve is written where
     /// the stream leaves the surface (`draw_one`) or ends (`frame_submit`),
@@ -274,23 +244,11 @@ impl GcState {
         depth_layout: Layout::Linear,
         owned_rt: 0,
         ext_owed: None,
-        msaa: OsalGpuMem::ZERO,
-        msaa_bytes: 0,
+        flip_scratch: OsalGpuMem::ZERO,
         no_colour: OsalGpuMem::ZERO,
-        ms_dest_gpu: 0,
-        ms_dest_w: 0,
-        ms_dest_h: 0,
-        ms_dest_bpp: 0,
-        ms_dest_surf: 0,
-        ms_dest_stride: 0,
-        ms_dest_scratch: 0,
-        ms_dest_cpu: 0,
-        ms_dest_owned: false,
         ms_pad: OsalGpuMem::ZERO,
         ms_pad_bytes: 0,
         ms_depth_open: false,
-        ms_pad_copy: None,
-        ms_room: false,
         ms_surf_owed: None,
         clear_vs_code: OsalGpuMem::ZERO,
         clear_ps_code: OsalGpuMem::ZERO,
@@ -533,13 +491,6 @@ fn owned_one(gl: &GlesDraw) -> bool {
 /// not drawn bottom-up. A single 128-bit attachment is its two planes, two hardware
 /// targets, each rendered in place in the owned layout
 /// ([`owned_plane1_offset`]).
-///
-/// A draw through the 4x scratch renders there as for any target and is
-/// resolved by the RS into the owned level, TILED ([`emit_resolve`], Mesa's
-/// resolve into a tiled resource). The GL core never hands one over (ES 3.0
-/// 4.4.4.2: a texture image has no samples, and a framebuffer whose images
-/// differ in samples is incomplete), so only a back end's own draw reaches
-/// that arm.
 ///
 /// A bottom-up draw keeps its refusal for a layout reason: it starts the
 /// colour surface at its last row with a negative PE_COLOR_STRIDE, which
@@ -944,8 +895,7 @@ pub struct OwnedMrt {
 ///
 /// `None` (the draw is refused, [`owned_target_refusal`]) for a target in
 /// linear storage beside an owned one (an EGLImage's; the GL core answers
-/// GL_FRAMEBUFFER_UNSUPPORTED for it first) and a draw through the 4x scratch
-/// or bottom-up.
+/// GL_FRAMEBUFFER_UNSUPPORTED for it first) and a draw bottom-up.
 fn owned_mrt(gl: &GlesDraw) -> Option<OwnedMrt> {
     if one_target(gl) {
         return None;
@@ -960,7 +910,7 @@ fn walk_owned_mrt(gl: &GlesDraw) -> Option<OwnedMrt> {
     /* one entry per attachment: the B,A planes, listed last, share their
      * attachment's entry ([`hw_target_bound`]) */
     let attachments = hw.list().iter().filter(|t| t.plane == 0).count();
-    if hw.n < 2 || attachments > MAX_TARGETS || ms_via_scratch(gl) || negative_stride(gl.flip_y) {
+    if hw.n < 2 || attachments > MAX_TARGETS || negative_stride(gl.flip_y) {
         return None;
     }
     if !hw.list().iter().any(|t| slot_owned(gl, t.slot)) {
@@ -1035,8 +985,8 @@ pub(super) struct OwnedDepth {
     /// The rows the image covers: `align(ds_h, 64)`, one super-tile row.
     pub rows: u32,
     /// How the pixel engine lays the surface out: `SuperTiled` beside an
-    /// owned (TILED) colour target or the 4x scratch (a 4x window's too, as
-    /// Mesa has it), `Linear` for a single-sampled window's depth. The
+    /// owned (TILED) colour target or a 4x image's samples (a 4x window's too,
+    /// as Mesa has it), `Linear` for a single-sampled window's depth. The
     /// engine has one switch for both surfaces of a draw (`PE_LOGIC_OP`
     /// SINGLE_BUFFER, [`single_buffer`]): 1, which the window's linear
     /// colour needs, makes the depth surface row-linear too, whatever
@@ -1091,7 +1041,11 @@ pub(super) fn owned_depth(gl: &GlesDraw) -> Option<OwnedDepth> {
     let why = if gl.depth_id != 0 && gl.stencil_id != 0 && gl.stencil_id != gl.depth_id {
         "its stencil attachment is another object"
     } else if ms_scale(gl) != k {
-        ms_depth_refusal(gl)
+        /* Mesa has no such draw: a multisampled surface is always rendered
+         * multisampled, its depth addressed at the surface's own size. Drawn
+         * single-sampled the image would hold one sample a pixel in some
+         * draws and four in others */
+        "it is multisampled and the draw is single-sampled"
     } else if gl.target_w.min(gl.ds_w) * k > gl.depth_owned_pitch / 4 || gl.target_h.min(gl.ds_h) * k > rows {
         "the depth image is smaller than its own padded size"
     } else if gl.depth_owned_pitch == 0
@@ -1101,7 +1055,7 @@ pub(super) fn owned_depth(gl: &GlesDraw) -> Option<OwnedDepth> {
     {
         "its place is not a super-tiled surface the PE can address"
     } else {
-        /* a 4x window's colour is the super-tiled scratch, not the window's
+        /* a 4x window's colour is its super-tiled samples, not the window's
          * linear pixels (`k` is the draw's own scale here) */
         let layout = if window_depth(gl) && k == 1 { Layout::Linear } else { Layout::SuperTiled };
         return Some(OwnedDepth { gpu: gl.depth_owned_gpu, stride: gl.depth_owned_pitch, rows, layout });
@@ -1248,7 +1202,7 @@ fn ext_target(gl: &GlesDraw) -> Option<ExtTarget> {
 /// (`framebuffer::gc_colour_list_ok`).
 fn ext_target_refusal(gl: &GlesDraw) -> Option<&'static str> {
     let t = ext_target(gl)?;
-    if gles_surf_bytes_per_pixel(gl.target_format) != 4 || !one_target(gl) || ms_colour_4x(gl) {
+    if gles_surf_bytes_per_pixel(gl.target_format) != 4 || !one_target(gl) || ms_in_place(gl) {
         Some("a linear image drawn through a render resource that is not one 32-bit single-sampled target")
     } else if gl.target_gpu > u64::from(u32::MAX) || gl.target_resolve_gpu > u64::from(u32::MAX) {
         Some("a render resource or its image past the 32-bit addresses")
@@ -1380,9 +1334,7 @@ fn tiled_ez(d: &GcDraw) -> Option<EarlyZ> {
         depth_write: gl.depth_write,
         writes_z: d.fs.viv.ps_depth_out_reg != SHC_VIV_NO_REG,
         uses_discard: fs_discards(d.fs),
-        /* Mesa's "the first colour target has more than one sample"
-         * (etnaviv_state.c:1067-1070): only a draw through the 4x scratch */
-        msaa: ms_via_scratch(gl),
+        /* `msaa` stays false: neither kind of draw above is 4x */
         ..EarlyZInput::gc7000(color)
     }))
 }
@@ -1421,31 +1373,6 @@ pub(super) fn owned_depth_scale(gl: &GlesDraw) -> u32 {
     }
 }
 
-/// Why a draw whose owned depth/stencil image holds four samples a pixel
-/// is refused: it would be drawn single-sampled ([`ms_scale`] 1). Mesa has
-/// no such draw: a multisampled surface is always rendered multisampled,
-/// its depth addressed at the surface's own size. Drawn single-sampled the
-/// image would hold one sample a pixel in some draws and four in others,
-/// which only a second surface and a table of which one is current could
-/// follow. The colour
-/// side decides ([`ms_via_scratch`]), so the reason is its.
-fn ms_depth_refusal(gl: &GlesDraw) -> &'static str {
-    if fbo_draw(gl) {
-        match super::msaa_fbo::unsupported(gl, hw_target_list(gl).n) {
-            Some("no colour target") => "it is multisampled and the draw has no colour target to keep samples for",
-            Some("more than one colour target") => {
-                "it is multisampled and a draw of several colour targets is single-sampled"
-            }
-            Some(_) => "it is multisampled and the colour target cannot be drawn 4x",
-            None => "it is multisampled and the draw is not",
-        }
-    } else if !ms_resolvable(gl) {
-        "it is multisampled and the target is not a resolve size (width a multiple of 16, height of 4)"
-    } else {
-        "it is multisampled and the draw is not"
-    }
-}
-
 /// The early-depth decision of this draw: [`tiled_ez`], else "never"; and
 /// [`late_depth_msaa`] in its `RA_EARLY_DEPTH` word.
 fn draw_ez(d: &GcDraw) -> EarlyZ {
@@ -1475,9 +1402,9 @@ fn draw_zs(d: &GcDraw) -> super::pe_zs::ZsOutput {
 /// Does this draw take `RA_EARLY_DEPTH_LATE_DEPTH_MSAA`? Mesa's rule
 /// (etnaviv_state.c:1065-1077, Mesa 26.2.1): the late stage tests or writes
 /// depth or stencil and the colour target has more than one sample. Here: a
-/// draw through the 4x scratch ([`ms_scale`]) with a depth or stencil image,
-/// whose pixel engine stage is on ([`draw_zs`]: a test, a write, or a clear's
-/// quad) and not given to the early stage (`EarlyZ::pe_bits`' `DISABLE_ZS`).
+/// 4x draw ([`ms_scale`]) with a depth or stencil image, whose pixel engine
+/// stage is on ([`draw_zs`]: a test, a write, or a clear's quad) and not
+/// given to the early stage (`EarlyZ::pe_bits`' `DISABLE_ZS`).
 ///
 /// Measured on the Armadillo-X2 (GC7000UL, 2026-12-30): without the bit a 4x
 /// draw writes no depth at all. The surface's words kept depth 0 behind a
@@ -1532,9 +1459,10 @@ fn fs_discards(fs: &ShcShader) -> bool {
 /// (etnaviv_state.c:397-407): under 1 the PE writes depth row-linear whatever
 /// PE_DEPTH_CONFIG says (`owned::window_depth_offset`, measured on the
 /// Armadillo-X2), and every reader of the surface takes it as super-tiled.
-/// A 4x draw's target is super-tiled, so it takes the value Mesa's etnaviv
-/// gives a target that is not linear on a SINGLE_BUFFER core: 2, or 3 for a
-/// 16-bit target (etnaviv_state.c:536-539, Mesa 26.2.1, MIT; this core has
+/// A 4x draw's target is super-tiled and of 32 bits a pixel
+/// ([`super::ms_colour::layout_of`]), so it takes the value Mesa's etnaviv
+/// gives such a target that is not linear on a SINGLE_BUFFER core: 2
+/// (etnaviv_state.c:536-539, Mesa 26.2.1, MIT; this core has
 /// the feature: hwdb gc7000 0x6204, `REG_PEEnhancements3` = 1, which
 /// etna_hwdb.c:84 maps to SINGLE_BUFFER). Else 1, the linear-surface value.
 fn single_buffer(gl: &GlesDraw, wide: bool) -> u32 {
@@ -1543,14 +1471,8 @@ fn single_buffer(gl: &GlesDraw, wide: bool) -> u32 {
     }
     if wide && owned_target(gl) && gles_surf_bytes_per_pixel(gl.target_format) <= 2 {
         3
-    } else if wide {
+    } else if wide || ms_scale(gl) > 1 {
         2
-    } else if ms_scale(gl) > 1 {
-        if gles_surf_bytes_per_pixel(gl.target_format) <= 2 {
-            3
-        } else {
-            2
-        }
     } else {
         1
     }
@@ -1574,21 +1496,11 @@ fn pe_logic_op_srgb(srgb: bool) -> u32 {
     }
 }
 
-/// Whether a 4x target of this size can be resolved: the resolve engine
-/// takes widths in multiples of 16 (etnaviv aborts otherwise: "scribbling
-/// over memory, or the GPU hanging") and, in source samples, heights in
-/// multiples of 8 -- a target height in multiples of 4, so the window never
-/// reaches past the target.
-fn ms_resolvable(gl: &GlesDraw) -> bool {
-    gl.target_w & 15 == 0 && gl.target_h & 3 == 0
-}
-
 /// The factor a multisampled draw's surfaces are scaled by (1 = none): the
-/// colour scratch's ([`ms_via_scratch`]), the colour target's own when it
-/// holds its samples ([`ms_in_place`]) and the depth image's, also of a 4x
-/// draw with no colour surface ([`ms_depth_only`]).
+/// colour target's, which holds its samples ([`ms_in_place`]), and the depth
+/// image's, also of a 4x draw with no colour surface ([`ms_depth_only`]).
 fn ms_scale(gl: &GlesDraw) -> u32 {
-    if (ms_colour_4x(gl) || ms_depth_only(gl)) && GC_MSAA_RASTERISE {
+    if (ms_in_place(gl) || ms_depth_only(gl)) && GC_MSAA_RASTERISE {
         2
     } else {
         1
@@ -1602,15 +1514,12 @@ fn ms_scale(gl: &GlesDraw) -> u32 {
 /// is no colour buffer (etnaviv_state.c, "MSAA setup": `MAX2(nr_samples_depth,
 /// nr_samples_color)`), beside its dummy colour target.
 ///
-/// "This draw is 4x" ([`ms_scale`]) and "this draw has a 4x colour scratch"
-/// ([`ms_via_scratch`]) are two questions, and this draw answers yes to the
-/// first only. It takes the multisample state ([`emit_msaa_state`],
+/// It takes the multisample state ([`emit_msaa_state`],
 /// [`msaa_extras`], [`late_depth_msaa`]) and its depth image in place at the
 /// samples' size ([`owned_depth`]: the address and pitch of the 2 x 2
 /// layout, super-tiled, SINGLE_BUFFER 2 by [`depth_only_super`]). It has no
-/// scratch, no slot in msaa_fbo.rs's store, no reload and no resolve: the
-/// colour surface is the dummy one with no components and a stride of 0
-/// ([`ensure_no_colour_surface`]), and depth is never resolved by the GPU
+/// resolve: the colour surface is the dummy one with no components and a
+/// stride of 0 ([`ensure_no_colour_surface`]), and depth is never resolved by the GPU
 /// (a depth blit reads each pixel's first sample on the CPU).
 ///
 /// Host-tested only (tests/gc_ms_depth_only.rs); what the part draws with
@@ -1619,19 +1528,27 @@ fn ms_depth_only(gl: &GlesDraw) -> bool {
     fbo_draw(gl) && gl.target_gpu == 0 && gl.depth_owned_gpu != 0 && hw_target_list(gl).n == 1
 }
 
-/// Whether this draw renders into the scratch surface instead of the target:
-/// a 4x framebuffer object the store keeps ([`fbo_draw`], [`fbo_4x`]), or any
-/// other draw of more than one sample into a target of a resolve size.
+/// Why a draw of more than one sample is refused because a colour target has
+/// no samples to draw into, or `None`. Every 4x colour image the GL core
+/// makes holds its own samples (a renderbuffer, an EGL surface, a lent
+/// surface: [`ms_in_place`]), so only a back end's own caller gets here.
+/// Drawn single-sampled such a target would lose its antialiasing without a
+/// word.
 ///
-/// Never a target drawn in its own samples ([`ms_in_place`]): that draw has
-/// no scratch, no slot in the store and no resolve.
-fn ms_via_scratch(gl: &GlesDraw) -> bool {
-    if fbo_draw(gl) {
-        return !ms_in_place(gl) && fbo_4x(gl);
+/// `None` also for the targets that are drawn single-sampled: those of a
+/// format the resolve engine does not average
+/// ([`msaa_hw::gc::rs_resolve_format_of_surface`]: a half float), which the
+/// GL core stores as one sample a pixel whatever their count, and a draw
+/// with no colour target.
+fn ms_no_samples_refusal(gl: &GlesDraw) -> Option<&'static str> {
+    if gl.samples <= 1 || ms_scale(gl) > 1 {
+        return None;
     }
-    /* a 4x surface drawn in its own samples has no scratch either, top-down
-     * or not ([`ms_surface`]) */
-    !ms_surface(gl) && gl.samples > 1 && ms_resolvable(gl)
+    let averaged = |t: &HwTarget| {
+        let gpu = if t.slot == 0 { gl.target_gpu } else { gl.targets[usize::from(t.slot)].gpu };
+        gpu != 0 && msaa_hw::gc::rs_resolve_format_of_surface(attachment_format(gl, t.slot)).is_some()
+    };
+    hw_target_list(gl).list().iter().any(averaged).then_some("a 4x colour target that does not hold its own samples")
 }
 
 /// "Drawn in place": is every colour target of this draw a 4x image that
@@ -1641,17 +1558,16 @@ fn ms_via_scratch(gl: &GlesDraw) -> bool {
 /// ([`super::ms_colour::layout_of`]: one SUPER_TILED level of 2 x 2 texels a
 /// pixel, Mesa etnaviv's multisampled resource). The format test matters: a
 /// 4x RGBA16F renderbuffer is owned too, but as one TILED level of one
-/// sample a pixel, drawn single-sampled ([`fbo_4x`]).
+/// sample a pixel, drawn single-sampled.
 ///
-/// Such a draw takes the 4x scratch's words (`emit_pe_state`: the
+/// Such a draw takes the 4x words (`emit_pe_state`: the
 /// super-tiled colour format, the samples' pitch, SINGLE_BUFFER by
 /// [`single_buffer`]'s 4x arm, the multisample state) with the target's own
-/// address, and nothing else of the scratch's. Targets 1 and up say the same
-/// in the 8-RT bank ([`owned_mrt`]), each with its own address and pitch; a
-/// draw buffer set to GL_NONE is no target ([`hw_target_list`]). There is no
-/// slot in msaa_fbo.rs's store, no reload, no padded temporary and no resolve
-/// where the stream ends. The samples stay where they were drawn, for the
-/// next draw and for the resolve engine's averaging read (storage.rs).
+/// address. Targets 1 and up say the same in the 8-RT bank ([`owned_mrt`]),
+/// each with its own address and pitch; a draw buffer set to GL_NONE is no
+/// target ([`hw_target_list`]). There is no resolve where the stream ends.
+/// The samples stay where they were drawn, for the next draw and for the
+/// resolve engine's averaging read (storage.rs).
 ///
 /// Every 4x colour renderbuffer of such a size and format is such a target:
 /// the GL core allocates it as this layout (gl/framebuffer.rs
@@ -1756,9 +1672,9 @@ fn ms_surface_shape(gl: &GlesDraw) -> bool {
 /// blit, a swap and glFinish find current rows once the kick has completed.
 /// The room of that resolve is kept free from the surface's first draw in a
 /// stream ([`ms_surface_begin`]). The samples are never stale, so nothing
-/// is loaded back into them: there is no reload draw and no kept-sample
-/// slot, as Mesa's etnaviv keeps a multisampled resource and resolves it
-/// into the single-sampled one (etnaviv_rs.c `etna_try_rs_blit`).
+/// is loaded back into them, as Mesa's etnaviv keeps a multisampled resource
+/// and resolves it into the single-sampled one (etnaviv_rs.c
+/// `etna_try_rs_blit`).
 ///
 /// The resolve engine writes windows of 16 x 4 pixels at an address of 64
 /// bytes ([`MsSurface::direct`]). Rows it cannot write that way take the
@@ -1934,62 +1850,23 @@ fn ms_surface_settle() -> Option<PadCopy> {
     copy
 }
 
-/// Keep the room of the scratch's resolve ([`emit_resolve`], one
-/// [`RS_BLIT_WORDS`]) free in the stream being recorded, once, from the
-/// first draw into a 4x target with a scratch: `frame_submit` gives it back
-/// before it writes the resolve. Without it the draws could fill the stream,
-/// and the resolve was then cut short with nothing but a log line.
-///
-/// Called inside the draw's [`Mark`], as [`ext_begin`] and
-/// [`ms_surface_begin`] are: the stream may hold less than this room when a
-/// 4x target is entered from another one (the boundary asks for
-/// [`TARGET_BOUNDARY_WORDS`] only). The draw then does not fit, and taking it
-/// back gives the room back with it, so the kick that ends there keeps what
-/// the stream owed before (an armed query's suspend).
-fn ms_resolve_reserve() {
-    let g = g();
-    if g.ms_dest_gpu == 0 || g.ms_room || !g.recording {
-        return;
-    }
-    let w = &mut g.frames[g.cur].w;
-    w.cap = w.cap.saturating_sub(RS_BLIT_WORDS);
-    g.ms_room = true;
-}
-
-/// Is the colour surface the pixel engine draws the super-tiled image of a
-/// 4x target's samples: the scratch ([`ms_via_scratch`]) or the target's own
-/// storage ([`ms_in_place`])?
-fn ms_colour_4x(gl: &GlesDraw) -> bool {
-    ms_via_scratch(gl) || ms_in_place(gl)
-}
-
-/// Is this a 4x draw without a scratch ([`ms_depth_only`], [`ms_in_place`])?
-/// Its stream holds 4x state that no pending resolve stands for
-/// (`GcState::ms_depth_open`).
-fn ms_no_scratch(gl: &GlesDraw) -> bool {
-    ms_depth_only(gl) || ms_in_place(gl)
-}
+/// 4x framebuffer objects are drawn with their samples: the `msaa-fbo`
+/// feature (off until the board has run it). Without it no framebuffer
+/// object is ever 4x (`max_samples` 0); a 4x surface needs no feature
+/// ([`MsSurface`]).
+pub const MSAA_FBO: bool = cfg!(feature = "msaa-fbo");
 
 /// A draw into a multisampled framebuffer object in a `msaa-fbo` build: more
 /// than one sample and not mirrored (`flip_y` is the window's, never an
-/// FBO's; gl/framebuffer.rs `fb_flip_y`). Such a draw renders 4x with every
-/// 4x draw's state ([`msaa_extras`], [`single_buffer`]): into its targets'
-/// own samples ([`ms_in_place`],
-/// every 4x colour renderbuffer with a sample layout), or into a scratch of
-/// the sample store (msaa_fbo.rs: a 4x pbuffer or lent surface, whose
-/// storage is linear rows); or single-sampled when [`fbo_4x`] says it can do
-/// neither.
+/// FBO's; gl/framebuffer.rs `fb_flip_y`). Such a draw renders 4x into its
+/// targets' own samples ([`ms_in_place`], every 4x colour renderbuffer with
+/// a sample layout) or into its depth image alone ([`ms_depth_only`]); or
+/// single-sampled, when its targets are of a format the resolve engine does
+/// not average ([`ms_no_samples_refusal`]).
 fn fbo_draw(gl: &GlesDraw) -> bool {
-    super::msaa_fbo::ON && gl.samples > 1 && !gl.flip_y
+    MSAA_FBO && gl.samples > 1 && !gl.flip_y
 }
 
-/// Can this FBO draw keep its samples ([`super::msaa_fbo::unsupported`])?
-fn fbo_4x(gl: &GlesDraw) -> bool {
-    super::msaa_fbo::unsupported(gl, hw_target_list(gl).n).is_none()
-}
-
-/// The scratch surface's pitch in bytes: twice the target's width, padded to
-/// a 64-pixel supertile.
 /// The row pitch of a single-sampled target `w` pixels wide: whole pixel
 /// pairs, as the GL core stores every colour surface (gl/context.rs
 /// `tex_pitch`: FBO storage, read-back, the sampler's stride, and the pitch
@@ -2001,6 +1878,8 @@ fn target_pitch(w: u32, bpp: u32) -> u32 {
     (w.wrapping_add(1) & !1) * bpp
 }
 
+/// The pitch in bytes of a row of a 4x image's samples: twice the image's
+/// width, padded to a 64-pixel supertile.
 fn ms_pitch(w: u32, bpp: u32) -> u32 {
     align_up(w * 2, 64) * bpp
 }
@@ -2044,23 +1923,6 @@ fn ensure_no_colour_surface() -> i32 {
         return 0;
     }
     osal::gpu_alloc(GC_HEAP_DATA, NO_COLOUR_SURFACE_BYTES, OSAL_MEM_DATA, &mut g.no_colour)
-}
-
-fn ensure_msaa(w: u32, h: u32, bpp: u32) -> i32 {
-    let g = g();
-    let bytes = ms_pitch(w, bpp) * align_up(h * 2, 64);
-
-    if !g.msaa.impl_.is_null() && bytes <= g.msaa_bytes {
-        return 0;
-    }
-    if !g.msaa.impl_.is_null() {
-        osal::gpu_free(&mut g.msaa);
-    }
-    if osal::gpu_alloc(GC_HEAP_DATA, bytes as usize, OSAL_MEM_DATA, &mut g.msaa) != 0 {
-        return -1;
-    }
-    g.msaa_bytes = bytes;
-    0
 }
 
 /// Make the padded resolve's temporary at least `bytes` long (`ms_pad`).
@@ -2166,7 +2028,7 @@ fn emit_msaa_state(c: &mut GcCmd, d: &GcDraw) {
 /// are GL's, for nothing.
 ///
 /// 2, `FLIP_STUDY_RS_COPY`: every frame ends with 100 resolve-engine
-/// copies of its target into the scratch surface with RS_CONFIG_FLIP set,
+/// copies of its target into a surface of its own with RS_CONFIG_FLIP set,
 /// then one plain copy back -- so the target reads back mirrored, and the
 /// frame's fence time over 100 copies is the cost of a flip at present.
 #[cfg(feature = "test-knobs")]
@@ -2268,8 +2130,9 @@ fn emit_rs_copy(c: &mut GcCmd, src: u32, dst: u32, w: u32, h: u32, flip: bool) {
 }
 
 /// The RS arm: [`FLIP_STUDY_COPIES`] flipped copies of the frame's target
-/// into the scratch surface, then one plain copy back. A width the resolve
-/// engine refuses (not a multiple of 16) is left alone and logged.
+/// into a surface of the study's own (`flip_scratch`, grown as needed), then
+/// one plain copy back. A width the resolve engine refuses (not a multiple
+/// of 16) is left alone and logged.
 fn rs_flip_study(c: &mut GcCmd) {
     let g = g();
     let (w, h, target) = (g.target_w, g.target_h, g.target_gpu as u32);
@@ -2280,25 +2143,23 @@ fn rs_flip_study(c: &mut GcCmd) {
         glog_once!("yakogl/vivante: flip study: {}x{} is not a resolve-engine size; no copies", w, h);
         return;
     }
-    if ensure_msaa(w, h, 4) != 0 {
-        glog_once!("yakogl/vivante: flip study: no scratch surface for {}x{}", w, h);
-        return;
+    /* the rows of the engine's window, whose height is a multiple of 4 */
+    let bytes = (w * 4 * align_up(h, 4)) as usize;
+    if g.flip_scratch.size < bytes {
+        if !g.flip_scratch.impl_.is_null() {
+            osal::gpu_free(&mut g.flip_scratch);
+        }
+        if osal::gpu_alloc(GC_HEAP_DATA, bytes, OSAL_MEM_DATA, &mut g.flip_scratch) != 0 {
+            g.flip_scratch = OsalGpuMem::ZERO;
+            glog_once!("yakogl/vivante: flip study: no scratch surface for {}x{}", w, h);
+            return;
+        }
     }
-    let scratch = g.msaa.gpu as u32;
+    let scratch = g.flip_scratch.gpu as u32;
     for _ in 0..FLIP_STUDY_COPIES {
         emit_rs_copy(c, target, scratch, w, h, true);
     }
     emit_rs_copy(c, scratch, target, w, h, false);
-}
-
-/// The RS format of a multisampled resolve: R5G6B5 for an RGB565 target (etnaviv
-/// `etna_compatible_rs_format`), A4R4G4B4 for other 16-bit ones, else A8R8G8B8.
-fn ms_rs_format(surf_format: u8, bpp: u32) -> u32 {
-    match (surf_format, bpp) {
-        (GLES_SURF_RGB565, _) => GC_RS_FORMAT_R5G6B5,
-        (_, 2) => GC_RS_FORMAT_A4R4G4B4,
-        _ => GC_RS_FORMAT_A8R8G8B8,
-    }
 }
 
 /// The copy a padded resolve leaves to the CPU (gc-msaa-pad): the target's
@@ -2321,85 +2182,11 @@ pub(super) struct PadCopy {
     rows: u32,
 }
 
-/// Average the supertiled scratch surface back into the linear target, 2x2
-/// samples to a pixel (see GC_MSAA_RASTERISE for how this follows etnaviv).
-///
-/// A target whose size is not the RS's alignment (only a 4x framebuffer
-/// object: the window's 4x needs one, `ms_resolvable`) is resolved over the
-/// padded rectangle (`msaa_hw::gc::rs_resolve_extent`, as Mesa rounds the
-/// window up within a resource's padding, etnaviv_rs.c:807-821) into the
-/// linear temporary `ms_pad`, never into the storage, which has no padding:
-/// a 119-wide window at the storage's pitch would write into the next row
-/// and past the last one. The submit then copies the `w` x `h` rectangle
-/// out ([`PadCopy`]). The PE drew with the real viewport and scissor, so
-/// the padding columns and rows of the scratch hold nothing the copy keeps.
-fn emit_resolve(c: &mut GcCmd) {
-    let g = g();
-    let src_pitch = ms_pitch(g.ms_dest_w, g.ms_dest_bpp);
-    let mut dst_stride = g.ms_dest_stride;
-    let fmt = ms_rs_format(g.ms_dest_surf, g.ms_dest_bpp);
-    let (mut sw, mut sh) = (g.ms_dest_w * 2, g.ms_dest_h * 2);
-    let mut dst = g.ms_dest_gpu as u32;
-    g.ms_pad_copy = None;
-    if g.ms_dest_owned {
-        /* an owned level: the padded window lands in the level's own 16x4
-         * padding, TILED, with no temporary (Mesa rounds the window up
-         * within a resource's padding, etnaviv_rs.c:807-821); a tiled
-         * destination's stride is given times four, with no TILING bit
-         * (that one is the super-tiled form, etna_compile_rs_state) */
-        let (ew, eh) = msaa_hw::gc::rs_resolve_extent(g.ms_dest_w, g.ms_dest_h);
-        let config = rs_source_format(fmt)
-            | rs_dest_format(fmt)
-            | GC_RS_SOURCE_TILED
-            | GC_RS_DEST_TILED
-            | if GC_MSAA_RASTERISE { GC_RS_DOWNSAMPLE_X | GC_RS_DOWNSAMPLE_Y } else { 0 };
-        let src_stride = (src_pitch << 2) | GC_RS_SOURCE_STRIDE_TILING | GC_RS_SOURCE_STRIDE_SUPER_TILED_NEW;
-        let src = g.ms_dest_scratch as u32;
-        emit_rs(c, &RsBlit { config, src, src_stride, dst, dst_stride: dst_stride << 2, w: ew * 2, h: eh * 2 });
-        return;
-    }
-    if !msaa_hw::gc::rs_resolvable(g.ms_dest_w, g.ms_dest_h) {
-        let (w, h, bpp) = (g.ms_dest_w, g.ms_dest_h, g.ms_dest_bpp);
-        let pad_pitch = msaa_hw::gc::resolve_pad_pitch(w, bpp);
-        let pad_bytes = msaa_hw::gc::resolve_pad_bytes(w, h, bpp);
-        if g.ms_dest_cpu == 0 || g.ms_pad.cpu.is_null() || g.ms_pad_bytes < pad_bytes {
-            /* the draw set both up (`draw_one`); without them no window
-             * the RS takes stays inside the storage */
-            glog_once!("yakogl/vivante: a padded 4x resolve has no temporary or no CPU view; not resolved");
-            return;
-        }
-        let (ew, eh) = msaa_hw::gc::rs_resolve_extent(w, h);
-        (sw, sh) = (ew * 2, eh * 2);
-        dst = g.ms_pad.gpu as u32;
-        g.ms_pad_copy = Some(PadCopy {
-            src: g.ms_pad.cpu as usize,
-            src_pitch: pad_pitch,
-            src_bytes: pad_bytes,
-            dst: g.ms_dest_cpu,
-            dst_stride,
-            row_bytes: w * bpp,
-            rows: h,
-        });
-        dst_stride = pad_pitch;
-    }
-    let config = rs_source_format(fmt)
-        | rs_dest_format(fmt)
-        | GC_RS_SOURCE_TILED
-        | if GC_MSAA_RASTERISE { GC_RS_DOWNSAMPLE_X | GC_RS_DOWNSAMPLE_Y } else { 0 };
-    /* a tiled source's stride is given times four, with the supertile bits
-     * (TS mode 0: this backend runs no tile status); the window is in
-     * source samples */
-    let src_stride = (src_pitch << 2) | GC_RS_SOURCE_STRIDE_TILING | GC_RS_SOURCE_STRIDE_SUPER_TILED_NEW;
-    let src = g.ms_dest_scratch as u32;
-    emit_rs(c, &RsBlit { config, src, src_stride, dst, dst_stride, w: sw, h: sh });
-}
-
 /// The copy a padded resolve left ([`PadCopy`]), once `fence` (the kick
 /// holding the resolve) has completed: the target's `w` x `h` from the
 /// temporary into the storage, nothing else of the storage written. It runs
 /// right after the submit, before anything else can be recorded, so no later
-/// job, CPU reader or reload draw (which samples the storage) sees the
-/// storage before it. Non-zero when that wait failed: the target was not
+/// job or CPU reader sees the storage before it. Non-zero when that wait failed: the target was not
 /// written, and the submit's caller reports it ([`frame_submit`]).
 fn finish_pad_copy(copy: PadCopy, fence: i64) -> i32 {
     let rc = wait_fence(fence);
@@ -2410,9 +2197,9 @@ fn finish_pad_copy(copy: PadCopy, fence: i64) -> i32 {
     let PadCopy { src, src_pitch, src_bytes, dst, dst_stride, row_bytes, rows } = copy;
     let dst_bytes = (rows.saturating_sub(1) * dst_stride + row_bytes) as usize;
     // SAFETY: `src` is the live `ms_pad` mapping of at least `src_bytes`
-    // (`emit_resolve` checked), `dst` the CPU view of the storage the GL core
-    // gave for this target, `rows` rows of `dst_stride` with the last one
-    // `row_bytes` long (`target_pitch` x `target_h`); the kick that wrote
+    // (`MsSurface::resolve` checked, `draw_one` made it), `dst` the CPU view
+    // of the storage the GL core gave for this target, `rows` rows of
+    // `dst_stride` with the last one `row_bytes` long (`target_pitch` x `target_h`); the kick that wrote
     // `src` has completed and nothing else writes either until this returns.
     unsafe {
         osal::cache_invd(src as *mut c_void, src_bytes as usize);
@@ -2435,109 +2222,6 @@ fn finish_pad_copy(copy: PadCopy, fence: i64) -> i32 {
         osal::cache_flush(dst as *mut c_void, dst_bytes);
     }
     0
-}
-
-/// The reload quad's corners in clip space (x, y, z, w): a triangle strip
-/// over the whole target, as the mipmap quad's (mipmap.rs `QUAD`).
-static RELOAD_QUAD: [f32; 16] = [-1.0, -1.0, 0.0, 1.0, 1.0, -1.0, 0.0, 1.0, -1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0];
-
-/// The draw that starts a 4x framebuffer object's job from its resolved
-/// storage in every sample (`msaa_hw::gc::SampleLoad::Broadcast`): the RS
-/// has no upsample (`msaa_hw::gc::RS_CAN_UPSAMPLE`), so the storage
-/// (`target_gpu`, which the job before resolved into) is drawn as a texture
-/// into the target's scratch at 4x, one fragment a pixel writing all four of
-/// its samples, as Mesa's blitter does for a single-sampled source. Built as
-/// mipmap.rs's `record_level` (the quad vertex program, `mipgen.frag`
-/// sampling at `gl_FragCoord.xy * u_scale`, `scale` = 1 / the target's size)
-/// with the forms of `msaa_hw::gc::reload_draw`: a nearest one-level
-/// CLAMP_TO_EDGE sampler, so each pixel reads its own texel back; no depth,
-/// stencil, blend or scissor, every channel. `None` without the programs.
-/// Recorded by `record` directly, never through `draw_one`: it takes the
-/// depth surface and the frame of the draw it comes before.
-fn reload_draw(gl: &GlesDraw, scale: &[f32; 2]) -> Option<GlesDraw> {
-    let r = msaa_hw::gc::reload_draw(gl.target_format)?;
-    let g = g();
-    if g.mipgen_ps_code.impl_.is_null() || g.clear_vs_code.impl_.is_null() {
-        return None;
-    }
-    let vs = clear_vs();
-    let (w, h) = (gl.target_w, gl.target_h);
-    let pitch = crate::backend::draw_pitch(gl);
-    let bpp = gles_surf_bytes_per_pixel(gl.target_format);
-    let mut d = GlesDraw::ZERO;
-    d.target_gpu = gl.target_gpu;
-    d.target_w = w;
-    d.target_h = h;
-    d.target_format = r.target_format;
-    d.target_alpha_bits = 8;
-    d.target_pitch = gl.target_pitch;
-    d.target_cpu = gl.target_cpu;
-    d.targets[0] = GlesDrawTarget { gpu: gl.target_gpu, w, h, format: r.target_format, out_shift: 0 };
-    d.num_targets = 1;
-    d.samples = r.samples;
-    d.sample_mask = 0xf;
-    d.prim = GLES_PRIM_TRI_STRIP;
-    d.index_count = 4;
-    d.instance_count = 1;
-    d.vs = vs;
-    d.fs = super::mipmap::mipgen_ps();
-    d.vs_usc_gpu = g.clear_vs_code.gpu;
-    d.fs_usc_gpu = g.mipgen_ps_code.gpu;
-    d.attribs[0] = GlesAttrib {
-        vi_reg: vs.viv.in_[0].reg,
-        components: 4,
-        format: GLES_ATTRIBF_FLOAT32,
-        normalized: 0,
-        stride: 16,
-        offset: 0,
-        buffer_gpu: 0,
-        cpu: RELOAD_QUAD.as_ptr() as *const c_void,
-        cpu_bytes: core::mem::size_of_val(&RELOAD_QUAD) as u32,
-        per_instance: 0,
-        divisor: 0,
-        buffer_bytes: 0,
-    };
-    d.num_attribs = 1;
-    d.fs_uniform_cpu = scale.as_ptr() as *const c_void;
-    d.fs_uniform_dwords = 2;
-    d.textures[0] = GlesTextureBind {
-        unit: 0,
-        format: r.tex_format,
-        type_: GLES_TEXTYPE_2D,
-        layers: 1,
-        base_gpu: gl.target_gpu,
-        width: w,
-        height: h,
-        stride_texels: pitch,
-        bytes: pitch.wrapping_mul(h).wrapping_mul(bpp),
-        linear_filter: msaa_hw::gc::RELOAD_LINEAR_FILTER,
-        min_linear: msaa_hw::gc::RELOAD_LINEAR_FILTER,
-        mip_filter: 0,
-        mip_levels: 1,
-        wrap_s: GLES_WRAP_CLAMP_TO_EDGE,
-        wrap_t: GLES_WRAP_CLAMP_TO_EDGE,
-        bgra: r.bgra,
-        ..GlesTextureBind::ZERO
-    };
-    if owned_target(gl) {
-        /* an owned level is read as what it is: a one-level owned 2D
-         * texture at the level's start, TILED with the layout's 16x4
-         * padding (`owned::layout_of` gives a level its row from its width
-         * alone, so the place of the level in its own texture does not
-         * matter) */
-        let layout = super::owned::layout_of(GLES_TEXTYPE_2D, r.tex_format, w, h, 1, 1)?;
-        d.textures[0].owned = 1;
-        d.textures[0].bytes = layout.bytes;
-    }
-    d.num_textures = 1;
-    d.viewport = msaa_hw::gc::reload_viewport(w, h);
-    d.depth_range = [0.0, 1.0];
-    d.depth_func = GLES_CMP_ALWAYS;
-    d.cull = GLES_CULL_NONE;
-    d.color_mask = 0xf;
-    d.color_write = true;
-    d.line_width = 1.0;
-    Some(d)
 }
 
 /* ---- fixed-function state ----------------------------------------------- */
@@ -2983,7 +2667,7 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
     /* A draw into an owned target takes Mesa's early-depth rule, both halves
      * of it (EARLY_Z, and DISABLE_ZS when nothing is left for the late
      * stage); every other draw is "never" (`draw_ez`). */
-    let trt = if owned_mrt(gl).is_some() || ms_via_scratch(gl) { None } else { owned_takes(gl.target_gpu) };
+    let trt = if owned_mrt(gl).is_some() { None } else { owned_takes(gl.target_gpu) };
     pe_depth |= match tiled_ez(d) {
         Some(ez) => ez.pe_bits & (GC_PE_DEPTH_EARLY_Z | GC_PE_DEPTH_DISABLE_ZS),
         None => draw_early_z(d.fs.viv.ps_depth_out_reg != SHC_VIV_NO_REG).pe_bits & GC_PE_DEPTH_EARLY_Z,
@@ -3155,9 +2839,8 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
      * with alpha. Every target is `Fbo` there: GlesDraw does not say which
      * is the window, and the window reports 8 alpha bits, so `Window`'s
      * answer would never differ. */
-    /* the 4x scratch, or a 4x target's own samples ([`ms_in_place`]): the
-     * same words, but the address below */
-    let ms = ms_colour_4x(gl);
+    /* a 4x target's own samples */
+    let ms = ms_in_place(gl);
     let alpha_bits = if d.is_clear { 8 } else { u32::from(gl.target_alpha_bits) };
     /* a 128-bit attachment's clear, pass by pass (`GcDraw::clear_planes`) */
     let pass_mask = |t: HwTarget, m: u32| match (d.clear_planes, t.plane) {
@@ -3201,7 +2884,7 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
     };
     /* the flip study's arm (i): a top-down target drawn bottom-up, from its
      * last row with a negative stride (off unless gc_debug_flip_experiment) */
-    let upward = negative_stride(gl.flip_y) && !ms_via_scratch(gl);
+    let upward = negative_stride(gl.flip_y);
     let stride = if gl.target_gpu == 0 {
         0 /* no colour target: the dummy surface, never written */
     } else if upward {
@@ -3232,9 +2915,7 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
      * ([`hw_target_bound`]). A clear of a 128-bit attachment is two passes,
      * one a plane ([`emit_clear`], `GcDraw::clear_planes`). */
     let hw = hw_target_list(gl);
-    /* never the scratch, which stands in for RT0 alone */
-    let bank_ms = ms_in_place(gl);
-    let super_tiled = if bank_ms { GC_RT_CONFIG_SUPER_TILED | GC_RT_CONFIG_SUPER_TILED_NEW } else { 0 };
+    let super_tiled = if ms { GC_RT_CONFIG_SUPER_TILED | GC_RT_CONFIG_SUPER_TILED_NEW } else { 0 };
     for (rt, &ht) in hw.list().iter().enumerate().skip(1) {
         let slot = ht.slot as usize;
         let format = attachment_format(gl, ht.slot);
@@ -3260,7 +2941,7 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
             rt_blend,
             8,
             PeTarget::Fbo,
-            bank_ms,
+            ms,
         );
         c.state(
             pe_halti5_rt_colormask(rt as u32),
@@ -3277,13 +2958,9 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
     }
     c.state(GC_PE_HDEPTH_CONTROL, 0); /* hierarchical depth off */
     /* one pixel pipe on this part: both pipe registers name the same surface */
-    /* one pixel pipe on this part: both pipe registers name the same
-     * surface, the scratch one while a multisampled draw rasterises */
     let color_gpu = if gl.target_gpu == 0 {
         g().no_colour.gpu as u32
-    } else if ms_via_scratch(gl) {
-        g().ms_dest_scratch as u32
-    } else if ms_in_place(gl) {
+    } else if ms {
         /* the target's own samples, where they stay */
         gl.target_gpu as u32
     } else if let Some(gpu) = trt {
@@ -3299,8 +2976,8 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
     c.state(pe_pipe_depth_addr(1), depth_addr);
 
     c.state(GC_PE_STENCIL_CONFIG_EXT, pe_stencil_ref_back(ref_back));
-    /* SINGLE_BUFFER(1) is what a linear colour surface needs; the 4x
-     * scratch, an owned target and a super-tiled depth surface with no
+    /* SINGLE_BUFFER(1) is what a linear colour surface needs; a 4x
+     * target, an owned target and a super-tiled depth surface with no
      * colour target need another ([`single_buffer`]). A draw of several
      * owned levels with a 16-bit-or-narrower target among them takes
      * Mesa's 3 ([`OwnedMrt::single`]). */
@@ -3698,7 +3375,7 @@ fn pe_key(k: &mut dedup::Key, d: &GcDraw, depth_stride: u32, depth_addr: u32) ->
     /* the early-Z rule's inputs (emit_pe_state): the program's, and whether
      * the draw renders into an owned target in place, which, and with what
      * layout of depth */
-    let trt = if ms_via_scratch(gl) { None } else { owned_takes(gl.target_gpu) };
+    let trt = owned_takes(gl.target_gpu);
     let owned = trt.unwrap_or(0);
     let ez = draw_ez(d);
     let [b0, b1, b2, b3] = gl.blend_color.map(f32::to_bits);
@@ -3721,7 +3398,6 @@ fn pe_key(k: &mut dedup::Key, d: &GcDraw, depth_stride: u32, depth_addr: u32) ->
             | u32::from(gl.blend) << 7
             | u32::from(gl.front_cw) << 8
             | u32::from(mirrors(gl.flip_y)) << 9
-            | u32::from(ms_via_scratch(gl)) << 10
             | u32::from(ms_in_place(gl)) << 15
             | u32::from(negative_stride(gl.flip_y)) << 11
             | u32::from(msaa_extras(gl)) << 12
@@ -3775,7 +3451,6 @@ fn pe_key(k: &mut dedup::Key, d: &GcDraw, depth_stride: u32, depth_addr: u32) ->
         t3.w,
         u32::from(t3.format),
         g().no_colour.gpu as u32,
-        g().ms_dest_scratch as u32,
         depth_stride,
         depth_addr,
         single_buffer(gl, trt.is_some()),
@@ -4199,7 +3874,6 @@ fn frame_open(target_gpu: u64, w: u32, h: u32) -> i32 {
     }
     f.w.cap = ((f.cmd.size - GC_KICK_TAIL_BYTES as usize) / 4) as u32;
     f.w.overflow = false;
-    g.ms_room = false; /* a new stream: no room kept */
     oq().on = 0; /* a new stream: nothing armed */
     oq().open = 0;
     /* ...and no state group known: the first draw writes every one */
@@ -4277,22 +3951,6 @@ fn frame_submit() -> i32 {
         glog_once!("yakogl/vivante: command buffer full; the frame is truncated");
     }
 
-    /* A multisampled frame rasterised into the scratch surface: average it
-     * back into the target before the frame ends, while the stream is still
-     * being written. The resolve runs at the end of the stream only, so a
-     * draw that leaves the 4x target ends the stream (`draw_one`,
-     * docs/notes/gc-kick-continue.md D2). */
-    let mut pad_copy = None;
-    let mut resolved = 0;
-    if g.ms_dest_gpu != 0 {
-        /* in the room kept since the target's first draw ([`ms_resolve_reserve`]) */
-        if core::mem::take(&mut g.ms_room) {
-            f.w.cap += RS_BLIT_WORDS;
-        }
-        emit_resolve(&mut f.w);
-        pad_copy = g.ms_pad_copy.take();
-        resolved = core::mem::take(&mut g.ms_dest_gpu);
-    }
     if flip_mode() == FLIP_STUDY_RS_COPY {
         rs_flip_study(&mut g.frames[g.cur].w);
     }
@@ -4345,12 +4003,6 @@ fn frame_submit() -> i32 {
     }
     f.fence = fence;
     oq().streams[g.cur] = oq().open;
-    /* a 4x framebuffer object's scratch holds every sample of the job, and
-     * the stream resolves it into the storage (msaa_fbo.rs): only now, a
-     * stream that was lost stored nothing */
-    if resolved != 0 {
-        super::msaa_fbo::stored(resolved);
-    }
     g.kick_id = kick_order::next(g.kick_id);
     g.frames[g.cur].kick_id = g.kick_id;
     g.kicks = g.kicks.wrapping_add(1);
@@ -4358,9 +4010,9 @@ fn frame_submit() -> i32 {
     super::kick_log::submitted(g.cur, &g.frames[g.cur]);
     g.cur = (g.cur + 1) % g.slots;
     /* a padded resolve went into the temporary: its rectangle reaches the
-     * storage now (`emit_resolve`). A stream holds one of the three at most:
+     * storage now. A stream holds one of the two at most:
      * a draw that leaves such a target ends it (`draw_one`) */
-    pad_copy.or(surface_copy).or(image_copy).map_or(0, |copy| finish_pad_copy(copy, fence))
+    surface_copy.or(image_copy).map_or(0, |copy| finish_pad_copy(copy, fence))
 }
 
 /* ---- the clear quad ----------------------------------------------------- */
@@ -4850,8 +4502,9 @@ pub extern "C" fn gc_shutdown() {
         osal::gpu_free(&mut g.mipgen_ps_code);
     }
     super::mipmap::reset();
-    /* the kept samples of every 4x framebuffer object (msaa_fbo.rs) */
-    super::msaa_fbo::release_all();
+    if !g.flip_scratch.impl_.is_null() {
+        osal::gpu_free(&mut g.flip_scratch);
+    }
     if !g.ms_pad.impl_.is_null() {
         osal::gpu_free(&mut g.ms_pad);
         g.ms_pad_bytes = 0;
@@ -5448,6 +5101,10 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         glog_once!("yakogl/vivante: draw refused: {}", why);
         return -crate::util::ENOTSUP;
     }
+    if let Some(why) = ms_no_samples_refusal(gl) {
+        glog_once!("yakogl/vivante: draw refused: {}", why);
+        return -crate::util::ENOTSUP;
+    }
     if owned_one(gl) {
         g().owned_rt = gl.target_gpu;
     }
@@ -5474,8 +5131,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
      * integer target ([`GC_INT_RT_64BPP`]) beside another draw buffer,
      * 64-bit or narrower (RG32I + R8I + RGB8), is drawn when every target
      * of the draw is an owned level ([`owned_mrt`]). What that cannot serve
-     * stays refused: a draw bottom-up with a negative stride or through the
-     * 4x scratch of a multisampled framebuffer. */
+     * stays refused: a draw bottom-up with a negative stride. */
     let multi_wide = n > 1 && owned_mrt(gl).is_some();
     if hw.list().iter().any(|&HwTarget { slot: s, .. }| {
         let (gpu, f) = if s == 0 {
@@ -5512,17 +5168,8 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         glog_once!("yakogl/vivante: draw refused: a colour target of 64 bits a pixel or more in linear storage (the pixel engine misplaces such pixels in a LINEAR surface)");
         return -crate::util::ENOTSUP;
     }
-    let ms = ms_scale(gl);
-    if fbo_draw(gl) && ms == 1 {
-        if let Some(why) = super::msaa_fbo::unsupported(gl, n) {
-            glog_once!("yakogl/vivante: a 4x framebuffer object drawn single-sampled: {}", why);
-        }
-    } else if gl.samples > 1 && ms == 1 {
-        glog_once!(
-            "yakogl/vivante: a {}x{} target is not a resolve size (width a multiple of 16, height of 4); drawing single-sampled",
-            gl.target_w,
-            gl.target_h
-        );
+    if gl.samples > 1 && ms_scale(gl) == 1 {
+        glog_once!("yakogl/vivante: a 4x framebuffer drawn single-sampled: no colour target of a format the resolve engine averages");
     }
     /* The depth/stencil surface this draw tests and writes is its GL
      * object's own image, in place ([`owned_depth`]): a texture level, a
@@ -5580,15 +5227,9 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         let full = big || g.frames[g.cur].arena_used as usize + need > GC_ARENA_BYTES;
         let w = &g.frames[g.cur].w;
         let retarget = gl.target_gpu != g.target_gpu;
-        /* the 4x scratch is resolved at the end of the stream only (D2): a
-         * draw to another target ends it, and so does a single-sampled draw
-         * to the same one (more draw buffers), which writes the storage the
-         * resolve would then copy the older samples over */
-        let leaves_4x = g.ms_dest_gpu != 0 && (retarget || !ms_via_scratch(gl));
-        /* ...and so does a draw after 4x draws without a scratch
-         * ([`ms_no_scratch`]) that is not one itself: a single-sampled draw
-         * does not write PS_MSAA_CONFIG ([`emit_msaa_state`]) */
-        let leaves_4x = leaves_4x || g.ms_depth_open && !ms_no_scratch(gl);
+        /* a single-sampled draw does not write PS_MSAA_CONFIG
+         * ([`emit_msaa_state`]), so after a 4x draw it starts a stream */
+        let leaves_4x = g.ms_depth_open && ms_scale(gl) == 1;
         /* the stream leaves a 4x surface it drew into ([`MsSurface`]: other
          * samples, or other rows for the same ones). Its rows are averaged
          * here, in the stream; a surface resolved through the padded
@@ -5630,78 +5271,13 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         g.target_gpu = gl.target_gpu;
         g.target_w = gl.target_w;
         g.target_h = gl.target_h;
-        g.ms_depth_open = ms_no_scratch(gl);
+        g.ms_depth_open = ms_scale(gl) > 1;
     }
     if big && ensure_extra(need) != 0 {
         return -ENOMEM;
     }
     clock.lap(Step::BackFrame);
-    /* The multisampled destination is set after the frame decision: a
-     * kick that ended because this draw left a 4x target has resolved into
-     * that target's own storage, not into this draw's (C3). The submits
-     * before the decision (`prepare`'s finish) also resolve the destination
-     * before this one. */
-    /* A 4x framebuffer object renders into its own scratch (msaa_fbo.rs);
-     * the first of its draws in this job starts from the samples kept, from
-     * its whole clear, or from the resolved storage drawn into every sample
-     * (`reload`, recorded before the draw). */
-    let began_4x = ms_via_scratch(gl) && g().ms_dest_gpu != gl.target_gpu;
-    let mut reload = None;
-    let reload_scale = msaa_hw::gc::reload_scale(gl.target_w, gl.target_h).unwrap_or([0.0; 2]);
-    if ms_via_scratch(gl) {
-        let bpp = gles_surf_bytes_per_pixel(gl.target_format);
-        let scratch = if fbo_draw(gl) {
-            let kept = super::msaa_fbo::slot(gl, GC_HEAP_DATA);
-            if kept.is_none() {
-                glog_once!(
-                    "yakogl/vivante: no memory to keep the samples of a {}x{} 4x target; this job's are its own",
-                    gl.target_w,
-                    gl.target_h
-                );
-            }
-            let load = msaa_hw::gc::sample_load(kept.map(|k| k.1), clears_whole_colour(gl));
-            if began_4x && load == msaa_hw::gc::SampleLoad::Broadcast {
-                match reload_draw(gl, &reload_scale) {
-                    Some(r) => reload = Some(r),
-                    None => {
-                        glog_once!(
-                            "yakogl/vivante: a 4x target's samples cannot be reloaded (no program); draw refused"
-                        );
-                        return -crate::util::ENOTSUP;
-                    }
-                }
-            }
-            match kept {
-                Some((gpu, _)) => gpu,
-                None if ensure_msaa(gl.target_w, gl.target_h, bpp) == 0 => g().msaa.gpu,
-                None => return -ENOMEM,
-            }
-        } else {
-            if ensure_msaa(gl.target_w, gl.target_h, bpp) != 0 {
-                return -ENOMEM;
-            }
-            g().msaa.gpu
-        };
-        /* a size that is not the RS's alignment resolves into the padded
-         * temporary, and the submit copies its rectangle out (`emit_resolve`) */
-        let owned = owned_target(gl);
-        if fbo_draw(gl)
-            && super::msaa_fbo::needs_pad(gl)
-            && ensure_ms_pad(msaa_hw::gc::resolve_pad_bytes(gl.target_w, gl.target_h, bpp)) != 0
-        {
-            return -ENOMEM;
-        }
-        let g = g();
-        g.ms_dest_cpu = gl.target_cpu as usize;
-        g.ms_dest_gpu = gl.target_gpu;
-        g.ms_dest_w = gl.target_w;
-        g.ms_dest_h = gl.target_h;
-        g.ms_dest_bpp = bpp;
-        g.ms_dest_surf = gl.target_format;
-        g.ms_dest_stride = if owned { owned_stride(gl) } else { crate::backend::draw_pitch(gl) * bpp };
-        g.ms_dest_scratch = scratch;
-        g.ms_dest_owned = owned;
-    } else if ms_surface(gl) {
+    if ms_surface(gl) {
         /* rows the resolve engine cannot write take the padded temporary:
          * made here, after the frame decision, which ended the kick of any
          * surface that used it before ([`MsSurface`]) */
@@ -5716,14 +5292,6 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
                 );
                 return -crate::util::ENOTSUP;
             }
-        }
-    } else if !ms_in_place(gl) {
-        /* written without its samples: what a 4x target kept of them no
-         * longer matches its storage (msaa_fbo.rs). A target drawn in its
-         * own samples has nothing there: no slot, reload or pad */
-        for t in hw.list() {
-            let gpu = if t.slot == 0 { gl.target_gpu } else { gl.targets[t.slot as usize].gpu };
-            super::msaa_fbo::touched(gpu);
         }
     }
 
@@ -5748,34 +5316,15 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
      * right before the kick's tail, and nothing counted it. dEQP
      * color_clear.long_masked_rgba (100 to 500 masked, scissored clears in
      * one frame) is the shape that reaches it. */
-    /* the reload of a 4x target's samples first (`reload` above) */
-    let record_ms = |clock: &mut Timer| {
-        // SAFETY: `reload` is a draw of the backend's own quad and program
-        // into this draw's target; its array and block outlive the call.
-        let rc = reload.as_ref().map_or(0, |r| unsafe { record(r, clock) });
-        if rc != 0 {
-            rc
-        } else {
-            // SAFETY: the caller's contract, passed on.
-            unsafe { record(gl, clock) }
-        }
-    };
     let mark = Mark::take();
     if ext_begin(gl) != 0 {
         return -1;
     }
     ms_surface_begin(gl);
-    /* the resolve that ends a scratch's stream has its room from here on */
-    ms_resolve_reserve();
-    let mut rc = record_ms(&mut clock);
+    // SAFETY: the caller's contract, passed on.
+    let mut rc = unsafe { record(gl, &mut clock) };
     if g().frames[g().cur].w.overflow {
         mark.restore();
-        /* a 4x target this draw began holds nothing of this job yet: the
-         * submit does not resolve its scratch over the storage the reload
-         * reads (restore_ms_dest below sets it again) */
-        if began_4x {
-            g().ms_dest_gpu = 0;
-        }
         submit_counted("submit of a full stream");
         if frame_open(gl.target_gpu, gl.target_w, gl.target_h) != 0 {
             return -1;
@@ -5784,15 +5333,13 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
             return -ENOMEM;
         }
         clock.lap(Step::BackFrame);
-        mark.restore_ms_dest();
         let again = Mark::take();
         if ext_begin(gl) != 0 {
             return -1;
         }
         ms_surface_begin(gl);
-        /* the resolve that ends a scratch's stream has its room from here on */
-        ms_resolve_reserve();
-        rc = record_ms(&mut clock);
+        // SAFETY: as above.
+        rc = unsafe { record(gl, &mut clock) };
         if g().frames[g().cur].w.overflow {
             again.restore();
             glog_once!("yakogl/vivante: a draw does not fit an empty command buffer ({} words)", GC_CMD_WORDS);
@@ -5805,18 +5352,6 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
     }
     clock.lap(Step::BackRest);
     rc
-}
-
-/// The GL core says the depth/stencil contents of object `id` are gone
-/// (`YakoglBackend::attachment_gone`). The image is the object's own, so
-/// there is nothing of depth or stencil to forget here; what a 4x colour
-/// attachment kept of its samples goes (msaa_fbo.rs).
-pub extern "C" fn gc_attachment_gone(id: u32) {
-    if !g().inited || id == 0 {
-        return;
-    }
-    /* a 4x colour attachment's kept samples */
-    super::msaa_fbo::gone(id);
 }
 
 /// The open frame's `extra` block holds at least `need` bytes: a draw's copies
@@ -5852,7 +5387,6 @@ struct Mark {
     arena_used: u32,
     extra_used: u32,
     component_use_marked: bool,
-    ms_dest: (u64, u32, u32, u32, u32, u8, u64, bool),
     /// The occlusion counter's state and the stream's capacity (the armed
     /// counter keeps room for its suspend): a draw taken back leaves the
     /// counter as it found it.
@@ -5862,9 +5396,6 @@ struct Mark {
     ext_owed: Option<ExtTarget>,
     /// The 4x surface resolve it owed ([`ms_surface_begin`]).
     ms_surf_owed: Option<MsSurface>,
-    /// Whether the scratch's resolve had its room ([`ms_resolve_reserve`]);
-    /// the room itself is in `cap`.
-    ms_room: bool,
 }
 
 impl Mark {
@@ -5877,21 +5408,10 @@ impl Mark {
             arena_used: f.arena_used,
             extra_used: f.extra_used,
             component_use_marked: g.component_use_marked,
-            ms_dest: (
-                g.ms_dest_gpu,
-                g.ms_dest_w,
-                g.ms_dest_h,
-                g.ms_dest_bpp,
-                g.ms_dest_stride,
-                g.ms_dest_surf,
-                g.ms_dest_scratch,
-                g.ms_dest_owned,
-            ),
             oq: *oq(),
             cap: f.w.cap,
             ext_owed: g.ext_owed,
             ms_surf_owed: g.ms_surf_owed,
-            ms_room: g.ms_room,
         }
     }
 
@@ -5907,26 +5427,9 @@ impl Mark {
         g.component_use_marked = self.component_use_marked;
         g.ext_owed = self.ext_owed;
         g.ms_surf_owed = self.ms_surf_owed;
-        g.ms_room = self.ms_room;
         *oq() = self.oq;
         /* the groups the draw kept are no longer in the stream */
         dedup::invalidate();
-    }
-
-    /// Submitting the frame resolved and forgot the multisampled target;
-    /// the draw about to be recorded again still renders into it.
-    fn restore_ms_dest(&self) {
-        let g = g();
-        (
-            g.ms_dest_gpu,
-            g.ms_dest_w,
-            g.ms_dest_h,
-            g.ms_dest_bpp,
-            g.ms_dest_stride,
-            g.ms_dest_surf,
-            g.ms_dest_scratch,
-            g.ms_dest_owned,
-        ) = self.ms_dest;
     }
 }
 
@@ -6103,8 +5606,7 @@ pub(super) fn rs_copy_now(b: &RsBlit) -> i32 {
 /// occlusion query stores its count (the job is no draw of the query's), a
 /// render resource goes back into its image's rows and a 4x surface's
 /// samples into its rows. A stream that must end first is submitted and a
-/// new one opened: one with a 4x scratch, which is resolved at the end of
-/// its stream only, one that owes a copy the CPU makes after the fence, one
+/// new one opened: one that owes a copy the CPU makes after the fence, one
 /// that has overflowed, and one without room for the job.
 ///
 /// The next draw enters its target anew (the boundary of a target change),
@@ -6125,8 +5627,7 @@ pub fn resolve_direct(words: &super::ms_colour::ResolveWords, win: super::ms_col
     };
     if g().recording {
         let g = g();
-        let ends = g.ms_dest_gpu != 0
-            || g.ext_owed.is_some_and(|o| !o.direct())
+        let ends = g.ext_owed.is_some_and(|o| !o.direct())
             || g.ms_surf_owed.is_some_and(|o| !o.direct())
             || g.frames[g.cur].w.overflow;
         if !ends {
@@ -6267,13 +5768,6 @@ fn kick_pending(kick_id: u32) -> bool {
     kick_slot(kick_id).is_some_and(|f| f.fence > 0 && !fence_completed(f.fence))
 }
 
-/// The GL core drops the storage `[base, base + bytes)`: what the back end
-/// keeps by its address goes too.
-pub extern "C" fn gc_texture_released(base: u64, bytes: u64) {
-    /* and the kept samples of a 4x target in it (msaa_fbo.rs) */
-    super::msaa_fbo::released(base, bytes);
-}
-
 pub extern "C" fn gc_heap_base(heap: GlesHeap) -> u64 {
     match heap {
         GLES_HEAP_SHADER | GLES_HEAP_PROGRAM => GC_HEAP_SHADER,
@@ -6353,7 +5847,8 @@ pub static yakogl_backend_vivante: YakoglBackend = YakoglBackend {
     kick_pending: Some(gc_kick_pending),
     heap_base: Some(gc_heap_base),
     counters: Some(gc_counters),
-    texture_released: Some(gc_texture_released),
+    /* nothing is kept by a storage's address or an attachment's id */
+    texture_released: None,
     /* depth/stencil stay in the GL core's hands across a swap */
     surface_swapped: None,
     texture_uploaded: None,
@@ -6372,11 +5867,10 @@ pub static yakogl_backend_vivante: YakoglBackend = YakoglBackend {
      * end keeps no plane of its own to write or resolve */
     ds_write: None,
     stencil_resolve: None,
-    /* 4x framebuffer objects: one scratch per live 4x colour target, kept
-     * across jobs and resolved by the RS into the renderbuffer's storage at
-     * every job end (msaa_fbo.rs, docs/notes/es3-msaa-renderbuffers.md (a),
-     * (c3)). Host-tested (tests/es3_msaa_gc.rs), BOARD-UNVERIFIED: only the
-     * window's arm 19 has run on the i.MX8MP, so the `msaa-fbo` feature turns
+    /* 4x framebuffer objects: every 4x colour image holds its own samples
+     * and is drawn in place ([`ms_in_place`], [`MSAA_FBO`];
+     * docs/notes/gc-tiled-storage.md). Host-tested (tests/es3_msaa_gc.rs),
+     * BOARD-UNVERIFIED: only the window's arm 19 has run on the i.MX8MP, so the `msaa-fbo` feature turns
      * it on and a build without it reports no multisample FBOs, as before */
     #[cfg(feature = "msaa-fbo")]
     max_samples: 4,
@@ -6406,7 +5900,7 @@ pub static yakogl_backend_vivante: YakoglBackend = YakoglBackend {
     wait_kick: Some(gc_wait_kick),
     /* the texture unit reads the storage */
     samples_texel_copies: false,
-    attachment_gone: Some(gc_attachment_gone),
+    attachment_gone: None,
     depth_resolve: None,
     query_begin: Some(gc_query_begin),
     query_end: None,

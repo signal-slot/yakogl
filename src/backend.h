@@ -506,7 +506,7 @@ struct gles_draw {
 	 * FBO's colour buffer, or the default surface), NULL when the storage
 	 * has none or there is no colour target: for a backend that renders
 	 * into a copy of its own and writes it back on the CPU (the GC7000's
-	 * padded 4x resolve, src/vivante/msaa_fbo.rs). */
+	 * padded 4x resolve, src/vivante/backend.rs MsSurface). */
 	void    *target_cpu;
 	/* Depth the depth plane of depth_id takes before this draw, or NULL.
 	 * The CPU wrote the R32F texels of the depth texture at the depth

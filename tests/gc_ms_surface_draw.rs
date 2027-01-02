@@ -15,7 +15,7 @@
 //! checked:
 //!
 //! - the samples are the pixel engine's target and the rows the resolve
-//!   engine's, bottom-up and top-down, with no scratch, slot or reload;
+//!   engine's, bottom-up and top-down, with no scratch and no reload;
 //! - an XRGB8888 surface resolves with RS_CONFIG 0x05e5;
 //! - one resolve where the stream leaves the surface and one at the end of
 //!   every kick that drew into it, and none in any other kick;
@@ -23,13 +23,11 @@
 //!   address off 64 bytes) go through the padded temporary and the CPU copy,
 //!   and leaving such a surface ends the kick;
 //! - a draw that does not fit the stream is taken back and drawn in the
-//!   next one, and the full stream still holds its whole resolve, for a
-//!   surface that owns its samples and for one in linear rows drawn through
-//!   a scratch (a 4x pbuffer today; no renderbuffer has a scratch, each
-//!   holds its samples in its own storage);
-//! - a stream too full for the scratch's resolve, entered from another
+//!   next one, and the full stream still holds its whole resolve;
+//! - a stream too full for the surface's resolve, entered from another
 //!   target with an occlusion query armed, keeps the query's suspend: the
-//!   room is asked for inside the draw's roll-back.
+//!   room is asked for inside the draw's roll-back;
+//! - a 4x draw into rows that hold no samples is refused by name.
 //!
 //! The stand-in OSAL and its model of the pixel and resolve engines are
 //! those of `tests/common/gc_msaa_model.rs`. What the part draws with these
@@ -96,8 +94,8 @@ struct Image {
     flip_y: bool,
     format: u8,
     /// `samples` is no image of samples but linear rows, with `rows_cpu`
-    /// their CPU view and no `rows`: the shape of a 4x pbuffer's draw, which
-    /// the back end draws through a scratch of its sample store.
+    /// their CPU view and no `rows`: a 4x target that does not own its
+    /// samples, which the GL core never hands over.
     linear: bool,
 }
 
@@ -242,11 +240,9 @@ fn sample_image(from: u64) -> u64 {
 }
 
 /// `SIZE` x `SIZE` linear RGBA8888 rows with a CPU view in the place of the
-/// colour target at `from`: the draw of a 4x surface that does not own its
-/// samples (a 4x pbuffer's, until the GL core gives it samples of its own).
-/// The back end draws it through a scratch of its sample store and resolves
-/// the scratch into these rows where a stream ends. No renderbuffer is drawn
-/// that way: the GL core stores a 4x colour renderbuffer as its samples.
+/// colour target at `from`: the draw of a 4x target that does not own its
+/// samples. The GL core hands none over (its 4x renderbuffers and surfaces
+/// all own theirs); the back end refuses it.
 fn linear_rows(from: u64) -> u64 {
     let mem = alloc((SIZE * SIZE * 4) as usize, 64);
     SWAP.lock().unwrap().as_mut().unwrap().images.push(Image {
@@ -357,7 +353,6 @@ fn stored([r, g, b, a]: [u8; 4]) -> [u8; 4] {
 mod surface_draws {
     use super::*;
     use yakogl::msaa_hw::gc as hw;
-    use yakogl::vivante::msaa_fbo;
 
     /// A bound 4x framebuffer of the shape's size whose colour renderbuffer
     /// the hook replaces by a surface.
@@ -423,7 +418,6 @@ mod surface_draws {
                 );
                 assert!(written(&w, nte_descriptor_addr(0)).is_empty(), "no texture is sampled: no reload draw");
                 assert_eq!(allocations_of(s.l.bytes as usize), surfaces, "no scratch of the samples' size");
-                assert_eq!(msaa_fbo::slots(), 0, "no kept-sample slot");
 
                 /* the rows are the resolve engine's, once a kick */
                 let streams = streams_since(mark);
@@ -730,23 +724,24 @@ mod surface_draws {
         });
     }
 
-    /// The same room for a 4x surface in linear rows drawn through a scratch
-    /// (the shape of a 4x pbuffer's draw, [`linear_rows`]), whose resolve
-    /// ends the stream as well.
+    /// A 4x target that does not hold its own samples ([`linear_rows`]): the
+    /// draw is refused, not drawn single-sampled over the rows.
     #[test]
-    fn a_full_stream_holds_the_scratchs_whole_resolve() {
+    fn a_4x_draw_into_rows_without_samples_is_refused() {
         on_gc7000(|| {
             install_hook(false);
             let fb = framebuffer(4, None).unwrap();
             let rows = linear_rows(rb_gpu(fb.colour));
-            /* the first draw makes the scratch; a whole clear, so no reload */
-            let at = ms_draws();
-            expect_layers([all(BLACK8), all(RED8)]);
-            clear(BLACK);
+            let (mark, refused) = (kicked(), gc_refused_draws());
+            let l = ms_colour::layout_of(SIZE, SIZE, GLES_SURF_RGBA8888).expect("a layout of samples");
+            let images = allocations_of(l.bytes as usize);
             draw_no_finish(RED);
-            let scratch = ms_draws_since(at)[0];
-            assert_eq!(msaa_fbo::kept(rows).map(|k| k.0), Some(scratch), "a scratch of the sample store");
-            full_streams_keep_their_resolve(scratch, rows);
+            assert_eq!(gc_refused_draws(), refused + 1, "refused by name");
+            clear_errors();
+            assert_eq!(streams_since(mark), [[]; 0], "nothing is drawn");
+            let bytes = with_platform(|p| bytes(p, rows, (SIZE * SIZE * 4) as usize).to_vec());
+            assert!(bytes.iter().all(|b| *b == SENTINEL), "the rows are untouched");
+            assert_eq!(allocations_of(l.bytes as usize), images, "no image of samples is made for it");
         });
     }
 
@@ -780,27 +775,22 @@ mod surface_draws {
         draws
     }
 
-    /// A 4x target with a scratch (a surface in linear rows,
-    /// [`linear_rows`]) may be entered where the stream has room
-    /// for the target boundary and not for the scratch's resolve. The draw
+    /// A 4x surface may be entered where the stream has room for the
+    /// target boundary and not for the surface's resolve. The draw
     /// then does not fit; taking it back gives the resolve's room back, so
     /// the kick that ends there still stores the count of the query armed in
     /// it. (Asked for before the roll-back mark, the room stayed taken in a
     /// stream with no resolve, and the suspend did not fit: the count was
     /// never stored.)
     #[test]
-    fn a_scratch_entered_in_a_nearly_full_stream_leaves_an_armed_query_its_suspend() {
+    fn a_surface_entered_in_a_nearly_full_stream_leaves_an_armed_query_its_suspend() {
         on_gc7000(|| {
             install_hook(false);
-            let ms = framebuffer(4, None).unwrap();
-            let dest = linear_rows(rb_gpu(ms.colour));
-            /* the first draw makes the scratch; a whole clear, so no reload */
+            let (ms, s) = target(PLAIN);
+            let (samples, rows) = (s.samples, s.rows);
             let at = ms_draws();
-            expect_layers([all(BLACK8), all(RED8)]);
-            clear(BLACK);
+            expect_layers([all(RED8)]);
             draw_no_finish(RED);
-            let scratch = ms_draws_since(at)[0];
-            assert_eq!(msaa_fbo::kept(dest).map(|k| k.0), Some(scratch), "a scratch of the sample store");
             /* that draw's program and quad, and a second program */
             let red = geti(GL_CURRENT_PROGRAM) as GLuint;
             colour_program(BLUE);
@@ -830,7 +820,7 @@ mod surface_draws {
                 assert_eq!(err(), GL_NO_ERROR);
                 // SAFETY: the query begun above.
                 unsafe { glEndQuery(GL_ANY_SAMPLES_PASSED) };
-                assert_eq!(ms_draws_since(at).last(), Some(&scratch), "shift {shift}");
+                assert_eq!(ms_draws_since(at).last(), Some(&samples), "shift {shift}");
                 let streams = with_platform(|p| p.kicks[mark..].to_vec());
 
                 let mut draws_4x = 0;
@@ -843,16 +833,16 @@ mod surface_draws {
                         "shift {shift}, stream {k}: every count armed in a stream is stored in it"
                     );
                     let jobs = jobs_of(words);
-                    if jobs.contains(&Job::Draw4x(scratch)) {
-                        draws_4x += jobs.iter().filter(|j| **j == Job::Draw4x(scratch)).count();
+                    if jobs.contains(&Job::Draw4x(samples)) {
+                        draws_4x += jobs.iter().filter(|j| **j == Job::Draw4x(samples)).count();
                         assert_eq!(
                             jobs.last(),
-                            Some(&Job::Rs(dest)),
+                            Some(&Job::Rs(rows)),
                             "shift {shift}, stream {k}: ends with its resolve"
                         );
                         assert_eq!(w.last(), Some(&(GC_RS_SINGLE_BUFFER, 0)), "shift {shift}: the resolve is whole");
                     } else {
-                        assert!(!jobs.contains(&Job::Rs(dest)), "shift {shift}, stream {k}: no resolve without a draw");
+                        assert!(!jobs.contains(&Job::Rs(rows)), "shift {shift}, stream {k}: no resolve without a draw");
                     }
                 }
                 assert_eq!(draws_4x, 1, "shift {shift}: the 4x draw is drawn once");
@@ -862,7 +852,7 @@ mod surface_draws {
                 let first = &streams[0];
                 let last_draw = *draw_offsets(first).last().expect("the stream's draws");
                 let tail = writes(&first[last_draw + 4..]);
-                if !jobs_of(first).contains(&Job::Draw4x(scratch))
+                if !jobs_of(first).contains(&Job::Draw4x(samples))
                     && !written(&tail, GC_NTE_DESCRIPTOR_FLUSH).is_empty()
                 {
                     assert_eq!(streams.len(), 2, "shift {shift}");

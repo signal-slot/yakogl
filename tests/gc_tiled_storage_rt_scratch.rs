@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000UL (i.MX8MP, Armadillo-X2): an owned texture level as the target
-//! of a draw through the 4x scratch and of a draw that needs the y flip
+//! of a 4x draw and of a draw that needs the y flip
 //! (issue #24, docs/notes/gc-tiled-storage.md section 2 row 10; plan #583
 //! item owned-rt-scratch).
 //!
@@ -23,18 +23,13 @@
 //!   arm (a `test-knobs` knob) keeps its refusal: a negative stride on a
 //!   TILED surface reverses the rows of tiles, not the pixel rows inside a
 //!   tile (`owned_target_refusal`).
-//! - The 4x scratch (`msaa-fbo`): drawn into the supertiled scratch, then
-//!   resolved by the RS straight into the owned level: RS_CONFIG
-//!   SOURCE_TILED | DEST_TILED | DOWNSAMPLE_X/Y, RS_DEST_STRIDE the level's
-//!   padded row times four, the window the level rounded up to 16x4 in
-//!   target pixels (which the owned layout's 16x4 padding holds), no padded
-//!   temporary and no CPU copy (Mesa's resolve into a tiled resource,
-//!   etnaviv_rs.c). The hook hands the level over as RGB565 for this: an
-//!   owned 32-bit target of a 4x draw is an image of its own samples, drawn
-//!   in place with no scratch (`backend::ms_in_place`,
-//!   tests/gc_ms_inplace_draw.rs), which a texture level is not. RGB565 is
-//!   the one format the resolve engine averages that has no layout of
-//!   samples (`vivante::ms_colour::layout_of`).
+//! - Four samples a pixel: refused by name. A 4x draw renders into the image
+//!   of its target's own samples, which a texture level is not; nothing is
+//!   drawn and the level stays as it was. The hook hands the level over as
+//!   RGB565 for this: an owned 32-bit target of a 4x draw is such an image
+//!   (`backend::ms_in_place`, tests/gc_ms_inplace_draw.rs). RGB565 is the one
+//!   format the resolve engine averages that has no layout of samples
+//!   (`vivante::ms_colour::layout_of`).
 //!
 //! The host OSAL runs no GPU, so what the PE and RS write is the board's to
 //! show (an X2 session).
@@ -215,7 +210,6 @@ static OSAL: OsalOps = OsalOps {
 };
 
 /// `n` bytes of the stand-in's memory at GPU address `gpu`.
-#[cfg(feature = "msaa-fbo")]
 fn read_gpu(gpu: u64, n: usize) -> Vec<u8> {
     with_platform(|p| {
         let (base, a) = p.allocs.range(..=gpu).next_back().unwrap_or_else(|| panic!("no allocation at 0x{gpu:x}"));
@@ -224,13 +218,6 @@ fn read_gpu(gpu: u64, n: usize) -> Vec<u8> {
         // SAFETY: inside the allocation (checked just above).
         unsafe { core::slice::from_raw_parts((a.mem.as_ptr() as *const u8).add(off), n) }.to_vec()
     })
-}
-
-#[cfg(feature = "msaa-fbo")]
-fn words_at(gpu: u64, n: usize) -> Vec<u32> {
-    let b = read_gpu(gpu, n * 4);
-    let (words, _) = b.as_chunks::<4>();
-    words.iter().map(|c| u32::from_le_bytes(*c)).collect()
 }
 
 /// Every `(register, value)` a LOAD_STATE of the stream writes, in order.
@@ -265,9 +252,8 @@ fn writes(words: &[u32]) -> Vec<(u32, u32)> {
 const AS_GIVEN: u8 = 0;
 /// `flip_y` set: the draw needs the y flip.
 const FLIP_Y: u8 = 1;
-/// `samples` 4 and the level taken as RGB565 (the module doc): the draw goes
-/// through the 4x scratch (with `msaa-fbo`).
-#[cfg(feature = "msaa-fbo")]
+/// `samples` 4 and the level taken as RGB565 (the module doc): the draw
+/// asks for samples the level does not hold.
 const SAMPLES_4: u8 = 2;
 /// `flip_y` set on every draw, owned or not (the linear comparison).
 const FLIP_Y_ALL: u8 = 3;
@@ -281,7 +267,6 @@ unsafe extern "C" fn hooked_draw(draw: *const GlesDraw) -> i32 {
     match MODE.load(Ordering::SeqCst) {
         FLIP_Y if owned => d.flip_y = true,
         FLIP_Y_ALL => d.flip_y = true,
-        #[cfg(feature = "msaa-fbo")]
         SAMPLES_4 if owned => {
             d.samples = 4;
             d.target_format = yakogl::backend::GLES_SURF_RGB565;
@@ -373,7 +358,13 @@ fn fill_program() -> GLuint {
 /// in y, so a flip shows in the clip rectangle as well as the viewport).
 static QUAD: [f32; 16] = [-1.0, -1.0, 0.5, 1.0, 1.0, -1.0, 0.5, 1.0, -1.0, 0.0, 0.5, 1.0, 1.0, 0.0, 0.5, 1.0];
 
+/// [`quad_unchecked`], which raises no GL error.
 fn quad(p: GLuint, w: u32, h: u32) {
+    quad_unchecked(p, w, h);
+    no_error("draw");
+}
+
+fn quad_unchecked(p: GLuint, w: u32, h: u32) {
     // SAFETY: plain GL calls; QUAD is a static.
     unsafe {
         glViewport(0, 0, w as GLsizei, h as GLsizei);
@@ -382,7 +373,6 @@ fn quad(p: GLuint, w: u32, h: u32) {
         glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, QUAD.as_ptr() as *const c_void);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     }
-    no_error("draw");
 }
 
 fn find(stream: &[(u32, u32)], from: usize, reg: u32, pred: impl Fn(u32) -> bool) -> Option<usize> {
@@ -618,91 +608,47 @@ fn without_msaa_fbo_a_renderbuffer_blit_into_an_owned_level_is_a_plain_copy() {
     });
 }
 
-/* ---- the 4x scratch (msaa-fbo) ------------------------------------------ */
+/* ---- four samples a pixel ------------------------------------------------ */
 
-/// A draw into an owned level through the 4x scratch: the PE draws the
-/// supertiled scratch, and the frame's end resolves it with the RS into
-/// the owned level, TILED, over the window rounded up to 16x4 (in the
-/// level's padding), with no temporary and no CPU copy. The level is drawn
-/// as RGB565 (`SAMPLES_4`), so its row is that of 2-byte pixels, inside the
-/// level's own.
-#[cfg(feature = "msaa-fbo")]
-fn scratch_into(t: &Tex) {
-    let layout = t.layout();
+/// A 4x draw into an owned level, which holds no samples: refused, with no
+/// kick, and the level's bytes stay. The next single-sampled draw into it
+/// goes through.
+fn refused_at_4x(t: &Tex) {
     let (name, gpu, size) = make(t);
     let (w, h) = t.size();
-    let at = (gpu + layout.layer_offset(t.level, t.layer) as u64) as u32;
-    /* the level as the draw names it: the same tiles, 2 bytes a pixel */
-    let lv = owned::owned_layout(t.kind, 2, t.w, t.h, t.layers, t.levels, owned::PAD_X).expect("a layout").level
-        [usize::from(t.level)];
-    assert!(lv.pitch <= layout.level[usize::from(t.level)].pitch, "inside the level's own rows");
-    assert!(lv.padded_width >= w.next_multiple_of(16) && lv.padded_height >= h.next_multiple_of(4));
     let p = fill_program();
     attach(t, name, GL_FRAMEBUFFER);
-    let (s, refused) = draw_under(SAMPLES_4, p, w, h);
-    assert_eq!(refused, 0, "the 4x draw into the owned level is not refused");
-
-    /* the draw: into the scratch, supertiled, never the level */
-    let r = find(&s, 0, GC_PE_COLOR_FORMAT, |v| v & GC_PE_COLOR_FORMAT_SUPER_TILED != 0).expect("a 4x draw");
-    let color = s[r..].iter().find(|(x, _)| *x == pe_pipe_color_addr(0)).map(|(_, v)| *v).expect("its colour address");
-    assert_ne!(color, at, "the PE draws the scratch, not the level");
-    let in_storage = |v: u32| (gpu..gpu + size as u64).contains(&u64::from(v));
-    assert!(!in_storage(color), "the scratch is not in the owned storage");
-    assert_eq!(
-        last_before(&s, s.len(), GC_GL_MULTI_SAMPLE_CONFIG).map(|v| v & 0x3),
-        Some(GC_MSAA_SAMPLES_4X & 0x3),
-        "4x"
-    );
-
-    /* the resolve: scratch -> owned level, TILED */
-    let k = find(&s, r, rs_pipe_dest_addr(0), |v| v == at).expect("an RS resolve into the owned level");
-    let config = last_before(&s, k, GC_RS_CONFIG).expect("RS_CONFIG");
-    let want = GC_RS_SOURCE_TILED | GC_RS_DEST_TILED | GC_RS_DOWNSAMPLE_X | GC_RS_DOWNSAMPLE_Y;
-    assert_eq!(config & want, want, "RS_CONFIG: supertiled source, TILED destination, downsampled: 0x{config:x}");
-    assert_eq!(last_before(&s, k, GC_RS_DEST_STRIDE), Some(lv.pitch << 2), "RS_DEST_STRIDE: the padded row x 4");
-    assert_eq!(last_before(&s, k, rs_pipe_source_addr(0)), Some(color), "RS source: the scratch the PE drew");
-    let window = s[k..].iter().find(|(x, _)| *x == GC_RS_WINDOW_SIZE).map(|(_, v)| *v).expect("RS_WINDOW_SIZE");
-    let (ew, eh) = (w.next_multiple_of(16), h.next_multiple_of(4));
-    assert_eq!(window, rs_window_width(ew * 2) | rs_window_height(eh * 2), "the window: {ew}x{eh} pixels in samples");
-    assert_eq!(s.iter().filter(|(x, _)| *x == rs_pipe_dest_addr(0)).count(), 1, "one RS job: no padded temporary");
-    assert!(
-        s.iter().filter(|(x, _)| *x == rs_pipe_dest_addr(0)).all(|(_, v)| *v == at),
-        "the resolve writes the level itself"
-    );
-
-    /* a single-sampled draw into the level leaves the kept samples stale
-     * (msaa_fbo.rs `touched`); the next 4x job reloads them from the owned
-     * level, read TILED as a one-level owned 2D texture at the level's
-     * start, and resolves into the level again */
+    // SAFETY: plain GL call.
+    unsafe { glFinish() };
+    let before = read_gpu(gpu, size);
+    let refused0 = yakogl::vivante::backend::gc_refused_draws();
+    let kicks0 = with_platform(|p| p.kicks.len());
+    MODE.store(SAMPLES_4, Ordering::SeqCst);
+    quad_unchecked(p, w, h);
+    MODE.store(AS_GIVEN, Ordering::SeqCst);
+    // SAFETY: plain GL calls.
+    unsafe {
+        assert_eq!(glGetError(), GL_INVALID_OPERATION, "the refused draw raises a GL error");
+        glFinish();
+    }
+    no_error("glFinish");
+    assert_eq!(yakogl::vivante::backend::gc_refused_draws(), refused0 + 1, "the 4x draw is refused by name");
+    assert_eq!(with_platform(|p| p.kicks.len()), kicks0, "nothing is submitted for it");
+    assert_eq!(read_gpu(gpu, size), before, "the level is untouched");
     let (_, refused) = draw_under(AS_GIVEN, p, w, h);
-    assert_eq!(refused, 0, "the single-sampled draw");
-    let (s2, refused) = draw_under(SAMPLES_4, p, w, h);
-    assert_eq!(refused, 0, "the second 4x draw is not refused");
-    let di = find(&s2, 0, nte_descriptor_addr(0), |_| true).expect("the reload samples a texture");
-    let d = words_at(u64::from(s2[di].1), GC_TEXDESC_BYTES / 4);
-    let word = |reg: u32| d[reg as usize / 4];
-    assert_eq!(
-        word(GC_TEXDESC_CONFIG0) & texdesc_addressing_mode(0x3),
-        texdesc_addressing_mode(GC_TEX_ADDRESSING_TILED),
-        "the reload reads the owned level TILED"
-    );
-    assert_eq!(word(texdesc_lod_addr(0)), at, "the reload's level 0: the owned level");
-    let k2 = find(&s2, di, rs_pipe_dest_addr(0), |v| v == at).expect("the second job resolves into the level too");
-    assert_eq!(last_before(&s2, k2, GC_RS_DEST_STRIDE), Some(lv.pitch << 2));
+    assert_eq!(refused, 0, "the single-sampled draw after it");
     // SAFETY: plain GL call.
     unsafe { glBindFramebuffer(GL_FRAMEBUFFER, 0) };
 }
 
-#[cfg(feature = "msaa-fbo")]
 #[test]
-fn a_4x_draw_into_an_owned_cube_face_level_resolves_into_its_padded_tiles() {
-    on_gc7000(|| scratch_into(&CUBE));
+fn a_4x_draw_into_an_owned_cube_face_level_is_refused() {
+    on_gc7000(|| refused_at_4x(&CUBE));
 }
 
-#[cfg(feature = "msaa-fbo")]
 #[test]
-fn a_4x_draw_into_an_owned_array_layer_resolves_into_its_tiles() {
-    on_gc7000(|| scratch_into(&ARRAY));
+fn a_4x_draw_into_an_owned_array_layer_is_refused() {
+    on_gc7000(|| refused_at_4x(&ARRAY));
 }
 
 /// The path GL has: a 4x renderbuffer resolved into an owned cube face
@@ -758,7 +704,6 @@ fn a_4x_renderbuffer_blitted_into_an_owned_level_lands_in_its_tiles() {
         assert_ne!(tiling, 0, "the renderbuffer's samples are super-tiled");
         assert!(!(gpu..gpu + size as u64).contains(&u64::from(rb)), "drawn into the renderbuffer, not the texture");
         assert!(s.iter().all(|(x, _)| *x != rs_pipe_dest_addr(0)), "the draw's kick resolves nothing");
-        assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "no scratch is kept for the renderbuffer");
         let before = read_gpu(gpu, size);
 
         attach(&t, name, GL_DRAW_FRAMEBUFFER);

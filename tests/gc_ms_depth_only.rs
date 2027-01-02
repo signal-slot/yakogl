@@ -81,7 +81,6 @@ use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::backend::gc_refused_draws;
 use yakogl::vivante::early_z::RA_EARLY_DEPTH_LATE_DEPTH_MSAA;
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
-use yakogl::vivante::msaa_fbo;
 use yakogl::vivante::owned::{self, Kind};
 use yakogl::vivante::regs::*;
 
@@ -628,7 +627,6 @@ fn a_4x_framebuffer_with_no_colour_surface_is_drawn_4x() {
                 assert!(fb.ds.size >= layout(2).bytes as usize, "{what}: the storage holds the samples");
                 let px = pattern(2 * W, 2 * H, 1);
                 put(&fb.ds, 2, &px);
-                let slots = msaa_fbo::slots();
 
                 let clear = taken(&format!("{what}, the clear"), || {
                     // SAFETY: plain GL calls.
@@ -654,7 +652,6 @@ fn a_4x_framebuffer_with_no_colour_surface_is_drawn_4x() {
                     "{what}: depth is written with a depth image"
                 );
 
-                assert_eq!(msaa_fbo::slots(), slots, "{what}: no samples of colour are kept");
                 /* the stand-in executes nothing, and nothing else wrote the
                  * samples (no CPU clear, no single-sampled surface) */
                 assert_eq!(words(&fb.ds, 2), px, "{what}: the samples");
@@ -768,8 +765,6 @@ fn a_4x_colour_attachment_that_is_no_draw_buffer_is_drawn_in_its_own_samples() {
                 [colour.gpu as u32],
                 "{what}: the colour surface is the renderbuffer's own storage"
             );
-            assert!(msaa_fbo::kept(colour.gpu).is_none(), "{what}: no scratch is kept for it");
-            assert_eq!(msaa_fbo::slots(), 0, "{what}: the sample store is empty");
             let both = GC_RS_DOWNSAMPLE_X | GC_RS_DOWNSAMPLE_Y;
             assert!(all(&w, GC_RS_CONFIG).iter().all(|v| v & both != both), "{what}: nothing is resolved");
         });

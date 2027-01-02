@@ -162,7 +162,6 @@ fn every_format_draws_four_samples_and_resolves() {
             assert_eq!((s.samples, s.targets.len(), s.targets[0].1), (4, 1, surf), "{name}");
             assert_in_place(&s, own, name);
             assert!(!downsamples(&kicks_since(m)), "{name}: the job does not end in a resolve");
-            assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "{name}: no scratch for the 4x target");
             let m = kicked();
             let (e, _dst) = resolve_into(&fbo, f);
             assert_eq!(e, GL_NO_ERROR, "{name}");
@@ -205,7 +204,6 @@ fn rgb10a2_keeps_its_samples_as_rgba8888() {
         assert_in_place(&s, own, "RGB10_A2");
         assert_eq!(ms_draws_since(d), [own, own], "the clear and the draw at 4x, into the storage");
         assert!(!downsamples(&kicks_since(m)), "the job does not end in a resolve");
-        assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0);
 
         let _one = framebuffer_of(0, GL_RGB10_A2, None).unwrap_or_else(|e| panic!("RGB10_A2: {e:#x}"));
         let s = draw(RED);

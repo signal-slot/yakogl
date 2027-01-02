@@ -177,7 +177,6 @@ fn mixed_case(c: (u32, u32), d: (u32, u32)) {
         assert!(s.tiled, "{what}: the colour renderbuffer's storage holds its samples");
         let drawn = with_platform(|p| p.ms_draws.clone());
         assert_eq!(drawn, [colour_gpu, colour_gpu], "{what}: the clear and the draw, in the storage");
-        assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "{what}: no scratch");
         assert!(resolve_words(mark).is_empty(), "{what}: nothing is resolved with the draw");
 
         /* the destination: a draw tells where its storage is; the whole

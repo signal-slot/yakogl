@@ -5,15 +5,14 @@
 //! `vivante::backend`'s `ms_in_place`).
 //!
 //! The target is the image of `vivante::ms_colour`: one SUPER_TILED level of
-//! 2 x 2 samples a pixel. The GL core does not allocate 4x colour that way
-//! yet (a 4x RGBA8 renderbuffer is linear rows, drawn through a scratch and
-//! resolved), so the draws here are the GL core's own draws into a 4x
+//! 2 x 2 samples a pixel, which is how the GL core stores a 4x colour
+//! renderbuffer. The draws here are the GL core's own draws into a 4x
 //! framebuffer with their colour target replaced on the way into `gc_draw`
 //! (the table's `draw` hook): the address of an image laid out by
 //! `ms_colour::layout_of`, marked as owned. What is checked:
 //!
 //! - the pixel engine draws at the image's own address with the words of a
-//!   4x draw, and there is no scratch, no kept-sample slot and no resolve
+//!   4x draw, and there is no scratch and no resolve
 //!   where the stream ends;
 //! - a second draw, in a later stream, draws on from the samples of the
 //!   first with no reload, and the image read back averaged has both;
@@ -28,7 +27,7 @@
 //! tests/gc_ms_inplace_mrt.rs.
 //!
 //! Without `msaa-fbo` there is no 4x framebuffer object, so no draw is in
-//! place; that build checks only that.
+//! place; that build checks only that such a draw is refused.
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online
 //! gate: test host-test,gpu-vivante,shaderc-online,msaa-fbo
@@ -56,6 +55,7 @@ use yakogl::gl::state::*;
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
+use yakogl::vivante::backend::gc_refused_draws;
 use yakogl::vivante::layout::{self, Layout};
 use yakogl::vivante::ms_colour;
 use yakogl::vivante::regs::*;
@@ -223,9 +223,7 @@ fn stored([r, g, b, a]: [u8; 4]) -> [u8; 4] {
 #[cfg(feature = "msaa-fbo")]
 mod in_place {
     use super::*;
-    use yakogl::vivante::backend::gc_refused_draws;
     use yakogl::vivante::early_z::RA_EARLY_DEPTH_LATE_DEPTH_MSAA;
-    use yakogl::vivante::msaa_fbo;
 
     /// A bound 4x framebuffer whose colour renderbuffer the hook replaces by
     /// an image of samples: the framebuffer, the image's layout and address,
@@ -285,7 +283,6 @@ mod in_place {
                 surfaces,
                 "no surface of the image's size is made: no scratch"
             );
-            assert_eq!(msaa_fbo::slots(), 0, "no kept-sample slot");
             assert!(written(&w, GC_RS_KICKER).is_empty(), "no resolve engine job in the stream");
             assert_eq!(streams_since(mark), [[Job::Draw4x(image)]], "one stream: the draw and nothing after it");
 
@@ -322,7 +319,6 @@ mod in_place {
             );
             let w = kicks_since(mark);
             assert!(written(&w, nte_descriptor_addr(0)).is_empty(), "no texture is sampled: no reload draw");
-            assert_eq!(msaa_fbo::slots(), 0, "no kept-sample slot");
 
             /* the samples of both draws, side by side in pixel column 8 */
             for sy in 0..2 * SIZE {
@@ -466,8 +462,7 @@ mod in_place {
 
 /// Without `msaa-fbo` no framebuffer object is 4x, so a draw handed over
 /// with four samples and an owned 32-bit target is not drawn in place as
-/// samples: it is drawn 4x into the scratch, as every draw of more than one
-/// sample, and averaged into the target's TILED level.
+/// samples: it is refused by name, and nothing is drawn.
 #[cfg(not(feature = "msaa-fbo"))]
 #[test]
 fn without_msaa_fbo_no_draw_is_in_place() {
@@ -476,17 +471,13 @@ fn without_msaa_fbo_no_draw_is_in_place() {
         /* GL_MAX_SAMPLES is 1 here: the hook gives the draw its four samples */
         let fb = framebuffer(0, None).unwrap();
         let (_, image) = sample_image(rb_gpu(fb.colour));
-        let mark = kicked();
-        expect_layers([all(RED8)]);
+        let before = with_platform(|p| bytes(p, image, (SIZE * SIZE * 4) as usize).to_vec());
+        let (mark, refused) = (kicked(), gc_refused_draws());
         draw_no_finish(RED);
-        assert_eq!(err(), GL_NO_ERROR);
-        let streams = streams_since(mark);
-        let [[Job::Draw4x(at), Job::Rs(dst)]] = streams.iter().map(Vec::as_slice).collect::<Vec<_>>()[..] else {
-            panic!("a 4x draw and its resolve: {streams:x?}");
-        };
-        assert_ne!(*at, image, "the samples are the scratch's, not the target's");
-        assert_eq!(*dst, image, "averaged into the target");
-        let level = with_platform(|p| bytes(p, image, (SIZE * SIZE * 4) as usize).to_vec());
-        assert!(level.chunks(4).all(|px| px == stored(RED8)), "every pixel of the level is the draw's");
+        assert_eq!(gc_refused_draws(), refused + 1, "refused by name");
+        assert_eq!(err(), GL_INVALID_OPERATION);
+        assert_eq!(streams_since(mark), [[]; 0], "nothing is drawn");
+        let after = with_platform(|p| bytes(p, image, (SIZE * SIZE * 4) as usize).to_vec());
+        assert!(after == before, "the target is untouched");
     });
 }

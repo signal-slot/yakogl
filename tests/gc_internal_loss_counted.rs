@@ -538,10 +538,6 @@ mod msaa {
     /// kick. That wait fails in the submit that leaves the surface, in
     /// glFlush and in glFinish. (A 4x renderbuffer has no such copy: it has
     /// no rows, whatever its size.)
-    ///
-    /// No surface has samples in the back end's sample store any more (each
-    /// owns its image, tests/gc_ms_surface.rs), so the store's submit before
-    /// a destroyed surface's slot goes has no caller and no case here.
     #[cfg(feature = "test-knobs")]
     #[test]
     fn a_failed_wait_for_a_padded_resolve_is_counted_once() {

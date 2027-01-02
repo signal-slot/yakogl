@@ -58,8 +58,8 @@ use yakogl::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
 use yakogl::vivante::backend::gc_refused_draws;
 use yakogl::vivante::early_z::RA_EARLY_DEPTH_LATE_DEPTH_MSAA;
 use yakogl::vivante::layout::{self, Layout};
+use yakogl::vivante::ms_colour;
 use yakogl::vivante::regs::*;
-use yakogl::vivante::{ms_colour, msaa_fbo};
 
 #[path = "common/gc_msaa_model.rs"]
 mod gc_msaa_model;
@@ -302,7 +302,6 @@ fn assert_words(w: &[(u32, u32)], n: usize) {
     every(w, GC_GL_MULTI_SAMPLE_CONFIG, "4x", |v| v & 3 == GC_MSAA_SAMPLES_4X);
     every(w, GC_PE_LOGIC_OP, "SINGLE_BUFFER 2", |v| v & pe_logic_op_single_buffer(3) == pe_logic_op_single_buffer(2));
     assert!(written(w, GC_RS_KICKER).is_empty(), "no resolve engine job");
-    assert_eq!(msaa_fbo::slots(), 0, "no kept-sample slot");
 }
 
 /// The image at `gpu` read back averaged: R,B-swapped bytes, row by row.

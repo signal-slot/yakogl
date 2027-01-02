@@ -282,7 +282,7 @@ test-knobs = [
 # ES 3.0 multisample renderbuffers (docs/notes/es3-msaa-renderbuffers.md).
 # The capability is the back end table's `max_samples` (src/core/backend.rs),
 # which the GL core reads (src/gl/msaa.rs): with this feature the PowerVR
-# (src/pvr/backend.rs), the GC7000UL (src/vivante/backend.rs, msaa_fbo.rs),
+# (src/pvr/backend.rs), the GC7000UL (src/vivante/backend.rs, ms_colour.rs),
 # the Mali (src/mali/backend.rs) and the V3D 4.2 (src/v3d/backend.rs,
 # tests/es3_msaa_v3d.rs) report 4 and draw into 4x framebuffer objects,
 # host-tested and BOARD-UNVERIFIED; without it they report 0, as before.

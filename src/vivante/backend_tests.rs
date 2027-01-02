@@ -394,6 +394,9 @@ struct Rig {
 }
 
 const TARGET_GPU: u64 = GC_HEAP_DATA + 0x10_0000;
+/// The rows of the 4x surface whose samples are at [`TARGET_GPU`]
+/// ([`Rig::ms_surface_draw`]).
+const ROWS_GPU: u64 = TARGET_GPU + 0x80_0000;
 /// The D24S8 image of the rig's window: 64 words a row, on the base
 /// alignment of owned depth storage.
 const DEPTH_GPU: u64 = 0x7f00_0000;
@@ -492,6 +495,28 @@ impl Rig {
         d.samples = 4;
         d.depth_owned_pitch = 512;
         d
+    }
+
+    /// [`Rig::ms_draw`] into a surface that owns its samples, as the GL core
+    /// hands every 4x surface over: the image of samples at `TARGET_GPU`, the
+    /// surface's packed rows at [`ROWS_GPU`].
+    fn ms_surface_draw(&self, count: u32) -> GlesDraw {
+        let mut d = self.ms_draw(count);
+        d.target_tiled = 1;
+        d.target_resolve_gpu = ROWS_GPU;
+        d.target_resolve_pitch = d.target_w;
+        d
+    }
+
+    /// Hand over a draw the back end refuses by name: nothing is submitted
+    /// for it.
+    fn refused(&self, d: &GlesDraw, what: &str) {
+        let (k0, n0) = (self.kicks(), gc_refused_draws());
+        // SAFETY: `d` is a live draw for the length of the call.
+        assert!(unsafe { gc_draw(d) } < 0, "{what}: refused");
+        assert_eq!(gc_flush(), 0);
+        assert_eq!(self.kicks(), k0, "{what}: nothing is submitted");
+        assert_eq!(gc_refused_draws(), n0 + 1, "{what}: counted");
     }
 
     fn submit(&self, d: &GlesDraw) -> Stream {
@@ -1497,8 +1522,8 @@ fn an_odd_width_target_is_written_at_the_gl_cores_pair_padded_pitch() {
 /// A window that is a view into a wider scan-out buffer (an 800x600 window
 /// in a 1280-pixel framebuffer, `GlesDraw::target_pitch`): the pixel engine
 /// is told the view's pitch, read back from the submitted stream's
-/// PE_COLOR_STRIDE, and a multisampled draw's resolve writes the target at
-/// that pitch too (RS_DEST_STRIDE); the scratch surface keeps its own.
+/// PE_COLOR_STRIDE, and the resolve of a 4x window writes its rows at that
+/// pitch too (RS_DEST_STRIDE); the image of its samples keeps its own.
 #[test]
 fn a_view_window_puts_its_pitch_into_the_pixel_engines_and_the_resolves_stride() {
     let rig = Rig::new();
@@ -1508,17 +1533,16 @@ fn a_view_window_puts_its_pitch_into_the_pixel_engines_and_the_resolves_stride()
     let s = rig.submit(&d);
     assert_eq!(s.reg(GC_PE_COLOR_STRIDE), 1280 * 4, "the view's pitch, not 800 * 4");
 
-    /* the same target at 4x */
-    d.samples = 4;
-    d.depth_owned_pitch = 512; /* the 64x64 depth image at four samples a pixel */
-    let on = rig.submit(&d);
-    d.depth_owned_pitch = 256;
+    /* the same view at 4x */
+    let mut ms = rig.ms_surface_draw(3);
+    (ms.target_w, ms.target_h, ms.target_resolve_pitch) = (800, 600, 1280);
+    ms.viewport = [0, 0, 800, 600];
+    let on = rig.submit(&ms);
     let ms_pitch = (2 * 800u32).div_ceil(64) * 64 * 4;
-    assert_eq!(on.reg(GC_PE_COLOR_STRIDE), ms_pitch, "the scratch surface's own pitch");
+    assert_eq!(on.reg(GC_PE_COLOR_STRIDE), ms_pitch, "the samples' own pitch");
     assert_eq!(on.reg(GC_RS_DEST_STRIDE), 1280 * 4, "the resolve writes the view at its pitch");
 
     /* the same target packed */
-    d.samples = 1;
     d.target_pitch = 0;
     let p = rig.submit(&d);
     assert_eq!(p.reg(GC_PE_COLOR_STRIDE), 800 * 4);
@@ -2054,17 +2078,6 @@ fn a_uniform_block_read_with_load_is_copied_to_memory_and_its_address_filled() {
 
 fn depth_addr(s: &Stream) -> u32 {
     s.reg(pe_pipe_depth_addr(0))
-}
-
-/// `d` with neither a depth nor a stencil image: a colour-only framebuffer.
-/// A depth image of four samples a pixel is never drawn single-sampled
-/// (`owned_depth` refuses the draw), so the single-sampled arms of the 4x
-/// tests draw without one.
-#[cfg(not(feature = "msaa-fbo"))]
-fn colour_only(d: &GlesDraw) -> GlesDraw {
-    let mut d = *d;
-    (d.depth_id, d.stencil_id, d.depth_owned_gpu, d.depth_owned_pitch) = (0, 0, 0, 0);
-    d
 }
 
 /// The window's depth image is the depth surface of every draw that names
@@ -3377,25 +3390,24 @@ fn depth_is_not_written_while_the_depth_test_is_off() {
     assert_ne!(rig.submit(&d).reg(GC_PE_DEPTH_CONFIG) & GC_PE_DEPTH_WRITE_ENABLE, 0);
 }
 
-/* an unmirrored 4x draw is a framebuffer object's, drawn through its own
- * scratch under `msaa-fbo` (msaa_fbo.rs): this pins the build without it */
-#[cfg(not(feature = "msaa-fbo"))]
+/// A 4x draw into a colour target that does not hold its own samples is
+/// refused, whatever its size and format, and not drawn single-sampled. The
+/// GL core hands none over: its 4x renderbuffers and surfaces all own theirs.
+/// RGB565 is the format the resolve engine averages that has no layout of
+/// samples (`ms_colour::layout_of`), so owned storage of it is refused too.
 #[test]
-fn a_4x_target_of_no_resolve_size_is_drawn_single_sampled() {
-    /* The resolve engine takes heights in multiples of 4 pixels at 4x. A draw
-     * into another height gets the single-sampled state and no scratch
-     * surface. */
+fn a_4x_target_that_does_not_hold_its_samples_is_refused() {
     let rig = Rig::new();
-    let mut d = rig.draw(3);
-    d.samples = 4;
-    d.target_h = 62;
-    let d = colour_only(&d);
-    let s = rig.submit(&d);
-
-    assert_eq!(s.reg(GC_GL_MULTI_SAMPLE_CONFIG), GC_MSAA_SAMPLES_NONE | msaa_enables(0xf));
-    assert_eq!(s.reg(pe_pipe_color_addr(0)), d.target_gpu as u32, "straight into the target");
-    /* alpha to coverage off, every sample written */
-    assert_eq!(s.reg(GC_PS_MSAA_CONFIG), !(GC_PS_MSAA_ALPHA_TO_COVERAGE | GC_PS_MSAA_ALPHA_TO_COVERAGE_MASK));
+    let linear = rig.ms_draw(3);
+    rig.refused(&linear, "linear rows");
+    rig.refused(&GlesDraw { flip_y: true, ..linear }, "linear rows, top-down");
+    rig.refused(&GlesDraw { target_h: 62, ..linear }, "linear rows of no resolve size");
+    let mut rgb565 = linear;
+    rgb565.target_format = GLES_SURF_RGB565;
+    rgb565.targets[0].format = GLES_SURF_RGB565;
+    rig.refused(&rgb565, "RGB565");
+    rgb565.target_tiled = 1;
+    rig.refused(&rgb565, "RGB565 in owned storage");
 }
 
 /* ---- clears ------------------------------------------------------------- */
@@ -4369,19 +4381,15 @@ fn the_flip_study_ends_a_frame_with_flipped_resolve_copies_only_when_asked() {
     assert_eq!(on.reg(rs_pipe_dest_addr(0)), TARGET_GPU as u32, "the last copy lands back in the target");
 }
 
-/// 4x multisampling: the scratch surface supertiled at twice the target's
-/// size (padded to 64), the PE told so and never told OVERWRITE, and the
-/// frame's resolve reading a TILED source with the stride times four and the
-/// supertile bits, over a window of SOURCE samples (etnaviv
-/// etnaviv_resource.c / etnaviv_state.c / etnaviv_rs.c on a
+/// 4x multisampling of a surface: the image of its samples supertiled at
+/// twice the surface's size (padded to 64), the PE told so and never told
+/// OVERWRITE, and the resolve into the rows reading a TILED source with the
+/// stride times four and the supertile bits, over a window of SOURCE samples
+/// (etnaviv etnaviv_resource.c / etnaviv_state.c / etnaviv_rs.c on a
 /// CACHE128B256BPERLINE core).
-/* an unmirrored 4x draw is a framebuffer object's, drawn through its own
- * scratch under `msaa-fbo` (msaa_fbo.rs): this pins the build without it */
-#[cfg(not(feature = "msaa-fbo"))]
 #[test]
 fn a_multisampled_draw_is_supertiled_and_resolved_like_etnaviv() {
     let rig = Rig::new();
-    let d = rig.ms_draw(3);
     let (w, bpp) = (64u32, 4u32);
     let ms_pitch = (2 * w).div_ceil(64) * 64 * bpp; /* 128 samples -> 512 bytes */
 
@@ -4390,13 +4398,13 @@ fn a_multisampled_draw_is_supertiled_and_resolved_like_etnaviv() {
     assert_eq!(single.reg(GC_PE_COLOR_STRIDE), w * bpp);
     assert_ne!(single.reg(GC_PE_COLOR_FORMAT) & GC_PE_COLOR_FORMAT_OVERWRITE, 0, "one sample: the plain target");
 
-    let on = rig.submit(&d);
+    let on = rig.submit(&rig.ms_surface_draw(3));
     let fmt = on.reg(GC_PE_COLOR_FORMAT);
     assert_ne!(fmt & GC_PE_COLOR_FORMAT_SUPER_TILED, 0);
     assert_ne!(fmt & GC_PE_COLOR_FORMAT_SUPER_TILED_NEW, 0);
     assert_eq!(fmt & GC_PE_COLOR_FORMAT_OVERWRITE, 0, "never OVERWRITE on a multisampled target");
     assert_eq!(on.reg(GC_PE_COLOR_STRIDE), ms_pitch);
-    assert_ne!(on.reg(pe_pipe_color_addr(0)), TARGET_GPU as u32, "drawn into the scratch surface");
+    assert_eq!(on.reg(pe_pipe_color_addr(0)), TARGET_GPU as u32, "drawn into the surface's samples");
 
     let cfg = on.reg(GC_RS_CONFIG);
     assert_eq!(
@@ -4407,81 +4415,66 @@ fn a_multisampled_draw_is_supertiled_and_resolved_like_etnaviv() {
         on.reg(GC_RS_SOURCE_STRIDE),
         (ms_pitch << 2) | GC_RS_SOURCE_STRIDE_TILING | GC_RS_SOURCE_STRIDE_SUPER_TILED_NEW
     );
-    assert_eq!(on.reg(GC_RS_DEST_STRIDE), w * bpp, "into the linear target");
+    assert_eq!(on.reg(GC_RS_DEST_STRIDE), w * bpp, "into the linear rows");
     assert_eq!(on.reg(GC_RS_WINDOW_SIZE), rs_window_width(2 * w) | rs_window_height(2 * 64), "in source samples");
-    assert_eq!(on.reg(rs_pipe_dest_addr(0)), TARGET_GPU as u32);
-    assert_eq!(on.reg(rs_pipe_source_addr(0)), on.reg(pe_pipe_color_addr(0)), "the resolve reads what the PE wrote");
-
-    /* a height the resolve cannot take stays single-sampled, never resolved past the target */
-    let mut odd = colour_only(&d);
-    odd.target_h = 62;
-    let fallback = rig.submit(&odd);
-    assert_eq!(fallback.writes(GC_RS_KICKER).1, 0);
-    assert_eq!(fallback.reg(GC_PE_COLOR_STRIDE), w * bpp);
+    assert_eq!(on.reg(rs_pipe_dest_addr(0)), ROWS_GPU as u32);
+    assert_eq!(on.reg(rs_pipe_source_addr(0)), TARGET_GPU as u32, "the resolve reads what the PE wrote");
 }
 
-/// Leaving a 4x target ends the kick, and its resolve writes that target's
-/// own storage (docs/notes/gc-kick-continue.md T4, D2 and C3):
-/// - 4x A, then 4x B: kick 1 ends with the resolve into A, and kick 2,
-///   after glFlush, with the resolve into B;
+/// Leaving a 4x surface averages its samples into its own rows:
+/// - 4x A, then 4x B: one kick, with the resolve into A's rows between the
+///   two draws and the resolve into B's rows at its end;
 /// - 4x A, then single-sampled B: kick 1 resolves A, kick 2 resolves
 ///   nothing.
 ///
-/// Deliberate breaks: set the 4x destination (the `ms_via_scratch` block)
-/// before the frame decision in `draw_one` and kick 1 of the first case
-/// resolves into B while kick 2 resolves nothing; drop the `leaves_4x`
-/// term from the submit condition and the change away from A ends no kick.
+/// Deliberate breaks: drop `ms_surface_settle` where the target changes and
+/// A's rows are never written; drop the `leaves_4x` term from the submit
+/// condition and the change away from A ends no kick.
 #[test]
-fn leaving_a_4x_target_resolves_it_into_its_own_storage() {
+fn leaving_a_4x_surface_resolves_it_into_its_own_rows() {
     let rig = Rig::new();
-    let (a, b) = (TARGET_GPU, TARGET_GPU + 0x10_0000);
-    let resolves = |s: &Stream| s.writes(GC_RS_KICKER).1;
-
-    for b_samples in [4u8, 1] {
+    let far = 0x10_0000;
+    let da = rig.ms_surface_draw(3);
+    /* each target its own depth image, at its own sample count */
+    let mut ms_b = da;
+    (ms_b.target_gpu, ms_b.targets[0].gpu) = (TARGET_GPU + far, TARGET_GPU + far);
+    ms_b.target_resolve_gpu = ROWS_GPU + far;
+    ms_b.depth_owned_gpu = DEPTH_GPU + far;
+    let mut one_b = draw_into(&rig, TARGET_GPU + far);
+    one_b.depth_owned_gpu = DEPTH_GPU + far;
+    /* the resolves of a stream: the draws before each, and its destination */
+    let resolves = |s: &Stream| {
+        let (mut out, mut dest) = (Vec::new(), 0);
+        walk(&s.0, |r, v, at| {
+            if r == rs_pipe_dest_addr(0) {
+                dest = v;
+            } else if r == GC_RS_KICKER {
+                out.push((Stream(s.0[..at].to_vec()).draws().len(), dest));
+            }
+        });
+        out
+    };
+    for (db, kicks) in [(&ms_b, 1), (&one_b, 2)] {
         let k0 = rig.kicks();
-        let mut da = draw_into(&rig, a);
-        let mut db = draw_into(&rig, b);
-        (da.samples, db.samples) = (4, b_samples);
-        /* each target's own depth image, at its own sample count */
-        da.depth_owned_pitch = 512;
-        (db.depth_owned_gpu, db.depth_owned_pitch) = (DEPTH_GPU + 0x10_0000, 128 * 4 * u32::from(b_samples));
         // SAFETY: live draws for the calls.
         unsafe {
             assert_eq!(gc_draw(&da), 0);
-            assert_eq!(gc_draw(&db), 0);
+            assert_eq!(gc_draw(db), 0);
         }
-        assert_eq!(rig.kicks(), k0 + 1, "{b_samples}x B: leaving the 4x target A ended the kick");
-        let first = rig.last_stream();
+        assert_eq!(rig.kicks(), k0 + kicks - 1, "only a single-sampled B ends the kick");
+        let first = (kicks == 2).then(|| rig.last_stream());
         assert_eq!(gc_flush(), 0);
-        assert_eq!(rig.kicks(), k0 + 2);
-        let second = rig.last_stream();
-
-        assert_eq!(resolves(&first), 1, "{b_samples}x B: kick 1 resolves A");
-        assert_eq!(first.reg(rs_pipe_dest_addr(0)), a as u32, "{b_samples}x B: kick 1 resolves into A's storage");
-        assert!(first.at(GC_RS_KICKER) > first.upto_draw(0).0.len(), "after A's draw");
-        if b_samples == 4 {
-            assert_eq!(resolves(&second), 1, "kick 2 resolves B");
-            assert_eq!(second.reg(rs_pipe_dest_addr(0)), b as u32, "into B's storage");
-        } else {
-            assert_eq!(resolves(&second), 0, "a single-sampled B is drawn in place: nothing to resolve");
-            assert_eq!(second.reg(pe_pipe_color_addr(0)), b as u32);
-        }
+        assert_eq!(rig.kicks(), k0 + kicks);
+        let last = rig.last_stream();
+        let Some(first) = first else {
+            assert_eq!(resolves(&last), [(1, ROWS_GPU as u32), (2, (ROWS_GPU + far) as u32)], "A's rows, then B's");
+            continue;
+        };
+        assert_eq!(resolves(&first), [(1, ROWS_GPU as u32)], "kick 1 resolves A after its draw");
+        assert_eq!(resolves(&last), [], "a single-sampled B is drawn in place: nothing to resolve");
+        assert_eq!(last.reg(pe_pipe_color_addr(0)), (TARGET_GPU + far) as u32);
     }
     assert!(rig.faults().is_empty());
-}
-
-/// A 4x RGB565 target resolves as R5G6B5 on both sides of RS_CONFIG, as etnaviv does.
-#[test]
-fn a_4x_rgb565_target_resolves_as_r5g6b5() {
-    let rig = Rig::new();
-    let mut d = rig.ms_draw(3);
-    d.target_format = GLES_SURF_RGB565;
-    d.targets[0].format = GLES_SURF_RGB565;
-    let on = rig.submit(&d);
-    let cfg = on.reg(GC_RS_CONFIG);
-    assert_ne!(on.writes(GC_RS_KICKER).1, 0, "resolved");
-    let want = rs_source_format(GC_RS_FORMAT_R5G6B5) | rs_dest_format(GC_RS_FORMAT_R5G6B5);
-    assert_eq!(cfg & (rs_source_format(0x1f) | rs_dest_format(0x1f)), want);
 }
 
 /// Every 4x draw carries the state Mesa's etnaviv writes for a multisampled
@@ -4492,8 +4485,7 @@ fn a_4x_rgb565_target_resolves_as_r5g6b5() {
 /// 236-241). It is the one arm that passed on the board
 /// (docs/notes/gc-msaa-addresses.md, arm 19). Checked in every write of the
 /// stream, the clear quad's too, for each kind of 4x target the build draws:
-/// the scratch, a surface that owns its samples, and with `msaa-fbo` a
-/// renderbuffer drawn in its own samples and a framebuffer with depth only.
+/// a surface, which owns its samples, and with `msaa-fbo` a renderbuffer drawn in its own samples and a framebuffer with depth only.
 ///
 /// Deliberate breaks: `msaa_extras` false for any of them, or
 /// [`single_buffer`]'s 4x arm gone, and that target's words fail by name.
@@ -4526,28 +4518,12 @@ fn every_4x_draw_carries_etnaviv_s_multisample_words() {
     assert!(samples.iter().all(|&v| v == GC_MSAA_SAMPLES_NONE));
     assert!(logic.iter().all(|&v| v == 0x000e_410c), "one sample: UNK24 0, SINGLE_BUFFER 1: {logic:x?}");
 
-    let rgb565 = |mut d: GlesDraw| {
-        d.target_format = GLES_SURF_RGB565;
-        d.targets[0].format = GLES_SURF_RGB565;
-        d
-    };
     let in_samples = |mut d: GlesDraw| {
         d.target_tiled = 1;
         d
     };
-    let surface = |flip_y: bool| {
-        let mut d = in_samples(rig.ms_draw(3));
-        d.target_resolve_gpu = TARGET_GPU + 0x10_0000;
-        d.target_resolve_pitch = d.target_w;
-        d.flip_y = flip_y;
-        d
-    };
-    let mut kinds = vec![
-        ("scratch", rig.ms_draw(3), 0x050e_420c),
-        ("scratch, 16 bits a pixel", rgb565(rig.ms_draw(3)), 0x050e_430c),
-        ("surface", surface(false), 0x050e_420c),
-        ("top-down surface", surface(true), 0x050e_420c),
-    ];
+    let surface = |flip_y: bool| GlesDraw { flip_y, ..rig.ms_surface_draw(3) };
+    let mut kinds = vec![("surface", surface(false), 0x050e_420c), ("top-down surface", surface(true), 0x050e_420c)];
     if cfg!(feature = "msaa-fbo") {
         let mut depth_only = rig.ms_draw(3);
         (depth_only.target_gpu, depth_only.targets[0].gpu) = (0, 0);

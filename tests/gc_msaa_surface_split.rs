@@ -5,10 +5,9 @@
 //!
 //! A 4x pbuffer owns the image of its samples (`EglSurface::samples_mem`,
 //! gl/framebuffer.rs `WINDOW_SAMPLES`): every draw goes into it, and each
-//! kick's end averages it into the pbuffer's rows. Nothing is kept for it in
-//! the sample store of `src/vivante/msaa_fbo.rs`, and nothing is loaded back:
-//! the samples are never stale. Before that the samples were a scratch of the
-//! store, keyed on the id EGL names the surface by (`0x8000_0000 | page`);
+//! kick's end averages it into the pbuffer's rows. Nothing is loaded back:
+//! the samples are never stale. Before that the samples were a scratch of a
+//! store in the back end, keyed on the id EGL names the surface by (`0x8000_0000 | page`);
 //! and before that key, on `GlesDraw::target_id`, which is 0 there, so no slot
 //! was kept: the second kick of a frame began with a reload of the resolved
 //! colour into all four samples, and a half covered pixel drawn twice read
@@ -74,7 +73,6 @@ use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::backend::{gc_debug_set_msaa, gc_init, gc_refused_draws, gc_shutdown, yakogl_backend_vivante};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::layout::{self, Layout};
-use yakogl::vivante::msaa_fbo;
 use yakogl::vivante::regs::*;
 
 /// The split case's pbuffer, width and height: a size the RS resolves in place.
@@ -621,13 +619,11 @@ fn a_4x_pbuffer_keeps_its_samples_between_two_kicks() {
     assert_eq!(pixel(10, 20), [0; 3], "outside");
     assert_eq!(second, [first[0]], "kick 2: the triangle alone, into kick 1's samples");
     assert_eq!(first[1], first[0], "kick 1: both into the same samples");
-    assert_eq!(msaa_fbo::slots(), 0, "the samples are the surface's own: the store keeps none");
 
     egl.release_current();
     assert!(with_platform(|p| p.allocs.contains_key(&first[0])), "a surface that is not current keeps its samples");
     egl.destroy(pb);
     assert!(with_platform(|p| !p.allocs.contains_key(&first[0])), "the samples go with the surface");
-    assert_eq!(msaa_fbo::slots(), 0);
     egl.down();
 }
 
@@ -667,7 +663,6 @@ fn two_pbuffers_in_one_page_do_not_share_samples() {
     egl.release_current();
     egl.destroy(a);
     egl.destroy(b);
-    assert_eq!(msaa_fbo::slots(), 0, "no slot outlives the surfaces");
     egl.down();
 }
 
@@ -723,6 +718,5 @@ fn destroy_a_page_neighbour(at_start: bool) {
 
     egl.release_current();
     egl.destroy(b);
-    assert_eq!(msaa_fbo::slots(), 0, "no slot outlives the surfaces");
     egl.down();
 }

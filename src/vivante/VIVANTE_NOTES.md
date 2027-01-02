@@ -56,7 +56,8 @@ Files:
 | `mipmap.rs` | `glGenerateMipmap` drawn on the GPU (`YakoglBackend::generate_mipmap`) |
 | `profile.rs` | the hardware database row of each Vivante part (ids, limits, feature bits) |
 | `backend_tests.rs`, `backend_tests_depth_clamp.rs`, `backend_tests_wide_mrt.rs`, `backend_tests_colour_formats.rs` | the backend's host tests (`backend.rs` includes the first with `#[path]`; it includes the other three the same way) |
-| `msaa_fbo.rs`, `storage.rs` | the samples of 4x framebuffer objects across jobs (`msaa-fbo`), and the Vivante arm of `backend::storage_current` (nothing to write back) |
+| `ms_colour.rs` | the samples of a 4x colour image in its own storage: the layout and the resolve engine's words that average them |
+| `storage.rs` | the Vivante arm of `backend::storage_current` (nothing to write back), and the CPU's access to owned storage |
 | `mod.rs` | the module list; its `mesa_clear_shader` module `#[path]`-includes `tests/reference/gc_clear_shader.rs`, etnaviv's own clear shaders, as host-test reference |
 | `gc_kick.h` | the C view of `GcKick` for the OSAL |
 

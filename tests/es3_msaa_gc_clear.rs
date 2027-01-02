@@ -84,7 +84,6 @@ fn a_whole_clear_resolves_to_the_clear_colour() {
         clear([0.0, 1.0, 0.0, 1.0]);
         assert_eq!(ms_draws_since(d), [own], "the clear is the job's one 4x draw, into the storage");
         assert!(!downsamples(&kicks_since(m)), "the job does not end in a resolve");
-        assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "no scratch");
         assert_eq!(err(), GL_NO_ERROR);
         let m = kicked();
         let _dst = resolve_and_read(&fbo);
