@@ -469,6 +469,8 @@ The cell: `black` makes it `failed`; `mismatch`, `absent`, `unreadable` and `no 
 make it `amber` (the verdict stays `done`, so the exit status is 0); all
 `match` leaves it as the known-bad lines made it. A console with no picture
 line (an image from before the picture value) is not judged on pictures. The
+image's `glmark2-fixed:` lines (`driver/docs/glmark2.md`, "The picture at a
+fixed scene time") have no reference and are not judged. The
 row prints a summary and each scene that is not a plain match; `--prev`
 names a scene whose state changed.
 

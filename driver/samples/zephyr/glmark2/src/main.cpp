@@ -128,6 +128,12 @@
  * src/gm_kick_series.h): what each GPU kick held, its times and the GPU's
  * counters over it, stored while the scene runs and printed as
  * "glmark2-kick:" lines after it.
+ *
+ * The frame at a fixed scene time (FixedFrameLoop; driver/docs/glmark2.md,
+ * "The picture at a fixed scene time"): when every scene's timed run is over
+ * and its lines are printed, each scene that ran is set up once more, with the
+ * scene clock pinned, and one frame is drawn and read back: one
+ * "glmark2-fixed:" line per scene.
  */
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
@@ -159,6 +165,7 @@
 extern "C" {
 #include <yakogl_drivers.h> /* yd_record_glmark2_words, yd_record_glmark2_why, yd_record_gm_page_words */
 }
+#include "glmark2_platform.h" /* glmark2_scene_clock_us */
 #include "osal_internal.h" /* YakoGL src/osal: osal_mem_line (its own extern "C") */
 #include "gm_hwperf_scene.h" /* GM_HWPERF_SCENE: the HWPerf drains of one scene, the re-ring switch */
 extern "C" {
@@ -2052,6 +2059,112 @@ private:
     uint32_t setup_why_ = YK_RECORD_GLMARK2_WHY_NO_ERROR;
 };
 
+/* ---- the frame at a fixed scene time (glmark2-fixed:) -------------------- */
+
+/* The scene clock of tools/cts/glmark2-host-pose.sh --dt 250: it reads 0 at
+ * the set-up and k * 250 ms at the k-th update(). The last frame of such a
+ * 10 s run is the one drawn after 39 updates, at 9750 ms. The updates are
+ * made one by one: [buffer], [desktop] and [jellyfish] carry state from one
+ * to the next. */
+constexpr int64_t FIXED_STEP_US = 250000;
+constexpr int FIXED_UPDATES = 39;
+
+/* One untimed frame per scene, at the same scene time on every board and
+ * whatever its speed. It runs when the timed loop is done. Each scene is set
+ * up anew (Scene::prepare), so nothing of its timed run is left in it. The
+ * frame is not swapped: a double-buffered window keeps showing the timed
+ * run's last frame. */
+class FixedFrameLoop : public MainLoop
+{
+public:
+    /* `entries`: the number in the full benchmark list of each of `benchmarks` */
+    FixedFrameLoop(Canvas &canvas, const std::vector<Benchmark *> &benchmarks,
+                   const std::vector<uint32_t> &entries)
+        : MainLoop(canvas, benchmarks), entries_(entries)
+    {
+    }
+    ~FixedFrameLoop() override { glmark2_scene_clock_us = -1; }
+
+    void before_scene_setup() override
+    {
+        board_watchdog_feed();
+        yakogl_gl_error_tag(entries_[static_cast<size_t>(bench_iter_ - benchmarks_.begin())]);
+        picture_ = Picture();
+        glmark2_scene_clock_us = 0;
+        s_setup_errors.arm();
+    }
+
+    /* RecordingLoop's rule: no frame with a program that did not build */
+    void after_scene_setup() override
+    {
+        if (shader_failed(s_setup_errors.disarm()) && scene_setup_status_ == SceneSetupStatusSuccess) {
+            scene_setup_status_ = SceneSetupStatusFailure;
+            scene_->running(false);
+        }
+    }
+
+    void log_scene_info() override {}
+
+    void draw() override
+    {
+        for (int k = 1; k <= FIXED_UPDATES; k++) {
+            glmark2_scene_clock_us = k * FIXED_STEP_US;
+            scene_->update();
+        }
+        canvas_.clear();
+        scene_->draw();
+        picture_ = capture_picture(
+            canvas_.width(), canvas_.height(), [&](int y, std::vector<uint8_t> &row) {
+                return gl_picture_row(canvas_.width(), canvas_.height(), y, row);
+            });
+        scene_->running(false);
+    }
+
+    void log_scene_result() override
+    {
+        char text[256] = "absent (the set-up failed)";
+        glmark2_scene_clock_us = -1;
+        if (scene_setup_status_ == SceneSetupStatusSuccess) {
+            picture_text(picture_, text, sizeof(text));
+        }
+        printk("glmark2-fixed: %s: at %u ms: %s\n", (s_arm + scene_->info_string()).c_str(),
+               static_cast<unsigned int>(FIXED_UPDATES * FIXED_STEP_US / 1000), text);
+    }
+
+private:
+    const std::vector<uint32_t> &entries_;
+    Picture picture_;
+};
+
+/* The fixed frames of the scenes of `list` that ran (`done`, the timed run's
+ * entries; `entry_base` as RecordingLoop's). The timed run's outcome stands
+ * whatever happens here, so a throw ends only this pass. */
+void fixed_frames(Canvas &canvas, const std::vector<Benchmark *> &list, size_t entry_base,
+                  const std::vector<ListEntry> &done)
+{
+    std::vector<Benchmark *> benchmarks;
+    std::vector<uint32_t> entries;
+    for (size_t i = 0; i < list.size(); i++) {
+        const uint32_t entry = static_cast<uint32_t>(entry_base + i);
+        /* an entry without a scene sets options for those after it */
+        bool keep = list[i]->scene().name().empty();
+        for (const ListEntry &e : done) {
+            keep = keep || (e.entry == entry && e.result == YD_GM_LIST_RAN);
+        }
+        if (keep) {
+            benchmarks.push_back(list[i]);
+            entries.push_back(entry);
+        }
+    }
+    try {
+        FixedFrameLoop loop(canvas, benchmarks, entries);
+        while (loop.step()) {
+        }
+    } catch (const std::exception &e) {
+        printk("glmark2-fixed: ended by an exception: %s\n", e.what());
+    }
+}
+
 /* ---- the arguments ------------------------------------------------------- */
 
 /* argv for Options::parse_args: the program name, --size, then
@@ -2321,6 +2434,9 @@ int run()
                scores[arm], outs[arm].ran, outs[arm].failed, outs[arm].unsupported);
 #endif
     }
+    /* every timed figure is taken and printed; in an A/B image the on arm's
+     * scenes, with its knob still set */
+    fixed_frames(canvas, list, page.asked ? page.first : 0u, outs[ARMS - 1].list);
     Outcomes &out = outs[ARMS - 1];
     const unsigned int score = scores[ARMS - 1];
     Log::info("=======================================================\n");

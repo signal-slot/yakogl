@@ -3,13 +3,14 @@
 /*
  * glmark2_platform.h -- what glmark2's patched libmatrix/util.cc
  * (patches/libmatrix-util-zephyr.patch) asks of the image: the data files
- * linked in by CMakeLists.txt (glmark2_assets.S) and the CPU count.
- * Implemented in src/platform.c.
+ * linked in by CMakeLists.txt (glmark2_assets.S), the CPU count and the
+ * pinned scene clock. Implemented in src/platform.c.
  */
 #ifndef GLMARK2_PLATFORM_H
 #define GLMARK2_PLATFORM_H
 
 #include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -25,6 +26,11 @@ const char *glmark2_asset_name(size_t i);
 
 /* The CPUs Zephyr runs on (arch_num_cpus()). */
 unsigned int glmark2_num_cpus(void);
+
+/* Util::get_timestamp_us(), which every scene's clock reads: this value in
+ * us while it is 0 or more; the running clock while it is negative, as it is
+ * for every timed frame (main.cpp, FixedFrameLoop). */
+extern int64_t glmark2_scene_clock_us;
 
 #ifdef __cplusplus
 }

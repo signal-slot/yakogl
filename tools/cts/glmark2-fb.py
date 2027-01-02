@@ -24,7 +24,9 @@ times. The crc16 is of the RGB888, whichever form the line has.
 A lossy console can take a begin or an end line. A dump then ends where the
 next one begins, where the row numbers start again, or at one of the lines the
 image prints only between dumps (glmark2-picture:, -result:, -frame:, -steps:,
--counters:, -mem:, FPS:); one without its begin line is named by those lines.
+-counters:, -mem:, -fixed:, FPS:); one without its begin line is named by
+those lines, -fixed: apart: it is a later frame of its scene, and is not
+compared with a dump.
 Only a loss that takes all of them and leaves the row numbers still rising
 joins two dumps; the frame crc32 then differs.
 
@@ -86,7 +88,7 @@ BEGIN = re.compile(r"glmark2-fb: (.*) (\d+)x(\d+) begin\s*$")
 END = re.compile(r"glmark2-fb: end crc32 ([0-9a-f]{8})\s*$")
 ROW = re.compile(r"glmark2-fb: (\d+) ([0-9a-f]{4}) (\S+)\s*$")
 # the lines the image prints after or before a dump, never inside one
-BETWEEN = re.compile(r"glmark2-(?:picture|result|frame|steps|counters|mem): | FPS: \d+ FrameTime: ")
+BETWEEN = re.compile(r"glmark2-(?:picture|result|frame|steps|counters|mem|fixed): | FPS: \d+ FrameTime: ")
 NAMES = re.compile(r"glmark2-(?:picture|frame|steps|counters): (.*?): ")
 
 
@@ -635,6 +637,23 @@ def self_test():
         rc = run_all(log, pd)
     expect("--all lost dump", (rc, buf.getvalue().splitlines()[-1]),
            (1, "glmark2-fb: [b] y: picture line, no dump"))
+    # the fixed-time frames come after every scene's dump: they end an open dump,
+    # and neither name one nor stand for its picture
+    fixed = ["glmark2-fixed: [a] x: at 9750 ms: " + pics("[b] y", flat).split(": ", 2)[2],
+             "glmark2-fixed: [b] y: at 9750 ms: absent (the set-up failed)"]
+    whole = a + [pics("[a] x", rows)] + b + tail
+    got = []
+    for ls in (whole, whole + fixed):
+        put(ls)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            got.append((run_all(log, pd), buf.getvalue()))
+    expect("--all with fixed-time lines", got[1], got[0])
+    expect("--all with fixed-time lines exit", got[1][0], 0)
+    got, orphans = split("\n".join(b[1:-1] + fixed + b[-1:]))
+    expect("a fixed-time line ends a dump and does not name it",
+           ([(x["scene"], x["end"] is None, x["pics"]) for x in got], orphans),
+           ([(None, True, []), (None, False, [])], []))
     # a garbled row number is one bad line, not a new dump
     for number in ("1", "1112"):
         bad = list(a)
