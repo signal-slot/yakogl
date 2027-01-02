@@ -68,6 +68,12 @@ pub const fn rt_config_format(x: u32) -> u32 {
 /// RT 1..7's sRGB encode (`RT_CONFIG_SRGB`, state_3d.xml.h:151); RT0's is
 /// in PE_LOGIC_OP ([`GC_PE_LOGIC_OP_SRGB`]).
 pub const GC_RT_CONFIG_SRGB: u32 = 0x4000_0000;
+/// A supertiled RT 1..7 (`RT_CONFIG_SUPER_TILED`, state_3d.xml.h:149); RT0's
+/// is [`GC_PE_COLOR_FORMAT_SUPER_TILED`].
+pub const GC_RT_CONFIG_SUPER_TILED: u32 = 0x1000_0000;
+/// The same on a CACHE128B256BPERLINE core (`RT_CONFIG_SUPER_TILED_NEW`,
+/// state_3d.xml.h:147); RT0's is [`GC_PE_COLOR_FORMAT_SUPER_TILED_NEW`].
+pub const GC_RT_CONFIG_SUPER_TILED_NEW: u32 = 0x0400_0000;
 /// RT `rt`'s colour mask and overwrite hint.
 pub const fn pe_halti5_rt_colormask(rt: u32) -> u32 {
     0x00014920 + 4 * (rt - 1)
@@ -1273,7 +1279,8 @@ mod mesa_header {
     }
 
     /// Every tile-status, resolve-engine and sampler-TS constant of this
-    /// file against its `VIVS_` define in driver/src/vivante/hw/state_3d.xml.h.
+    /// file, and the supertiled bits of RT 1..7, against its define in
+    /// driver/src/vivante/hw/state_3d.xml.h.
     #[test]
     fn ts_rs_consts_match_state_3d() {
         let text = include_str!("../../driver/src/vivante/hw/state_3d.xml.h");
@@ -1294,6 +1301,8 @@ mod mesa_header {
         }
         use super::*;
         let consts: &[(&str, u32)] = &[
+            ("RT_CONFIG_SUPER_TILED", GC_RT_CONFIG_SUPER_TILED),
+            ("RT_CONFIG_SUPER_TILED_NEW", GC_RT_CONFIG_SUPER_TILED_NEW),
             ("VIVS_TS_MEM_CONFIG_DEPTH_FAST_CLEAR", GC_TS_MEM_CONFIG_DEPTH_FAST_CLEAR),
             ("VIVS_TS_MEM_CONFIG_COLOR_FAST_CLEAR", GC_TS_MEM_CONFIG_COLOR_FAST_CLEAR),
             ("VIVS_TS_MEM_CONFIG_DEPTH_16BPP", GC_TS_MEM_CONFIG_DEPTH_16BPP),

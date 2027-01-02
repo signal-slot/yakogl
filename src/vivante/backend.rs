@@ -901,7 +901,9 @@ fn owned_any(gl: &GlesDraw) -> bool {
 pub struct OwnedMrt {
     /// Attachment `i`'s owned level, rendered TILED in place: its address
     /// and the 16-padded row of the owned layout (`owned_stride`), with the
-    /// B,A plane's address for a 128-bit one.
+    /// B,A plane's address for a 128-bit one. Of a 4x draw in place
+    /// ([`ms_in_place`]): the image of its samples, SUPER_TILED, and the
+    /// padded row of those ([`ms_pitch`]).
     pub own: [super::pe_target::Bound; super::pe_target::MAX_TARGETS],
     pub n: usize,
     /// PE_LOGIC_OP SINGLE_BUFFER of the draw: 3 when a target has pixels of
@@ -914,10 +916,10 @@ pub struct OwnedMrt {
 /// target tiled in place.
 ///
 /// PE_LOGIC_OP SINGLE_BUFFER is one switch for every target of a draw and
-/// the 8-RT bank's RT_CONFIG has no tiled bit (Mesa's etnaviv gives every
-/// colour buffer of a framebuffer one layout, etnaviv_state.c
-/// `target_linear`), so the PE cannot write an owned level TILED and a
-/// linear partner LINEAR in one draw. Every target is an owned level,
+/// the 8-RT bank's RT_CONFIG has no bit that tells TILED from LINEAR (Mesa's
+/// etnaviv gives every colour buffer of a framebuffer one layout,
+/// etnaviv_state.c `target_linear`), so the PE cannot write an owned level
+/// TILED and a linear partner LINEAR in one draw. Every target is an owned level,
 /// rendered in place at its own address and 16-padded row (the
 /// single-target case's [`owned_stride`]).
 ///
@@ -934,6 +936,9 @@ pub struct OwnedMrt {
 /// One image on two attachments is drawn: its address goes into both
 /// targets. ES 3.0 calls such a framebuffer complete and leaves only the
 /// stored value undefined when the two outputs differ.
+///
+/// The targets of a 4x draw in place ([`ms_in_place`]) are answered here too,
+/// with the row of their samples; the SUPER_TILED bits are `emit_pe_state`'s.
 ///
 /// `None` (the draw is refused, [`owned_target_refusal`]) for a target in
 /// linear storage beside an owned one (an EGLImage's; the GL core answers
@@ -959,6 +964,7 @@ fn walk_owned_mrt(gl: &GlesDraw) -> Option<OwnedMrt> {
     if !hw.list().iter().any(|t| slot_owned(gl, t.slot)) {
         return None;
     }
+    let in_samples = ms_in_place(gl);
     let mut out = OwnedMrt { own: [Bound::ZERO; MAX_TARGETS], n: attachments, single: 2 };
     for (i, ht) in hw.list()[..attachments].iter().enumerate() {
         let (gpu, w, format) = if ht.slot == 0 {
@@ -986,6 +992,8 @@ fn walk_owned_mrt(gl: &GlesDraw) -> Option<OwnedMrt> {
         out.own[i] = if wide {
             let stride = super::layout::stride(Layout::Tiled, w, 8, true);
             Bound { gpu, plane1: gpu + owned_plane1_offset(gl, ht.slot)?, stride }
+        } else if in_samples {
+            Bound { gpu, plane1: 0, stride: ms_pitch(w, bpp) }
         } else {
             Bound { gpu, plane1: 0, stride: super::layout::stride(Layout::Tiled, w, bpp, true) }
         };
@@ -1281,9 +1289,10 @@ fn tiled_ez(d: &GcDraw) -> Option<EarlyZ> {
 /// is beside a TILED colour target in Mesa: an owned depth texture's or
 /// renderbuffer's image in place ([`owned_depth`]). With a row-linear depth
 /// surface, a state Mesa never has and no board has run with early depth,
-/// the draw stays at "never".
+/// the draw stays at "never". So does a 4x draw in place ([`ms_in_place`]),
+/// with several targets as with one.
 fn owned_mrt_ez(gl: &GlesDraw) -> bool {
-    g().depth_layout == Layout::SuperTiled && owned_mrt(gl).is_some()
+    g().depth_layout == Layout::SuperTiled && !ms_in_place(gl) && owned_mrt(gl).is_some()
 }
 
 /// The factor each side of this draw's owned depth/stencil image
@@ -1635,10 +1644,10 @@ fn ms_via_scratch(gl: &GlesDraw) -> bool {
     msaa_on() && gl.samples > 1 && ms_resolvable(gl)
 }
 
-/// "Drawn in place": is the one colour target of this draw a 4x image that
+/// "Drawn in place": is every colour target of this draw a 4x image that
 /// holds its own samples, so that the pixel engine draws straight into it?
-/// The framebuffer is a 4x one ([`fbo_draw`]), the target is owned
-/// ([`owned_target`]) and its size and format have a sample layout
+/// The framebuffer is a 4x one ([`fbo_draw`]), each target is owned
+/// ([`slot_owned`]) and its size and format have a sample layout
 /// ([`super::ms_colour::layout_of`]: one SUPER_TILED level of 2 x 2 texels a
 /// pixel, Mesa etnaviv's multisampled resource). The format test matters: a
 /// 4x RGBA16F renderbuffer is owned too, but as one TILED level of one
@@ -1647,17 +1656,20 @@ fn ms_via_scratch(gl: &GlesDraw) -> bool {
 /// Such a draw takes the 4x scratch's words (`emit_pe_state`: the
 /// super-tiled colour format, the samples' pitch, SINGLE_BUFFER by
 /// [`single_buffer`]'s 4x arm, the multisample state) with the target's own
-/// address, and nothing else of the scratch's: no slot in msaa_fbo.rs's
-/// store, no reload, no padded temporary and no resolve where the stream
-/// ends. The samples stay where they were drawn, for the next draw and for
-/// the resolve engine's averaging read (storage.rs).
+/// address, and nothing else of the scratch's. Targets 1 and up say the same
+/// in the 8-RT bank ([`owned_mrt`]), each with its own address and pitch; a
+/// draw buffer set to GL_NONE is no target ([`hw_target_list`]). There is no
+/// slot in msaa_fbo.rs's store, no reload, no padded temporary and no resolve
+/// where the stream ends. The samples stay where they were drawn, for the
+/// next draw and for the resolve engine's averaging read (storage.rs).
 ///
 /// The GL core gives no such target yet: it stores 4x colour of 32 bits as
 /// linear rows (gl/framebuffer.rs `rb_ms_colour_owned`), and a texture image
-/// has no samples. One target only: [`ms_in_place_refusal`] has the others.
-/// Host-tested only (tests/gc_ms_inplace_draw.rs).
+/// has no samples. [`ms_in_place_refusal`] has the lists of several targets
+/// that are not drawn. Host-tested only (tests/gc_ms_inplace_draw.rs,
+/// tests/gc_ms_inplace_mrt.rs).
 fn ms_in_place(gl: &GlesDraw) -> bool {
-    fbo_draw(gl) && hw_target_list(gl).n == 1 && ms_sample_image(gl, 0)
+    fbo_draw(gl) && ms_sample_image(gl, 0) && ms_in_place_refusal(gl).is_none()
 }
 
 /// Is GL slot `slot` of the draw an owned image whose size and format have a
@@ -1668,14 +1680,34 @@ fn ms_sample_image(gl: &GlesDraw, slot: u8) -> bool {
     slot_owned(gl, slot) && super::ms_colour::layout_of(w, h, attachment_format(gl, slot)).is_some()
 }
 
-/// Why a draw into 4x images that hold their own samples is refused, or
-/// `None`: only one such target is drawn ([`ms_in_place`]). With two or
-/// more colour targets the draw would fall to the single-sampled TILED
+/// Why a draw of several colour targets with 4x images that hold their own
+/// samples among them is refused, or `None`. Several are drawn in place
+/// ([`ms_in_place`]) when every target is such an image, all of one size and
+/// each another image. Any other list would fall to the single-sampled TILED
 /// words ([`owned_mrt`]) and write one sample a pixel over the samples.
 fn ms_in_place_refusal(gl: &GlesDraw) -> Option<&'static str> {
+    if !fbo_draw(gl) || one_target(gl) {
+        return None;
+    }
     let hw = hw_target_list(gl);
-    (fbo_draw(gl) && hw.n > 1 && hw.list().iter().any(|t| ms_sample_image(gl, t.slot)))
-        .then_some("two or more colour targets of a 4x framebuffer that hold their own samples (one is drawn in place)")
+    let list = hw.list();
+    if list.len() < 2 || !list.iter().any(|t| ms_sample_image(gl, t.slot)) {
+        return None;
+    }
+    let image = |slot: u8| match usize::from(slot) {
+        0 => (gl.target_gpu, gl.target_w, gl.target_h),
+        s => (gl.targets[s].gpu, gl.targets[s].w, gl.targets[s].h),
+    };
+    let (_, w, h) = image(0);
+    if !list.iter().all(|t| ms_sample_image(gl, t.slot)) {
+        Some("a 4x colour target that holds its own samples beside one that does not")
+    } else if list.iter().any(|t| (image(t.slot).1, image(t.slot).2) != (w, h)) {
+        Some("4x colour targets that hold their own samples and differ in size")
+    } else if list.iter().enumerate().any(|(i, t)| list[..i].iter().any(|o| image(o.slot).0 == image(t.slot).0)) {
+        Some("one 4x colour image that holds its own samples on two draw buffers")
+    } else {
+        None
+    }
 }
 
 /// Is the colour surface the pixel engine draws the super-tiled image of a
@@ -2956,11 +2988,13 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
      * etnaviv_emit.c, etnaviv_blend.c:150-200). ES 3.0 has one colour mask
      * and one blend state for every draw buffer, so each target takes RT0's,
      * the blend factors read with the target's own alpha (`blend_word`).
-     * No SUPER_TILED bit: a draw's targets are either all in linear
-     * storage, and linear like RT0 then is, or all owned levels, each TILED
-     * in place under the draw's one SINGLE_BUFFER value ([`owned_mrt`]);
-     * the stride is the level's row as it is, as Mesa gives RT_CONFIG
-     * `level->stride` (etnaviv_state.c:329-330).
+     * A draw's targets are either all in linear storage, and linear like RT0
+     * then is, or all owned levels, each TILED in place under the draw's one
+     * SINGLE_BUFFER value ([`owned_mrt`]), or all 4x images that hold their
+     * own samples ([`ms_in_place`]). Only the last have the SUPER_TILED bits,
+     * both of them as RT0's format word has (etnaviv_state.c:332, :336); no
+     * board has run these yet. The stride is the level's row as it is, as
+     * Mesa gives RT_CONFIG `level->stride` (etnaviv_state.c:330).
      * RT_COUNT (PS_CONTROL, shader.rs) is what enables them; nothing is
      * written for a single-target draw. A slot with no target (`gpu` 0) is
      * skipped and the slots after it move down ([`hw_target_list`]); the
@@ -2970,6 +3004,9 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
      * ([`hw_target_bound`]). A clear of a 128-bit attachment is two passes,
      * one a plane ([`emit_clear`], `GcDraw::clear_planes`). */
     let hw = hw_target_list(gl);
+    /* never the scratch, which stands in for RT0 alone */
+    let bank_ms = ms_in_place(gl);
+    let super_tiled = if bank_ms { GC_RT_CONFIG_SUPER_TILED | GC_RT_CONFIG_SUPER_TILED_NEW } else { 0 };
     for (rt, &ht) in hw.list().iter().enumerate().skip(1) {
         let slot = ht.slot as usize;
         let format = attachment_format(gl, ht.slot);
@@ -2985,16 +3022,17 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
         let rt_blend = rt_word != 0 && rt_word & !GC_PE_ALPHA_BLEND_SEPARATE_ALPHA != REPLACE;
         c.state(pe_rt_addr_8_pipe(rt as u32, 0), gpu as u32);
         let srgb = if gles_surf_is_srgb(format) { GC_RT_CONFIG_SRGB } else { 0 };
-        c.state(pe_rt_config_8(rt as u32), rt_config_stride(rt_pitch) | rt_config_format(fmt) | srgb);
-        /* these targets keep 8 alpha bits (GlesDraw::target_alpha_bits) and
-         * are drawn in place, never through the multisample scratch, which
-         * stands in for RT0 alone: msaa false, as before */
+        c.state(pe_rt_config_8(rt as u32), rt_config_stride(rt_pitch) | rt_config_format(fmt) | super_tiled | srgb);
+        /* these targets keep 8 alpha bits (GlesDraw::target_alpha_bits). A
+         * multisampled one takes no OVERWRITE, as RT0 takes none; Mesa asks
+         * for RT0's samples only and leaves the bit on for these
+         * (etnaviv_blend.c:171-173) */
         let rt_color = pe_overwrite::pe_color(
             pass_mask(ht, hw_target_mask(gl, ht, rt_mask(slot))),
             rt_blend,
             8,
             PeTarget::Fbo,
-            false,
+            bank_ms,
         );
         c.state(
             pe_halti5_rt_colormask(rt as u32),
@@ -3352,7 +3390,9 @@ fn raster_key(k: &mut dedup::Key, d: &GcDraw) -> bool {
 }
 
 /// `emit_pe_state`'s inputs. None for a draw of several owned targets
-/// ([`owned_mrt`]), whose bank words the key does not hold.
+/// ([`owned_mrt`], a 4x one in place among them), whose bank words the key
+/// does not hold: such a draw writes the group again, so no target's mode or
+/// address is ever taken from the draw before.
 fn pe_key(k: &mut dedup::Key, d: &GcDraw, depth_stride: u32, depth_addr: u32) -> bool {
     let gl = d.gl;
     if owned_mrt(gl).is_some() {
