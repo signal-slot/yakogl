@@ -3271,17 +3271,116 @@ fn image_of_renderbuffer(name: GLuint) -> Option<EglImage> {
     Some(img)
 }
 
+/// What an eglCreateImage attribute list asks for.
+#[derive(Clone, Copy)]
+struct ImageAttribs {
+    /// EGL_GL_TEXTURE_LEVEL; 0, its default, when the list has none.
+    level: i64,
+    /// EGL_GL_TEXTURE_ZOFFSET, an attribute of 3D texture sources alone.
+    zoffset: bool,
+    /// A name that is not in EGL 1.5 table 3.11.
+    unknown: bool,
+}
+
+impl ImageAttribs {
+    /// The error the list is for a 2D or cube-map texture source (EGL 1.5
+    /// section 3.9: an attribute that is not in the table is
+    /// EGL_BAD_PARAMETER, one that is not valid for the target
+    /// EGL_BAD_MATCH). A renderbuffer's list is ignored (same section), and
+    /// a native pixmap's but for EGL_IMAGE_PRESERVED (EGL_KHR_image_pixmap),
+    /// so neither asks.
+    fn texture_error(self) -> Option<EGLint> {
+        if self.unknown {
+            Some(EGL_BAD_PARAMETER)
+        } else {
+            self.zoffset.then_some(EGL_BAD_MATCH)
+        }
+    }
+}
+
+/// Read the whole attribute list of either entry point, up to EGL_NONE;
+/// `wide` widens its element, EGLAttrib or EGLint. The list is a map: a name
+/// given twice takes its later value ([`attrib_of`]). EGL_IMAGE_PRESERVED
+/// is accepted whatever its value: an image here shares or copies its
+/// source's texels and never leaves them undefined.
+///
+/// # Safety
+/// `list` is null or an EGL_NONE-terminated attribute list.
+unsafe fn image_attribs<T: Copy>(list: *const T, wide: fn(T) -> i64) -> ImageAttribs {
+    let mut attribs = ImageAttribs { level: 0, zoffset: false, unknown: false };
+    if list.is_null() {
+        return attribs;
+    }
+    let mut a = list;
+    loop {
+        /* the application's array: read without assuming alignment */
+        let name = wide(a.read_unaligned());
+        if name == i64::from(EGL_NONE) {
+            return attribs;
+        }
+        let value = wide(a.add(1).read_unaligned());
+        match i32::try_from(name) {
+            Ok(EGL_GL_TEXTURE_LEVEL) => attribs.level = value,
+            Ok(EGL_GL_TEXTURE_ZOFFSET) => attribs.zoffset = true,
+            Ok(EGL_IMAGE_PRESERVED) => {}
+            _ => attribs.unknown = true,
+        }
+        a = a.add(2);
+    }
+}
+
+/// The error level `level` of the 2D or cube-map texture `name` is as an
+/// image source (EGL 1.5 section 3.9), `None` when it is none. Asked before
+/// [`image_of_texture`], which changes the texture's storage; a `name` that
+/// is no texture of the kind is left for it to refuse.
+///
+/// A level the texture has no image of is not one of its mipmap levels
+/// (EGL_BAD_MATCH; level 0 without one is an incomplete texture,
+/// EGL_BAD_PARAMETER). Only level 0 is made here, so every other level the
+/// texture has is refused with EGL_BAD_PARAMETER, complete or not. Level 0
+/// is a source when every face of a cube map has it and the texture either
+/// has no other level or is complete: levels 0 to its highest, of the
+/// chain's sizes and one format, on every face. The sampler's filters,
+/// GL_TEXTURE_BASE_LEVEL and GL_TEXTURE_MAX_LEVEL do not enter into it.
+fn texture_level_error(name: GLuint, face: Option<u32>, level: i64) -> Option<EGLint> {
+    let c = context::current()?;
+    let t = c.texture(super::names::slot_of(c, super::names::Kind::Texture, name)?)?;
+    let want = if face.is_some() { GL_TEXTURE_CUBE_MAP } else { GL_TEXTURE_2D };
+    if t.target != want {
+        return None;
+    }
+    let defined = t.level_defined;
+    if !(0..16).contains(&level) || defined & (1u16 << level) == 0 {
+        return Some(if level == 0 { EGL_BAD_PARAMETER } else { EGL_BAD_MATCH });
+    }
+    if level != 0 || (face.is_some() && t.faces_set != 0x3f) {
+        return Some(EGL_BAD_PARAMETER);
+    }
+    if defined == 1 {
+        return None; /* level 0 alone: complete or not, a source */
+    }
+    let top = 15 - defined.leading_zeros() as usize;
+    let chain = u16::MAX >> (15 - top);
+    let complete = defined == chain
+        && t.level_bad & chain == 0
+        && (face.is_none() || t.level_faces.iter().take(top + 1).skip(1).all(|&f| f == 0x3f));
+    (!complete).then_some(EGL_BAD_PARAMETER)
+}
+
+/// # Safety
+/// `buffer` names an object of `target`'s kind; `attrib_list` is null or
+/// EGL_NONE-terminated.
 #[no_mangle]
 pub unsafe extern "C" fn eglCreateImage(
     dpy: EGLDisplay,
     ctx: EGLContext,
     target: EGLenum,
     buffer: EGLClientBuffer,
-    _attrib_list: *const EGLAttrib, /* EGL_GL_TEXTURE_LEVEL 0 and EGL_IMAGE_PRESERVED are the behaviour */
+    attrib_list: *const EGLAttrib,
 ) -> EGLImage {
     egl_entry!();
     // SAFETY: the caller's contract, passed on.
-    unsafe { create_image(dpy, ctx, target, buffer) }
+    unsafe { create_image(dpy, ctx, target, buffer, image_attribs(attrib_list, |v| v as i64)) }
 }
 
 /// eglCreateImage, under the lock its callers hold (eglCreateImageKHR is the
@@ -3289,7 +3388,13 @@ pub unsafe extern "C" fn eglCreateImage(
 ///
 /// # Safety
 /// `buffer` names an object of `target`'s kind.
-unsafe fn create_image(dpy: EGLDisplay, ctx: EGLContext, target: EGLenum, buffer: EGLClientBuffer) -> EGLImage {
+unsafe fn create_image(
+    dpy: EGLDisplay,
+    ctx: EGLContext,
+    target: EGLenum,
+    buffer: EGLClientBuffer,
+    attribs: ImageAttribs,
+) -> EGLImage {
     gl_trace!(eglCreateImage);
     let e = state();
     e.error = EGL_SUCCESS;
@@ -3310,6 +3415,12 @@ unsafe fn create_image(dpy: EGLDisplay, ctx: EGLContext, target: EGLenum, buffer
             e.error = EGL_BAD_CONTEXT;
             return NO_IMAGE;
         }
+        if target != EGL_GL_RENDERBUFFER as EGLenum {
+            if let Some(err) = attribs.texture_error() {
+                e.error = err;
+                return NO_IMAGE;
+            }
+        }
         /* The image gives the storage users this library cannot follow by
          * the texture's name (a sibling texture is another name). A frame
          * into it that a context switch left parked is submitted now; from
@@ -3326,16 +3437,23 @@ unsafe fn create_image(dpy: EGLDisplay, ctx: EGLContext, target: EGLenum, buffer
             /* a buffer handle that does not fit a GLuint names no object */
             let name = GLuint::try_from(buffer as usize).unwrap_or(0);
             if target == EGL_GL_RENDERBUFFER as EGLenum {
-                image_of_renderbuffer(name)
+                image_of_renderbuffer(name).ok_or(EGL_BAD_PARAMETER)
             } else {
-                image_of_texture(name, cube_face(target))
+                let face = cube_face(target);
+                match texture_level_error(name, face, attribs.level) {
+                    Some(err) => Err(err),
+                    None => image_of_texture(name, face).ok_or(EGL_BAD_PARAMETER),
+                }
             }
         };
         // SAFETY: as above.
         unsafe { context::gl_context_set_current(saved) };
-        let Some(mut img) = taken else {
-            e.error = EGL_BAD_PARAMETER;
-            return NO_IMAGE;
+        let mut img = match taken {
+            Ok(img) => img,
+            Err(err) => {
+                e.error = err;
+                return NO_IMAGE;
+            }
         };
         if img.refs == 0 {
             /* the object already used an image's storage: this image is
@@ -3486,26 +3604,26 @@ pub unsafe extern "C" fn eglDestroyImage(dpy: EGLDisplay, image: EGLImage) -> EG
 /* ---- EGL_KHR_image_base ---------------------------------------------------- */
 
 /// eglCreateImageKHR: eglCreateImage with the extension's EGLint attribute
-/// list in place of EGL 1.5's EGLAttrib one. Both lists say the same thing
-/// here (EGL_GL_TEXTURE_LEVEL 0 and EGL_IMAGE_PRESERVED are the behaviour),
-/// and the KHR target tokens are the core ones, so the core call serves.
+/// list in place of EGL 1.5's EGLAttrib one. Both are read into the same
+/// [`ImageAttribs`], and the KHR target tokens are the core ones, so the core
+/// call serves.
 /// EGL_KHR_image_base is advertised, so eglGetProcAddress has to answer for
 /// its two entry points -- dEQP asks for every function of every extension
 /// named in EGL_EXTENSIONS.
 ///
 /// # Safety
-/// As eglCreateImage: `buffer` names an object of `target`'s kind.
+/// As eglCreateImage.
 #[no_mangle]
 pub unsafe extern "C" fn eglCreateImageKHR(
     dpy: EGLDisplay,
     ctx: EGLContext,
     target: EGLenum,
     buffer: EGLClientBuffer,
-    _attrib_list: *const EGLint,
+    attrib_list: *const EGLint,
 ) -> EGLImage {
     egl_entry!();
-    // SAFETY: the caller's contract, passed on; the list is not read.
-    unsafe { create_image(dpy, ctx, target, buffer) }
+    // SAFETY: the caller's contract, passed on.
+    unsafe { create_image(dpy, ctx, target, buffer, image_attribs(attrib_list, i64::from)) }
 }
 
 /// eglDestroyImageKHR: eglDestroyImage under the extension's name.
