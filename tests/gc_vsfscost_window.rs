@@ -20,7 +20,12 @@
 //! programs are about as long as terrain's. `--nocapture` prints the sizes.
 //! So does the third arm's vertex program, which reads two textures and is
 //! drawn without indices, with the textured fragment shader.
-//! That profile's row runs this test alone: the knob of the other one is the
+//! With that profile the case itself also runs, its C file built with `cc` over
+//! the real library: with CONFIG_GL_TEST_MP2_VSFS_RING every padding draw and
+//! every large draw has the vertices and the `VS_OUTPUT_COUNT` the case says,
+//! and each printed sum is that of the draws in the command stream; without the
+//! option it draws and prints nothing of the sweeps.
+//! That profile's row runs these tests alone: the knob of the other one is the
 //! GC7000UL's, and the case stops the DK's build with `VSFSCOST_NXP_WINDOW`.
 //!
 //! How it runs: the real GL core and the real Vivante back end over a
@@ -516,4 +521,353 @@ fn the_arms_of_terrains_shape_compile_and_draw() {
     }
     let faults = with_platform(|p| core::mem::take(&mut p.faults));
     assert!(faults.is_empty(), "the back end broke the OSAL contract: {faults:?}");
+}
+
+/* ---- the case itself, run on the host ---------------------------------------------- */
+
+/// The case's C file built for the DK and run over the library: its own count
+/// of vertices x vertex outputs against the command stream's.
+#[cfg(feature = "vivante-st")]
+mod ring {
+    use super::*;
+    use core::ffi::{c_int, CStr};
+    use std::fmt::Write;
+    use std::path::PathBuf;
+    use std::process::Command;
+    use yakogl::vivante::regs::*;
+
+    extern "C" {
+        fn dlopen(path: *const c_char, flags: c_int) -> *mut c_void;
+        fn dlsym(h: *mut c_void, name: *const c_char) -> *mut c_void;
+        fn dlerror() -> *const c_char;
+    }
+
+    /// The GL calls of the case, by name and address. One missing here stops
+    /// dlopen, which names it.
+    macro_rules! gl_calls {
+        ($($module:ident :: { $($name:ident),* $(,)? }),* $(,)?) => {
+            [$($((stringify!($name), yakogl::gl::$module::$name as *const c_void)),*),*]
+        };
+    }
+
+    fn calls() -> Vec<(&'static str, *const c_void)> {
+        gl_calls! {
+            buffer::{glBindBuffer, glBufferData, glBufferSubData, glDeleteBuffers, glGenBuffers},
+            draw::{glDrawArrays, glDrawElements},
+            framebuffer::{
+                glBindFramebuffer, glBindRenderbuffer, glCheckFramebufferStatus, glDeleteFramebuffers,
+                glDeleteRenderbuffers, glFramebufferRenderbuffer, glFramebufferTexture2D, glGenFramebuffers,
+                glGenRenderbuffers, glRenderbufferStorage,
+            },
+            program::{
+                glAttachShader, glCreateProgram, glDeleteProgram, glGetAttribLocation, glGetProgramiv,
+                glGetUniformBlockIndex, glGetUniformLocation, glLinkProgram, glUniform1f, glUniform1i, glUniform4f,
+                glUniformBlockBinding, glUniformMatrix4fv, glUseProgram,
+            },
+            shader::{glCompileShader, glCreateShader, glDeleteShader, glGetShaderiv, glShaderSource},
+            es3::{glBindBufferBase},
+            state::{glClear, glClearColor, glDisable, glEnable, glFinish, glGetError, glViewport},
+            texture::{
+                glActiveTexture, glBindTexture, glDeleteTextures, glGenTextures, glTexImage2D, glTexParameteri,
+            },
+            vertex::{
+                glDisableVertexAttribArray, glEnableVertexAttribArray, glVertexAttribIPointer, glVertexAttribPointer,
+            },
+        }
+        .to_vec()
+    }
+
+    /// What gl_test.c and Zephyr give the case: its helpers, a clock that
+    /// stands still at `h_now` and counters that step by one value a reading.
+    const PRELUDE: &str = r#"
+#define GL_TEST_VIVANTE 1
+#define __ZEPHYR__ 1
+#define CONFIG_YAKOGL_STM32MP2 1
+#define CONFIG_YAKOGL_STM32MP2_LIFETIME_S 100
+#define CONFIG_GL_TEST_MP2_VSFS_TERRAIN 1
+#include <stdarg.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <gc_render.h>
+#include <GLES3/gl3.h>
+#include "gles_shaderc.h"
+#undef BUILD_ASSERT
+#define BUILD_ASSERT(c) _Static_assert(c, #c)
+void (*h_log)(const char *);
+uint32_t h_now;
+const struct shc_backend **h_shaderc;
+#define g_shaderc (*h_shaderc)
+__attribute__((format(printf, 1, 2))) static void h_print(const char *f, ...)
+{
+	char line[512];
+	va_list ap;
+
+	va_start(ap, f);
+	vsnprintf(line, sizeof(line), f, ap);
+	va_end(ap);
+	h_log(line);
+}
+#define pr_info h_print
+#define pr_err h_print
+static uint32_t now_ms(void) { return h_now; }
+static void h_perf(struct gc_render_perf *p)
+{
+	static uint32_t n;
+
+	memset(p, 0, sizeof(*p));
+	n++;
+	p->gpu_busy_ns = n * 1000000ull;
+	p->hi_read_bytes8 = n;
+}
+#define gc_render_perf(p) h_perf(p)
+#define gc_render_perf_select(a, b) ((void)(a), (void)(b))
+"#;
+
+    const HELPERS: &str = r#"
+static void free_all_objects(void) {}
+static bool check_gl_error(const char *where)
+{
+	const GLenum e = glGetError();
+
+	if (e)
+		pr_err("GL error 0x%x after %s\n", e, where);
+	return !e;
+}
+static GLuint compile(GLenum type, const char *src)
+{
+	const GLuint s = glCreateShader(type);
+	GLint ok = 0;
+
+	glShaderSource(s, 1, &src, NULL);
+	glCompileShader(s);
+	glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+	if (!ok)
+		pr_err("did not compile: %s\n", src);
+	return ok ? s : 0;
+}
+static GLuint link_program(const char *vs, const char *fs)
+{
+	const GLuint p = glCreateProgram(), v = compile(GL_VERTEX_SHADER, vs), f = compile(GL_FRAGMENT_SHADER, fs);
+	GLint ok = 0;
+
+	glAttachShader(p, v);
+	glAttachShader(p, f);
+	glLinkProgram(p);
+	glGetProgramiv(p, GL_LINK_STATUS, &ok);
+	return v && f && ok ? p : 0;
+}
+#include "driver/tools/pvrlab/gl_test_vsfscost.inc"
+int h_case(void) { return case_vsfscost(); }
+"#;
+
+    static LOG: Mutex<String> = Mutex::new(String::new());
+
+    unsafe extern "C" fn log_line(s: *const c_char) {
+        // SAFETY: the C side passes its own NUL-terminated buffer.
+        let s = unsafe { CStr::from_ptr(s) };
+        LOG.lock().unwrap().push_str(&s.to_string_lossy());
+    }
+
+    /// Build the case with or without the sweeps, run it at the uptime `now`
+    /// (ms) and return its rc, its text and its submits.
+    fn run_case(name: &str, sweeps: bool, now: u32) -> (i32, String, Vec<Vec<u32>>) {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("gc_vsfscost_{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("the scratch directory");
+        let (c, so) = (dir.join("case.c"), dir.join("case.so"));
+        let calls = calls();
+        let mut text = String::new();
+        if sweeps {
+            text.push_str("#define CONFIG_GL_TEST_MP2_VSFS_RING 1\n");
+        }
+        text.push_str(PRELUDE);
+        for (f, _) in &calls {
+            writeln!(text, "__typeof__({f}) *h_{f};\n#define {f} h_{f}").unwrap();
+        }
+        text.push_str(HELPERS);
+        std::fs::write(&c, text).expect("the C file");
+        let st = Command::new("cc")
+            .current_dir(&root)
+            .env("TMPDIR", &dir)
+            .args(["-std=gnu11", "-O1", "-shared", "-fPIC", "-Wall", "-Wextra", "-Werror", "-Wl,-z,defs"])
+            .args(["-I.", "-Iinclude", "-Idriver/src/vivante/host/shim", "-Idriver/src/vivante"])
+            .arg(&c)
+            .arg("-o")
+            .arg(&so)
+            .status()
+            .expect("cc runs");
+        assert!(st.success(), "the case builds");
+
+        let path = CString::new(so.to_str().expect("a utf-8 path")).unwrap();
+        // SAFETY: a library this test just built, its pointers set before its
+        // one entry point runs, with the types its text declares.
+        let (rc, kicks) = unsafe {
+            let h = dlopen(path.as_ptr(), 2);
+            assert!(!h.is_null(), "{}", CStr::from_ptr(dlerror()).to_string_lossy());
+            let sym = |n: &str| {
+                let p = dlsym(h, CString::new(n).unwrap().as_ptr());
+                assert!(!p.is_null(), "{n}");
+                p
+            };
+            for (f, at) in &calls {
+                *(sym(&format!("h_{f}")) as *mut *const c_void) = *at;
+            }
+            *(sym("h_log") as *mut *const c_void) = log_line as *const c_void;
+            *(sym("h_now") as *mut u32) = now;
+            *(sym("h_shaderc") as *mut *mut c_void) =
+                core::ptr::addr_of_mut!(yakogl::shaderc::g_shaderc) as *mut c_void;
+            let case: unsafe extern "C" fn() -> c_int = core::mem::transmute(sym("h_case"));
+
+            osal_set_ops(&OSAL);
+            yakogl::backend::g_backend = &yakogl_backend_vivante;
+            yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
+            assert_eq!(gc_init(), 0, "gc_init");
+            let ctx = yakogl::gl::context::gl_context_create(64, 64);
+            assert!(!ctx.is_null(), "context pool exhausted");
+            let refused = yakogl::vivante::backend::gc_refused_draws();
+            glFinish();
+            LOG.lock().unwrap().clear();
+            with_platform(|p| p.kicks.clear());
+            let rc = case();
+            let kicks = with_platform(|p| core::mem::take(&mut p.kicks));
+            assert_eq!(yakogl::vivante::backend::gc_refused_draws(), refused, "no draw refused");
+            yakogl::gl::context::gl_context_destroy(ctx);
+            gc_shutdown();
+            (rc, kicks)
+        };
+        let _ = std::fs::remove_dir_all(&dir);
+        let faults = with_platform(|p| core::mem::take(&mut p.faults));
+        assert!(faults.is_empty(), "the back end broke the OSAL contract: {faults:?}");
+        let text = core::mem::take(&mut *LOG.lock().unwrap());
+        (rc, text, kicks)
+    }
+
+    /// A draw of a stream: its primitive, its vertices and VS_OUTPUT_COUNT.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    struct Draw {
+        prim: u32,
+        vertices: u32,
+        outputs: u32,
+    }
+
+    /// The draws of each submit. VS_OUTPUT_COUNT is written when it changes,
+    /// so its value is carried along.
+    fn draws(kicks: &[Vec<u32>]) -> Vec<Vec<Draw>> {
+        let mut outputs = 0;
+        kicks
+            .iter()
+            .map(|words| {
+                let (mut out, mut i) = (Vec::new(), 0usize);
+                while i < words.len() {
+                    let w = words[i];
+                    match w & 0xf800_0000 {
+                        GC_OP_LOAD_STATE => {
+                            let count = ((w >> 16) & 0x3ff) as usize;
+                            for k in 0..count {
+                                if (w & 0xffff) * 4 + 4 * k as u32 == GC_VS_OUTPUT_COUNT {
+                                    outputs = words[i + 1 + k];
+                                }
+                            }
+                            i += (1 + count).next_multiple_of(2);
+                        }
+                        GC_OP_DRAW_INSTANCED => {
+                            let prim = (w >> 16) & 0xf;
+                            out.push(Draw { prim, vertices: words[i + 1] & 0x00ff_ffff, outputs });
+                            i += 4;
+                        }
+                        _ => i += 2,
+                    }
+                }
+                out
+            })
+            .collect()
+    }
+
+    /// The number after `key` in a line.
+    fn field(line: &str, key: &str) -> u32 {
+        let rest = line.split(key).nth(1).unwrap_or_else(|| panic!("no {key:?} in {line:?}"));
+        let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+        digits.parse().unwrap_or_else(|_| panic!("no number after {key:?} in {line:?}"))
+    }
+
+    const LIST: u32 = 256 * 256 * 6;
+
+    #[test]
+    fn the_sweeps_print_the_sums_of_the_command_stream() {
+        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let (rc, text, kicks) = run_case("ring", true, 0);
+        assert_eq!(rc, 0, "{text}");
+        for l in text.lines().filter(|l| l.contains("vsfscost ring") && l.contains("size")) {
+            println!("{l}");
+        }
+        /* the sweeps end where the arms, indexed draws first, begin; no kick
+         * holds two draws, and a kick without one (a clear) is left out */
+        let drawn: Vec<Draw> = draws(&kicks)
+            .into_iter()
+            .filter(|k| !k.is_empty())
+            .map(|k| {
+                assert_eq!(k.len(), 1, "one draw a submit: {k:?}");
+                k[0]
+            })
+            .collect();
+        let lines: Vec<&str> = text.lines().filter(|l| l.contains("vsfscost ring") && l.contains(": sum ")).collect();
+        let mut seen = drawn.iter();
+        let mut sum = 0u32;
+        let mut take = |want: Draw, what: &str| {
+            let got = *seen.next().expect(what);
+            assert_eq!(got, want, "{what}");
+            let before = sum;
+            sum += got.vertices * got.outputs;
+            before
+        };
+        let sweeps = [("terrainvtf", 6, 1), ("terrainvtf", 6, 32), ("terrainvtf", 2, 1), ("terrainvtf", 4, 1)]
+            .into_iter()
+            .chain([("terrainvtf", 8, 1), ("T", 6, 1)]);
+        let mut line = lines.iter();
+        for (vs, outputs, pad) in sweeps {
+            let large = Draw { prim: GC_PRIM_TRIANGLES, vertices: LIST, outputs };
+            let points = Draw { prim: GC_PRIM_POINTS, vertices: pad, outputs: 1 };
+            take(large, "the warm-up");
+            for pass in 0..2 {
+                let mut at = Vec::new();
+                for n in 0..32 {
+                    let l = line.next().expect("a line a draw");
+                    let head = format!("gl_test: vsfscost ring {vs} o{outputs} pad{pad}: pass {pass} draw {n}: sum ");
+                    assert!(l.starts_with(&head), "{l:?}, not {head:?}");
+                    take(points, "the padding draw");
+                    let before = take(large, "the large draw");
+                    assert_eq!(field(l, ": sum "), before % 32, "{l:?}");
+                    at.push(before % 32);
+                }
+                at.sort_unstable();
+                at.dedup();
+                assert_eq!(at.len(), if pad == 1 { 32 } else { 1 }, "{vs} o{outputs} pad{pad}: positions");
+            }
+        }
+        assert!(line.next().is_none(), "no more lines");
+        /* then the arms: a warm-up and 16 draws each */
+        assert_eq!(seen.len(), 3 * 17, "the three arms follow");
+    }
+
+    #[test]
+    fn a_pass_the_lifetime_may_cut_is_not_started() {
+        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let (rc, text, _) = run_case("late", true, 76_000);
+        assert_eq!(rc, -1, "an unfinished measurement fails");
+        assert!(text.contains("pass 0 not started, the board's lifetime (100 s) is near"), "{text}");
+        assert!(!text.contains(": sum "), "{text}");
+    }
+
+    #[test]
+    fn without_the_option_there_is_no_sweep() {
+        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let (rc, text, kicks) = run_case("plain", false, 0);
+        assert_eq!(rc, 0, "{text}");
+        assert!(!text.contains("vsfscost ring"), "{text}");
+        let drawn: Vec<Draw> = draws(&kicks).concat();
+        assert_eq!(drawn.len(), 3 * 17);
+        assert!(drawn.iter().all(|d| d.prim == GC_PRIM_TRIANGLES && d.outputs == 6), "{drawn:?}");
+    }
 }

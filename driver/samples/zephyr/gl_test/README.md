@@ -255,6 +255,20 @@ Kconfig (`Kconfig`, the STM32MP257F-DK menu):
   row; `gl_test: vsfscost ... draw <n>: busy <us> us, rd <bytes> B` gives every
   draw, in order, before the arm's usual line
   (`driver/tools/pvrlab/gl_test_vsfscost.inc`).
+- `GL_TEST_MP2_VSFS_RING` (off by default; needs `GL_TEST_MP2_VSFS_TERRAIN`):
+  before those arms, case 262 draws `terrainvtf`'s list at 32 successive
+  positions of the running count of vertex outputs (the sum over all draws of
+  vertices x vertex outputs, modulo 32), moved by a small draw of points with
+  one output before each large draw. Six sweeps of two passes: 6 outputs, 6
+  with 32 points each time (the control: the sum does not move), 2, 4 and 8
+  outputs, and a short vertex program with 6. Every draw prints
+  `gl_test: vsfscost ring <vs> o<outputs> pad<points>: pass <p> draw <n>: sum
+  <s>, busy <us> us, rd <bytes> B`; `<s>` counts from the first sweep's first
+  draw, so what was drawn before shifts it by one constant a boot. Run it
+  alone (`GL_TEST_MP2_CASE=262`): about a minute, 0.4 s more for each slow
+  draw. A pass that may not end before `CONFIG_YAKOGL_STM32MP2_LIFETIME_S` is
+  not started, and the case fails; for a run with many slow draws raise it,
+  with the runner's `RUN_BOUND`.
 - `GL_TEST_GC_TS_PROBE` (off by default; in the "gl_test on a Vivante" menu;
   needs `YAKOGL_TEST_KNOBS`): builds case 246 `tsprobe`, the tile-status
   probe (`docs/notes/gc-ts-probe.md`). Run it with `GL_TEST_MP2_CASE=246`.

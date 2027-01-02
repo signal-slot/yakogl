@@ -356,6 +356,22 @@ config GL_TEST_MP2_VSFS_TERRAIN
 	  no "terrainvtf". Run it with GL_TEST_MP2_CASE=262 or in
 	  GL_TEST_MP2_CASES. Read only by case 262. Off by default.
 
+config GL_TEST_MP2_VSFS_RING
+	bool "Case 262 (vsfscost): draw at each position of the vertex-output count (a measurement)"
+	depends on GL_TEST_MP2_VSFS_TERRAIN
+	help
+	  Before its three arms, case 262 then draws "terrainvtf"'s list at 32
+	  successive positions of a running count: the sum, over all draws,
+	  of vertices x vertex outputs, modulo 32. A small draw of points with
+	  one vertex output moves the sum before each large draw. Six sweeps,
+	  each over the 32 positions twice: the arm's own program, a control
+	  whose sum does not move, the program with 2, 4 and 8 outputs, and a
+	  short one. Every draw prints the sum, its busy time and the bytes
+	  read (driver/tools/pvrlab/gl_test_vsfscost.inc). About a minute
+	  longer than without it; it stops, and the case fails, when a pass
+	  may not end before YAKOGL_STM32MP2_LIFETIME_S. Raise that (and the
+	  runner's RUN_BOUND) for a run with many slow draws. Off by default.
+
 config GL_TEST_MP2_TS_PROBE_ARM
 	int "Case 246 (tsprobe): the arm this image runs"
 	depends on GL_TEST_GC_TS_PROBE
