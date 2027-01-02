@@ -2,12 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Host tests of the module clock-gating workaround `hw::init_with` applies
 //! on model 0x7000 revisions 0x6202 and 0x6203 as Linux's etnaviv does
-//! (`etnaviv_gpu.c`, v6.12 :645-655), and not on 0x6204; of the two
-//! default-off gating diagnostics for 0x6203 (`hw::HwOptions::rev6203_gating`,
-//! issue #36745) and the one for 0x6204 (`hw::HwOptions::rev6204_gpipe_cg_off`,
-//! the same hang on the i.MX8MP); of galcore's whole register init for 0x6203
-//! (`hw::HwOptions::rev6203_init_as_galcore`, the same hang again); and of the
-//! stall dump's line on where the front end is.
+//! (`etnaviv_gpu.c`, v6.12 :645-655), and not on 0x6204; of the default-off
+//! gating diagnostic for 0x6204 (`hw::HwOptions::rev6204_gpipe_cg_off`, the
+//! GPU hang on the i.MX8MP); of the reset, init and MMU enable writes without
+//! it; and of the stall dump's line on where the front end is.
 
 use super::c_golden as golden;
 use super::regs::*;
@@ -53,16 +51,11 @@ fn rev_6204_gets_no_workaround() {
     assert_eq!(pmc, 0x3_0000);
 }
 
-/* ---- the gating diagnostics (hw::HwOptions::rev6203_gating) ---- */
-
+const TX_SE_RA: u32 = TX | SE_RA;
 const GPIPE: u32 = 0x0040_0000;
 const NANO: (u32, u32) = (0x7000, 0x6203);
 const PLUS: (u32, u32) = (0x7000, 0x6204);
 const ST: (u32, u32) = (0x8000, 0x6205);
-
-const GPIPE_CG_OFF: hw::Rev6203Gating = hw::Rev6203Gating { gpipe_cg_off: true, module_cg_off: false };
-const MODULE_CG_OFF: hw::Rev6203Gating = hw::Rev6203Gating { gpipe_cg_off: false, module_cg_off: true };
-const BOTH: hw::Rev6203Gating = hw::Rev6203Gating { gpipe_cg_off: true, module_cg_off: true };
 
 /// A register model that reads as `part`.
 fn model_of(part: (u32, u32)) -> Model {
@@ -72,26 +65,8 @@ fn model_of(part: (u32, u32)) -> Model {
     m
 }
 
-fn init_as_the_shim(m: &Model, gating: hw::Rev6203Gating) {
-    let regs = m.base(GC);
-    let opts =
-        hw::HwOptions { clock_gate_part: Some(hw::part_of(m, regs)), rev6203_gating: gating, ..Default::default() };
-    hw::init_with(m, regs, &TestEnv::default(), opts);
-}
-
-/// Every register write of one init, in order.
-fn init_writes(part: (u32, u32), gating: hw::Rev6203Gating) -> Vec<(u32, u32)> {
-    let m = model_of(part);
-    // as the reset leaves it, which the record follows
-    m.poke(GC, VIVS_PM_PULSE_EATER, hw::PULSE_EATER_RESET | VIVS_PM_PULSE_EATER_DISABLE);
-    m.clear_log();
-    init_as_the_shim(&m, gating);
-    m.writes().iter().map(|w| (w.1, w.2)).collect()
-}
-
 /// The init writes recorded from the C kernel side, 0x104 with the bits
-/// `pmc` the part's etnaviv workaround adds: what the init wrote before the
-/// diagnostics existed.
+/// `pmc` the part's etnaviv workaround adds.
 fn recorded_writes(pmc: u32) -> Vec<(u32, u32)> {
     golden::HW_INIT
         .iter()
@@ -101,54 +76,11 @@ fn recorded_writes(pmc: u32) -> Vec<(u32, u32)> {
 }
 
 #[test]
-fn with_both_diagnostics_off_every_part_gets_the_writes_it_always_got() {
-    let off = hw::HwOptions::default().rev6203_gating;
+fn every_part_gets_the_recorded_init_writes() {
     for (part, pmc) in [(NANO, TX), (PLUS, 0), (ST, 0)] {
         let want = recorded_writes(pmc);
         assert!(want.contains(&(VIVS_PM_MODULE_CONTROLS, 0x3_0000 | pmc)), "{want:x?}");
-        assert_eq!(init_writes(part, off), want, "{part:x?}");
-    }
-}
-
-#[test]
-fn the_diagnostics_change_their_one_register_on_0x6203_only() {
-    let changed = |gating: hw::Rev6203Gating| -> Vec<(u32, u32)> {
-        recorded_writes(TX)
-            .into_iter()
-            .map(|(o, v)| match o {
-                VIVS_PM_MODULE_CONTROLS if gating.gpipe_cg_off => (o, v | GPIPE),
-                VIVS_PM_POWER_CONTROLS if gating.module_cg_off => (o, v & !1),
-                _ => (o, v),
-            })
-            .collect()
-    };
-    for gating in [GPIPE_CG_OFF, MODULE_CG_OFF, BOTH] {
-        assert_eq!(init_writes(NANO, gating), changed(gating), "{gating:?}");
-        assert_ne!(init_writes(NANO, gating), recorded_writes(TX), "{gating:?}");
-        for part in [PLUS, ST, (0x7000, 0x6202), (0x8000, 0x6203)] {
-            assert_eq!(init_writes(part, gating), init_writes(part, Default::default()), "{part:x?} {gating:?}");
-        }
-    }
-}
-
-/// The reset and init of a recovery and of a power cycle, twice over. The
-/// core reset gives the two registers their reset values back (the model
-/// keeps them, so the test does it), POWER_CONTROLS with bit 0 set as the
-/// worst case.
-#[test]
-fn the_diagnostics_hold_after_a_reset_and_re_init() {
-    for (gating, gpipe, mlcg) in [(GPIPE_CG_OFF, GPIPE, 1), (MODULE_CG_OFF, 0, 0), (BOTH, GPIPE, 0)] {
-        let m = model_of(NANO);
-        let regs = m.base(GC);
-        let id = GcIdentity { model: NANO.0, revision: NANO.1, ..Default::default() };
-        for round in 0..3 {
-            hw::reset_with(&m, regs, &TestEnv::default(), &id, hw::HwOptions::default()).unwrap();
-            m.poke(GC, VIVS_PM_POWER_CONTROLS, 0x0014_0021);
-            m.poke(GC, VIVS_PM_MODULE_CONTROLS, 0);
-            init_as_the_shim(&m, gating);
-            assert_eq!(m.peek(GC, VIVS_PM_POWER_CONTROLS), 0x0014_0020 | mlcg, "{gating:?} round {round}");
-            assert_eq!(m.peek(GC, VIVS_PM_MODULE_CONTROLS), 0x3_0000 | TX | gpipe, "{gating:?} round {round}");
-        }
+        assert_eq!(writes_6204(part, false), want, "{part:x?}");
     }
 }
 
@@ -187,7 +119,10 @@ fn the_6204_diagnostic_sets_gpipe_in_0x104_on_0x6204_only() {
     }
 }
 
-/// As [`the_diagnostics_hold_after_a_reset_and_re_init`], for 0x6204.
+/// The reset and init of a recovery and of a power cycle, twice over. The
+/// core reset gives the two registers their reset values back (the model
+/// keeps them, so the test does it), POWER_CONTROLS with bit 0 set as the
+/// worst case.
 #[test]
 fn the_6204_diagnostic_holds_after_a_reset_and_re_init() {
     let m = model_of(PLUS);
@@ -203,26 +138,13 @@ fn the_6204_diagnostic_holds_after_a_reset_and_re_init() {
     }
 }
 
-/* ---- galcore's register init on 0x6203 (hw::HwOptions::rev6203_init_as_galcore) ---- */
+/* ---- the reset, init and MMU enable together ---- */
 
-fn galcore_opts(part: (u32, u32), on: bool) -> hw::HwOptions {
-    hw::HwOptions { clock_gate_part: Some(part), rev6203_init_as_galcore: on, ..Default::default() }
-}
-
-fn id_of(part: (u32, u32)) -> GcIdentity {
-    let mut id = GcIdentity { model: part.0, revision: part.1, secure_ahb: true, ..Default::default() };
-    id.minor_features[1] = CHIP_MINOR_FEATURES1_MMU_VERSION;
-    id
-}
-
-/// What a core reset leaves in the registers the init reads, as a worst case:
-/// every bit galcore clears set, every bit it sets clear (the model keeps
-/// register values over a reset, so the tests put them there).
+/// What a core reset leaves in the registers the init reads, as a worst case
+/// (the model keeps register values over a reset, so the test puts them there).
 fn poke_reset_values(m: &Model) {
     m.poke(GC, VIVS_PM_POWER_CONTROLS, 0x0014_0020);
     m.poke(GC, VIVS_PM_MODULE_CONTROLS, 0);
-    m.poke(GC, 0x414, 0x0230_0e00);
-    m.poke(GC, 0x090, 0x0000_0051);
 }
 
 /// The register writes of the reset, the init and the MMU enable, each in
@@ -232,6 +154,12 @@ struct Bringup {
     init: Vec<(u32, u32)>,
     mmu: Vec<(u32, u32)>,
     stream: Vec<u32>,
+}
+
+fn id_of(part: (u32, u32)) -> GcIdentity {
+    let mut id = GcIdentity { model: part.0, revision: part.1, secure_ahb: true, ..Default::default() };
+    id.minor_features[1] = CHIP_MINOR_FEATURES1_MMU_VERSION;
+    id
 }
 
 /// One bring-up or, over the same `m` and `mem`, one recovery: the shim's
@@ -257,82 +185,27 @@ fn bring_up(m: &Model, mem: &mut [u64], id: &GcIdentity, opts: hw::HwOptions) ->
     for i in 0..20 {
         c.mem().w32(OFF_MMU_CMD + i * 4, 0);
     }
-    mmu::enable_with(&mut c, m, &e, opts).unwrap();
+    mmu::enable(&mut c, m, &e).unwrap();
     assert!(c.mmu_on);
     let stream = (0..20).map(|i| c.mem().r32(OFF_MMU_CMD + i * 4)).collect();
     Bringup { reset, init, mmu: take(), stream }
 }
 
-/// Every write of the init, in galcore's order: `gckHARDWARE_Construct`'s
-/// three, then `gckHARDWARE_InitializeHardware`'s, on the values of
-/// [`poke_reset_values`]. 0x008 is not among them.
-const GALCORE_INIT: [(u32, u32); 10] = [
-    (0x55c, 0x00ff_ffff),
-    (0x414, 0x0200_0e00),
-    (0x090, 0x0000_0011),
-    (0x3a8, 0x0000_0002),
-    (0x03c, 0xffff_ffff),
-    (0x03c, 0x0000_0000),
-    (0x100, 0x0014_0021),
-    (0x104, 0x0043_0080),
-    (0x10c, 0x015b_0880),
-    (0x014, 0xffff_ffff),
-];
-
-/// galcore's MMU setup stream, two words a command, and the unused word pair
-/// after it.
-const GALCORE_STREAM: [(u32, u32); 10] = [
-    (0x0801_006b, 0xfffe_0000), // PTA_CONFIG
-    (0x0801_0e12, 0x0149_0000), // 0x3848
-    (0x0801_0e1e, 0x010a_0000), // 0x3878, selects 0 to 3
-    (0x0801_0e1e, 0x010a_0001),
-    (0x0801_0e1e, 0x010a_0002),
-    (0x0801_0e1e, 0x010a_0003),
-    (0x0801_0e02, 0x0000_0701), // semaphore FE -> PE
-    (0x4800_0000, 0x0000_0701), // stall
-    (0x1000_0000, 0),           // END
-    (0, 0),
-];
-
-fn pairs(words: &[u32]) -> Vec<(u32, u32)> {
-    words.chunks(2).map(|w| (w[0], w[1])).collect()
-}
-
-/// The option on, on a first init and on two recoveries over it.
+/// A first bring-up and a recovery over it, through [`hw::HwOptions`]'s
+/// defaults: the reset, init and MMU writes recorded from the C kernel side,
+/// the i.MX 8M Nano's with the TX workaround.
 #[test]
-fn rev_6203_as_galcore_makes_galcores_writes_on_first_init_and_on_recovery() {
-    let m = model_of(NANO);
-    let mut mem = vec![0u64; (OFF_POOL + 0x1000) / 8];
-    let id = id_of(NANO);
-    for round in 0..3 {
-        let b = bring_up(&m, &mut mem, &id, galcore_opts(NANO, true));
-        // the reset: the pulse eater's third write, and 0x3A8 1 then 0
-        let of = |reg: u32| -> Vec<u32> { b.reset.iter().filter(|w| w.0 == reg).map(|w| w.1).collect() };
-        assert_eq!(of(0x10c), [0x015b_0880, 0x015b_0881, 0x015b_0880], "round {round}");
-        assert_eq!(of(0x3a8), [1, 0], "round {round}");
-        assert_eq!(b.init, GALCORE_INIT, "round {round}");
-        assert_eq!(pairs(&b.stream), GALCORE_STREAM, "round {round}");
-        // the front end is started over all 9 of the stream's 64-bit words
-        assert!(b.mmu.contains(&(VIVS_FE_COMMAND_CONTROL, VIVS_FE_COMMAND_CONTROL_ENABLE | 9)), "{:x?}", b.mmu);
-    }
-}
-
-/// The option off on 0x6203, and on on every other part: the reset, init and
-/// MMU writes recorded from the C kernel side, which were the driver's before
-/// the option existed.
-#[test]
-fn without_the_option_or_on_another_part_every_write_is_what_it_was() {
+fn every_part_gets_the_recorded_reset_init_and_mmu_writes() {
     let writes =
         |t: &[(u8, u32, u32)]| -> Vec<(u32, u32)> { t.iter().filter(|a| a.0 == b'W').map(|a| (a.1, a.2)).collect() };
-    for (part, pmc, on) in
-        [(NANO, TX, false), (PLUS, 0, false), (PLUS, 0, true), (ST, 0, true), ((0x7000, 0x6202), TX | SE_RA, true)]
-    {
-        let what = format!("{part:x?} on {on}");
+    for (part, pmc) in [(NANO, TX), (PLUS, 0), (ST, 0), ((0x7000, 0x6202), TX_SE_RA)] {
+        let what = format!("{part:x?}");
         let m = model_of(part);
         let mut mem = vec![0u64; (OFF_POOL + 0x1000) / 8];
         let id = id_of(part);
+        let opts = hw::HwOptions { clock_gate_part: Some(part), ..Default::default() };
         for _ in 0..2 {
-            let b = bring_up(&m, &mut mem, &id, galcore_opts(part, on));
+            let b = bring_up(&m, &mut mem, &id, opts);
             assert_eq!(b.reset, writes(golden::RESET), "{what}");
             let init: Vec<(u32, u32)> = recorded_writes(pmc)
                 .into_iter()
@@ -364,17 +237,14 @@ extern "C" fn nop_gpio(_: *mut c_void, _: u32, _: u32) -> i32 {
     -1
 }
 
-/// The path from C: one `yd_gc_rev6203_gating`, `yd_gc_rev6204_gpipe_cg_off`
-/// or `yd_gc_rev6203_init_as_galcore` (the board's power-on), then
-/// `yd_gc_hw_init` again and again (bring-up, recovery, power cycle), on a
-/// register block in memory; for galcore's init `yd_gc_reset` and
-/// `yd_gc_mmu_enable` too. The only test that calls the setters, whose state is
+/// The path from C: one `yd_gc_rev6204_gpipe_cg_off` (the board's power-on),
+/// then `yd_gc_hw_init` again and again (bring-up, recovery, power cycle), on a
+/// register block in memory. The only test that calls the setter, whose state is
 /// global.
 #[cfg(not(target_arch = "aarch64"))]
 #[test]
 fn one_call_from_the_board_layer_holds_for_every_later_hw_init() {
-    use crate::ffi::{yd_gc_hw_init, yd_gc_mmu_enable, yd_gc_reset};
-    use crate::ffi::{yd_gc_rev6203_gating, yd_gc_rev6203_init_as_galcore, yd_gc_rev6204_gpipe_cg_off};
+    use crate::ffi::{yd_gc_hw_init, yd_gc_rev6204_gpipe_cg_off};
     let env = YdEnv {
         ctx: core::ptr::null_mut(),
         busy_wait_us: nop_us,
@@ -397,57 +267,15 @@ fn one_call_from_the_board_layer_holds_for_every_later_hw_init() {
         (at(VIVS_PM_POWER_CONTROLS), at(VIVS_PM_MODULE_CONTROLS))
     };
     let before = (0x0014_0021, 0x3_0000 | TX);
-    assert_eq!(run(NANO), before, "off until a board calls");
-    for (gpipe, module, want) in
-        [(true, false, (0x0014_0021, before.1 | GPIPE)), (false, true, (0x0014_0020, before.1)), (false, false, before)]
-    {
-        yd_gc_rev6203_gating(gpipe, module);
-        for init in 0..3 {
-            assert_eq!(run(NANO), want, "init {init}");
-            assert_eq!(run(PLUS), (0x0014_0021, 0x3_0000), "init {init}");
-        }
-    }
-    // 0x6204's own call (the Nano's is off again here): 0x6203 and the ST
-    // part are not touched by it
     let st = run(ST);
+    assert_eq!(run(NANO), before);
+    assert_eq!(run(PLUS), (0x0014_0021, 0x3_0000), "off until a board calls");
+    // 0x6203 and the ST part are not touched by it
     for (on, pmc) in [(true, 0x3_0000 | GPIPE), (false, 0x3_0000)] {
         yd_gc_rev6204_gpipe_cg_off(on);
         for init in 0..3 {
             assert_eq!(run(PLUS), (0x0014_0021, pmc), "init {init}");
             assert_eq!(run(NANO), before, "init {init}");
-            assert_eq!(run(ST), st, "init {init}");
-        }
-    }
-    // 0x3A8 and 0x10C as a reset leaves them, and the MMU setup stream. The
-    // reset gives up (-EBUSY): a block in memory never reads 3D and 2D idle.
-    let reset_and_mmu = |part: (u32, u32)| -> ((u32, u32), Vec<(u32, u32)>) {
-        let (mut block, mut mem) = (vec![0u32; 0x1000 / 4], vec![0u64; (OFF_POOL + 0x1000) / 8]);
-        block[VIVS_HI_IDLE_STATE as usize / 4] = !0;
-        let id = id_of(part);
-        let mut c = GcCore::new(block.as_mut_ptr() as usize, mem.as_mut_ptr().cast(), PHYS, mem.len() * 8);
-        c.id = &id;
-        // SAFETY: `regs` is the block above, which outlives the calls; `env` and `id` are valid.
-        assert_eq!(unsafe { yd_gc_reset(c.regs, &env, &id) }, -crate::errno::EBUSY);
-        // SAFETY: inside the block the calls wrote through its address.
-        let at = |o: u32| unsafe { core::ptr::read_volatile((c.regs + o as usize) as *const u32) };
-        let after = (at(VIVS_MMUv2_AHB_CONTROL), at(VIVS_PM_PULSE_EATER));
-        mmu::init(&mut c, &env).unwrap();
-        // SAFETY: as above; `c` has its carveout.
-        assert_eq!(unsafe { yd_gc_mmu_enable(&mut c, &env) }, 0);
-        (after, pairs(&(0..20).map(|i| c.mem().r32(OFF_MMU_CMD + i * 4)).collect::<Vec<_>>()))
-    };
-    let usual = reset_and_mmu(NANO);
-    assert_eq!(usual.0, (1, 0x015b_0881));
-    assert_eq!(usual.1[..3], [(0x0801_006b, 0), (0x1000_0000, 0), (0, 0)]);
-    yd_gc_rev6203_init_as_galcore(true);
-    assert_eq!(reset_and_mmu(NANO), ((0, 0x015b_0880), GALCORE_STREAM.to_vec()));
-    assert_eq!(reset_and_mmu(PLUS), usual);
-    // galcore's init: GPIPE gating off on 0x6203, nothing on the others
-    for (on, want) in [(true, (0x0014_0021, before.1 | GPIPE)), (false, before)] {
-        yd_gc_rev6203_init_as_galcore(on);
-        for init in 0..3 {
-            assert_eq!(run(NANO), want, "init {init}");
-            assert_eq!(run(PLUS), (0x0014_0021, 0x3_0000), "init {init}");
             assert_eq!(run(ST), st, "init {init}");
         }
     }

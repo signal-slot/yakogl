@@ -126,17 +126,16 @@ gc_fence, gc_clear, gc_triangle, gc_gl_triangle, gc_gl_test, dEQP-GLES2,
 gc_slint at 60 fps). The galcore variants are candidates for board
 experiments, not changes.
 
-One default-off option, `CONFIG_YAKOGL_IMX8MN_GC_INIT_AS_GALCORE`, gives some
-of galcore's writes to the i.MX 8M Nano's GPU, as a diagnostic. It acts on
-revision 0x6203 alone (`hw::galcore_init_applies`), in the reset
-(`hw::reset_with`), the init (`hw::init_with`, which then runs
-`init_as_galcore`) and the MMU setup stream (`mmu::enable_with`). The last
-column says what it writes; "as kept" means the option does not change the
-row. The second column is what the driver writes by default, with the option
-off. The GPU hang in glmark2's `[loop]` scenes also happens with the option
-set (`docs/notes/imx8mn-gc-differences.md` 4.6).
+Some of galcore's writes were tried on the i.MX 8M Nano's GPU (revision
+0x6203), all at once, in the reset, the init and the MMU setup stream, in a
+test build at commit a85b488e that the driver no longer has. The GPU hang in
+glmark2's `[loop]` scenes also happened with them
+(`tools/cts/log/2027-01-01-imx8mn-glmark2-a85b488e-initgalcore/`,
+`docs/notes/imx8mn-gc-differences.md` 4.6). The last column says what that
+build wrote; "as kept" means it did not change the row. The second column is
+what the driver writes.
 
-| what | ours by default: the board's value (kept) | galcore | with the option, revision 0x6203 |
+| what | ours: the board's value (kept) | galcore | in that test build, revision 0x6203 |
 | --- | --- | --- | --- |
 | reset: clock gating off | PM_POWER_CONTROLS = 0 | PM_MODULE_CONTROLS = 0 | as kept |
 | reset: pulse eater writes | 0x015B0880, then \| DISABLE | the same two, then 0x015B0880 again | galcore's three writes |
@@ -297,27 +296,28 @@ Clock gating:
   `tools/cts/log/2027-01-01-imx8mn-glmark2-59b844ac-loophang/` read PA, SE and
   RA busy and, by `MODULE_STATUS` (0x00200070), clock-gated at once. That
   overlap is not the cause: in board runs of one commit and one `[loop]` scene
-  list the GPU hung in the control with no gating option
+  list the GPU hung in the control with the gating as it was
   (`tools/cts/log/2027-01-01-imx8mn-glmark2-36b01cd6-gatingctl/`), with GPIPE
   gating off, `PM_MODULE_CONTROLS` bit 22 set
   (`tools/cts/log/2027-01-01-imx8mn-glmark2-36b01cd6-gpipecgoff/`), and with
   all module gating off, `PM_POWER_CONTROLS` bit 0 clear
-  (`tools/cts/log/2027-01-01-imx8mn-glmark2-36b01cd6-modulecgoff/`). With each
-  option the front end stopped at the same place before the ring's idle WAIT
-  as in the control, and the stall dumps show that the option was in force.
+  (`tools/cts/log/2027-01-01-imx8mn-glmark2-36b01cd6-modulecgoff/`). In each of
+  those runs the front end stopped at the same place before the ring's idle
+  WAIT as in the control, and the stall dumps show that the gating change was
+  in force.
   `MODULE_STATUS` 0x00200070 is no sign of a fault: NXP's own driver reads it
   during normal rendering too (`docs/notes/imx8mn-gc-differences.md` 4.5).
-- Limits of that result: the runs are too few to say whether an option changes
-  how often the GPU hangs, and they are of revision 0x6203 alone. The cause of
-  the hang is still open.
+- Limits of that result: the runs are too few to say whether either gating change
+  alters how often the GPU hangs, and they are of revision 0x6203 alone. The
+  cause of the hang is still open.
 - NXP's galcore turns GPIPE clock gating off (`PM_MODULE_CONTROLS` bit 22) on
   revision 0x6203 (`gckHARDWARE_InitializeHardware`, HW). Our init
-  (`hw::init_with`) does not set that bit by default. This difference does not
+  (`hw::init_with`) does not set that bit on this part. This difference does not
   explain the hang.
 - **Neither galcore's register init nor the GPU clock causes that hang.** The
-  GPU also hangs with the init galcore gives it, as far as
-  `CONFIG_YAKOGL_IMX8MN_GC_INIT_AS_GALCORE` gives it, and with the GPU at
-  400 MHz instead of 600 MHz. The board runs and their limits are in
+  GPU also hangs with the init galcore gives it, as far as the test build
+  above gave it, and with the GPU at 400 MHz instead of 600 MHz. The board
+  runs and their limits are in
   `docs/notes/imx8mn-gc-differences.md` 4.6.
 - The pulse eater after the default init reads 0x015d0880: the value it reads
   after reset, 0x01590880, with `INTERNAL_DFS` (bit 18) set, as the init writes
