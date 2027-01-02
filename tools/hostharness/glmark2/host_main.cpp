@@ -22,7 +22,8 @@
  *   gm2: scene-begin <entry index>
  *   gm2: scene-end <info string>: <ok|failed|unsupported> frames=F draws=D refused=R
  *        gl_errors=E incomplete_draws=I
- * (one line) draws counts glDrawArrays/glDrawElements calls, refused the draws the
+ * (one line) frames counts the frames the scene drew (MainLoop::draw, each ending
+ * in its swap), draws counts glDrawArrays/glDrawElements calls, refused the draws the
  * library refused (yakogl_draws_refused, src/core/backend.rs) during the scene,
  * gl_errors the GL errors its entry points raised (yakogl_gl_errors_raised,
  * src/gl/context.rs) and incomplete_draws the draws that sampled an
@@ -235,13 +236,14 @@ public:
 #endif
     }
 
-#if defined(GM2_DK_POOL)
     void draw() override
     {
+#if defined(GM2_DK_POOL)
         gm2_dk_frame();
-        MainLoop::draw();
-    }
 #endif
+        MainLoop::draw();
+        ++frames_;
+    }
 
     void log_scene_result() override
     {
