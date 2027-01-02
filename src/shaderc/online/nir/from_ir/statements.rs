@@ -901,20 +901,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let comps = if slot.is_some() { d.ty.comps } else { self.b.sh.var(var).ty.vec };
         let full = (1u8 << comps) - 1;
         if write_mask & full != full {
-            return self.assign_tmp_lanes(v, var, d.ty.scalar, write_mask & full, src);
+            return self.assign_tmp_lanes(v, var, slot, d.ty, write_mask & full, src);
         }
         let tmp = self.assignment_tmp("assignment_tmp", int_bool::local_base(d.ty.scalar), comps, src.val)?;
         self.store(tmp, comps, src, full, false)?;
-        let deref = match slot {
-            Some(s) => {
-                let at = self.statement_start();
-                self.at(at, |t| t.store_slot_deref(v, s))?.0
-            }
-            None => self.lhs(var)?,
-        };
+        let (deref, bits) = self.assigned_deref(v, var, slot)?;
         let d = self.b.deref_var(tmp)?;
         let value = self.load_deref(d, comps)?;
-        let bits = if slot.is_some() { self.deref_bits(deref) } else { self.var_bits(var) };
         let value = self.convert_rhs(value, bits)?;
         self.store_deref(deref, value, comps, full)?;
         self.end_statement()?;
@@ -922,7 +915,26 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(())
     }
 
-    /// [`Tx::assign_tmp`] of a store to some lanes `mask` of `var`
+    /// The left-hand side of the store `v` and its bits: the slot `slot` of
+    /// an array or structure, or the variable `var`.
+    fn assigned_deref(
+        &mut self,
+        v: ValueId,
+        var: VarId,
+        slot: Option<super::aggregates::Slot>,
+    ) -> Result<(DefId, u8), PassError> {
+        match slot {
+            Some(s) => {
+                let at = self.statement_start();
+                let deref = self.at(at, |t| t.store_slot_deref(v, s))?.0;
+                Ok((deref, self.deref_bits(deref)))
+            }
+            None => Ok((self.lhs(var)?, self.var_bits(var))),
+        }
+    }
+
+    /// [`Tx::assign_tmp`] of a store to some lanes `mask` of `var`, or of
+    /// the slot `slot` of the type `ty` (`x = (s.p.x = k)`)
     /// (`i.x += i.y` read as a value): the temporary is of the written
     /// lanes (the right-hand side's type, ast_to_hir.cpp `do_assignment`),
     /// and `x.lanes = assignment_tmp` is no copy: `ir_assignment::set_lhs`
@@ -935,11 +947,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         &mut self,
         v: ValueId,
         var: VarId,
-        scalar: ScalarType,
+        slot: Option<super::aggregates::Slot>,
+        ty: crate::shaderc::online::ir::Type,
         mask: u8,
         src: Src,
     ) -> Result<(), PassError> {
-        let comps = self.b.sh.var(var).ty.vec;
+        let comps = if slot.is_some() { ty.comps } else { self.b.sh.var(var).ty.vec };
         let n = mask.count_ones() as u8;
         /* the right-hand side's written lanes, packed */
         let mut packed = src;
@@ -954,14 +967,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 k += 1;
             }
         }
-        let tmp = self.assignment_tmp("assignment_tmp", int_bool::local_base(scalar), n, src.val)?;
+        let tmp = self.assignment_tmp("assignment_tmp", int_bool::local_base(ty.scalar), n, src.val)?;
         self.store(tmp, n, packed, (1u8 << n) - 1, false)?;
-        let deref = self.lhs(var)?;
+        let (deref, bits) = self.assigned_deref(v, var, slot)?;
         let d = self.b.deref_var(tmp)?;
         let value = self.load_deref(d, n)?;
         let wide = self.swizzle(AluSrc::swz(value, &spread[..usize::from(comps)]), comps)?;
         let value = self.swizzle(AluSrc::swz(wide, &written[..usize::from(n)]), n)?;
-        let value = self.convert_rhs(value, self.var_bits(var))?;
+        let value = self.convert_rhs(value, bits)?;
         let value = self.swizzle(AluSrc::swz(value, &spread[..usize::from(comps)]), comps)?;
         self.store_deref(deref, value, comps, mask)?;
         self.end_statement()?;

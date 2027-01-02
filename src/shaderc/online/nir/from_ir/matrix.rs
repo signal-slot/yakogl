@@ -238,6 +238,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let i = src.val.0 as usize;
                 if matches!(self.chain[i], Chain::Root(_)) && (0..comps).all(|c| src.swizzle[usize::from(c)] == c) {
                     let var = self.flat(i);
+                    if var.is_none() {
+                        return Err(shape("a matrix product read ahead of its flattening_tmp"));
+                    }
                     if self.b.sh.var(var).ty.vec == comps && self.var_bits(var) == bits {
                         return Ok(var);
                     }
