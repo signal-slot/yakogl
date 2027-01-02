@@ -254,6 +254,11 @@ struct EglSurface {
     /// pipelined or EGL-double-buffered window waits for. `None` before the
     /// first swap, and on a backend with no kick ids.
     swap_kick: Option<u32>,
+    /// The last kick submitted when eglMakeCurrent last moved away from this
+    /// surface: nothing after it writes the surface until it is current
+    /// again. What eglDestroySurface of a window waits for. `None` before
+    /// that, and on a backend with no kick ids.
+    left_kick: Option<u32>,
     /// The native window's row stride in bytes and its format with the
     /// GLES_NATIVE_WINDOW_* bits that matter to the display (BOTTOM_UP): what
     /// `osal::present` is told about every buffer.
@@ -306,6 +311,7 @@ impl EglSurface {
         pending: NO_BUFFER,
         frame_kick: 0,
         swap_kick: None,
+        left_kick: None,
         stride_bytes: 0,
         native_format: 0,
         format: 0,
@@ -1889,6 +1895,15 @@ fn destroy_surface(e: &mut EglState, dpy: EGLDisplay, surface: EGLSurface) -> EG
         *s = EglSurface::ZERO;
         return TRUE;
     }
+    /* a window's memory is the caller's, who may free it once this returns:
+     * wait for the last kick that can write it. That kick only, where the
+     * back end can: finish() would also submit the open frame of the surface
+     * current now. A wait that fails is counted and logged there, and the
+     * surface goes all the same. A pbuffer's memory needs no wait
+     * (gpu_free, below). */
+    if let Some(kick) = s.left_kick.filter(|_| s.window) {
+        backend::wait_kick(kick).unwrap_or_else(backend::finish);
+    }
     if !s.mem.impl_.is_null() {
         surface_buffer_gone(&s.mem);
     }
@@ -2367,6 +2382,12 @@ fn make_current(e: &mut EglState, dpy: EGLDisplay, draw: EGLSurface, read: EGLSu
             /* the frame being recorded: one another switch left parked
              * stays until its own dependents or its own context come */
             crate::gl::hooks::flush_recorded();
+        }
+        if let Some(out) = e.cur_draw {
+            /* next_kick, not backend::kick_id: a frame just parked took a
+             * number out of the sequence, and no kick has it yet */
+            let next = crate::gl::hooks::next_kick();
+            e.surf[out].left_kick = (next != 0).then(|| next.wrapping_sub(1));
         }
     }
     let s = &mut e.surf[si];
