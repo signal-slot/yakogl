@@ -6190,6 +6190,21 @@ struct MipTexel {
     rgb10a2: bool,
 }
 
+impl MipTexel {
+    /// The averaging of `texfmt`, one of the formats [`box_filtered`] takes.
+    fn of(texfmt: u8) -> MipTexel {
+        let bpp = gles_texfmt_bytes(texfmt) as usize;
+        let comps = if matches!(texfmt, GLES_TEXFMT_RGBA8 | GLES_TEXFMT_SRGB8_A8 | GLES_TEXFMT_RGBA16F) {
+            4
+        } else if is_narrow(texfmt) {
+            bpp
+        } else {
+            1
+        };
+        MipTexel { bpp, comps, srgb: texfmt == GLES_TEXFMT_SRGB8_A8, rgb10a2: texfmt == GLES_TEXFMT_RGB10A2 }
+    }
+}
+
 /// One destination row of the box filter for the formats and shapes
 /// [`mip_box_row_u8`] does not take: `dw` texels at `dst`, each the mean of
 /// the `bx` texels across (1 or 2) of each source row starting at `rows`
@@ -6251,19 +6266,15 @@ fn box_filtered(texfmt: u8) -> bool {
 
 /// glGenerateMipmap of a cube, a 2D array or a 2D texture (one whose chain
 /// the back end did not make: any format but RGBA8, or a refused chain) whose
-/// storage the back end owns: each level's layers untiled into a scratch
-/// (`read_texels`), box-filtered there from the level before it as the
-/// linear chain's filter does, and tiled back (`write_texels`;
-/// docs/notes/gc-tiled-storage.md row 8). 1 when it is no such texture (the
-/// caller's linear filter runs), 0 when the chain is made, -1 when the
-/// scratch could not be had or a level could not be read or written. The
-/// caller checked the format ([`box_filtered`]): the filter here takes every
-/// one the linear filter does, which must never run over an owned texture's
-/// tiles. `range`: the levels it makes and the one it makes them from.
+/// storage the back end owns: filtered and tiled back by
+/// [`owned_filter_levels`]. 1 when it is no such texture (the caller's linear
+/// filter runs), 0 when the chain is made, -1 when the filter's buffer could
+/// not be had or a level could not be read or written. The caller checked the
+/// format ([`box_filtered`]): the filter here takes every one the linear
+/// filter does, which must never run over an owned texture's tiles. `range`:
+/// the levels it makes and the one it makes them from.
 fn owned_generate_mipmap(c: &mut GlContext, ti: usize, range: MipRange) -> i32 {
     let t = &c.objs_ref().textures[ti];
-    let (srgb, narrow) = (t.texfmt == GLES_TEXFMT_SRGB8_A8, is_narrow(t.texfmt));
-    let rgb10a2 = t.texfmt == GLES_TEXFMT_RGB10A2;
     if t.target == GL_TEXTURE_3D || owned_layout_of(t).is_none() || t.mem.cpu.is_null() {
         return 1;
     }
@@ -6271,117 +6282,102 @@ fn owned_generate_mipmap(c: &mut GlContext, ti: usize, range: MipRange) -> i32 {
         return -1;
     }
     let t = &c.objs_ref().textures[ti];
-    let bpp = gles_texfmt_bytes(t.texfmt) as usize;
-    let comps = if matches!(t.texfmt, GLES_TEXFMT_RGBA8 | GLES_TEXFMT_SRGB8_A8 | GLES_TEXFMT_RGBA16F) {
-        4usize
-    } else if narrow {
-        bpp
-    } else {
-        1
-    };
-    let csize = bpp / comps;
-    let layers = t.layers.max(1) as usize;
-    let levels = range.end(u32::from(t.chain_levels));
-    let (w0, h0) = level_size(t, range.base);
-    let (w1, h1) = level_size(t, range.base + 1);
-    let (src_bytes, dst_bytes) = (layers * (w0 * h0) as usize * bpp, layers * (w1 * h1) as usize * bpp);
-    // SAFETY: freed below.
-    let buf = unsafe { util::malloc(src_bytes + dst_bytes) } as *mut u8;
-    if buf.is_null() {
+    if !owned_filter_levels(t, range.base, range.end(u32::from(t.chain_levels))) {
         return -1;
     }
-    for l in range.base + 1..levels {
-        let ((pw, ph), (dw, dh)) = (level_size(t, l - 1), level_size(t, l));
-        let (pw, ph, dw, dh) = (pw as usize, ph as usize, dw as usize, dh as usize);
-        // SAFETY: `buf` holds the base level's layers (the largest source) and
-        // the next level's (the largest destination); this level's are no
-        // larger.
-        let (src, dst) = unsafe {
-            (
-                core::slice::from_raw_parts_mut(buf, layers * pw * ph * bpp),
-                core::slice::from_raw_parts_mut(buf.add(src_bytes), layers * dw * dh * bpp),
-            )
-        };
-        // SAFETY: `src` holds `layers * ph` rows of `pw * bpp` bytes.
-        if !unsafe { owned_level_out(t, l - 1, layers * ph, pw * bpp, src.as_mut_ptr()) } {
-            // SAFETY: from util::malloc above; `src` and `dst` are not used again.
-            unsafe { util::free(buf as *mut c_void) };
-            return -1;
-        }
-        let (sx, sy) = (if pw > 1 { 2usize } else { 1 }, if ph > 1 { 2usize } else { 1 });
-        let n = sx * sy;
-        for k in 0..layers {
-            for y in 0..dh {
-                for x in 0..dw {
-                    if rgb10a2 {
-                        let mut srcs = [0usize; 4];
-                        for (i, s) in srcs[..n].iter_mut().enumerate() {
-                            *s = ((k * ph + y * sy + i / sx) * pw + x * sx + i % sx) * bpp;
-                        }
-                        let d = ((k * dh + y) * dw + x) * bpp;
-                        dst[d..d + 4].copy_from_slice(&box_average_rgb10a2(src, &srcs[..n]));
-                        continue;
-                    }
-                    for ch in 0..comps {
-                        let at =
-                            |j: usize, i: usize| (k * ph + y * sy + j) * pw * bpp + (x * sx + i) * bpp + ch * csize;
-                        let d = (k * dh + y) * dw * bpp + x * bpp + ch * csize;
-                        if csize == 1 {
-                            if srgb && ch < 3 {
-                                let mut sum = 0.0f32;
-                                for j in 0..sy {
-                                    for i in 0..sx {
-                                        sum += super::srgb::decode(src[at(j, i)]);
-                                    }
-                                }
-                                dst[d] = super::srgb::encode(sum / n as f32);
-                            } else {
-                                let mut sum = 0usize;
-                                for j in 0..sy {
-                                    for i in 0..sx {
-                                        sum += usize::from(src[at(j, i)]);
-                                    }
-                                }
-                                dst[d] = ((sum + n / 2) / n) as u8;
-                            }
-                            continue;
-                        }
-                        let mut sum = 0.0f32;
-                        for j in 0..sy {
-                            for i in 0..sx {
-                                let p = at(j, i);
-                                sum += if csize == 2 {
-                                    draw::half_to_float(u16::from_le_bytes([src[p], src[p + 1]]))
-                                } else {
-                                    f32::from_le_bytes([src[p], src[p + 1], src[p + 2], src[p + 3]])
-                                };
-                            }
-                        }
-                        sum /= n as f32;
-                        if csize == 2 {
-                            dst[d..d + 2].copy_from_slice(&float_to_half(sum).to_le_bytes());
-                        } else {
-                            dst[d..d + 4].copy_from_slice(&sum.to_le_bytes());
-                        }
-                    }
-                }
-            }
-        }
-        // SAFETY: `dst` holds `layers * dh` rows of `dw * bpp` bytes.
-        if !unsafe { owned_level_in(t, l, layers * dh, dw * bpp, dst.as_ptr()) } {
-            // SAFETY: as above.
-            unsafe { util::free(buf as *mut c_void) };
-            return -1;
-        }
-    }
-    // SAFETY: from util::malloc above.
-    unsafe { util::free(buf as *mut c_void) };
     let t = &mut c.objs().textures[ti];
     // SAFETY: the whole CPU mapping of the allocation.
     unsafe { osal::cache_flush(t.mem.cpu, t.mem.size) };
     stamp_texels(t);
     chain_generated(t, range);
     0
+}
+
+/// Rows of a level [`owned_filter_levels`] makes at a time: one row of 4x4
+/// tiles, so that no tile of an owned layout is read or written twice.
+const MIP_BAND_ROWS: u32 = 4;
+
+/// Make levels `base + 1` to `end - 1` of texture `t`, whose storage the back
+/// end owns, each box-filtered from the level before it ([`mip_box_row`]):
+/// 2x2 a layer, 2x2x2 for a 3D texture, and one texel along a side already 1
+/// long (docs/notes/gc-tiled-storage.md row 8). [`MIP_BAND_ROWS`] rows at a
+/// time: the source rows they need are untiled (`read_texels`) into one heap
+/// buffer, filtered there and tiled back (`write_texels`). The buffer holds
+/// at most 18 rows of level `base`, whatever the level's height.
+///
+/// False when the buffer was refused (no level has changed) or the back end
+/// could not read or write a band. No kick may use the texture any more.
+fn owned_filter_levels(t: &GlTexture, base: u32, end: u32) -> bool {
+    if end <= base + 1 {
+        return true;
+    }
+    let three_d = t.target == GL_TEXTURE_3D;
+    let slices = |l: u32| if three_d { depth_at(t, l) } else { u32::from(t.layers.max(1)) };
+    /* the box of a texel of level `l`: 2 along each axis that halves */
+    let box_of = |l: u32| {
+        let (w, h) = level_size(t, l - 1);
+        (1 + u32::from(w > 1), 1 + u32::from(h > 1), 1 + u32::from(three_d && slices(l - 1) > 1))
+    };
+    let texel = MipTexel::of(t.texfmt);
+    let row_bytes = |l: u32| level_size(t, l).0 as usize * texel.bpp;
+    /* the bytes of a band of level `l`: its source rows, its own rows */
+    let band_bytes = |l: u32| {
+        let (_, by, bz) = box_of(l);
+        let rows = level_size(t, l).1.min(MIP_BAND_ROWS);
+        ((rows * by * bz) as usize * row_bytes(l - 1), rows as usize * row_bytes(l))
+    };
+    /* the first level's band is the largest */
+    let (src_bytes, dst_bytes) = band_bytes(base + 1);
+    // SAFETY: the host heap; freed below.
+    let buf = unsafe { util::malloc(src_bytes + dst_bytes) } as *mut u8;
+    if buf.is_null() {
+        return false;
+    }
+    // SAFETY: the allocation above, ours alone until it is freed. Written
+    // whole first: the heap's bytes are not initialised.
+    let band = unsafe {
+        core::ptr::write_bytes(buf, 0, src_bytes + dst_bytes);
+        core::slice::from_raw_parts_mut(buf, src_bytes + dst_bytes)
+    };
+    let b = owned_bind(t);
+    let mut make = |l: u32| -> bool {
+        let (bx, by, bz) = box_of(l);
+        let ((sw, _), (dw, dh)) = (level_size(t, l - 1), level_size(t, l));
+        let (src_row, dst_row) = (row_bytes(l - 1), row_bytes(l));
+        for z in 0..slices(l) {
+            for y in (0..dh).step_by(MIP_BAND_ROWS as usize) {
+                let rows = (dh - y).min(MIP_BAND_ROWS);
+                let slab = (rows * by) as usize * src_row;
+                for (kz, to) in (0..bz).zip(band.chunks_exact_mut(slab)) {
+                    let (level, layer) = (l as u8 - 1, z * bz + kz);
+                    let r = TexelRect { level, layer, x: 0, y: y * by, w: sw, h: rows * by, ..Default::default() };
+                    // SAFETY: `to` holds the rectangle's rows.
+                    if !unsafe { hooks::read_texels(&b, &r, to.as_mut_ptr(), src_row as u32) } {
+                        return false;
+                    }
+                }
+                for i in 0..rows as usize {
+                    let mut from = [0usize; 4];
+                    let n = (by * bz) as usize;
+                    for (k, at) in from[..n].iter_mut().enumerate() {
+                        let (ky, kz) = (k % by as usize, k / by as usize);
+                        *at = kz * slab + (i * by as usize + ky) * src_row;
+                    }
+                    mip_box_row(band, &from[..n], bx as usize, src_bytes + i * dst_row, dw as usize, texel);
+                }
+                let r = TexelRect { level: l as u8, layer: z, x: 0, y, w: dw, h: rows, ..Default::default() };
+                // SAFETY: the band's own rows lie behind its source rows.
+                if !unsafe { hooks::write_texels(&b, &r, band[src_bytes..].as_ptr(), dst_row as u32) } {
+                    return false;
+                }
+            }
+        }
+        true
+    };
+    let made = (base + 1..end).all(&mut make);
+    // SAFETY: from util::malloc above; `band` is not used again.
+    unsafe { util::free(buf as *mut c_void) };
+    made
 }
 
 /// The levels one glGenerateMipmap reads and makes ([`mip_range`]).
@@ -6848,78 +6844,24 @@ fn generate_mipmap_3d(c: &mut GlContext, ti: usize, range: MipRange, filtered: b
             return;
         }
         let t = &c.objs_ref().textures[ti];
-        // SAFETY: the texture owns its live allocation and no kick uses it any
-        // more (settled above); nothing else refers to the bytes while the
-        // slice lives (`t` is read for the layout only).
+        // SAFETY: the whole CPU mapping of the allocation.
+        unsafe { osal::cache_invd(t.mem.cpu, t.mem.size) };
+        /* an owned texture's levels are tiled: they are filtered through the
+         * hooks, and the loop below has none to make */
         let owned = owned_layout_of(t).is_some();
-        /* an owned texture's levels are tiled: they are filtered in a linear
-         * copy of the chain from the base level and written back through the
-         * hooks */
-        let mut lin_off = [0usize; CAP_MIP_LEVELS];
-        let mut lin_total = 0usize;
-        if owned {
-            for l in base..end {
-                lin_off[l as usize] = lin_total;
-                let (lw, lh) = level_size(t, l);
-                lin_total += lw as usize * lh as usize * depth_at(t, l) as usize * gles_texfmt_bytes(t.texfmt) as usize;
-            }
-        }
-        let lin_buf = if owned && lin_total > 0 {
-            // SAFETY: the host heap; freed below on every path.
-            (unsafe { util::malloc(lin_total) }) as *mut u8
-        } else {
-            core::ptr::null_mut()
-        };
-        if owned && lin_buf.is_null() {
+        if owned && !owned_filter_levels(t, base, end) {
             c.set_error(GL_OUT_OF_MEMORY, FUNC);
             return;
         }
-        let texels: &mut [u8] = if owned {
-            // SAFETY: `lin_buf` holds `lin_total` bytes, ours alone until freed.
-            unsafe { core::slice::from_raw_parts_mut(lin_buf, lin_total) }
-        } else {
-            let Some(texels) = (unsafe { t.mem.bytes_mut() }) else {
-                return;
-            };
-            texels
+        // SAFETY: the texture owns its live allocation and no kick uses it any
+        // more (settled above); nothing else refers to the bytes while the
+        // slice lives (`t` is read for the layout only).
+        let Some(texels) = (unsafe { t.mem.bytes_mut() }) else {
+            return;
         };
-        let texel_at = |l: u32, x: u32, y: u32, z: u32| -> usize {
-            if owned {
-                let (lw, lh) = level_size(t, l);
-                lin_off[l as usize]
-                    + ((z as usize * lh as usize + y as usize) * lw as usize + x as usize)
-                        * gles_texfmt_bytes(t.texfmt) as usize
-            } else {
-                texel_offset_3d(t, l, x, y, z)
-            }
-        };
-        let bpp = gles_texfmt_bytes(t.texfmt) as usize;
-        /* sRGB red, green and blue average in linear space, and the
-         * 10/10/10/2 word field by field, as in the 2D filter */
-        let srgb = t.texfmt == GLES_TEXFMT_SRGB8_A8;
-        let rgb10a2 = t.texfmt == GLES_TEXFMT_RGB10A2;
-        let comps = if matches!(t.texfmt, GLES_TEXFMT_RGBA8 | GLES_TEXFMT_SRGB8_A8 | GLES_TEXFMT_RGBA16F) {
-            4usize
-        } else if is_narrow(t.texfmt) {
-            bpp
-        } else {
-            1
-        };
-        // SAFETY: the whole CPU mapping of the allocation.
-        unsafe { osal::cache_invd(t.mem.cpu, t.mem.size) };
-        if owned {
-            let (lw, lh) = level_size(t, base);
-            let row = lw as usize * bpp;
-            // SAFETY: the base level's slot, the first in `texels`, holds its
-            // rows of `row` bytes.
-            if !unsafe { owned_level_out(t, base, lh as usize * depth_at(t, base) as usize, row, lin_buf) } {
-                // SAFETY: allocated by `util::malloc` above; `texels` is not used again.
-                unsafe { util::free(lin_buf as *mut c_void) };
-                c.set_error(GL_OUT_OF_MEMORY, FUNC);
-                return;
-            }
-        }
-        for l in base + 1..end {
+        let texel = MipTexel::of(t.texfmt);
+        let first = if owned { end } else { base + 1 };
+        for l in first..end {
             let (sw, sh, sd) = (pot_level_side(t.width, l - 1), pot_level_side(t.height, l - 1), depth_at(t, l - 1));
             let (dw, dh, dd) = (pot_level_side(t.width, l), pot_level_side(t.height, l), depth_at(t, l));
             /* the box's extent along each axis: 2 where the side halved */
@@ -6930,30 +6872,12 @@ fn generate_mipmap_3d(c: &mut GlContext, ti: usize, range: MipRange, filtered: b
                     let mut k = 0;
                     for kz in 0..bz as u32 {
                         for ky in 0..by as u32 {
-                            rows[k] = texel_at(l - 1, 0, y * by as u32 + ky, z * bz as u32 + kz);
+                            rows[k] = texel_offset_3d(t, l - 1, 0, y * by as u32 + ky, z * bz as u32 + kz);
                             k += 1;
                         }
                     }
-                    let texel = MipTexel { bpp, comps, srgb, rgb10a2 };
-                    mip_box_row(texels, &rows[..k], bx, texel_at(l, 0, y, z), dw as usize, texel);
+                    mip_box_row(texels, &rows[..k], bx, texel_offset_3d(t, l, 0, y, z), dw as usize, texel);
                 }
-            }
-        }
-        if owned {
-            let mut written = true;
-            for l in base + 1..end {
-                let (lw, lh) = level_size(t, l);
-                let row = lw as usize * bpp;
-                // SAFETY: level l's slot in `lin_buf` holds its rows of `row` bytes.
-                written &= unsafe {
-                    owned_level_in(t, l, lh as usize * depth_at(t, l) as usize, row, lin_buf.add(lin_off[l as usize]))
-                };
-            }
-            // SAFETY: allocated by `util::malloc` above; `texels` is not used again.
-            unsafe { util::free(lin_buf as *mut c_void) };
-            if !written {
-                c.set_error(GL_OUT_OF_MEMORY, FUNC);
-                return;
             }
         }
         // SAFETY: as above.
