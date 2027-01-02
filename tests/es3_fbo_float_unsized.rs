@@ -1,25 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! Plan #454: an unsized GL_RED or GL_RG texture of type GL_FLOAT is
-//! colour-renderable only with GL_EXT_color_buffer_float.
+//! An unsized GL_RED or GL_RG texture of type GL_FLOAT is refused, so that no
+//! framebuffer is complete with one.
 //!
-//! HOST-ONLY: API verdicts (glCheckFramebufferStatus) of the GL core on the
-//! host stand-in back end, never pictures.
+//! HOST-ONLY: API verdicts of the GL core on the host stand-in back end,
+//! never pictures.
 //!
-//! ES 3.0 takes glTexImage2D(RED, RED, FLOAT) and (RG, RG, FLOAT) (ES 3.0.6
-//! table 3.2); their effective internal formats are R32F and RG32F, which
-//! table 3.13 makes colour-renderable only with GL_EXT_color_buffer_float.
-//! The GL core held such a texture in the RGBA8 store with no ES 3.0 format
-//! index (`es3_fmt` 0), so `framebuffer::attachment_storage` read it as an
-//! unsized RGBA colour attachment and the framebuffer was complete.
-//! dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.red_float
-//! and .rg_float failed with "Framebuffer checked as complete, expected
-//! incomplete" on all three GPUs (tools/cts/log/
-//! 2026-12-05-am62p-gles3-637c0dd5-rows01-10,
+//! ES 3.0.6 tables 3.2 and 3.3 pair GL_FLOAT with the sized names R32F and
+//! RG32F only; the unsized pairs are GL_OES_texture_float's, which no build
+//! lists (issue #24). Until plan #454 the GL core took the texture and the
+//! framebuffer was complete, and dEQP-GLES3.functional.fbo.completeness.
+//! renderable.texture.color0.red_float and .rg_float failed with "Framebuffer
+//! checked as complete, expected incomplete" on all three GPUs
+//! (tools/cts/log/2026-12-05-am62p-gles3-637c0dd5-rows01-10,
 //! 2026-12-11-x2-gles3-5b091df8-rows01-13 (measured on the Armadillo-X2),
-//! 2026-12-11-reterminal-gles3-84bc7a3e-rows00-15).
+//! 2026-12-11-reterminal-gles3-84bc7a3e-rows00-15). That plan made the
+//! attachment incomplete; now glTexImage2D refuses the pair. dEQP takes either:
+//! of a format no listed extension adds it accepts a GL error
+//! (glsFboUtil.cpp, FboVerifier::validStatusCodes).
 //!
-//! Host dEQP, HOST-ONLY, before -> after the fix. The two gles3 cases are in
+//! Host dEQP, HOST-ONLY, before -> after plan #454's fix. The two gles3 cases are in
 //! VK-GL-CTS's aosp_mustpass gles3-main.txt (the boards' list) but in neither
 //! list tools/cts/host-deqp-run.sh reads, so they were run by name with the
 //! deqp-gles3 and library that script builds (its run_chunk flags, 256x256
@@ -233,66 +233,38 @@ fn texture_target_status(internalformat: GLenum, format: GLenum, type_: GLenum) 
 /// The two unsized float textures dEQP's red_float and rg_float make.
 const UNSIZED_FLOAT: [(GLenum, &str); 2] = [(GL_RED, "RED/FLOAT"), (GL_RG, "RG/FLOAT")];
 
-/// The GL core as a build that follows GL_EXT_color_buffer_float
-/// (`framebuffer::HOST_R32F_RT`), on while the guard lives.
-struct Claimed;
-
-impl Claimed {
-    fn on() -> Claimed {
-        HOST_R32F_RT.store(true, core::sync::atomic::Ordering::Relaxed);
-        Claimed
-    }
-}
-
-impl Drop for Claimed {
-    fn drop(&mut self) {
-        HOST_R32F_RT.store(false, core::sync::atomic::Ordering::Relaxed);
-    }
-}
-
 /* ---- ES 3.0 --------------------------------------------------------------- */
 
-/// Without GL_EXT_color_buffer_float an unsized RED or RG texture of type
-/// FLOAT is no colour attachment: GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT. Where
-/// the build lists the extension (the V3D with `color-buffer-float`) it is
-/// complete.
+/// glTexImage2D's error for a 16 x 16 unsized `f` texture of type FLOAT.
+fn float_texture_error(f: GLenum) -> GLenum {
+    let mut t = 0;
+    // SAFETY: room for one name; no pixels; plain GL calls.
+    unsafe {
+        glGenTextures(1, &mut t);
+        glBindTexture(GL_TEXTURE_2D, t);
+        glTexImage2D(GL_TEXTURE_2D, 0, f as GLint, 16, 16, 0, f, GL_FLOAT, core::ptr::null());
+        let e = err();
+        glDeleteTextures(1, &t);
+        e
+    }
+}
+
+/// An unsized RED or RG texture of type FLOAT is in neither table 3.2 nor 3.3
+/// and needs GL_OES_texture_float, which no build lists: GL_INVALID_OPERATION,
+/// whether or not the build lists GL_EXT_color_buffer_float.
 #[test]
-fn unsized_red_rg_float_follow_the_extension() {
+fn unsized_red_rg_float_is_refused() {
     let _g = context();
     if yakogl::REPORT_ES2 {
         return;
     }
-    let listed = in_extension_string("GL_EXT_color_buffer_float");
-    #[cfg(not(feature = "color-buffer-float"))]
-    assert!(!listed, "{GPU}: GL_EXT_color_buffer_float listed without the feature");
-    let want = if listed { GL_FRAMEBUFFER_COMPLETE } else { GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT };
+    assert!(!in_extension_string("GL_OES_texture_float"), "{GPU}: GL_OES_texture_float listed");
     for (f, label) in UNSIZED_FLOAT {
-        assert_eq!(
-            texture_target_status(f, f, GL_FLOAT),
-            want,
-            "{GPU}: {label} as colour 0 (extension listed: {listed})"
-        );
+        assert_eq!(float_texture_error(f), GL_INVALID_OPERATION, "{GPU}: {label}");
     }
 }
 
-/// With the extension's rule followed (the host knob), both are complete.
-#[test]
-fn unsized_red_rg_float_complete_with_extension() {
-    let _g = context();
-    if yakogl::REPORT_ES2 {
-        return;
-    }
-    let _c = Claimed::on();
-    for (f, label) in UNSIZED_FLOAT {
-        assert_eq!(
-            texture_target_status(f, f, GL_FLOAT),
-            GL_FRAMEBUFFER_COMPLETE,
-            "{GPU}: {label} as colour 0, claimed"
-        );
-    }
-}
-
-/// The fix keys on the FLOAT type: the same unsized formats of type
+/// The type is what is refused: the same unsized formats of type
 /// UNSIGNED_BYTE stay colour-renderable (GL_EXT_texture_rg's R8 / RG8).
 #[test]
 fn unsized_red_rg_unsigned_byte_stay_complete() {
@@ -317,16 +289,7 @@ fn es2_report_unsized_float_unchanged() {
     }
     assert!(!in_extension_string("GL_OES_texture_float"), "{GPU}: ES 2.0 lists GL_OES_texture_float");
     for (f, label) in UNSIZED_FLOAT {
-        let mut t = 0;
-        // SAFETY: room for one name; no pixels; plain GL calls.
-        let e = unsafe {
-            glGenTextures(1, &mut t);
-            glBindTexture(GL_TEXTURE_2D, t);
-            glTexImage2D(GL_TEXTURE_2D, 0, f as GLint, 16, 16, 0, f, GL_FLOAT, core::ptr::null());
-            let e = err();
-            glDeleteTextures(1, &t);
-            e
-        };
+        let e = float_texture_error(f);
         assert_eq!(e, GL_INVALID_ENUM, "{GPU}: ES 2.0 glTexImage2D {label}");
     }
 }

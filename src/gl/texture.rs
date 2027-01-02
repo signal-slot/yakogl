@@ -176,6 +176,17 @@ fn src_texel_float(src: &[u8], format: GLenum, type_: GLenum) -> [f32; 4] {
     if format == GL_DEPTH_COMPONENT || format == GL_DEPTH_STENCIL {
         return [depth_texel(src, type_), 0.0, 0.0, 1.0];
     }
+    /* A mip level may have another format than the float storage of level 0
+     * (the texture is then incomplete): the packed words and the integers are
+     * not one value a component, as the loop below reads them. */
+    if es3_formats::is_integer_format(format) || !(matches!(type_, GL_UNSIGNED_BYTE | GL_FLOAT) || is_half_float(type_))
+    {
+        return match es3_formats::decode(src, format, type_) {
+            Some(es3_formats::Texel::F(v)) => v,
+            Some(es3_formats::Texel::I(v)) => v.map(|i| i as f32),
+            None => [0.0, 0.0, 0.0, 1.0],
+        };
+    }
     let comps = match format {
         GL_RGBA => 4,
         GL_RGB => 3,
@@ -1390,6 +1401,8 @@ fn side_state_moved(c: &GlContext, from: usize, to: usize) {
         row[from] = DepthLayer { layer: 0, gen: 0 };
         let skip = srgb_skip_row(c.group);
         skip[to] = skip[from];
+        let formats = level_formats_row(c.group);
+        formats[to] = formats[from];
     }
 }
 
@@ -3825,18 +3838,15 @@ fn es2_depth24_texture_listed() -> bool {
     listed("GL_OES_depth24") && listed("GL_OES_depth_texture") && listed("GL_OES_required_internalformat")
 }
 
-/// The error of a glTexImage2D whose internal format or `format` is a depth
-/// one (GL_NO_ERROR when it is fine), after `check_format_type`.
+/// The ES 2.0 surface's error of a glTexImage2D whose internal format or
+/// `format` is a depth one (GL_NO_ERROR when it is fine), after
+/// `check_format_type`. The ES 3.0 surface's rule is the pair check
+/// ([`es3_image_check`]).
 ///
-/// Both surfaces: the internal format's base must be `format` ("the
-/// internalformat, format and type must match an entry of table 3.2",
-/// ES 3.0.6 3.8.3; OES_packed_depth_stencil "INVALID_OPERATION is generated if
-/// the base internal format is DEPTH_COMPONENT or DEPTH_STENCIL_OES and
-/// <format> is not" the same). A colour internal format with a depth `format`
-/// was taken until 2026-09-30, and so was the reverse, making an R32F
-/// "colour" texture out of a GL_DEPTH_COMPONENT internal format.
-///
-/// The ES 2.0 surface adds the two extensions' own rules
+/// The internal format's base must be `format` (OES_packed_depth_stencil:
+/// "INVALID_OPERATION is generated if the base internal format is
+/// DEPTH_COMPONENT or DEPTH_STENCIL_OES and <format> is not"), and the two
+/// extensions have rules of their own
 /// (GL_OES_depth_texture, GL_OES_packed_depth_stencil): only GL_TEXTURE_2D
 /// ("INVALID_OPERATION is generated if <target> is not TEXTURE_2D"), a
 /// GL_DEPTH_COMPONENT image of GL_UNSIGNED_SHORT or GL_UNSIGNED_INT ("...
@@ -3849,29 +3859,26 @@ fn es2_depth24_texture_listed() -> bool {
 fn depth_image_error(target: GLenum, internalformat: GLenum, format: GLenum, type_: GLenum) -> GLenum {
     let depth_format = matches!(format, GL_DEPTH_COMPONENT | GL_DEPTH_STENCIL);
     let base = depth_base_of(internalformat);
-    if !depth_format && base.is_none() {
+    if !crate::REPORT_ES2 || (!depth_format && base.is_none()) {
         return GL_NO_ERROR;
     }
-    if crate::REPORT_ES2
-        && (matches!(internalformat, GL_DEPTH_COMPONENT32F | GL_DEPTH32F_STENCIL8)
-            || (internalformat == GL_DEPTH_COMPONENT24 && !es2_depth24_texture_listed()))
+    if matches!(internalformat, GL_DEPTH_COMPONENT32F | GL_DEPTH32F_STENCIL8)
+        || (internalformat == GL_DEPTH_COMPONENT24 && !es2_depth24_texture_listed())
     {
         return GL_INVALID_VALUE;
     }
     if base != Some(format) {
         return GL_INVALID_OPERATION;
     }
-    if crate::REPORT_ES2 {
-        let type_ok = match format {
-            /* OES_required_internalformat's table pairs DEPTH_COMPONENT24
-             * with UNSIGNED_INT only */
-            GL_DEPTH_COMPONENT if internalformat == GL_DEPTH_COMPONENT24 => type_ == GL_UNSIGNED_INT,
-            GL_DEPTH_COMPONENT => matches!(type_, GL_UNSIGNED_SHORT | GL_UNSIGNED_INT),
-            _ => type_ == GL_UNSIGNED_INT_24_8,
-        };
-        if !type_ok || target != GL_TEXTURE_2D {
-            return GL_INVALID_OPERATION;
-        }
+    let type_ok = match format {
+        /* OES_required_internalformat's table pairs DEPTH_COMPONENT24
+         * with UNSIGNED_INT only */
+        GL_DEPTH_COMPONENT if internalformat == GL_DEPTH_COMPONENT24 => type_ == GL_UNSIGNED_INT,
+        GL_DEPTH_COMPONENT => matches!(type_, GL_UNSIGNED_SHORT | GL_UNSIGNED_INT),
+        _ => type_ == GL_UNSIGNED_INT_24_8,
+    };
+    if !type_ok || target != GL_TEXTURE_2D {
+        return GL_INVALID_OPERATION;
     }
     GL_NO_ERROR
 }
@@ -3920,10 +3927,10 @@ unsafe fn tex_image_2d(
      * GL_INVALID_OPERATION. (The ES 3.0 sized formats carry their own
      * pairing, which sized_format() resolved.) */
     let depth_fmt = format == GL_DEPTH_COMPONENT || format == GL_DEPTH_STENCIL;
+    if !es3_image_check(c, internalformat as GLenum, format, type_, FUNC) {
+        return false;
+    }
     if !depth_fmt {
-        if !es3_image_check(c, internalformat as GLenum, format, type_, FUNC) {
-            return false;
-        }
         /* An ES 2.0 surface names only the sized formats its extensions
          * legitimise: GL_OES_required_internalformat's RGBA8, RGB8, RGBA4,
          * RGB5_A1 and RGB565, and GL_EXT_texture_rg's R8 and RG8. The sRGB
@@ -3971,6 +3978,7 @@ unsafe fn tex_image_2d(
      * gave the texture new storage, it would clear the upload */
     flush_clear_into(c, ti);
     note_target_use(c, ti);
+    note_level_format(c, ti, level as u32, internalformat as GLenum);
     let t = &mut c.objs().textures[ti];
     let layers: u32 = if is_face_target(target) { 6 } else { 1 };
     let face = face_of(target);
@@ -4347,7 +4355,7 @@ pub unsafe extern "C" fn glTexSubImage2D(
         c.set_error(GL_INVALID_OPERATION, FUNC);
         return;
     };
-    if !es3_sub_image_check(c, ti, format, type_, FUNC) {
+    if !es3_sub_image_check(c, ti, level as u32, format, type_, FUNC) {
         return;
     }
     /* A depth image goes into a texture of that depth format, and nothing
@@ -6379,6 +6387,8 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
          * held nowhere: the texture stays incomplete, as it is */
         return;
     }
+    /* the levels made here have the base level's format (ES 3.0.6 3.8.9) */
+    generated_level_formats(c.group, ti, t.serial, range.base as usize, range.last as usize);
     let filtered = !t.mem.cpu.is_null() && box_filtered(t.texfmt) && !t.external;
     let is_3d = t.target == GL_TEXTURE_3D;
     /* glmark2's terrain asks for the chain of two targets it has not drawn
@@ -7196,6 +7206,8 @@ pub(crate) fn texture_attach_external_laid_out(
     t.level_defined = 1;
     t.level_bad = 0;
     t.max_level = MAX_LEVEL_DEFAULT;
+    /* an image names no internal format: it takes the unsized GL_RGBA's pairs */
+    note_every_level_format(c, ti, GL_RGBA);
     0
 }
 
@@ -7561,15 +7573,15 @@ unsafe fn tex_image_3d(
      * GL does not have is GL_INVALID_VALUE, an unsized one naming another
      * base format than `format` is GL_INVALID_OPERATION, and a depth format
      * has no 3D image at all (3.8.3; dEQP negative_api.texture.teximage3d) */
+    if !es3_image_check(c, internalformat as GLenum, format, type_, FUNC) {
+        return false;
+    }
     if format == GL_DEPTH_COMPONENT || format == GL_DEPTH_STENCIL {
         if target == GL_TEXTURE_3D {
             c.set_error(GL_INVALID_OPERATION, FUNC);
             return false;
         }
     } else {
-        if !es3_image_check(c, internalformat as GLenum, format, type_, FUNC) {
-            return true;
-        }
         if sized_format(internalformat as GLenum).is_none() {
             c.set_error(GL_INVALID_VALUE, FUNC);
             return false;
@@ -7602,6 +7614,7 @@ unsafe fn tex_image_3d(
             c.set_error(GL_OUT_OF_MEMORY, FUNC);
             return false;
         }
+        note_level_format(c, ti, level as u32, internalformat as GLenum);
         if !level_held(&c.objs_ref().textures[ti], level as u32)
             || c.objs_ref().textures[ti].level_bad & (1u16 << level) != 0
         {
@@ -7622,6 +7635,7 @@ unsafe fn tex_image_3d(
         t.rgba32f = is_rgba32f(internalformat as GLenum);
         t.unsized_depth = is_unsized_depth(internalformat as GLenum);
         t.depth_bits = sized_depth_bits(internalformat as GLenum);
+        note_level_format(c, ti, 0, internalformat as GLenum);
     } else {
         let (lw, lh) = level_size(t, level as u32);
 
@@ -7661,6 +7675,7 @@ unsafe fn tex_image_3d(
         if npot_level && t.chain_levels == 1 {
             t.level_defined |= 1u16 << (level as u32).min(15);
             t.level_bad &= !(1u16 << (level as u32).min(15));
+            note_level_format(c, ti, level as u32, internalformat as GLenum);
             return true;
         }
         if level as u32 >= t.chain_levels as u32
@@ -7678,6 +7693,7 @@ unsafe fn tex_image_3d(
             t.levels_written = (level + 1) as u8;
         }
         t.level_defined |= 1u16 << (level as u32).min(15);
+        note_level_format(c, ti, level as u32, internalformat as GLenum);
     }
     end_target_use(c, ti);
     if pixels.is_null() || width == 0 || height == 0 || depth == 0 || c.objs_ref().textures[ti].mem.impl_.is_null() {
@@ -7763,7 +7779,7 @@ unsafe fn tex_sub_image_3d(
         c.set_error(GL_INVALID_OPERATION, FUNC);
         return;
     };
-    if !es3_sub_image_check(c, ti, format, type_, FUNC) {
+    if !es3_sub_image_check(c, ti, level as u32, format, type_, FUNC) {
         return;
     }
     let t = &c.objs_ref().textures[ti];
@@ -8217,27 +8233,160 @@ fn sized_format(internalformat: GLenum) -> Option<(GLenum, GLenum, u8)> {
     })
 }
 
-/// The ES 3.0 formats' share of an image specification call
-/// (glTexImage2D/3D): the internal format of es3_formats takes only the
-/// (format, type) pairs of table 3.2 for it (GL_INVALID_OPERATION) and a
-/// back end that samples none of its storage classes refuses it by name; any
-/// other internal format refuses the pairs only those formats take. False
-/// when the call failed.
-fn es3_image_check(c: &mut GlContext, internalformat: GLenum, format: GLenum, type_: GLenum, func: &str) -> bool {
-    if let Some((_, e)) = es3_formats::find(internalformat) {
-        if !e.accepts(format, type_) {
-            c.set_error(GL_INVALID_OPERATION, func);
-            return false;
-        }
-        return es3_storage_or_refuse(c, e, func).is_some();
+/// An internal format of ES 3.0.6 tables 3.2 and 3.3, or of an advertised
+/// extension, with the one `format` and the `type`s the tables pair with it.
+struct TexelPairs {
+    internalformat: GLenum,
+    format: GLenum,
+    types: &'static [GLenum],
+}
+
+const fn pairs(internalformat: GLenum, format: GLenum, types: &'static [GLenum]) -> TexelPairs {
+    TexelPairs { internalformat, format, types }
+}
+
+/// The internal formats es3_formats does not hold (its rows carry their own
+/// pairs: [`es3_formats::Es3Format::accepts`]).
+///
+/// GL_HALF_FLOAT_OES belongs to the unsized names alone
+/// (GL_OES_texture_half_float, and GL_EXT_texture_rg for RED and RG); ES 3.0's
+/// GL_HALF_FLOAT to the sized float ones. No unsized colour name takes
+/// GL_FLOAT: GL_OES_texture_float is not claimed. The two unsized depth names
+/// are in neither table; this core takes them on purpose ([`is_unsized_depth`]),
+/// with every type of their base format.
+static TEXEL_PAIRS: [TexelPairs; 30] = [
+    /* unsized: table 3.3 and the extensions */
+    pairs(
+        GL_RGBA,
+        GL_RGBA,
+        &[GL_UNSIGNED_BYTE, GL_UNSIGNED_SHORT_4_4_4_4, GL_UNSIGNED_SHORT_5_5_5_1, GL_HALF_FLOAT_OES],
+    ),
+    pairs(GL_RGB, GL_RGB, &[GL_UNSIGNED_BYTE, GL_UNSIGNED_SHORT_5_6_5, GL_HALF_FLOAT_OES]),
+    pairs(GL_LUMINANCE_ALPHA, GL_LUMINANCE_ALPHA, &[GL_UNSIGNED_BYTE, GL_HALF_FLOAT_OES]),
+    pairs(GL_LUMINANCE, GL_LUMINANCE, &[GL_UNSIGNED_BYTE, GL_HALF_FLOAT_OES]),
+    pairs(GL_ALPHA, GL_ALPHA, &[GL_UNSIGNED_BYTE, GL_HALF_FLOAT_OES]),
+    pairs(GL_RED, GL_RED, &[GL_UNSIGNED_BYTE, GL_HALF_FLOAT_OES]),
+    pairs(GL_RG, GL_RG, &[GL_UNSIGNED_BYTE, GL_HALF_FLOAT_OES]),
+    pairs(GL_BGRA_EXT, GL_BGRA_EXT, &[GL_UNSIGNED_BYTE]),
+    pairs(GL_BGRA8_EXT, GL_BGRA_EXT, &[GL_UNSIGNED_BYTE]),
+    /* sized colour: table 3.2 */
+    pairs(GL_RGBA8, GL_RGBA, &[GL_UNSIGNED_BYTE]),
+    pairs(GL_RGB5_A1, GL_RGBA, &[GL_UNSIGNED_BYTE, GL_UNSIGNED_SHORT_5_5_5_1, GL_UNSIGNED_INT_2_10_10_10_REV]),
+    pairs(GL_RGBA4, GL_RGBA, &[GL_UNSIGNED_BYTE, GL_UNSIGNED_SHORT_4_4_4_4]),
+    pairs(GL_SRGB8_ALPHA8, GL_RGBA, &[GL_UNSIGNED_BYTE]),
+    pairs(GL_RGBA16F, GL_RGBA, &[GL_HALF_FLOAT, GL_FLOAT]),
+    pairs(GL_RGBA32F, GL_RGBA, &[GL_FLOAT]),
+    pairs(GL_RGB8, GL_RGB, &[GL_UNSIGNED_BYTE]),
+    pairs(GL_RGB565, GL_RGB, &[GL_UNSIGNED_BYTE, GL_UNSIGNED_SHORT_5_6_5]),
+    pairs(GL_SRGB8, GL_RGB, &[GL_UNSIGNED_BYTE]),
+    pairs(GL_RG8, GL_RG, &[GL_UNSIGNED_BYTE]),
+    pairs(GL_RG16F, GL_RG, &[GL_HALF_FLOAT, GL_FLOAT]),
+    pairs(GL_R8, GL_RED, &[GL_UNSIGNED_BYTE]),
+    pairs(GL_R16F, GL_RED, &[GL_HALF_FLOAT, GL_FLOAT]),
+    pairs(GL_R32F, GL_RED, &[GL_FLOAT]),
+    /* depth and stencil: table 3.2, then the unsized names */
+    pairs(GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT, &[GL_UNSIGNED_SHORT, GL_UNSIGNED_INT]),
+    pairs(GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, &[GL_UNSIGNED_INT]),
+    pairs(GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT, &[GL_FLOAT]),
+    pairs(GL_DEPTH24_STENCIL8, GL_DEPTH_STENCIL, &[GL_UNSIGNED_INT_24_8]),
+    pairs(GL_DEPTH32F_STENCIL8, GL_DEPTH_STENCIL, &[GL_FLOAT_32_UNSIGNED_INT_24_8_REV]),
+    pairs(GL_DEPTH_COMPONENT, GL_DEPTH_COMPONENT, &[GL_UNSIGNED_SHORT, GL_UNSIGNED_INT, GL_FLOAT]),
+    pairs(GL_DEPTH_STENCIL, GL_DEPTH_STENCIL, &[GL_UNSIGNED_INT_24_8, GL_FLOAT_32_UNSIGNED_INT_24_8_REV]),
+];
+
+/// The bit of a format code that says es3_formats holds the row.
+const ES3_ROW: u8 = 0x80;
+
+/// The byte an internal format is recorded as ([`LevelFormats`]): its row of
+/// [`TEXEL_PAIRS`] + 1, or [`ES3_ROW`] and its es3_formats index. None for a
+/// name this GL does not have.
+fn format_code(internalformat: GLenum) -> Option<u8> {
+    if let Some((i, _)) = es3_formats::find(internalformat) {
+        return Some(ES3_ROW | i);
     }
-    /* RGB5_A1 takes the 10-bit word too (table 3.2) */
-    let rgb5_a1_word = internalformat == GL_RGB5_A1 && is_rgb5_a1_word(format, type_);
-    if es3_formats::only_for_new_formats(format, type_) && !rgb5_a1_word && sized_format(internalformat).is_some() {
+    TEXEL_PAIRS.iter().position(|p| p.internalformat == internalformat).map(|i| i as u8 + 1)
+}
+
+/// The pair check of glTexImage2D/3D and glTexSubImage2D/3D: does a table pair
+/// (format, type) with the internal format of `code` ([`format_code`])? False
+/// for the code 0, no format.
+fn pair_listed(code: u8, format: GLenum, type_: GLenum) -> bool {
+    if code & ES3_ROW != 0 {
+        return es3_formats::by_index(code & !ES3_ROW).is_some_and(|e| e.accepts(format, type_));
+    }
+    let row = (code as usize).checked_sub(1).and_then(|i| TEXEL_PAIRS.get(i));
+    row.is_some_and(|p| p.format == format && p.types.contains(&type_))
+}
+
+/// The internal format of each level of a texture, as [`format_code`] gives
+/// it (0: none specified). A texture's storage does not tell it: GL_RGBA8 and
+/// GL_RGBA4 are the same texels and take different sub-images. Per share
+/// group and slot with the texture's `serial`, as [`SrgbSkip`] is and for its
+/// reason. The six faces of a cube map share a level's record: the face
+/// specified last has set it.
+#[derive(Clone, Copy)]
+struct LevelFormats {
+    serial: u32,
+    code: [u8; CAP_MIP_LEVELS],
+}
+static LEVEL_FORMATS: Global<[[LevelFormats; TEXTURE_SLOTS]; MAX_SHARE_GROUPS]> = Global::zeroed();
+
+fn level_formats_row(group: u8) -> &'static mut [LevelFormats; TEXTURE_SLOTS] {
+    // SAFETY: single-threaded by contract; no other reference is live.
+    let rows = unsafe { LEVEL_FORMATS.get() };
+    &mut rows[group as usize % MAX_SHARE_GROUPS]
+}
+
+/// Texture slot `ti`'s record, emptied when it is an earlier texture's.
+fn level_formats(group: u8, ti: usize, serial: u32) -> &'static mut LevelFormats {
+    let f = &mut level_formats_row(group)[ti];
+    if f.serial != serial {
+        *f = LevelFormats { serial, code: [0; CAP_MIP_LEVELS] };
+    }
+    f
+}
+
+/// `level` of texture `ti` was specified with `internalformat`.
+fn note_level_format(c: &GlContext, ti: usize, level: u32, internalformat: GLenum) {
+    let serial = c.objs_ref().textures[ti].serial;
+    if let Some(code) = level_formats(c.group, ti, serial).code.get_mut(level as usize) {
+        *code = format_code(internalformat).unwrap_or(0);
+    }
+}
+
+/// Every level of texture `ti` is of `internalformat` (glTexStorage*, an
+/// EGLImage).
+fn note_every_level_format(c: &GlContext, ti: usize, internalformat: GLenum) {
+    let serial = c.objs_ref().textures[ti].serial;
+    level_formats(c.group, ti, serial).code = [format_code(internalformat).unwrap_or(0); CAP_MIP_LEVELS];
+}
+
+/// glGenerateMipmap made the levels after `base` up to `last`.
+fn generated_level_formats(group: u8, ti: usize, serial: u32, base: usize, last: usize) {
+    let f = level_formats(group, ti, serial);
+    let code = f.code.get(base).copied().unwrap_or(0);
+    f.code.iter_mut().take(last + 1).skip(base + 1).for_each(|l| *l = code);
+}
+
+/// The format rules of an image specification call (glTexImage2D/3D) on the
+/// ES 3.0 surface (ES 3.0.6 3.8.3): an internal format this GL does not have
+/// is GL_INVALID_VALUE, a (format, type) no table pairs with it
+/// GL_INVALID_OPERATION ([`pair_listed`]), and a back end that samples none
+/// of an es3_formats format's storage classes refuses it by name. False when
+/// the call failed. The ES 2.0 surface has its own rules, in the callers.
+fn es3_image_check(c: &mut GlContext, internalformat: GLenum, format: GLenum, type_: GLenum, func: &str) -> bool {
+    if crate::REPORT_ES2 {
+        return true;
+    }
+    let Some(code) = format_code(internalformat) else {
+        c.set_error(GL_INVALID_VALUE, func);
+        return false;
+    };
+    if !pair_listed(code, format, type_) {
         c.set_error(GL_INVALID_OPERATION, func);
         return false;
     }
-    true
+    es3_formats::find(internalformat).is_none_or(|(_, e)| es3_storage_or_refuse(c, e, func).is_some())
 }
 
 /// Does the READ framebuffer have a sample buffer (GL_SAMPLE_BUFFERS 1)? The
@@ -8307,11 +8456,6 @@ fn int_copy_sizes_match(c: &GlContext, signed: bool, e: &es3_formats::Es3Format)
         _ => [32; 4],
     };
     e.class == class && src.iter().zip(dst).take(e.comps as usize).all(|(&s, d)| s == d)
-}
-
-/// The pair table 3.2 gives RGB5_A1 besides its own: the 10-bit word.
-fn is_rgb5_a1_word(format: GLenum, type_: GLenum) -> bool {
-    format == GL_RGBA && type_ == GL_UNSIGNED_INT_2_10_10_10_REV
 }
 
 /// The storage class of an ES 3.0 format on this back end, or the refusal
@@ -8406,31 +8550,18 @@ fn rgba32f_own_class() -> bool {
     !crate::REPORT_ES2 && opted_in && backend::sampled_texfmts() & backend::gles_texfmt_bit(GLES_TEXFMT_RGBA32F) != 0
 }
 
-/// A sub-image (format, type) against the texture that takes it (ES 3.0
-/// 3.8.5): an ES 3.0 format takes the pairs of its table 3.2 row, any other
-/// texture the pairs the original tables unpack. False (GL_INVALID_OPERATION
-/// set) when it does not.
-fn es3_sub_image_check(c: &mut GlContext, ti: usize, format: GLenum, type_: GLenum, func: &str) -> bool {
+/// A sub-image (format, type) against the level that takes it (ES 3.0.6
+/// 3.8.5): the pairs glTexImage takes for the level's internal format
+/// ([`pair_listed`]). A level below the highest one specified that has no
+/// image itself is judged by level 0's. False (GL_INVALID_OPERATION set) when
+/// no table lists the pair. Never under `report-es2`, which keeps its answers.
+fn es3_sub_image_check(c: &mut GlContext, ti: usize, level: u32, format: GLenum, type_: GLenum, func: &str) -> bool {
     if crate::REPORT_ES2 {
         return true;
     }
-    let texfmt = c.objs_ref().textures[ti].texfmt;
-    let ok = match es3_formats::by_index(c.objs_ref().textures[ti].es3_fmt) {
-        Some(e) => e.accepts(format, type_),
-        /* (a texture does not record RGB5_A1 apart from RGBA8, so the word
-         * is taken into either) */
-        None => {
-            (!es3_formats::only_for_new_formats(format, type_) || is_rgb5_a1_word(format, type_))
-                /* GL_FLOAT pairs only with the sized float formats (table
-                 * 3.2: R16F, R32F, RGBA16F, RGBA32F here, the rest are in
-                 * es3_formats) and depth, stored as a float texel format or
-                 * Z24X8; GL_OES_texture_float is not claimed, so an
-                 * unsized or 8-bit colour texture refuses it (dEQP-GLES3
-                 * negative_api.texture.texsubimage2d/3d) */
-                && (type_ != GL_FLOAT
-                    || matches!(texfmt, GLES_TEXFMT_RGBA16F | GLES_TEXFMT_R16F | GLES_TEXFMT_R32F | GLES_TEXFMT_Z24X8))
-        }
-    };
+    let f = level_formats(c.group, ti, c.objs_ref().textures[ti].serial);
+    let code = f.code.get(level as usize).copied().filter(|&l| l != 0).unwrap_or(f.code[0]);
+    let ok = pair_listed(code, format, type_);
     if !ok {
         c.set_error(GL_INVALID_OPERATION, func);
     }
@@ -8631,6 +8762,7 @@ pub unsafe extern "C" fn glTexStorage2D(
     t.level_defined = ((1u32 << (levels as u32).min(15)) - 1) as u16;
     t.level_bad = 0;
     t.level_faces = [0x3f; CAP_MIP_LEVELS];
+    note_every_level_format(c, ti, internalformat);
     end_target_use(c, ti);
 }
 
@@ -8730,6 +8862,7 @@ pub unsafe extern "C" fn glTexStorage3D(
         t.immutable_levels = levels as u8;
         t.level_defined = ((1u32 << (levels as u32).min(15)) - 1) as u16;
         t.level_bad = 0;
+        note_every_level_format(c, ti, internalformat);
         end_target_use(c, ti);
         return;
     }
@@ -8753,6 +8886,7 @@ pub unsafe extern "C" fn glTexStorage3D(
     t.level_defined = ((1u32 << (levels as u32).min(15)) - 1) as u16;
     t.level_bad = 0;
     t.level_faces = [0x3f; CAP_MIP_LEVELS];
+    note_every_level_format(c, ti, internalformat);
     end_target_use(c, ti);
 }
 

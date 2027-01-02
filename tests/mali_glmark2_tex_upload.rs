@@ -464,14 +464,14 @@ fn alpha_widths_both_alignments() {
     }
 }
 
-/// glTexSubImage2D of a 3x2 RGB block at (2,1) into a 7x4 RGBA texture
+/// glTexSubImage2D of a 3x2 RGB block at (2,1) into a 7x4 RGB texture
 /// under alignment 1: the rest keeps the first upload.
 #[test]
-fn sub_image_rgb_into_rgba() {
+fn sub_image_rgb_into_rgb() {
     let _g = context();
     let (fbo, tex) = target(7, 4);
     let p = program(TEX_VS, TEX_FS, &[c"a_pos", c"a_uv"]);
-    let base = client(7, 4, 4, 1);
+    let base = client(7, 4, 3, 1);
     let blk = client(3, 2, 3, 1);
     let mut src = 0;
     // SAFETY: the client images cover what the calls read.
@@ -482,7 +482,7 @@ fn sub_image_rgb_into_rgba() {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST as GLint);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST as GLint);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA as GLint, 7, 4, 0, GL_RGBA, GL_UNSIGNED_BYTE, base.as_ptr().cast());
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB as GLint, 7, 4, 0, GL_RGB, GL_UNSIGNED_BYTE, base.as_ptr().cast());
         glTexSubImage2D(GL_TEXTURE_2D, 0, 2, 1, 3, 2, GL_RGB, GL_UNSIGNED_BYTE, blk.as_ptr().cast());
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         glUniform1i(glGetUniformLocation(p, c"u_tex".as_ptr()), 0);
@@ -491,7 +491,7 @@ fn sub_image_rgb_into_rgba() {
     let s = draw_checked();
     check_texels(
         &s,
-        GL_RGBA,
+        GL_RGB,
         7,
         4,
         &|x, y| {
@@ -499,11 +499,11 @@ fn sub_image_rgb_into_rgba() {
                 let o = (y - 1) * 9 + (x - 2) * 3;
                 expect(GL_RGB, &blk[o..o + 3])
             } else {
-                let o = (y * 7 + x) * 4;
-                expect(GL_RGBA, &base[o..o + 4])
+                let o = (y * 7 + x) * 3;
+                expect(GL_RGB, &base[o..o + 3])
             }
         },
-        "sub-image rgb into rgba",
+        "sub-image rgb into rgb",
     );
     // SAFETY: names this test made.
     unsafe {

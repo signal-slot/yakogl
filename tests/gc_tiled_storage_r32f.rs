@@ -652,24 +652,31 @@ fn depth_rows(f: impl Fn(u32, u32) -> f32) -> Vec<f32> {
     (0..SIDE).flat_map(|y| (0..SIDE).map(move |x| (x, y))).map(|(x, y)| f(x, y)).collect()
 }
 
+/// `v` in [0, 1) as the GL_UNSIGNED_INT depth texel GL reads back as `v`:
+/// the one type DEPTH_COMPONENT24 takes (ES 3.0.6 table 3.2).
+fn depth_u32(v: f32) -> u32 {
+    (f64::from(v) * 4_294_967_296.0) as u32
+}
+
 /// A one-level `SIDE` x `SIDE` DEPTH_COMPONENT24 (fixed-point) cube or 3-layer array on
 /// unit 0, image k holding `image_depth(k)`, uploaded through GL.
 fn depth_texture(kind: Layered) -> GLuint {
     let mut tex = 0;
     let s = SIDE as GLsizei;
-    let all: Vec<f32> = (0..kind.images()).flat_map(|k| depth_rows(|x, y| image_depth(k, x, y))).collect();
+    let all: Vec<u32> =
+        (0..kind.images()).flat_map(|k| depth_rows(|x, y| image_depth(k, x, y))).map(depth_u32).collect();
     // SAFETY: plain GL calls; the images hold their texels.
     unsafe {
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
         glGenTextures(1, &mut tex);
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(kind.target(), tex);
-        let fmt = (GL_DEPTH_COMPONENT24 as GLint, GL_DEPTH_COMPONENT, GL_FLOAT);
+        let fmt = (GL_DEPTH_COMPONENT24 as GLint, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT);
         match kind {
             Layered::Cube => {
                 for (k, face) in FACES.iter().enumerate() {
                     let img = &all[k * (SIDE * SIDE) as usize..];
-                    /* defined as UNSIGNED_INT (a fixed-point depth texture), filled as floats */
+                    /* defined with no texels, then filled */
                     glTexImage2D(*face, 0, fmt.0, s, s, 0, fmt.1, GL_UNSIGNED_INT, std::ptr::null());
                     glTexSubImage2D(*face, 0, 0, 0, s, s, fmt.1, fmt.2, img.as_ptr().cast());
                 }
@@ -803,8 +810,8 @@ fn a_depth_face_and_layer_are_drawn_in_place() {
             no_error("the clear");
             /* settle: a one-texel write of the last image with its value */
             let last = kind.images() - 1;
-            let v = [image_depth(last, 0, 0)];
-            // SAFETY: one float of pixels, a 1x1 sub-image inside the level.
+            let v = [depth_u32(image_depth(last, 0, 0))];
+            // SAFETY: one depth texel, a 1x1 sub-image inside the level.
             unsafe {
                 glBindTexture(kind.target(), tex);
                 match kind {
@@ -816,7 +823,7 @@ fn a_depth_face_and_layer_are_drawn_in_place() {
                         1,
                         1,
                         GL_DEPTH_COMPONENT,
-                        GL_FLOAT,
+                        GL_UNSIGNED_INT,
                         v.as_ptr().cast(),
                     ),
                     Layered::Array => glTexSubImage3D(
@@ -829,7 +836,7 @@ fn a_depth_face_and_layer_are_drawn_in_place() {
                         1,
                         1,
                         GL_DEPTH_COMPONENT,
-                        GL_FLOAT,
+                        GL_UNSIGNED_INT,
                         v.as_ptr().cast(),
                     ),
                 }

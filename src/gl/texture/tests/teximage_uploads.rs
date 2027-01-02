@@ -54,14 +54,15 @@ fn tex_image_rgba4444_and_5551_expand_to_rgba8() {
 
 #[test]
 #[cfg(not(feature = "report-es2"))]
-fn tex_image_float_rgba_is_clamped_to_unorm8() {
-    /* An unsized GL_FLOAT upload is GL_OES_texture_float or ES 3.0; the
-     * ES 2.0 surface claims neither and refuses it (the test below). */
+fn tex_image_unsized_float_is_invalid_operation() {
+    /* An unsized GL_FLOAT upload is GL_OES_texture_float's, which this GL
+     * does not claim: table 3.3 of ES 3.0.6 has no such pair. (The ES 2.0
+     * surface has no GL_FLOAT at all: the test below.) */
     let gl = TestGl::new(4, 4);
     let name = new_tex();
     tex_image(0, 1, 1, GL_RGBA, GL_FLOAT, &f32_bytes(&[0.0, 0.5, 1.0, 2.0]));
-    assert_eq!(gl.error(), GL_NO_ERROR);
-    assert_eq!(&storage(&gl, name)[..4], [0, 128, 255, 255]);
+    assert_eq!(gl.error(), GL_INVALID_OPERATION);
+    assert!(!gl.ctx().objs().textures[name as usize].has_image(), "nothing was defined");
 }
 
 #[test]

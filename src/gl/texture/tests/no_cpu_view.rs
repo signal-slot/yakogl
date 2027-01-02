@@ -28,8 +28,10 @@ fn tex_image_without_a_cpu_view_converts_in_chunks_through_gpu_write() {
     }
     assert!(gl.cache_ops().is_empty());
     /* and a sub-rectangle across the chunk boundary */
-    tex_sub_image(0, 60, 1, 8, 1, GL_RGBA, &ramp(8));
-    assert_eq!(storage(&gl, name)[(70 + 60) * 4..][..32], ramp(8)[..]);
+    tex_sub_image(0, 60, 1, 8, 1, GL_RGB, &ramp(6));
+    assert_eq!(gl.error(), GL_NO_ERROR);
+    let want: Vec<u8> = ramp(6).chunks(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect();
+    assert_eq!(storage(&gl, name)[(70 + 60) * 4..][..32], want[..]);
     assert_eq!(storage(&gl, name)[(70 + 59) * 4..][..4], texel(59, 1));
 }
 

@@ -32,10 +32,10 @@ fn tex_sub_image_on_odd_width_texture_uses_the_even_pitch() {
 }
 
 #[test]
-fn tex_sub_image_converts_from_a_different_format() {
+fn tex_sub_image_converts_from_a_different_type() {
     let gl = TestGl::new(4, 4);
     let name = new_tex();
-    tex_image(0, 2, 2, GL_RGBA, GL_UNSIGNED_BYTE, &[0u8; 16]);
+    tex_image(0, 2, 2, GL_RGB, GL_UNSIGNED_BYTE, &[0u8; 16]);
     // SAFETY: two 565 texels.
     unsafe {
         let px = [0xF800u16, 0x001F];

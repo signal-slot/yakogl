@@ -208,7 +208,8 @@ fn a_depth_sub_image_2d_is_es3s() {
     assert_eq!(v, 1.0, "texel (1, 0) now holds 1.0");
 }
 
-/// glTexImage2D's depth rules (`depth_image_error`). Both surfaces: the
+/// glTexImage2D's depth rules (`es3_image_check`, and `depth_image_error` on
+/// the ES 2.0 surface). Both surfaces: the
 /// internal format's base is the format, either way round. The ES 2.0
 /// surface: GL_OES_depth_texture and GL_OES_packed_depth_stencil's
 /// types, GL_TEXTURE_2D only, and no ES 3.0 sized depth names.
@@ -333,14 +334,13 @@ fn half_float_oes_is_unpacked_like_half_float() {
     tex_image(0, 1, 1, GL_RGBA, GL_HALF_FLOAT_OES, &u16_bytes(&[0x3C00, 0x3800, 0x0000, 0x3C00]));
     assert_eq!(gl.error(), GL_NO_ERROR);
     assert_eq!(&storage(&gl, name)[..4], [255, 128, 0, 255]);
-    /* and the ES 3.0 name gives the same bytes, where it is a type at
-     * all: the ES 2.0 surface refuses it, and asserting the same bytes
-     * there would pass on the ones already in the store */
+    /* the ES 3.0 name is the sized formats' (table 3.2): the unsized ones
+     * take the extension's alone, and the texels stay as they were */
     #[cfg(not(feature = "report-es2"))]
     {
         tex_image(0, 1, 1, GL_RGBA, GL_HALF_FLOAT, &u16_bytes(&[0x0000, 0x3C00, 0x3800, 0x3C00]));
-        assert_eq!(gl.error(), GL_NO_ERROR);
-        assert_eq!(&storage(&gl, name)[..4], [0, 255, 128, 255]);
+        assert_eq!(gl.error(), GL_INVALID_OPERATION);
+        assert_eq!(&storage(&gl, name)[..4], [255, 128, 0, 255]);
     }
 }
 

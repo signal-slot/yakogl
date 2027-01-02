@@ -359,8 +359,9 @@ fn the_extension_list_matches() {
 }
 
 /// dEQP fbo.completeness.renderable.texture.color0.{red_float,rg_float}: an
-/// unsized GL_RED or GL_RG texture of type GL_FLOAT is R32F / RG32F, which
-/// needs GL_EXT_color_buffer_float; without it the attachment is incomplete.
+/// unsized GL_RED or GL_RG texture of type GL_FLOAT needs GL_OES_texture_float,
+/// which is not listed: glTexImage2D refuses it (ES 3.0.6 table 3.3), and the
+/// attachment of the texture left without an image is incomplete.
 #[test]
 fn unsized_red_rg_float_textures_are_incomplete_attachments() {
     let _g = context();
@@ -371,7 +372,7 @@ fn unsized_red_rg_float_textures_are_incomplete_attachments() {
             glGenTextures(1, &mut t);
             glBindTexture(GL_TEXTURE_2D, t);
             glTexImage2D(GL_TEXTURE_2D, 0, f as GLint, 16, 16, 0, f, GL_FLOAT, core::ptr::null());
-            assert_eq!(glGetError(), GL_NO_ERROR, "{label}: glTexImage2D");
+            assert_eq!(glGetError(), GL_INVALID_OPERATION, "{label}: glTexImage2D");
             glGenFramebuffers(1, &mut fb);
             glBindFramebuffer(GL_FRAMEBUFFER, fb);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0);
