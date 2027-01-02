@@ -205,6 +205,19 @@ fn texture_2d(f: GLenum, w: GLsizei, levels: GLsizei) -> GLuint {
     tex
 }
 
+/// An 8 x 8 2D texture of `f` made by glTexImage2D from `format` / GL_FLOAT.
+fn texture_2d_float(f: GLenum, format: GLenum) -> GLuint {
+    let mut tex = 0;
+    // SAFETY: room for one name; no pixels.
+    unsafe {
+        glGenTextures(1, &mut tex);
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, f as GLint, 8, 8, 0, format, GL_FLOAT, core::ptr::null());
+    }
+    assert_eq!(err(), GL_NO_ERROR, "glTexImage2D {f:#x} from FLOAT");
+    tex
+}
+
 /// A framebuffer with `tex` level `level` at GL_COLOR_ATTACHMENT0, bound.
 fn framebuffer_2d(tex: GLuint, level: GLint) -> GLuint {
     let mut fb = 0;
@@ -282,6 +295,38 @@ fn half_float_textures_are_complete_attachments() {
             glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, tex, 0, 1);
         }
         assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE, "{name}: layer 1 of a 2D array");
+        release(fb, tex);
+    }
+}
+
+/// The sized name decides, not the type of the upload: an R16F or RG16F
+/// texture uploaded with GL_FLOAT (ES 3.0.6 table 3.2) is complete and is
+/// cleared as its store, an R32F or RG32F one is not colour-renderable.
+#[test]
+fn sized_red_rg_textures_uploaded_with_float_follow_their_format() {
+    let _g = context();
+    for (f, format, name, surf) in
+        [(GL_R16F, GL_RED, "R16F", backend::GLES_SURF_R16F), (GL_RG16F, GL_RG, "RG16F", backend::GLES_SURF_RGBA16F)]
+    {
+        let tex = texture_2d_float(f, format);
+        let fb = framebuffer_2d(tex, 0);
+        assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE, "{name}");
+        SEEN.lock().unwrap().clear();
+        let v = [0.25f32, 0.5, 0.75, 1.0];
+        // SAFETY: four floats for a colour clear of attachment 0, then a finish.
+        unsafe {
+            glClearBufferfv(GL_COLOR, 0, v.as_ptr());
+            glFinish();
+        }
+        assert_eq!(err(), GL_NO_ERROR, "{name}: glClearBufferfv");
+        let seen = SEEN.lock().unwrap().clone();
+        assert!(!seen.is_empty() && seen.iter().all(|s| *s == surf), "{name}: {seen:?}");
+        release(fb, tex);
+    }
+    for (f, format, name) in [(GL_R32F, GL_RED, "R32F"), (GL_RG32F, GL_RG, "RG32F")] {
+        let tex = texture_2d_float(f, format);
+        let fb = framebuffer_2d(tex, 0);
+        assert_eq!(status(), GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT, "{name}");
         release(fb, tex);
     }
 }
