@@ -33,6 +33,7 @@ mod indices;
 mod instanced;
 mod no_cpu_view;
 mod pending_clear;
+mod program_align;
 mod program_cache;
 mod rendered_channel_order;
 mod sampler_state_variants;

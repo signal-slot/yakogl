@@ -82,7 +82,7 @@ pub mod vivante {
     pub use yakogl_core::gpu::vivante::profile;
     /// `yakogl::vivante::backend`.
     pub mod backend {
-        pub use yakogl_core::gpu::vivante::{LINE_WIDTH_RANGE, NON_POWER_OF_TWO};
+        pub use yakogl_core::gpu::vivante::{LINE_WIDTH_RANGE, NON_POWER_OF_TWO, PROGRAM_ALIGN};
     }
     /// `yakogl::vivante::state`.
     pub mod state {

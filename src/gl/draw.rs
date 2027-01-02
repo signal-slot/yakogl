@@ -2645,9 +2645,7 @@ fn fs_variant_for(
         }
     }
     let bytes = v.sh.usc_dw as usize * 4;
-    if osal::gpu_alloc(backend::heap_base(GLES_HEAP_SHADER), bytes, OSAL_MEM_DATA, &mut v.usc) != 0
-        || put(&mut v.usc, 0, dword_bytes(v.sh.usc_words())) != 0
-    {
+    if alloc_program(bytes, &mut v.usc) != 0 || put(&mut v.usc, 0, dword_bytes(v.sh.usc_words())) != 0 {
         /* Out of memory is not a property of the blend state: free the slot
          * so that the next draw tries again (a `missing` mark would refuse
          * every later draw with that key). This draw is refused. */
@@ -3046,9 +3044,7 @@ fn lod_variant_for(pg: &mut ProgGpu, rvs: &ShcShader, rfs: &ShcShader, key: [sha
         if !k || sh.usc_dw == 0 || sh.usc.is_null() {
             continue;
         }
-        if osal::gpu_alloc(backend::heap_base(GLES_HEAP_SHADER), sh.usc_dw as usize * 4, OSAL_MEM_DATA, m) != 0
-            || put(m, 0, dword_bytes(sh.usc_words())) != 0
-        {
+        if alloc_program(sh.usc_dw as usize * 4, m) != 0 || put(m, 0, dword_bytes(sh.usc_words())) != 0 {
             uploaded = false;
             break;
         }
@@ -3542,13 +3538,25 @@ fn w128_variant_for(
         if !keyed[stage] || sh.usc_dw == 0 || sh.usc.is_null() {
             continue;
         }
-        if osal::gpu_alloc(backend::heap_base(GLES_HEAP_SHADER), sh.usc_dw as usize * 4, OSAL_MEM_DATA, m) != 0
-            || put(m, 0, dword_bytes(sh.usc_words())) != 0
-        {
+        if alloc_program(sh.usc_dw as usize * 4, m) != 0 || put(m, 0, dword_bytes(sh.usc_words())) != 0 {
             return fail(v, "out of shader memory", &[0], -util::ENOMEM);
         }
     }
     Ok(slot)
+}
+
+/// GPU memory for `bytes` of a program's code, in the shader heap: every
+/// program the draw path uploads takes its memory here. The Vivante back end
+/// asks for `PROGRAM_ALIGN` (src/core/gpu/vivante.rs says what is known of it);
+/// the others ask for no alignment. The address is not checked: this is about
+/// speed, and an OSAL may answer with its own alignment.
+fn alloc_program(bytes: usize, out: &mut OsalGpuMem) -> i32 {
+    let heap = backend::heap_base(GLES_HEAP_SHADER);
+    #[cfg(feature = "gpu-vivante")]
+    let rc = osal::gpu_alloc_aligned(heap, bytes, crate::vivante::backend::PROGRAM_ALIGN, OSAL_MEM_DATA, out);
+    #[cfg(not(feature = "gpu-vivante"))]
+    let rc = osal::gpu_alloc(heap, bytes, OSAL_MEM_DATA, out);
+    rc
 }
 
 /// Ensure the program's USC + uniform GPU buffers exist and its USC is uploaded.
@@ -3573,7 +3581,7 @@ fn ensure_prog_gpu(pg: &mut ProgGpu, rvs: &ShcShader, rfs: &ShcShader) -> i32 {
 fn upload_prog_gpu(pg: &mut ProgGpu, rvs: &ShcShader, rfs: &ShcShader) -> i32 {
     if rvs.usc_dw != 0 && !rvs.usc.is_null() {
         let bytes = rvs.usc_dw as usize * 4;
-        if osal::gpu_alloc(backend::heap_base(GLES_HEAP_SHADER), bytes, OSAL_MEM_DATA, &mut pg.vs_usc) != 0 {
+        if alloc_program(bytes, &mut pg.vs_usc) != 0 {
             return -1;
         }
         if put(&mut pg.vs_usc, 0, dword_bytes(rvs.usc_words())) != 0 {
@@ -3582,7 +3590,7 @@ fn upload_prog_gpu(pg: &mut ProgGpu, rvs: &ShcShader, rfs: &ShcShader) -> i32 {
     }
     if rfs.usc_dw != 0 && !rfs.usc.is_null() {
         let bytes = rfs.usc_dw as usize * 4;
-        if osal::gpu_alloc(backend::heap_base(GLES_HEAP_SHADER), bytes, OSAL_MEM_DATA, &mut pg.fs_usc) != 0 {
+        if alloc_program(bytes, &mut pg.fs_usc) != 0 {
             return -1;
         }
         if put(&mut pg.fs_usc, 0, dword_bytes(rfs.usc_words())) != 0 {
