@@ -157,7 +157,10 @@ class FakeX2:
                 return
         self.out(c, BANNER)
         c.sendall(b"Hit any key to stop autoboot:  2 ")
-        t_end, stopped = time.time() + 2.0, False
+        # The countdown runs out only where the board is to boot on. A client that
+        # has to stop it does not race it: a host that stalls for seconds would
+        # lose. The tool's own MISS_WINDOW ends a session that sends no stop key.
+        t_end, stopped = time.time() + (2.0 if o["stop"] == "never" else float("inf")), False
         while time.time() < t_end and not stopped:
             d = self.read(c, 0.02)
             if d is None:
