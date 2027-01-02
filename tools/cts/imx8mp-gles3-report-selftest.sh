@@ -112,6 +112,11 @@ grep -q "$C1" "$work/full.out"; expect "full commit is present" $?
 grep -q '`01234567`' "$work/full.out"; expect "short sha is present" $?
 grep -q PARTIAL "$work/full.out"; [ $? = 1 ]; expect "no PARTIAL in a complete run" $?
 grep -q '133 of 133 entries run' "$work/full.out"; expect "133 entries named" $?
+# the slices.py command, in the result bullet (wrapped) and the Remains line
+STATE='tools/cts/slices.py state --board imx8mp,x2 --set gles3'
+cmds() { tr '\n' ' ' < "$1" | tr -s ' ' | grep -o "\`$STATE[^\`]*\`"; }
+[ "$(cmds "$work/full.out")" = "$(printf '`%s --commit %s --cases`\n' "$STATE" "$C1" "$STATE" "$C1")" ]
+expect "one commit: both slices.py commands carry --commit with its 40 digits" $?
 want=$(python3 "$HERE/imx8mp-gles3-merge.py" --table "$TABLE" --mustpass "$MUST" --totals "${S[@]}" | python3 -c '
 import sys
 for l in sys.stdin:
@@ -330,6 +335,8 @@ python3 -I "$work/gen.py" "$work/camp" "$HERE" "$C2" 0 '0-20:2026-11-12-imx8mp-g
 C2D=("$work"/camp/*-imx8mp-gles3-fedcba98-*/)
 python3 "$REPORT" --table "$TABLE" --mustpass "$MUST" --campaign all --date 2026-11-10 "${S[@]}" "${C2D[@]}" > "$work/camp.out" 2> "$work/camp.err"; rc=$?
 expect "two commits with --campaign all: refused, exit 1" "$([ "$rc" = 1 ] && echo 0 || echo 1)"
+[ "$(cmds "$work/camp.out")" = "$(printf '`%s --cases`\n' "$STATE" "$STATE")" ]
+expect "two commits: neither slices.py command names a commit" $?
 python3 "$REPORT" --table "$TABLE" --mustpass "$MUST" --campaign all --date 2026-11-10 --campaign 01234567 "${S[@]}" "${C2D[@]}" > "$work/camp1.out" 2> "$work/camp1.err"; rc=$?
 expect "--campaign takes the full commit: exit 0" "$rc"
 cmp -s "$work/full.out" "$work/camp1.out"; expect "--campaign: stdout equals the report of that commit alone" $?

@@ -529,12 +529,18 @@ def main():
             n(npass + nfail + nns + nother + nnone), n(mp)))
     ok = rc_c == 0 and not problems
 
-    commits = []
+    commits, uncommitted = [], 0
     for d in args.dirs:
         c = commit_of(d) if os.path.isdir(d) else None
+        uncommitted += not c
         if c and not any(c[:8] == x[:8] for x in commits):
             commits.append(c)
     full = [expand(c) for c in commits]
+    # The command the drafts hand their reader: held to the campaign's commit when every slice names that one
+    # commit and all 40 digits are known, so that it does not answer with a view mixed from other commits.
+    one = len(full) == 1 and not uncommitted and len(full[0]) == 40
+    state_cmd = '`tools/cts/slices.py state --board imx8mp,x2 --set gles3%s --cases`' % (
+        ' --commit %s' % full[0] if one else '')
     full_txt = ' and '.join('`%s`' % c for c in full) or 'an unnamed commit'
     results_commit = ' and '.join('`%s` (`%s`; origin/main' % (c[:8], c) for c in full[:1])
     if len(full) > 1:
@@ -642,7 +648,7 @@ def main():
     if mixed:
         bullets.append('Boards: %s.' % '; '.join('`%s/`: %s' % (rel(d), X2_LONG if boards[d] == 'x2' else 'Verdin iMX8M Plus')
                                                for d in shown))
-    bullets.append('Every case the records name as not Pass: `tools/cts/slices.py state --board imx8mp,x2 --set gles3 --cases`.')
+    bullets.append('Every case the records name as not Pass: %s.' % state_cmd)
     bullets += ['PARTIAL, not final: %s.' % p for p in problems]
     results_txt += '\n' + '\n'.join(wrap('- ' + b, indent='  ') for b in bullets)
     print(results_txt)
@@ -671,7 +677,7 @@ def main():
     if refused:
         left.append('refused kexec jump%s, with its cause for the close: %s' % (
             '' if len(refused) == 1 else 's', ', '.join('e%d' % e for e in sorted(refused))))
-    left.append('triage of the not-pass groups into issues (`tools/cts/slices.py state --board imx8mp,x2 --set gles3 --cases`)')
+    left.append('triage of the not-pass groups into issues (%s)' % state_cmd)
     print('- Remains: %s.' % '; '.join(left))
 
     print_names(args)
