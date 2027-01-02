@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# The predictions of this session, written before its first boot
+written 2027-01-02T14:21:08Z, before any boot of this session (the file was lost with a temporary directory and put back word for word at 2027-01-02T15:14:50Z, still before any boot)
+A slow K0 (a frame's first kick in terrain) has over 250 Mcycles busy (cyc - idle). The scene's frame 0 counts as a frame here but not in a median.
+Judged only by the first pass after a reset and only by the scenes tilt-shift off and both off (terrain without bloom and tilt-shift), never by default.
+Image A (control, the list twice), first pass: slow K0s in both scenes in both boots, near every 2nd and every 4th frame, about 380 to 390 Mcycles busy and 2.9 to 3.0 GB read. Second pass: none.
+  If a boot of A has no slow K0 in the first pass, that boot's comparison says nothing.
+Image B (vertex-window words):
+  no slow K0 in the two scenes in both boots, or slow ones that read far less: the words reach the cause.
+  slow K0s as in A: the words do not reach the cause.
+  slow K0s in other frames only: the setting affects the phase, not the cause.
+  What I expect: slow K0s stay. The pixels and the vertex instructions of a slow K0 are a fast one's, and a smaller window holds fewer finished vertices, which would rather cost every kick a little.
+Image C (stall and SNAP_PAGES at every kick's start) against A and against D:
+  the same three readings; an effect is the command's only if D (the stall alone, with the instruction cache invalidated) lacks it.
+  What I expect: no change, if the GPU takes the command at all; or a GPU hang, which is recorded.
+Image D (0x080): slow K0s as in A. An earlier slice ruled out old contents of the instruction cache at a kick's start.
+Addresses (image A): if they decide, a slow and a fast K0 never share a set (vertex streams, index, textures, depth) within pass 1, and no slow set of pass 1 occurs in pass 2. One set with both speeds refutes it.
+  What I expect: shared sets, as with the targets, command buffers, arenas and programs before.
+Refract: B's K0 and K2 (the model's passes) change by a few per cent, K1 (mipmaps) stays; C and D add at most the cost of a stall a kick, under 1 %.
