@@ -92,7 +92,9 @@
 //!   dual16 might take lanes z/w differently). The bit names are Mesa
 //!   etnaviv's (`VIVS_SH_CONFIG_DUAL16`, `VIVS_PS_INPUT_COUNT_DUAL16`,
 //!   state_3d.xml.h); Mesa never sets either, so nothing documents what the
-//!   core does with them: a diagnostic A/B mode, no board run has checked it.
+//!   core does with them: a diagnostic A/B mode, under which every gl_test
+//!   case run on the DK failed, with GPU resets (slice
+//!   tools/cts/log/2026-12-23-mp2-gltest-820b658f-lanezab).
 //!   The mode is read when the state is written (the draw and the frame's
 //!   context init), not when a shader compiles. Every other row, the
 //!   i.MX8MP's GC7000UL included, writes the words of mode 0. Pinned in
@@ -110,9 +112,10 @@
 //!   Mesa writes it, and the DK's lane-z excess is a 4-bit pattern that
 //!   changes per power-on. Every row writes the word under this mode (Mesa
 //!   writes it on both), so the i.MX8MP / X2 run can be a control. A
-//!   diagnostic A/B mode; no board run has checked it. The mode is read
-//!   when the context init is written (the frame's open), not when a
-//!   shader compiles. Pinned in tests/vivante_dual16_h1_knob.rs.
+//!   diagnostic A/B mode; on the DK its gl_test arm read exactly as mode 0's
+//!   (slice tools/cts/log/2026-12-23-mp2-gltest-820b658f-lanezab). The mode
+//!   is read when the context init is written (the frame's open), not when
+//!   a shader compiles. Pinned in tests/vivante_dual16_h1_knob.rs.
 //! - [`LANE_Z_FLOP_RESET`] (7): the shaders compile as under mode 0, and on
 //!   the ST row (`profile::GCNANOULTRA31_VIP2_ST`) every frame's stream
 //!   opens with galcore's PPU flop-reset job ([`super::flop_reset`], its
@@ -158,7 +161,9 @@
 //!   4's spare register and a `mov` copies it into every lane it wrote
 //!   (`shaderc::online::vivante::dp_split`, after mode 4's split). The
 //!   plan named it mode 7, which plan #548 had taken. No profile does
-//!   this; a diagnostic A/B mode, no board run has checked it. Pinned in
+//!   this; a diagnostic A/B mode, which on the DK added a failure of gl_test
+//!   case 47 and did not repair case 182 (slice
+//!   tools/cts/log/2026-12-23-mp2-gltest-820b658f-lanezab). Pinned in
 //!   tests/vivante_lane_z_dp_split.rs.
 //! - [`LANE_Z_DP_MUL_MAD`] (12, debug name `dp-mul-mad`): mode 11, and no
 //!   `dp3` or `dp4` is left in a fragment or a vertex shader: each becomes
@@ -173,10 +178,9 @@
 //!   as it is (lanes x and y only).
 //!   `shaderc::online::vivante::dp_split::lower_dp_encoded`, after the
 //!   `mul`/`mad` splits; one more temporary when a shader has one. The
-//!   board session dk-mode12-session (plan #443, slice
-//!   tools/cts/log/2026-12-23-mp2-gles2-32cf2fe3-mode12) ran it against
-//!   mode 0 on the DK: every residual arithmetic case passed under it at
-//!   both boot levels, and the ST row's profile lowered its dot products
+//!   board session dk-mode12-session (plan #443) ran it against mode 0 on
+//!   the DK: every residual arithmetic case passed under it at both boot
+//!   levels, and the ST row's profile lowered its dot products
 //!   by default until the ring-init flop reset made that unnecessary and a
 //!   glmark2 A/B showed that it costs time
 //!   (docs/notes/stm32mp257f-dk-lane-z.md, section 6.14); mode 12 forces it
