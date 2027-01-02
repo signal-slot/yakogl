@@ -1,0 +1,1251 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) dEQP-GLES3 image FO3 at b3b7ccda: the console of the run (README.md)
+ 27.95 [sdcard] pieeprom.upd not found
+ 27.96 [sdcard] recover4.elf not found
+ 27.00 [sdcard] recovery.elf not found
+ 27.44 Read start4.elf bytes  2299008 hnd 0x64fb
+ 27.47 Read fixup4.dat bytes     5496 hnd 0x257
+ 27.50 0x00c03140 0x00000000 0x00001fff
+ 27.54 MEM GPU: 76 ARM: 948 TOTAL: 1024
+ 27.09 Starting start4.elf @ 0xfec00200 partition 0
+ 27.32 PCI0 reset
+ 27.82 +
+
+MESS:00:00:28.083077:0: arasan: arasan_emmc_open
+MESS:00:00:28.084739:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+MESS:00:00:28.204977:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+MESS:00:00:28.217848:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+MESS:00:00:28.268671:0: boot-part: 0 fs-type: 0
+MESS:00:00:28.270083:0: boot-part: 0 fs-type: 3
+MESS:00:00:28.274462:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+MESS:00:00:28.440843:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:28.443672:0: brfs: File read: 164 bytes
+MESS:00:00:28.528557:0: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:28.533064:0: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:28.539020:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:28.543768:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+MESS:00:00:28.550732:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+MESS:00:00:29.053337:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+MESS:00:00:29.058977:0: *** Restart logging
+MESS:00:00:29.061621:0: brfs: File read: 164 bytes
+MESS:00:00:29.131963:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:29.136987:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:29.148698:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:29.158680:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:29.163224:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+MESS:00:00:29.171250:0: HDMI0: hdmi_pixel_encoding: 300000000
+MESS:00:00:29.176721:0: HDMI1: hdmi_pixel_encoding: 300000000
+MESS:00:00:29.193763:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+MESS:00:00:29.208101:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+MESS:00:00:29.211397:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+MESS:00:00:29.252235:0: brfs: File read: 56810 bytes
+MESS:00:00:29.269798:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+MESS:00:00:29.335259:0: brfs: File read: 5887 bytes
+MESS:00:00:29.337838:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:29.387525:0: brfs: File read: 164 bytes
+MESS:00:00:29.391225:0: brfs: File read: /mfs/sd/cmdline.txt
+MESS:00:00:29.394701:0: Read command line from file 'cmdline.txt':
+MESS:00:00:29.400535:0: 'console=serial0,115200 console=tty1 root=PARTUUID=b4c81969-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+MESS:00:00:29.550005:0: brfs: File read: 195 bytes
+MESS:00:00:32.408124:0: brfs: File read: /mfs/sd/yakogl-FO3.bin
+MESS:00:00:32.410939:0: Loaded 'yakogl-FO3.bin' to 0x200000 size 0x10623a0
+MESS:00:00:32.417550:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+MESS:00:00:32.426330:0: uart: Set PL011 baud rate to 103448.300000 Hz
+MESS:00:00:32.432852:0: uart: Baud rate change done...
+MESS:00:00:32.434874:0:board: watchdog armed
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build b3b7ccda6
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+V3D clock 250000000 -> 500000000 Hz (0)
+deqp: case filter 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_*,dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.max,dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.min'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-<192.0.2-1>-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+osal(v3d): UIFCFG 0x00000045
+osal(v3d): ready: carve-out 48 MiB at phys 0x2818000, GPU VA 0x181000..0x3100000
+yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+yakogl/v3d: clear program built: 400 bytes of code
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_constant_alpha'..
+osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x2010af ca 0x2010af ra 0x0 qba 0x201000 qea 0x2010af ct1 ca 0x223088 ra 0x223087 qba 0x223000 qea 0x223088
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_constant_alpha
+v3d_deqp: case #0 P 207ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_constant_color'..
+yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_constant_color
+v3d_deqp: case #1 P 78ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_dst_alpha
+v3d_deqp: case #2 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_dst_color
+v3d_deqp: case #3 P 61ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one
+v3d_deqp: case #4 P 59ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_constant_alpha
+v3d_deqp: case #5 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_constant_color
+v3d_deqp: case #6 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_dst_alpha
+v3d_deqp: case #7 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_dst_color
+v3d_deqp: case #8 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_src_alpha
+v3d_deqp: case #9 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_src_color
+v3d_deqp: case #10 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_src_alpha
+v3d_deqp: case #11 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_src_alpha_saturate'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_src_alpha_saturate
+v3d_deqp: case #12 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_src_alpha_saturate
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_src_color
+v3d_deqp: case #13 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_zero'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_zero
+v3d_deqp: case #14 P 61ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_zero
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_constant_alpha
+v3d_deqp: case #15 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_constant_color
+v3d_deqp: case #16 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_dst_alpha
+v3d_deqp: case #17 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_dst_color
+v3d_deqp: case #18 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one
+v3d_deqp: case #19 P 61ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_constant_alpha
+v3d_deqp: case #20 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_constant_color
+v3d_deqp: case #21 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_dst_alpha
+v3d_deqp: case #22 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_dst_color
+v3d_deqp: case #23 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_src_alpha
+v3d_deqp: case #24 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_src_color
+v3d_deqp: case #25 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_src_alpha
+v3d_deqp: case #26 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_src_alpha_saturate'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_src_alpha_saturate
+v3d_deqp: case #27 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_src_alpha_saturate
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_src_color
+v3d_deqp: case #28 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_zero'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_zero
+v3d_deqp: case #29 P 61ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_zero
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_constant_alpha
+v3d_deqp: case #30 P 61ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_constant_color
+v3d_deqp: case #31 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_dst_alpha
+v3d_deqp: case #32 P 61ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_dst_color
+v3d_deqp: case #33 P 60ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one
+v3d_deqp: case #34 P 59ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_constant_alpha
+v3d_deqp: case #35 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_constant_color
+v3d_deqp: case #36 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_dst_alpha
+v3d_deqp: case #37 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_dst_color
+v3d_deqp: case #38 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_src_alpha
+v3d_deqp: case #39 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_src_color
+v3d_deqp: case #40 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_src_alpha
+v3d_deqp: case #41 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_src_alpha_saturate'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_src_alpha_saturate
+v3d_deqp: case #42 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_src_alpha_saturate
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_src_color
+v3d_deqp: case #43 P 61ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_zero'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_zero
+v3d_deqp: case #44 P 60ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_zero
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_constant_alpha
+v3d_deqp: case #45 P 61ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_constant_color
+v3d_deqp: case #46 P 61ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_dst_alpha
+v3d_deqp: case #47 P 61ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_dst_color
+v3d_deqp: case #48 P 61ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one
+v3d_deqp: case #49 P 59ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_constant_alpha
+v3d_deqp: case #50 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_constant_color
+v3d_deqp: case #51 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_dst_alpha
+v3d_deqp: case #52 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_dst_color
+v3d_deqp: case #53 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_src_alpha
+v3d_deqp: case #54 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_src_color
+v3d_deqp: case #55 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_src_alpha
+v3d_deqp: case #56 P 61ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_src_alpha_saturate'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_src_alpha_saturate
+v3d_deqp: case #57 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_src_alpha_saturate
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_src_color
+v3d_deqp: case #58 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_zero'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_zero
+v3d_deqp: case #59 P 59ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_zero
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_constant_alpha
+v3d_deqp: case #60 P 58ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_constant_color
+v3d_deqp: case #61 P 59ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_dst_alpha
+v3d_deqp: case #62 P 59ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_dst_color
+v3d_deqp: case #63 P 58ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_constant_alpha
+v3d_deqp: case #64 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_constant_color
+v3d_deqp: case #65 P 66ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_dst_alpha
+v3d_deqp: case #66 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_dst_color
+v3d_deqp: case #67 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one
+v3d_deqp: case #68 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_constant_alpha
+v3d_deqp: case #69 P 67ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_constant_color
+v3d_deqp: case #70 P 68ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_dst_alpha
+v3d_deqp: case #71 P 68ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_dst_color
+v3d_deqp: case #72 P 67ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_src_alpha
+v3d_deqp: case #73 P 67ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_src_color
+v3d_deqp: case #74 P 68ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_src_alpha
+v3d_deqp: case #75 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_src_alpha_saturate'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_src_alpha_saturate
+v3d_deqp: case #76 P 66ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_src_alpha_saturate
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_src_color
+v3d_deqp: case #77 P 66ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_zero'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_zero
+v3d_deqp: case #78 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_zero
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_constant_alpha
+v3d_deqp: case #79 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_constant_color
+v3d_deqp: case #80 P 66ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_dst_alpha
+v3d_deqp: case #81 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_dst_color
+v3d_deqp: case #82 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one
+v3d_deqp: case #83 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_constant_alpha
+v3d_deqp: case #84 P 67ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_constant_color
+v3d_deqp: case #85 P 68ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_dst_alpha
+v3d_deqp: case #86 P 68ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_dst_color
+v3d_deqp: case #87 P 67ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_src_alpha
+v3d_deqp: case #88 P 67ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_src_color
+v3d_deqp: case #89 P 67ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_src_alpha
+v3d_deqp: case #90 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_src_alpha_saturate'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_src_alpha_saturate
+v3d_deqp: case #91 P 66ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_src_alpha_saturate
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_src_color
+v3d_deqp: case #92 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_zero'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_zero
+v3d_deqp: case #93 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_zero
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_constant_alpha
+v3d_deqp: case #94 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_constant_color
+v3d_deqp: case #95 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_dst_alpha
+v3d_deqp: case #96 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_dst_color
+v3d_deqp: case #97 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one
+v3d_deqp: case #98 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_constant_alpha
+v3d_deqp: case #99 P 66ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_constant_color
+v3d_deqp: case #100 P 67ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_dst_alpha
+v3d_deqp: case #101 P 66ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_dst_color
+v3d_deqp: case #102 P 66ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_src_alpha
+v3d_deqp: case #103 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_src_color
+v3d_deqp: case #104 P 66ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_src_alpha
+v3d_deqp: case #105 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_src_alpha_saturate'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_src_alpha_saturate
+v3d_deqp: case #106 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_src_alpha_saturate
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_src_color
+v3d_deqp: case #107 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_zero'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_zero
+v3d_deqp: case #108 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_zero
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_constant_alpha
+v3d_deqp: case #109 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_constant_color
+v3d_deqp: case #110 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_dst_alpha
+v3d_deqp: case #111 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_dst_color
+v3d_deqp: case #112 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one
+v3d_deqp: case #113 P 61ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_constant_alpha
+v3d_deqp: case #114 P 66ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_constant_color
+v3d_deqp: case #115 P 67ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_dst_alpha
+v3d_deqp: case #116 P 66ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_dst_color
+v3d_deqp: case #117 P 66ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_src_alpha
+v3d_deqp: case #118 P 66ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_src_color
+v3d_deqp: case #119 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_src_alpha
+v3d_deqp: case #120 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_src_alpha_saturate'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_src_alpha_saturate
+v3d_deqp: case #121 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_src_alpha_saturate
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_src_color
+v3d_deqp: case #122 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_zero'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_zero
+v3d_deqp: case #123 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_zero
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_constant_alpha
+v3d_deqp: case #124 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_constant_color
+v3d_deqp: case #125 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_dst_alpha
+v3d_deqp: case #126 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_dst_color
+v3d_deqp: case #127 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one
+v3d_deqp: case #128 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_constant_alpha
+v3d_deqp: case #129 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_constant_color
+v3d_deqp: case #130 P 67ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_dst_alpha
+v3d_deqp: case #131 P 67ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_dst_color
+v3d_deqp: case #132 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_src_alpha
+v3d_deqp: case #133 P 66ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_src_color
+v3d_deqp: case #134 P 66ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_src_alpha
+v3d_deqp: case #135 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_src_alpha_saturate'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_src_alpha_saturate
+v3d_deqp: case #136 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_src_alpha_saturate
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_src_color
+v3d_deqp: case #137 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_zero'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_zero
+v3d_deqp: case #138 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_zero
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_constant_alpha
+v3d_deqp: case #139 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_constant_color
+v3d_deqp: case #140 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_dst_alpha
+v3d_deqp: case #141 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_dst_color
+v3d_deqp: case #142 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one
+v3d_deqp: case #143 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_constant_alpha
+v3d_deqp: case #144 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_constant_color
+v3d_deqp: case #145 P 68ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_dst_alpha
+v3d_deqp: case #146 P 66ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_dst_color
+v3d_deqp: case #147 P 66ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_src_alpha
+v3d_deqp: case #148 P 66ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_src_color
+v3d_deqp: case #149 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_src_alpha
+v3d_deqp: case #150 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_src_alpha_saturate'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_src_alpha_saturate
+v3d_deqp: case #151 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_src_alpha_saturate
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_src_color
+v3d_deqp: case #152 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_zero'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_zero
+v3d_deqp: case #153 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_zero
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one
+v3d_deqp: case #154 P 55ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_constant_alpha
+v3d_deqp: case #155 P 61ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_constant_color
+v3d_deqp: case #156 P 61ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_dst_alpha
+v3d_deqp: case #157 P 61ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_dst_color
+v3d_deqp: case #158 P 61ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_src_alpha
+v3d_deqp: case #159 P 60ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_src_color
+v3d_deqp: case #160 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_src_alpha
+v3d_deqp: case #161 P 58ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_src_alpha_saturate'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_src_alpha_saturate
+v3d_deqp: case #162 P 60ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_src_alpha_saturate
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_src_color
+v3d_deqp: case #163 P 59ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_zero'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_zero
+v3d_deqp: case #164 P 58ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_zero
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_constant_alpha
+v3d_deqp: case #165 P 60ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_constant_color
+v3d_deqp: case #166 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_dst_alpha
+v3d_deqp: case #167 P 61ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_dst_color
+v3d_deqp: case #168 P 61ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one
+v3d_deqp: case #169 P 59ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_constant_alpha
+v3d_deqp: case #170 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_constant_color
+v3d_deqp: case #171 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_dst_alpha
+v3d_deqp: case #172 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_dst_color
+v3d_deqp: case #173 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_src_alpha
+v3d_deqp: case #174 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_src_color
+v3d_deqp: case #175 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_constant_alpha
+v3d_deqp: case #176 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_constant_color
+v3d_deqp: case #177 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_dst_alpha
+v3d_deqp: case #178 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_dst_color
+v3d_deqp: case #179 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one
+v3d_deqp: case #180 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_constant_alpha
+v3d_deqp: case #181 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_constant_color
+v3d_deqp: case #182 P 67ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_dst_alpha
+v3d_deqp: case #183 P 66ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_dst_color
+v3d_deqp: case #184 P 65ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_src_alpha
+v3d_deqp: case #185 P 66ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_src_color
+v3d_deqp: case #186 P 66ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_src_alpha
+v3d_deqp: case #187 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_src_alpha_saturate'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_src_alpha_saturate
+v3d_deqp: case #188 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_src_alpha_saturate
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_src_color
+v3d_deqp: case #189 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_zero'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_zero
+v3d_deqp: case #190 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_zero
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_src_alpha
+v3d_deqp: case #191 P 61ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_src_alpha_saturate'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_src_alpha_saturate
+v3d_deqp: case #192 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_src_alpha_saturate
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_src_color
+v3d_deqp: case #193 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_zero'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_zero
+v3d_deqp: case #194 P 60ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_zero
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_constant_alpha
+v3d_deqp: case #195 P 60ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_constant_color
+v3d_deqp: case #196 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_dst_alpha
+v3d_deqp: case #197 P 60ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_dst_color
+v3d_deqp: case #198 P 61ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one
+v3d_deqp: case #199 P 58ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_constant_alpha
+v3d_deqp: case #200 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_constant_color
+v3d_deqp: case #201 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_dst_alpha
+v3d_deqp: case #202 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_dst_color
+v3d_deqp: case #203 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_src_alpha
+v3d_deqp: case #204 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_src_color
+v3d_deqp: case #205 P 63ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_src_alpha
+v3d_deqp: case #206 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_src_alpha_saturate'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_src_alpha_saturate
+v3d_deqp: case #207 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_src_alpha_saturate
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_src_color
+v3d_deqp: case #208 P 61ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_zero'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_zero
+v3d_deqp: case #209 P 59ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_zero
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_constant_alpha
+v3d_deqp: case #210 P 61ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_constant_color
+v3d_deqp: case #211 P 60ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_dst_alpha
+v3d_deqp: case #212 P 60ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_dst_color
+v3d_deqp: case #213 P 60ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one
+v3d_deqp: case #214 P 58ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_constant_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_constant_alpha
+v3d_deqp: case #215 P 61ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_constant_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_constant_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_constant_color
+v3d_deqp: case #216 P 64ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_constant_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_dst_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_dst_alpha
+v3d_deqp: case #217 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_dst_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_dst_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_dst_color
+v3d_deqp: case #218 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_dst_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_src_alpha
+v3d_deqp: case #219 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_src_color
+v3d_deqp: case #220 P 62ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_src_alpha'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_src_alpha
+v3d_deqp: case #221 P 61ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_src_alpha
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_src_alpha_saturate'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_src_alpha_saturate
+v3d_deqp: case #222 P 61ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_src_alpha_saturate
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_src_color'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_src_color
+v3d_deqp: case #223 P 60ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_src_color
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_zero'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_zero
+v3d_deqp: case #224 P 50ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_zero
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.max'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.max
+v3d_deqp: case #225 P 56ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.max
+  Pass (Passed)
+
+Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.min'..
+deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.min
+v3d_deqp: case #226 P 56ms k2/9 c19880/19957 r0 dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.min
+  Pass (Passed)
+
+DONE!
+
+Test run totals:
+  Passed:        227/227 (100.0%)
+  Failed:        0/227 (0.0%)
+  Not supported: 0/227 (0.0%)
+  Warnings:      0/227 (0.0%)
+  Waived:        0/227 (0.0%)
+deqp: done: 227 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 227 cases begun, 227 with a result, 0 without
+v3d_deqp DONE, all passed: build b3b7ccda6, filter 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_*,dEQP-GLES3.functional...
+  227 cases in 14474 ms, record at 14 s after boot, reset at ~250 s
+  totals: P 227  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 227 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+  summary: 227 cases begun, 227 with a result, 0 without
+  keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 9; slowest #0 207 ms
+  carve-out (KiB, of 48636): after #0 19880, last 19880, high-water 19957
+  jobs: slow in 0 cases; no job hung or timed out
+BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x2010af ca 0x2010af ra 0x0 qba 0x201000 qea 0x2010af ct1 ca 0x223088 ra 0x223087 qba 0x223000 qea 0x223088
+FIRST FAILURE: none (no timeout)
+slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+binning by interrupt (IRQ 106): 227 interrupts, 0 overflow blocks fed by the ISR
+carve-out: 20095488 bytes used now, 20436224 at most, of 49803264; 0 frees held
+osal(v3d): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+carve-out find: 698 calls, 25393 map reads (36 a call, at most 1153 in one); free runs 1, longest 29707776 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 227 jobs ended; emitted 6583, skipped 3178; groups compared 2270, mismatches 681
+allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+UIFCFG 0x00000045 (read at init)
+log: 0 causes logged once, 0 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+  128 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+driver: osal(v3d): UIFCFG 0x00000045
+driver: osal(v3d): ready: carve-out 48 MiB at phys 0x2818000, GPU VA 0x181000..0x3100000
+driver: ... 6 more lines (UART)
+v3d_deqp: build b3b7ccda6 DONE, all passed: 227 cases, P 227 F 0 R 0 N 0 other 0
