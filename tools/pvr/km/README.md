@@ -157,6 +157,13 @@ gate needs only the hashes, not the commit.
   (docs/notes/pvr-hwperf.md). The records gain only the `M` lines of
   those words (529, 20, 36 and 9 of them: 33,906, 21,383, 15,912 and
   14,467 lines); nothing else moves.
+- The geometry slots' throttle, a deliberate difference in the same four
+  records (issue #29208, `render::submit`): every kick reads the completed
+  fence before it takes a slot, one 4-byte invalidate of the fragment UFO. The
+  C read it only from the seventeenth kick of a boot on, when the slots had
+  come round once; the counter wraps, so a small number no longer says that
+  few kicks were made. Each of the first sixteen kicks of a record gains that
+  one `I` line; nothing else moves.
 
 ## Not covered
 
