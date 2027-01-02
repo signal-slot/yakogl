@@ -29,28 +29,40 @@
 //! variable of its own: its columns are read through its chain
 //! (matrix.rs [`Tx::element_column`]), and it is 32-bit.
 //!
-//! What this file builds is the lowered product of a vector and a matrix
-//! that are each a whole variable's read: the references of
-//! tests/mali_snir_snsn.rs, dEQP-GLES2 `shaders.matrix.mul.*_vecN_matN`
-//! of const, uniform and dynamic operands. A 32-bit (highp) product has no
-//! conversion and no `mat_op_to_vec` temporary, both operands being
-//! dereferences: `do_mul_vec_mat` alone ([`Tx::highp_vec_mat`], the
-//! references of tests/mali_snir_snvm.rs). A vector read in part stays
-//! refused as before ("a variable read once for several users", alu.rs).
+//! A vector that is no whole variable, a look-up (`texture2D(s, uv) * m`),
+//! an operation or lanes of a variable (`u.xy * m`), is no dereference: it
+//! is stored in its `mat_op_to_vec` whatever the product's width, and the
+//! products inside it are flattened ahead of it, as in `m * v`
+//! ([`super::matrix`]). A 32-bit (highp) product of two whole variables has
+//! neither a conversion nor a temporary: `do_mul_vec_mat` alone.
 
 /* the scope this code had in the one file: the parent's imports and items */
 use super::locals::{column_load, Matrix, Place};
+use super::matrix::product_column;
 use super::*;
-use crate::shaderc::online::ir::GlslPrecision;
+
+/// What holds the vector of a `v * m`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Vector {
+    /// A whole variable: a dereference, read again for each column.
+    Variable,
+    /// Lanes of a variable: no dereference.
+    Lanes,
+    /// Any other value: made in its `mat_op_to_vec` assignment.
+    Expression,
+}
 
 /// The `v * m` whose first dot product is value `i`: the vector, the
-/// matrix, its columns (`n`, the dots' count) and rows (the vector's
-/// width), and the constructor's temporary each dot is stored to, one lane
-/// each, right after the dots.
+/// matrix (`None` for an array's element or a structure's member, whose
+/// columns are read by their chains), its columns (`n`, the dots' count)
+/// and rows (the vector's width), and the constructor's temporary each dot
+/// is stored to, one lane each, right after the dots.
 #[derive(Clone, Copy)]
 struct Product {
-    vec: ValueId,
-    x: Matrix,
+    vec: Src,
+    of: Vector,
+    x: Option<Matrix>,
+    cols: [ValueId; 4],
     n: u8,
     rows: u8,
     dot: AluOp,
@@ -66,21 +78,35 @@ fn product_at(m: &Module<'_>, uses: &[u16], i: usize) -> Option<Product> {
         _ => return None,
     };
     let plain = |k: usize| m.origin_of(ValueId(k as u32)) == Some(Origin::Plain);
-    /* the vector is a whole variable's read, read by the dots alone */
+    /* the vector is read by the dots alone */
     let whole = v.swizzle[..rows as usize].iter().enumerate().all(|(k, &l)| l as usize == k);
-    let read = match m.def(v.val) {
-        Some(&Op::LoadInput { comps, .. } | &Op::LoadUniform { comps, .. }) => comps == rows,
-        Some(&Op::LoadLocal { index: None, comps, .. }) => comps == rows,
-        _ => false,
+    let of = match m.def(v.val) {
+        Some(
+            &Op::LoadInput { comps, .. } | &Op::LoadUniform { comps, .. } | &Op::LoadLocal { index: None, comps, .. },
+        ) => {
+            if whole && comps == rows {
+                Vector::Variable
+            } else {
+                Vector::Lanes
+            }
+        }
+        Some(Op::Alu(..) | Op::Tex { .. }) if !super::int_bool::is_konst(m, v.val) => Vector::Expression,
+        _ => return None,
     };
     let n = *uses.get(v.val.0 as usize)? as usize;
-    if !plain(i) || !whole || !read || !(2..=4).contains(&n) || column_load(m, v.val).is_some() {
+    if !plain(i) || !(2..=4).contains(&n) || column_load(m, v.val).is_some() {
         return None;
     }
-    let (x, col, cols) = column_load(m, c.val)?;
-    if col != 0 || cols as usize != n || i + 2 * n > m.instrs.len() {
+    /* an array's element or a structure's member is read by its chain */
+    let variable = column_load(m, c.val).filter(
+        |x| !matches!(x.0, Matrix::Uniform(u) if super::struct_uniforms::struct_root(m.uniforms[u].name).is_some()),
+    );
+    let element = product_column(m, c.val);
+    let cols = variable.map(|x| x.2).or(element.map(|x| x.2))?;
+    if cols as usize != n || i + 2 * n > m.instrs.len() {
         return None;
     }
+    let mut columns = [c.val; 4];
     /* the dots, one per column in order, each of the same vector read */
     for j in 0..n {
         let k = i + j;
@@ -88,9 +114,15 @@ fn product_at(m: &Module<'_>, uses: &[u16], i: usize) -> Option<Product> {
         if d != dot || vj != v || !plain(k) || uses[k] != 1 || uses[cj.val.0 as usize] != 1 {
             return None;
         }
-        if column_load(m, cj.val) != Some((x, j as u8, cols)) {
+        let same = match (variable, element) {
+            (Some((x, ..)), _) => column_load(m, cj.val) == Some((x, j as u8, cols)),
+            (None, Some((x, ..))) => product_column(m, cj.val) == Some((x, j as u8, cols)),
+            (None, None) => false,
+        };
+        if !same {
             return None;
         }
+        columns[j] = cj.val;
     }
     /* then each dot stored to its lane of one constructor's temporary */
     let Op::StoreLocal { local: t, .. } = m.instrs[i + n] else { return None };
@@ -105,13 +137,28 @@ fn product_at(m: &Module<'_>, uses: &[u16], i: usize) -> Option<Product> {
             return None;
         }
     }
-    Some(Product { vec: v.val, x, n: n as u8, rows, dot })
+    Some(Product { vec: v, of, x: variable.map(|x| x.0), cols: columns, n: n as u8, rows, dot })
+}
+
+/// The vector of the matrix product that value `r` is the root of: `m * v`
+/// ([`Chain::Root`]) or `v * m` ([`Chain::VecMat`]).
+pub(super) fn product_vector(m: &Module<'_>, chain: &[Chain], r: usize) -> Option<ValueId> {
+    match (chain.get(r)?, m.def(ValueId(r as u32))?) {
+        (Chain::Root(_), Op::LoadLocal { .. }) => match m.def(first_dot(m, r)?)? {
+            &Op::Alu(_, [v, ..]) => Some(v.val),
+            _ => None,
+        },
+        (Chain::Root(_), &Op::Alu(_, [_, v, _])) | (Chain::VecMat, &Op::Alu(_, [v, ..])) => Some(v.val),
+        _ => None,
+    }
 }
 
 /// Mark each `v * m` ([`product_at`]): its first dot
-/// [`Chain::VecMat`], the vector's read, the columns' reads, the other
-/// dots and the stores [`Chain::VecMatPart`], all made by
-/// [`Tx::vec_mat`]. A product any other mark holds is left alone.
+/// [`Chain::VecMat`], a vector that is a variable's read [`Chain::Inner`],
+/// the columns' reads, the other dots and the stores [`Chain::VecMatPart`],
+/// all made by [`Tx::vec_mat`]. An expression's values are deferred to the
+/// product (glsl_ir.rs `defer_rhs`). A product any other mark holds is left
+/// alone.
 pub(super) fn chains(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) {
     let mut i = 0;
     while i < m.instrs.len() {
@@ -120,13 +167,11 @@ pub(super) fn chains(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) {
             continue;
         };
         let n = p.n as usize;
-        let Some(&Op::Alu(_, [_, c0, _])) = m.def(ValueId(i as u32)) else { break };
-        let cols: [usize; 4] = core::array::from_fn(|j| match m.instrs.get(i + j) {
-            Some(&Op::Alu(_, [_, c, _])) if j < n => c.val.0 as usize,
-            _ => c0.val.0 as usize,
-        });
-        let parts = (i..i + 2 * n).chain(cols[..n].iter().copied()).chain([p.vec.0 as usize]);
-        if parts.clone().any(|k| chain[k] != Chain::No) {
+        let parts = (i..i + 2 * n).chain(p.cols[..n].iter().map(|c| c.0 as usize));
+        let vec = p.vec.val.0 as usize;
+        /* `(n * v) * m`, whose vector is a product itself */
+        let product = matches!(chain[vec], Chain::Root(_));
+        if (chain[vec] != Chain::No && !product) || parts.clone().any(|k| chain[k] != Chain::No) {
             i += 1;
             continue;
         }
@@ -134,8 +179,71 @@ pub(super) fn chains(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) {
             chain[k] = Chain::VecMatPart;
         }
         chain[i] = Chain::VecMat;
+        if p.of != Vector::Expression {
+            chain[vec] = Chain::Inner;
+        }
         i += 2 * n;
     }
+}
+
+/// The first dot product of the `v * m` whose temporary the value `r` reads,
+/// the one stored to lane 0: the stores are right ahead of the read.
+fn first_dot(m: &Module<'_>, r: usize) -> Option<ValueId> {
+    let &Op::LoadLocal { local: t, index: None, .. } = m.instrs.get(r)? else { return None };
+    if !m.locals.get(t.0 as usize)?.name.is_empty() {
+        return None;
+    }
+    m.instrs[..r].iter().rev().find_map(|op| match *op {
+        Op::StoreLocal { local, src, write_mask: 1, .. } if local == t => Some(src.val),
+        _ => None,
+    })
+}
+
+/// Each `v * m` that [`chains`] marked and one value reads is a product of
+/// the statement it is read in, as an `m * v` is: GLSL flattens the products
+/// of a statement ahead of it, in one order. The read of its temporary is
+/// [`Chain::Root`], of 0 columns, and the rest is made with it
+/// ([`Tx::grafted_vec_mat`]).
+pub(super) fn of_statements(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) {
+    for r in 0..m.instrs.len() {
+        if !matches!(chain[r], Chain::No | Chain::Arg { .. }) || uses[r] != 1 {
+            continue;
+        }
+        let Some(dot) = first_dot(m, r) else { continue };
+        if chain[dot.0 as usize] == Chain::VecMat {
+            chain[dot.0 as usize] = Chain::VecMatPart;
+            chain[r] = Chain::Root(0);
+        }
+    }
+}
+
+/// The `v * m` whose read `r` [`of_statements`] marked and no statement
+/// holds is made where it stands: the marks as [`chains`] left them, what is
+/// made with the product made with its first dot. Whether `r` is one.
+pub(super) fn at_its_place(
+    m: &Module<'_>,
+    uses: &[u16],
+    chain: &mut [Chain],
+    holder: &mut ByValue<'_, (u32, u32)>,
+    r: usize,
+) -> bool {
+    let Some(dot) = first_dot(m, r).filter(|d| product_at(m, uses, d.0 as usize).is_some()) else { return false };
+    for c in chain.iter_mut() {
+        match c {
+            Chain::DeferVec(x) | Chain::Defer(x) | Chain::Kept { store: x } | Chain::DeferGraft { store: x, .. }
+                if *x == r as u32 =>
+            {
+                *x = dot.0
+            }
+            _ => {}
+        }
+    }
+    for h in holder.values_mut().filter(|h| h.0 == r as u32) {
+        h.0 = dot.0;
+    }
+    chain[dot.0 as usize] = Chain::VecMat;
+    chain[r] = Chain::No;
+    true
 }
 
 /// The stores of the dot products of a `v * m` to the lanes of the temporary
@@ -230,75 +338,95 @@ fn parts<'m>(m: &'m Module<'_>, read: ValueId) -> impl Iterator<Item = ValueId> 
     (0..read.0 as usize).filter(move |&k| part(k)).map(|k| ValueId(k as u32))
 }
 
-/// The columns' values of the `v * m` of `n` columns whose first dot is
-/// `root`.
-fn columns(m: &Module<'_>, root: ValueId, n: u8) -> [ValueId; 4] {
-    core::array::from_fn(|j| match m.def(ValueId(root.0 + (j as u32).min(u32::from(n) - 1))) {
-        Some(&Op::Alu(_, [_, c, _])) => c.val,
-        _ => root,
-    })
-}
-
 impl<'a> Tx<'_, '_, '_, 'a> {
     /// The `v * m` whose first dot is `root`, as GLSL IR has it when
-    /// glsl_to_nir runs (this file's head): the matrix's conversion
-    /// flattened first, the vector's `mat_op_to_vec` assignment, then for
-    /// each column the vector's read, the column's, the dot and the
-    /// column's assignment, which is the constructor's store of its lane.
-    pub(super) fn vec_mat(&mut self, root: ValueId) -> Result<(), PassError> {
+    /// glsl_to_nir runs (this file's head): the products in the vector and
+    /// the matrix's conversion flattened first, the vector's
+    /// `mat_op_to_vec` assignment, then for each column the vector's read,
+    /// the column's, the dot and the column's assignment, which is the
+    /// constructor's store of its lane. A mediump or lowp product is 16-bit,
+    /// a highp one 32-bit; an operand of the other width is converted. `key`
+    /// is the value the products and the values of its vector are held by.
+    pub(super) fn vec_mat(&mut self, key: ValueId, root: ValueId) -> Result<(), PassError> {
         let m = self.m;
         let p = product_at(m, self.uses, root.0 as usize).ok_or(shape("a vector times a matrix"))?;
-        /* a 32-bit product has no conversion and no temporary: both
-         * operands are dereferences (`highp_vec_mat`) */
-        if !self.medium(root) {
-            return self.highp_vec_mat(root, p);
-        }
+        let bits = if self.medium(root) { 16 } else { 32 };
         let op = match p.dot {
             AluOp::Fdot2 => NirOp::Fdot2,
             AluOp::Fdot3 => NirOp::Fdot3,
             _ => NirOp::Fdot4,
         };
-        /* the matrix: a 16-bit variable as it is, any other `f2fmp` of it
-         * flattened (precision.rs) */
-        let cols = columns(m, root, p.n);
-        let mat: Place = if super::matrix::member_columns(m, &cols[..usize::from(p.n)]) {
-            self.convert_element(&cols[..usize::from(p.n)], p.rows, 16)?.into()
-        } else {
-            let at = self.matrix_place(p.x)?;
-            if self.place_bits(at) == 16 {
-                at
-            } else {
-                self.convert_matrix(at, 16)?.into()
+        /* `(n * v) * m`: the inner product's `flattening_tmp`, a variable,
+         * when the outer one reads it whole */
+        let inner = match self.chain[p.vec.val.0 as usize] {
+            Chain::Root(k) => Some(k),
+            _ => None,
+        };
+        /* an expression, a grafted local's right-hand side too */
+        let expression = inner.is_none() && self.chain[p.vec.val.0 as usize] != Chain::Inner;
+        if expression {
+            self.held_products(key)?;
+        }
+        let vop = super::locals::grafted_vector(m, self.chain, p.vec.val)?;
+        let half = self.half_vector(&vop);
+        let again = !expression && inner.is_none() && p.of == Vector::Variable && half == (bits == 16);
+        /* the matrix: a variable of the product's width as it is, any other
+         * converted and flattened (precision.rs). An input's variable is
+         * made after the vector's first read: a variable is made at its
+         * first use, and the order of the inputs is the order
+         * `gl_nir_lower_packed_varyings` unpacks them in */
+        let input = bits == 32 && matches!(p.x, Some(Matrix::Input(_)));
+        let mut mat: Option<Place> = match p.x {
+            Some(x) if !input => {
+                let x = self.matrix_place(x)?;
+                Some(if self.place_bits(x) == bits { x } else { self.convert_matrix(x, bits)?.into() })
             }
+            /* an element's columns are read by their chains, those of the
+             * other width converted ahead of the product */
+            None if self.element_bits(p.cols[0])? != bits => {
+                Some(self.convert_element(&p.cols[..usize::from(p.n)], p.rows, bits)?.into())
+            }
+            _ => None,
         };
-        /* the vector: a 16-bit variable read again for each column, a
-         * 32-bit one's `f2fmp` stored in `mat_op_to_vec` */
-        let vop = *m.def(p.vec).ok_or(shape("a vector times a matrix"))?;
-        let half_var = match vop {
-            Op::LoadLocal { local, .. } => self.local_bits(local) == 16,
-            Op::LoadUniform { dword_off, .. } => super::vars::uniform_at(m, dword_off)
-                .is_some_and(|(u, _)| matches!(m.uniform_word_of(u), Some(GlslPrecision::Medium | GlslPrecision::Low))),
-            _ => false,
-        };
-        let tmp = if half_var {
+        let tmp = if let Some(k) = inner {
+            let t = self.mat_vec(p.vec.val, k)?;
+            self.inner_product(t, bits)?
+        } else if expression {
+            let mut lanes = p.vec.swizzle;
+            self.expression_vector(key, p.vec.val, bits, &mut lanes[..usize::from(p.rows)])?
+        } else if again {
             VarId::NONE
         } else {
-            let t = self.plain_half_temp("mat_op_to_vec", p.rows)?;
+            let t = if bits == 16 {
+                self.plain_half_temp("mat_op_to_vec", p.rows)?
+            } else {
+                self.temp("mat_op_to_vec", p.rows, 0)?
+            };
             let lhs = self.b.deref_var(t)?;
             let x = self.load(vop)?;
-            if self.b.sh.def(x.def).bits != 32 || self.b.sh.def(x.def).comps != p.rows {
-                return Err(shape("a vector times a matrix of a vector read in part or at 16 bits (not built)"));
-            }
-            let c = self.b.alu(NirOp::F2fmp, &[AluSrc::from(x.def)])?;
-            self.store_deref(lhs, c, p.rows, (1 << p.rows) - 1)?;
+            /* `f2fmp` is the variable's, its swizzle the converted
+             * value's; `f2f32` is that of the swizzled value */
+            let lanes = p.vec.swizzle.map(|l| x.swz[usize::from(l & 3)]);
+            let pick = |t: &mut Self, v| t.swizzle(AluSrc::swz(v, &lanes[..usize::from(p.rows)]), p.rows);
+            let value = match (self.b.sh.def(x.def).bits, bits) {
+                (32, 16) => {
+                    let half = self.b.alu(NirOp::F2fmp, &[AluSrc::from(x.def)])?;
+                    pick(self, half)?
+                }
+                (16, 32) => {
+                    let lanes = pick(self, x.def)?;
+                    self.b.alu(NirOp::F2f32, &[AluSrc::from(lanes)])?
+                }
+                _ => pick(self, x.def)?,
+            };
+            self.store_deref(lhs, value, p.rows, (1 << p.rows) - 1)?;
             self.end_statement()?;
             t
         };
         for j in 0..p.n {
             let a = if tmp.is_none() {
                 let x = self.load(vop)?;
-                let d = self.b.sh.def(x.def);
-                if d.bits != 16 || d.comps != p.rows {
+                if self.b.sh.def(x.def).comps != p.rows {
                     return Err(shape("a vector times a matrix of a vector read in part (not built)"));
                 }
                 x.def
@@ -306,7 +434,17 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let d = self.b.deref_var(tmp)?;
                 self.load_deref(d, p.rows)?
             };
-            let c = self.column(mat, j)?;
+            if let (true, Some(x)) = (input, p.x) {
+                mat = Some(self.matrix_place(x)?);
+            }
+            let col = p.cols[usize::from(j)];
+            let c = match mat {
+                Some(x) => self.column(x, j)?,
+                None => self.element_column(col)?,
+            };
+            if self.b.sh.def(a).bits != bits || self.b.sh.def(c).bits != bits {
+                return Err(shape("a vector times a matrix of operands of two widths (not built)"));
+            }
             self.b.fp_math_ctrl = 0;
             let d = self.b.alu_comps(op, 0, &[AluSrc::from(a), AluSrc::from(c)]);
             self.b.fp_math_ctrl = fp::FAST_MATH;
@@ -323,8 +461,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 return Err(shape("a vector times a matrix"));
             };
             let var = self.local_var(local.0 as usize)?;
-            if self.var_bits(var) != 16 || self.b.sh.var(var).ty.vec != p.n {
-                return Err(shape("a vector times a matrix stored to a 32-bit temporary (not built)"));
+            if self.var_bits(var) != bits || self.b.sh.var(var).ty.vec != p.n {
+                return Err(shape("a vector times a matrix stored to a temporary of the other width (not built)"));
             }
             let n = usize::from(p.n);
             let wide = self.swizzle(AluSrc::swz(d, &[0; 4][..n]), p.n)?;
@@ -337,89 +475,17 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(())
     }
 
-    /// The 32-bit `v * m` (a highp product, no `lower_precision`
-    /// conversion): `do_mul_vec_mat` on the operands as they are, per
-    /// column the vector's read, the column's, the dot and the column's
-    /// assignment to the 32-bit `flattening_tmp`. A 16-bit matrix is
-    /// converted first; a vector that is not 32 bits wide stays refused.
-    fn highp_vec_mat(&mut self, root: ValueId, p: Product) -> Result<(), PassError> {
-        let m = self.m;
-        let op = match p.dot {
-            AluOp::Fdot2 => NirOp::Fdot2,
-            AluOp::Fdot3 => NirOp::Fdot3,
-            _ => NirOp::Fdot4,
-        };
-        let vop = *m.def(p.vec).ok_or(shape("a vector times a matrix"))?;
-        let cols = columns(m, root, p.n);
-        let member = super::matrix::member_columns(m, &cols[..usize::from(p.n)]);
-        /* a 16-bit matrix: `f162f` of it, flattened ahead of the product */
-        let half = !member
-            && match p.x {
-                Matrix::Uniform(u) => matches!(m.uniform_word_of(u), Some(GlslPrecision::Medium | GlslPrecision::Low)),
-                Matrix::Local(base) => self.local_bits(crate::shaderc::online::ir::LocalId(base as u32)) == 16,
-                Matrix::Input(_) => false,
-            };
-        let wide = if half {
-            let at = self.matrix_place(p.x)?;
-            if self.place_bits(at) == 16 {
-                Some(self.convert_matrix(at, 32)?)
-            } else {
-                None
-            }
-        } else {
-            None
-        };
-        for j in 0..p.n {
-            let x = self.load(vop)?;
-            let d = self.b.sh.def(x.def);
-            if d.bits != 32 || d.comps != p.rows {
-                return Err(shape("a 32-bit vector times a matrix of a vector read in part or at 16 bits (not built)"));
-            }
-            /* the matrix's variable after the vector's first read: a
-             * variable is made at its first use, and the order of the
-             * inputs is the order `gl_nir_lower_packed_varyings` unpacks
-             * them in */
-            let c = if member {
-                self.element_column(cols[usize::from(j)])?
-            } else {
-                let mat = match wide {
-                    Some(t) => t.into(),
-                    None => self.matrix_place(p.x)?,
-                };
-                if self.place_bits(mat) != 32 {
-                    return Err(shape("a 32-bit vector times a matrix of a 16-bit matrix (not built)"));
-                }
-                self.column(mat, j)?
-            };
-            self.b.fp_math_ctrl = 0;
-            let d = self.b.alu_comps(op, 0, &[AluSrc::from(x.def), AluSrc::from(c)]);
-            self.b.fp_math_ctrl = fp::FAST_MATH;
-            let d = d?;
-            self.vals[root.0 as usize + usize::from(j)] = Val { def: d, swz: [0, 1, 2, 3] };
-            /* the column's assignment, as in `vec_mat` */
-            let Some(&Op::StoreLocal { local, .. }) = m.def(ValueId(root.0 + u32::from(p.n + j))) else {
-                return Err(shape("a vector times a matrix"));
-            };
-            let var = self.local_var(local.0 as usize)?;
-            if self.var_bits(var) != 32 || self.b.sh.var(var).ty.vec != p.n {
-                return Err(shape("a 32-bit vector times a matrix stored to a 16-bit temporary (not built)"));
-            }
-            let n = usize::from(p.n);
-            let wide = self.swizzle(AluSrc::swz(d, &[0; 4][..n]), p.n)?;
-            let lane = self.swizzle(AluSrc::swz(wide, &[j]), 1)?;
-            let value = self.swizzle(AluSrc::swz(lane, &[0; 4][..n]), p.n)?;
-            let deref = self.lhs(var)?;
-            self.store_deref(deref, value, p.n, 1 << j)?;
-            self.end_statement()?;
-        }
-        Ok(())
-    }
-
-    /// The `v * m` of a grafted local, made ahead of the statement that reads
-    /// the local ([`grafted`]): the lanes' temporary.
+    /// The `v * m` made ahead of the statement that holds it
+    /// ([`of_statements`], [`grafted`]): the lanes' temporary.
     pub(super) fn grafted_vec_mat(&mut self, root: ValueId) -> Result<VarId, PassError> {
         let m = self.m;
         let Some(&Op::LoadLocal { local, .. }) = m.def(root) else { return Err(shape("a vector times a matrix")) };
+        if let Some(dot) = first_dot(m, root.0 as usize) {
+            if product_at(m, self.uses, dot.0 as usize).is_some() {
+                self.vec_mat(root, dot)?;
+                return self.local_var(local.0 as usize);
+            }
+        }
         for x in parts(m, root) {
             self.chain[x.0 as usize] = Chain::No;
         }

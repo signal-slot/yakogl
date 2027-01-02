@@ -2095,28 +2095,32 @@ fn defer_cond<'a>(
     let call = |v: ValueId| super::glsl_ir::is_built_in(m, v) && !roots.contains(&v.0);
     let mut tree = [ValueId(0); 64];
     let mut k = cond_tree(m, uses, chain, roots, &|v| selects.contains(&v.0) || kept(v), &mut tree)?;
-    let mut reads = Order { rows: [0; 16], n: 0 };
     let mut products = false;
     for &v in &tree[..k] {
         if let Some(op) = m.def(v) {
             op.for_each_src(|x| products |= is_product(uses, chain, x.val));
         }
     }
-    let whole = roots.iter().any(|&r| is_product_read(m, uses, chain, ValueId(r)));
+    let reads = |chain: &[Chain], r: u32| is_product_read(m, uses, chain, ValueId(r));
+    let whole = roots.iter().any(|&r| reads(chain, r));
     if products || whole {
         k = cond_tree(m, uses, chain, roots, &|v| selects.contains(&v.0) || call(v), &mut tree)?;
-        let mut order = Order { rows: [0; 16], n: 0 };
+        /* each product's number in the visitor's order is its place */
+        let mut place = super::matrix::ORDERED;
+        let mut next = |x: u32| {
+            super::glsl_ir::hold(holder, x as usize, (holds.0, place), arena)?;
+            place += 1;
+            Ok(())
+        };
         for &r in roots {
-            if is_product_read(m, uses, chain, ValueId(r)) {
-                reads.push(r)?;
-            } else {
-                cond_products(m, uses, chain, ValueId(r), &tree[..k], &call, &mut order, 0)?;
+            if !reads(chain, r) {
+                cond_products(m, uses, chain, ValueId(r), &tree[..k], &call, &mut next, 0)?;
             }
         }
-        for (place, &x) in order.rows[..order.n].iter().enumerate() {
-            super::glsl_ir::hold(holder, x as usize, (holds.0, place as u32), arena)?;
-        }
-        for &r in &reads.rows[..reads.n] {
+        for &r in roots {
+            if !reads(chain, r) {
+                continue;
+            }
             super::glsl_ir::graft_held_products(m, uses, chain, holder, holds.0, &[ValueId(r)], arena)?;
             if let Chain::GraftRead(graft) = chain[r as usize] {
                 chain[r as usize] = Chain::DeferGraft { graft: Id24::new(graft), store: holds.0 };
@@ -2196,20 +2200,6 @@ fn is_product_read(m: &Module<'_>, uses: &[u16], chain: &[Chain], v: ValueId) ->
         })
 }
 
-/// A list of at most 16 values.
-struct Order {
-    rows: [u32; 16],
-    n: usize,
-}
-
-impl Order {
-    fn push(&mut self, v: u32) -> Result<(), PassError> {
-        *self.rows.get_mut(self.n).ok_or(shape("more than 16 matrix products in one statement"))? = v;
-        self.n += 1;
-        Ok(())
-    }
-}
-
 /// The matrix products under the value `v` of a condition's `tree`, in the
 /// order the flattening visitor meets them (ir_rvalue_visitor.cpp): an
 /// operation's operands when it leaves the operation, but one read
@@ -2223,7 +2213,7 @@ fn cond_products(
     v: ValueId,
     tree: &[ValueId],
     call: &dyn Fn(ValueId) -> bool,
-    order: &mut Order,
+    next: &mut dyn FnMut(u32) -> Result<(), PassError>,
     depth: u32,
 ) -> Result<(), PassError> {
     if depth > MAX_DEPTH {
@@ -2240,14 +2230,14 @@ fn cond_products(
     };
     for x in srcs {
         if !is_product(uses, chain, x.val) {
-            cond_products(m, uses, chain, x.val, tree, call, order, depth + 1)?;
+            cond_products(m, uses, chain, x.val, tree, call, next, depth + 1)?;
         } else if swizzled(x) {
-            order.push(x.val.0)?;
+            next(x.val.0)?;
         }
     }
     for x in srcs {
         if is_product(uses, chain, x.val) && !swizzled(x) {
-            order.push(x.val.0)?;
+            next(x.val.0)?;
         }
     }
     Ok(())

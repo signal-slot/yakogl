@@ -48,6 +48,22 @@ fn a_product_in_an_argument_goes_ahead_of_that_argument() {
     crate::compare_order::programs_are_mesa_s("argument_product");
 }
 
+/// The programs of testdata/g310/product_vector: the vector of a matrix
+/// product is a look-up, a local's right-hand side, lanes of a variable or
+/// another product, on either side of the matrix.
+#[test]
+fn a_product_s_vector_is_any_expression() {
+    crate::compare_order::programs_are_mesa_s("product_vector");
+}
+
+/// The programs of testdata/g310/product_order: the products `m * v` and
+/// `v * m` of one statement are made in one order, that in which GLSL
+/// flattens them.
+#[test]
+fn a_statement_s_products_are_made_in_one_order() {
+    crate::compare_order::programs_are_mesa_s("product_order");
+}
+
 /// `texture2DProj(s, normalize(m * v))`: the coordinate is read twice, so
 /// `normalize` is a statement of its own, the product ahead of it.
 #[test]

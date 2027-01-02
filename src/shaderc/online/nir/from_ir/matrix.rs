@@ -46,7 +46,7 @@ pub(super) fn member_columns(m: &Module<'_>, cols: &[ValueId]) -> bool {
 /// or an element of an array of matrices a fragment shader reads
 /// (aggregates.rs [`input_column`]: its column 0).
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum ColumnOf {
+pub(super) enum ColumnOf {
     Uniform(usize, u16),
     Var(Matrix),
     Element(Slot),
@@ -54,7 +54,7 @@ enum ColumnOf {
 
 /// The matrix the load `v` reads a whole column of, the column and the
 /// matrix's columns: `None` for any other value.
-fn product_column(m: &Module<'_>, v: ValueId) -> Option<(ColumnOf, u8, u8)> {
+pub(super) fn product_column(m: &Module<'_>, v: ValueId) -> Option<(ColumnOf, u8, u8)> {
     if let Some((u, elem, j)) = column_of(m, v) {
         let (_, _, cols) = float_type(m.uniforms[u].gl_type)?;
         return Some((ColumnOf::Uniform(u, elem), j, cols));
@@ -187,28 +187,105 @@ pub(super) fn is_stored_lanes_read(m: &Module<'_>, uses: &[u16], chain: &[Chain]
         && (0..usize::from(n)).all(|c| usize::from(src.swizzle[c]) == c)
 }
 
+/// The lanes of the matrix product `r`: the matrix's rows, where the IR reads
+/// a uniform's column as a `vec4` ([`column_of`]).
+fn rows(m: &Module<'_>, r: ValueId) -> u8 {
+    if let Some(&Op::Alu(_, [c, ..])) = m.def(r) {
+        if let Some((u, ..)) = column_of(m, c.val) {
+            return float_type(m.uniforms[u].gl_type).map_or(4, |t| t.1);
+        }
+    }
+    width(m, r)
+}
+
+/// The bit of a product's place that is its number in the visitor's order
+/// already, a condition's (cf.rs `cond_products`).
+pub(super) const ORDERED: u32 = 1 << 31;
+
+/// When the flattening visitor meets the product `r`, whose place in its
+/// statement is `place` (glsl_ir.rs `defer_rhs`), a key to sort by: when it
+/// leaves the operation that reads it, its operands in order
+/// (ir_rvalue_visitor.cpp `visit_leave`). A product read through a swizzle or
+/// a conversion has that node for its reader, which the visitor leaves
+/// before it goes on to the next operand: `max(m * v, (u * n).x)` flattens
+/// `u * n` first. The values of a statement are numbered in the order of
+/// their evaluation, so the key is the operation, or the product itself when
+/// it is wrapped so.
+fn left_at(m: &Module<'_>, place: u32, r: u32) -> (u32, bool, u32) {
+    if place & ORDERED != 0 {
+        return (place & !ORDERED, false, 0);
+    }
+    let (by, mut o) = (ValueId(place >> 2), (place & 3) as usize);
+    /* a grafted local's product is wrapped where the local is read */
+    let Some(&Op::Alu(a, srcs)) = m.def(by) else { return (by.0, false, 0) };
+    /* `a > b` is `b < a`: its operands' order, not that of their making */
+    if a == AluOp::Flt && !matches!(m.origin_of(by), Some(Origin::Builtin { .. })) {
+        return (by.0, true, o as u32);
+    }
+    let half = |v: ValueId| m.prec_of(v) == Prec::Medium;
+    let mut wrapped = half(ValueId(r)) != half(by);
+    let mut read = srcs[..a.arity()].get(o).copied();
+    if let Some(Origin::Builtin { id, args, .. }) = m.origin_of(by) {
+        /* the argument itself, whichever operand of this operation it is */
+        let args = m.origin_args_of(args);
+        let k = args.iter().position(|a| a.val.0 == r);
+        read = k.map(|k| args[k]);
+        o = k.unwrap_or(o);
+        match builtin_call::builtin_name(id) {
+            /* their bodies read `dot(N, I)` and `x >= edge` first */
+            Some("refract" | "step") if o < 2 => return (by.0, true, 1 - o as u32),
+            Some("reflect") if o < 2 && !half(by) => o = 1 - o,
+            /* `a.yzx * b.zxy` */
+            Some("cross") => wrapped = true,
+            _ => {}
+        }
+        /* each argument of a mediump call is converted */
+        wrapped |= half(by);
+    }
+    let n = usize::from(rows(m, ValueId(r)));
+    let whole = read.is_some_and(|s| {
+        s.val.0 == r
+            && usize::from(width(m, by)) >= n
+            && s.swizzle[..n].iter().enumerate().all(|(c, &l)| usize::from(l) == c)
+    });
+    if whole && !wrapped {
+        (by.0, true, o as u32)
+    } else {
+        (r, false, 0)
+    }
+}
+
 impl<'a> Tx<'_, '_, '_, 'a> {
     /// The matrix products the store `v` holds, each flattened into its
-    /// own assignment, in the order of their place ([`defer_rhs`]).
+    /// own assignment, in the order of their place ([`defer_rhs`],
+    /// [`left_at`]), after the products its own vector holds in turn. A
+    /// chain of locals, each a product of the one before, is as long as the
+    /// shader, so this goes down and up it in a loop.
     pub(super) fn held_products(&mut self, v: ValueId) -> Result<(), PassError> {
-        let mut roots = [(0u32, 0u32); 16];
-        let mut n = 0;
-        for &(k, (store, place)) in self.holder.rows().iter().take_while(|r| r.0 < v.0) {
-            if store == v.0 {
-                if n == roots.len() {
-                    return Err(shape("more than 16 matrix products in one statement"));
-                }
-                roots[n] = (place, k);
-                n += 1;
+        let mut at = v;
+        loop {
+            if let Some(r) = self.next_held(at) {
+                at = r;
+                continue;
             }
+            if at == v {
+                return Ok(());
+            }
+            let Chain::Root(cols) = self.chain[at.0 as usize] else { return Err(shape("a matrix product")) };
+            let tmp = self.mat_vec(at, cols)?;
+            self.set_flat(at.0 as usize, tmp)?;
+            at = ValueId(self.holder.get(at.0 as usize).ok_or(shape("a matrix product"))?.0);
         }
-        roots[..n].sort_unstable();
-        for &(_, r) in &roots[..n] {
-            let Chain::Root(cols) = self.chain[r as usize] else { continue };
-            let tmp = self.mat_vec(ValueId(r), cols)?;
-            self.set_flat(r as usize, tmp)?;
-        }
-        Ok(())
+    }
+
+    /// The first product that `v` holds and that is not flattened yet.
+    fn next_held(&self, v: ValueId) -> Option<ValueId> {
+        let rows = self.holder.rows().iter().take_while(|r| r.0 < v.0);
+        rows.filter(|r| {
+            r.1 .0 == v.0 && matches!(self.chain[r.0 as usize], Chain::Root(_)) && self.flat(r.0 as usize).is_none()
+        })
+        .min_by_key(|r| (left_at(self.m, r.1 .1, r.0), r.0))
+        .map(|r| ValueId(r.0))
     }
 
     /// The values deferred to the assignment `key` of a product's vector, a
@@ -238,18 +315,31 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     }
 
     /// The temporary of `bits` bits the terms of the product `root` read
-    /// its vector `vec` from, one that is no variable's read, after the
-    /// products inside it ([`Tx::held_products`]): a vector that is one of
-    /// them whole, a grafted local's, is its `flattening_tmp`, a variable;
-    /// any other is stored in a
-    /// `mat_op_to_vec` (lower_mat_op_to_vec.cpp:329-354).
-    fn expression_vector(&mut self, root: ValueId, vec: ValueId, bits: u8) -> Result<VarId, PassError> {
+    /// its vector from, `lanes` of the value `vec`, one that is no
+    /// variable's read, after the products inside it
+    /// ([`Tx::held_products`]): a vector that is one of them whole, a
+    /// grafted local's, is its `flattening_tmp`, a variable; any other is
+    /// stored in a `mat_op_to_vec` (lower_mat_op_to_vec.cpp:329-354) of the
+    /// vector's width, its swizzle and the conversion of the swizzled value
+    /// with it. `lanes` is then the temporary's.
+    pub(super) fn expression_vector(
+        &mut self,
+        root: ValueId,
+        vec: ValueId,
+        bits: u8,
+        lanes: &mut [u8],
+    ) -> Result<VarId, PassError> {
         let m = self.m;
         let comps = self::width(m, vec);
+        /* a swizzle of the product is no dereference */
+        let whole = lanes.len() == usize::from(comps) && lanes.iter().enumerate().all(|(k, &l)| usize::from(l) == k);
         if let Chain::DeferGraft { graft, .. } = self.chain[vec.0 as usize] {
             if let Some(&Op::StoreLocal { src, .. }) = m.instr(IrInstr(graft.get())) {
                 let i = src.val.0 as usize;
-                if matches!(self.chain[i], Chain::Root(_)) && (0..comps).all(|c| src.swizzle[usize::from(c)] == c) {
+                if matches!(self.chain[i], Chain::Root(_))
+                    && (0..comps).all(|c| src.swizzle[usize::from(c)] == c)
+                    && whole
+                {
                     let var = self.flat(i);
                     if var.is_none() {
                         return Err(shape("a matrix product read ahead of its flattening_tmp"));
@@ -261,13 +351,33 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
         }
         self.deferred(root)?;
+        let comps = lanes.len() as u8;
         let t = if bits == 16 {
             self.plain_half_temp("mat_op_to_vec", comps)?
         } else {
             self.temp("mat_op_to_vec", comps, 0)?
         };
-        self.store(t, comps, Src::id(vec), (1 << comps) - 1, false)?;
+        let mut swizzle = [0; 4];
+        for (k, l) in lanes.iter_mut().enumerate() {
+            swizzle[k] = *l;
+            *l = k as u8;
+        }
+        self.store(t, comps, Src { val: vec, swizzle }, (1 << comps) - 1, false)?;
         Ok(t)
+    }
+
+    /// The width of the variable the matrix column `c` is read from: a
+    /// mediump or lowp uniform's 16, a structure uniform's 32, an input's 32
+    /// (nir_lower_mediump_io narrows it later).
+    pub(super) fn element_bits(&mut self, c: ValueId) -> Result<u8, PassError> {
+        let m = self.m;
+        let Some((ColumnOf::Uniform(u, _), ..)) = product_column(m, c) else { return Ok(32) };
+        if super::struct_uniforms::struct_root(m.uniforms[u].name).is_some() {
+            return Ok(32);
+        }
+        let (_, rows, cols) = float_type(m.uniforms[u].gl_type).ok_or(shape("a matrix product"))?;
+        let var = self.uniform_var(u, rows, cols, BaseType::Float)?;
+        Ok(self.var_bits(var))
     }
 
     /// A matrix array's element of the other width than the `bits` of the
@@ -342,7 +452,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// that reads the product reads `flattening_tmp` where it reads the
     /// product ([`Tx::value`]), after every product it holds is
     /// flattened.
-    fn mat_vec(&mut self, root: ValueId, n: u8) -> Result<VarId, PassError> {
+    pub(super) fn mat_vec(&mut self, root: ValueId, n: u8) -> Result<VarId, PassError> {
         if n == 0 {
             return self.grafted_vec_mat(root);
         }
@@ -403,15 +513,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let (_, rows, mcols) = float_type(m.uniforms[u].gl_type).ok_or(shape("a matrix product"))?;
         /* a structure uniform's member is 32-bit, its columns its chain's
          * (struct_uniforms.rs) */
-        let wide = if super::struct_uniforms::struct_root(m.uniforms[u].name).is_some() {
-            None
-        } else {
-            let mvar = self.uniform_var(u, rows, mcols, BaseType::Float)?;
-            match (self.var_bits(mvar), m.uniforms[u].array_len > 1) {
-                (16, true) => Some(self.convert_element(&cols[..n as usize], rows, 32)?),
-                (16, false) => Some(self.convert_matrix(mvar, 32)?),
-                _ => None,
+        let wide = match (self.element_bits(cols[0])?, m.uniforms[u].array_len > 1) {
+            (16, true) => Some(self.convert_element(&cols[..n as usize], rows, 32)?),
+            (16, false) => {
+                let mvar = self.uniform_var(u, rows, mcols, BaseType::Float)?;
+                Some(self.convert_matrix(mvar, 32)?)
             }
+            _ => None,
         };
         let vec_var = if let Some(t) = inner {
             self.inner_product(t, 32)?
@@ -424,7 +532,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         } else {
             /* the vector's own values, made in its mat_op_to_vec
              * assignment ([`Chain::DeferVec`]) */
-            self.expression_vector(root, vec, 32)?
+            self.expression_vector(root, vec, 32, &mut lanes[..usize::from(n)])?
         };
         let result = self.temp("flattening_tmp", width, 0)?;
         let deref = self.lhs(result)?;
@@ -458,7 +566,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
     /// Whether the variable the read `op` of a product's vector names is a
     /// 16-bit one.
-    fn half_vector(&self, op: &Op) -> bool {
+    pub(super) fn half_vector(&self, op: &Op) -> bool {
         let m = self.m;
         match *op {
             Op::LoadLocal { local, index: None, .. } => self.local_bits(local) == 16,
@@ -494,7 +602,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// another product, whose temporary is `t`: `t`, or, of the other width,
     /// the conversion of it `lower_precision` puts between the two, which
     /// `do_mat_op_to_vec` stores in a `mat_op_to_vec` temporary.
-    fn inner_product(&mut self, t: VarId, bits: u8) -> Result<VarId, PassError> {
+    pub(super) fn inner_product(&mut self, t: VarId, bits: u8) -> Result<VarId, PassError> {
         if self.var_bits(t) == bits {
             return Ok(t);
         }
@@ -535,7 +643,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         root: ValueId,
         cols: &[ValueId],
         vec: ValueId,
-        lanes: [u8; 4],
+        mut lanes: [u8; 4],
     ) -> Result<VarId, PassError> {
         let m = self.m;
         let bits = if self.medium(root) { 16 } else { 32 };
@@ -561,25 +669,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let vec_op = super::locals::grafted_vector(m, self.chain, vec)?;
         let half_vec = !konst && inner.is_none() && self.half_vector(&vec_op);
         /* the matrix's variable; none for an array's element or a
-         * structure's member, whose columns are read by their chains, and
-         * the bits of those: an input is a 32-bit variable
-         * (nir_lower_mediump_io narrows it later), as is a structure */
-        let mut element_bits = 32;
+         * structure's member, whose columns are read by their chains */
         let mvar: Option<Place> = match x {
             ColumnOf::Var(x) => Some(self.matrix_place(x)?),
             ColumnOf::Element(_) => None,
             ColumnOf::Uniform(u, _) => {
                 let d = m.uniforms[u];
-                if super::struct_uniforms::struct_root(d.name).is_some() {
+                if d.array_len > 1 || super::struct_uniforms::struct_root(d.name).is_some() {
                     None
                 } else {
-                    let v = self.uniform_var(u, rows, mcols, BaseType::Float)?;
-                    if d.array_len > 1 {
-                        element_bits = self.var_bits(v);
-                        None
-                    } else {
-                        Some(v.into())
-                    }
+                    Some(self.uniform_var(u, rows, mcols, BaseType::Float)?.into())
                 }
             }
         };
@@ -587,7 +686,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             self.held_products(root)?;
         }
         let mat: Option<Place> = match mvar {
-            None if element_bits == bits => None,
+            None if self.element_bits(cols[0])? == bits => None,
             None => Some(self.convert_element(cols, rows, bits)?.into()),
             Some(x) if self.place_bits(x) == bits => Some(x),
             Some(x) => Some(self.convert_matrix(x, bits)?.into()),
@@ -596,7 +695,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             let t = self.mat_vec(vec, k)?;
             self.inner_product(t, bits)?
         } else if expression {
-            self.expression_vector(root, vec, bits)?
+            self.expression_vector(root, vec, bits, &mut lanes[..cols.len()])?
         } else if konst {
             let comps = self::width(m, vec);
             let t = if bits == 16 {

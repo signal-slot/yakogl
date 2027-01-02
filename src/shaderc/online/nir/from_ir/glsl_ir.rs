@@ -491,10 +491,7 @@ pub(super) fn grafts<'a>(
          * of a `vec2`, whose lanes are the local's own): GLSL grafts the dereference, which get_element reads
          * again (lower_mat_op_to_vec.cpp:104-122); the product reads that
          * variable (locals.rs `grafted_vector`) */
-        let vector = (0..chain.len()).find(|&k| {
-            matches!(chain[k], Chain::Root(_))
-                && matches!(m.def(ValueId(k as u32)), Some(&Op::Alu(_, [_, v, _])) if v.val.0 as usize == r)
-        });
+        let vector = (0..chain.len()).find(|&k| super::vec_mat::product_vector(m, chain, k) == Some(ValueId(r as u32)));
         if vector.is_some()
             && chain[r] == Chain::Inner
             && n == 1
@@ -737,12 +734,22 @@ fn product_reads_local(
     v: ValueId,
     local: crate::shaderc::online::ir::LocalId,
 ) -> bool {
-    if !matches!(m.def(v), Some(&Op::Alu(..))) {
-        return true;
-    }
     let mut stack = [ValueId(0); 64];
-    stack[0] = v;
     let mut sp = 1;
+    match m.def(v) {
+        Some(&Op::Alu(..)) => stack[0] = v,
+        /* a `v * m`, by its temporary: the dot products stored there */
+        Some(&Op::LoadLocal { local: t, .. }) => {
+            sp = 0;
+            for s in locals.stores(t.0) {
+                let Op::StoreLocal { src, .. } = m.instrs[s] else { return true };
+                let Some(x) = stack.get_mut(sp) else { return true };
+                *x = src.val;
+                sp += 1;
+            }
+        }
+        _ => return true,
+    }
     while sp > 0 {
         sp -= 1;
         match m.def(stack[sp]) {
@@ -1887,17 +1894,29 @@ pub(super) fn defer_rhs<'a>(
             chain[s] = Chain::Defer(read);
         }
     }
+    /* a `v * m` ahead of a `?:` or a call of the statement that reads it:
+     * made where it stands. Without a constructor around it
+     * (`(v * m) * (q ? a : b)`) GLSL has it after the `if`; the IR does not
+     * show the constructor (`vec3(v * m)`), a statement ahead of the `if` */
+    for r in 0..chain.len() {
+        let Some((h, place)) = holder.get(r).filter(|_| chain[r] == Chain::Root(0)) else { continue };
+        let edge = nodes.get(at(r as u32).saturating_add(1)..at(h)).is_some_and(|b| b.contains(&Step::Edge));
+        /* faceforward's `if` is inside the statement, its condition ahead of
+         * what the statement holds */
+        let faced = matches!(m.origin_of(ValueId(place >> 2)), Some(Origin::Builtin { id, .. })
+            if builtin_call::builtin_name(id) == Some("faceforward"));
+        if edge || faced {
+            super::vec_mat::at_its_place(m, uses, chain, holder, r);
+        }
+    }
     /* each product's vector, when it is not read again per term: its
      * values, and the products and the grafted locals' reads in it. A
      * built-in ahead of a block's end stays at its place, as in a store's
      * tree. A product's holder is a later value: from the last one */
     for r in (0..chain.len()).rev() {
-        if !matches!(chain[r], Chain::Root(_)) {
-            continue;
-        }
-        let Some(&Op::Alu(_, [_, v, _])) = m.def(ValueId(r as u32)) else { continue };
+        let Some(vec) = super::vec_mat::product_vector(m, chain, r) else { continue };
         /* read by the product's terms alone (mat_vec_chains) */
-        if chain[v.val.0 as usize] != Chain::No || !matches!(m.def(v.val), Some(Op::Alu(..))) {
+        if chain[vec.0 as usize] != Chain::No || !matches!(m.def(vec), Some(Op::Alu(..) | Op::Tex { .. })) {
             continue;
         }
         let statement = {
@@ -1906,19 +1925,20 @@ pub(super) fn defer_rhs<'a>(
             while let Some(p) = h.filter(|&p| matches!(chain.get(p as usize), Some(Chain::Root(_)))) {
                 h = of(p as usize);
             }
-            h.map_or(0, at)
+            /* a `v * m` is made where it stands */
+            h.map_or(if chain[r] == Chain::VecMat { at(r as u32) } else { 0 }, at)
         };
         let stays = |v: ValueId| {
             is_built_in(m, v)
                 && nodes.get(at(v.0).saturating_add(1)..statement).is_some_and(|b| b.contains(&Step::Edge))
         };
-        if stays(v.val) {
-            chain[v.val.0 as usize] = Chain::Kept { store: r as u32 };
-            held_by_call(m, uses, chain, holder, selects, v.val.0, &own, &root, arena)?;
+        if stays(vec) {
+            chain[vec.0 as usize] = Chain::Kept { store: r as u32 };
+            held_by_call(m, uses, chain, holder, selects, vec.0, &own, &root, arena)?;
             continue;
         }
         let mut tree = [ValueId(0); 64];
-        tree[0] = v.val;
+        tree[0] = vec;
         let mut n = 1;
         let mut k = 0;
         while k < n {
@@ -1975,11 +1995,8 @@ pub(super) fn defer_rhs<'a>(
             continue;
         }
         /* the vector of another product: built by it ([`Tx::mat_vec`]) */
-        let inner = (0..chain.len()).any(|k| {
-            matches!(chain[k], Chain::Root(_))
-                && matches!(m.def(ValueId(k as u32)), Some(&Op::Alu(_, [_, v, _])) if v.val.0 as usize == r)
-        });
-        if holder.get(r).is_none() && !inner {
+        let inner = (0..chain.len()).any(|k| super::vec_mat::product_vector(m, chain, k) == Some(ValueId(r as u32)));
+        if holder.get(r).is_none() && !inner && !super::vec_mat::at_its_place(m, uses, chain, holder, r) {
             return Err(shape("a matrix product outside an assignment's tree (a shared or grafted value)"));
         }
     }
