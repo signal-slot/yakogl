@@ -123,7 +123,6 @@ fn red_green() -> GLuint {
     assert_eq!(live_allocations_of(sample_bytes()), before + 2, "an allocation of samples per attachment");
     clear_only(0, RED, own[0]);
     clear_only(1, GREEN, own[1]);
-    assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "no scratch");
     assert_eq!(resolves(), 0, "the clears resolve nothing");
     OWN.with(|o| *o.borrow_mut() = own);
     fb
@@ -276,7 +275,6 @@ fn both_draw_buffers_enabled_keep_their_samples() {
             [[(own[0], true), (own[1], false)], [(own[0], false), (own[1], true)]],
             "each clear names both storages and writes its own"
         );
-        assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "no scratch");
         assert!(!downsamples(&kicks_since(m)), "no RS downsample with the clears");
         for (rb, c) in [(GL_COLOR_ATTACHMENT1, GREEN), (GL_COLOR_ATTACHMENT0, RED), (GL_COLOR_ATTACHMENT1, GREEN)] {
             let r = resolves();

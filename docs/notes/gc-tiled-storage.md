@@ -466,8 +466,11 @@ and storage imported through an EGLImage
 that carries no layout. None of them has a tiled copy: the pixel engine
 draws a single-sampled linear colour target of 32 bits or fewer LINEAR under
 SINGLE_BUFFER(1), alone or beside other linear ones, except an external image
-beside a depth or stencil image (below); a 4x pbuffer or lent surface it
-draws in a super-tiled scratch of `msaa_fbo.rs` and resolves into the rows.
+beside a depth or stencil image (below). A 4x surface (a window, a pbuffer, a
+surface lent with its context) has an image of its own samples beside its
+rows: a draw goes into the samples, and the resolve engine averages them into
+the rows where the stream leaves the surface and where the kick ends
+(`backend::MsSurface`; `tests/gc_ms_surface.rs`, `tests/gc_ms_surface_draw.rs`).
 What it cannot draw
 so is refused: a linear target beside an owned one (one SINGLE_BUFFER value
 for every target of a draw; the GL core answers
@@ -533,13 +536,15 @@ with four samples asks the back end for `GLES_TEXTYPE_2D_MS`
 (`framebuffer::rb_owned_layout_of`); the GC7000 answers for the RGBA8888 and
 sRGB surfaces (RGBA8, RGB8, RGBA4, RGB5_A1, RGB565, R8, RG8, RGB10_A2 and
 SRGB8_ALPHA8 renderbuffers, which are all stored as one of the two), and the
-storage is that layout and nothing else: no linear rows, no scratch, no slot
-and no reload draw.
+storage is that layout and nothing else: no linear rows, no scratch
+and no reload draw. A 4x draw into a colour target that does not hold its own
+samples is refused by name (`backend::ms_no_samples_refusal`); no GL path
+hands one over.
 
 A 4x half-float renderbuffer (R16F, RG16F, RGB16F, RGBA16F) is not asked as
 samples (`framebuffer::rb_ms_colour_owned`): it is one TILED level of one
 sample a pixel, drawn single-sampled, as the resolve engine averages no half
-float (`msaa_fbo::unsupported`).
+float (`msaa_hw::gc::rs_resolve_format_of_surface`).
 
 - **Draw and clear.** The draw names the storage as an owned target
   (`GlesDraw::target_tiled`), and the back end draws into it in place, one
@@ -658,10 +663,9 @@ and stencil image is `GL_FRAMEBUFFER_UNSUPPORTED`
   ENTRIES|fn lru_idle|fn victim' src/vivante/` finds nothing: the twin, the
   tiled shadows of colour targets (`wide_target`), the 32-bit tiled shadow
   behind the `gc_tiled_rt` knob with its tile-status tables, and the
-  depth/stencil surfaces of `ds_cache.rs` are deleted. What is left with a
-  slot limit is the 4x sample store of `msaa_fbo.rs` (`msaa-fbo` builds):
-  its super-tiled scratches hold the samples of 4x pbuffers and lent
-  surfaces only. No renderbuffer uses it.
+  depth/stencil surfaces of `ds_cache.rs` are deleted. So is the store of 4x
+  samples: every 4x renderbuffer and surface owns its samples, those of a lent
+  context too. Nothing with a slot limit is left.
 - **One 4x image on two draw buffers** (`msaa-fbo`): not drawn. The
   framebuffer is `GL_FRAMEBUFFER_UNSUPPORTED`
   (`framebuffer::gc_colour_list_ok`, rule 4; `tests/gc_ms_one_image_twice.rs`).

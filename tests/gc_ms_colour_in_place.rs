@@ -54,7 +54,6 @@ use yakogl::gl::state::*;
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::vivante::ms_colour;
-use yakogl::vivante::msaa_fbo;
 use yakogl::vivante::regs::*;
 
 #[path = "common/gc_msaa_model.rs"]
@@ -213,7 +212,6 @@ fn one_target_holds_its_samples_and_only_a_blit_averages_them() {
         assert_eq!(ms_draws_since(d), [own], "one draw: nothing is loaded back");
         assert_eq!(resolves_since(r), [], "no GL event so far averaged the samples");
         assert!(!downsamples(&kicks_since(m)));
-        assert_eq!(msaa_fbo::slots(), 0, "the sample store keeps nothing for a renderbuffer");
 
         /* the blit averages, straight into its destination (the whole image
          * is the engine's window), and leaves the samples */
@@ -273,7 +271,6 @@ fn several_targets_are_each_drawn_in_their_own_samples() {
             assert!(targets.iter().all(|t| t.layout == yakogl::vivante::layout::Layout::SuperTiled), "all super-tiled");
         }
         assert_eq!(resolves_since(r), [], "nothing is averaged by a draw");
-        assert_eq!(msaa_fbo::slots(), 0);
 
         for (k, at) in own.iter().enumerate() {
             let r = resolves();
@@ -329,7 +326,6 @@ fn more_live_renderbuffers_than_the_store_had_slots_all_keep_their_samples() {
             assert_eq!(ms_draws_since(d), [*at], "the draw alone: no reload of an evicted target");
         }
         assert_eq!(resolves_since(r), [], "no switch between the targets resolved one");
-        assert_eq!(msaa_fbo::slots(), 0);
         assert_eq!(live_allocations_of(bytes_each), live + n, "and none made a scratch");
 
         for (i, f) in fbos.iter().enumerate() {

@@ -10,8 +10,7 @@
 //! `rb_ms_colour_samples`): its draws render straight into it, it lives and
 //! dies with the renderbuffer, and only a colour glBlitFramebuffer out of it
 //! averages the samples, through the RS into a temporary. Nothing is resolved
-//! where a job ends, and no scratch, slot or reload draw exists for a
-//! renderbuffer (src/vivante/msaa_fbo.rs now serves 4x surfaces only).
+//! where a job ends, and there is no scratch and no reload draw.
 //! Without the feature `max_samples` is 0: `GL_MAX_SAMPLES` is 1,
 //! `glRenderbufferStorageMultisample` gives `GL_INVALID_OPERATION` for 2 or
 //! more samples, one sample is plain storage and draws reach the back end
@@ -77,7 +76,7 @@ use gc_msaa_gl::*;
 #[test]
 fn max_samples_stays_zero_without_msaa_fbo() {
     assert_eq!(yakogl_backend_vivante.max_samples, 0);
-    const { assert!(!yakogl::vivante::msaa_fbo::ON) };
+    const { assert!(!yakogl::vivante::backend::MSAA_FBO) };
     on_gc7000(|| assert_eq!(geti(GL_MAX_SAMPLES), 1));
 }
 
@@ -185,7 +184,6 @@ fn a_draw_into_zero_samples_reaches_the_back_end_single_sampled() {
     on_gc7000(|| {
         let _fbo = framebuffer(0, None).unwrap();
         assert_eq!(draw(RED).samples, 1);
-        assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0);
     });
 }
 
@@ -238,7 +236,6 @@ fn rgba8_4x_fbo_draws_four_samples_and_resolves() {
         let w = kicks_since(m);
         assert!(!downsamples(&w), "a draw's kick averages nothing");
         assert_eq!(resolves_since(r), [], "nothing is resolved where the job ends");
-        assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "no scratch is kept for a renderbuffer");
         assert_eq!(ms_draws_since(d), [own], "one draw, into the storage: no reload");
         let pe: Vec<u64> = w.iter().filter(|(r, _)| *r == pe_pipe_color_addr(0)).map(|(_, v)| u64::from(*v)).collect();
         assert!(!pe.is_empty() && pe.iter().all(|a| *a == own), "the PE is pointed at the storage: {pe:x?}");
@@ -321,7 +318,6 @@ fn a_second_job_draws_on_in_the_kept_samples() {
         assert_eq!(pixel(13), BLUE8);
         let edge = pixel(8);
         assert!(near(edge, [128, 0, 128, 255]), "two red samples kept, two blue drawn: {edge:?}");
-        assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0);
     });
 }
 
@@ -353,7 +349,6 @@ fn more_targets_than_the_store_had_slots_all_keep_their_samples() {
         }
         let now = live_allocations_of(l.bytes as usize);
         assert_eq!(now, live + yakogl::msaa_store::MSAA_SLOTS, "one allocation of samples a target");
-        assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "and no scratch");
         // SAFETY: a framebuffer this test made.
         unsafe { glBindFramebuffer(GL_FRAMEBUFFER, a.fb) };
         let d = ms_draws();
@@ -458,7 +453,6 @@ fn the_samples_follow_the_attachment_identity() {
         let (id, gen) = s.ident;
         assert_ne!(id, 0, "a renderbuffer has an identity");
         assert_in_place(&s, samples_of(fbo.colour), "the first storage");
-        assert!(yakogl::vivante::msaa_fbo::kept_id(id).is_none(), "no slot is keyed on the id");
         let live = live_allocations();
 
         /* respecified: the generation moves, the samples are dropped */
@@ -502,7 +496,6 @@ fn the_samples_follow_the_attachment_identity() {
         let (e, _dst) = resolve_blit(&fbo2, GL_COLOR_BUFFER_BIT);
         assert_eq!(e, GL_NO_ERROR);
         assert_eq!(pixel(13), [0, 0, 0, 0], "no blue from the deleted renderbuffer");
-        assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0);
     });
 }
 
@@ -552,7 +545,6 @@ fn srgb_and_rgb10_a2_resolve_as_a8r8g8b8_and_float_draws_single_sampled() {
              * the CPU's rounding to its bits */
             let tiled = if f == GL_SRGB8_ALPHA8 { GC_RS_DEST_TILED } else { 0 };
             assert_eq!(cfg, [a8r8g8b8 | tiled], "{f:#x}: one averaging resolve, as A8R8G8B8");
-            assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0);
         }
 
         {
@@ -562,7 +554,6 @@ fn srgb_and_rgb10_a2_resolve_as_a8r8g8b8_and_float_draws_single_sampled() {
             let s = draw(BLUE);
             assert_eq!((s.samples, s.targets[0].1), (4, surf), "{f:#x}: the GL core promised 4 samples");
             assert!(!downsamples(&kicks_since(m)), "{f:#x}: drawn single-sampled, nothing to resolve");
-            assert!(yakogl::vivante::msaa_fbo::kept(s.targets[0].0).is_none(), "{f:#x}");
         }
     });
 }
@@ -743,7 +734,6 @@ fn a_padded_4x_fbo_resolves_exactly_its_rectangle(w: u32, h: u32) {
         /* kept at 4x: the clear and the draw into the storage, nothing resolved */
         assert_eq!(ms_draws_since(d), [own, own], "the clear and the draw at 4x, no single-sample fallback");
         assert!(!downsamples(&kicks_since(m)), "the job does not end in a resolve");
-        assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0);
         let samples_before = with_platform(|p| bytes(p, own, l.bytes as usize).to_vec());
 
         /* the GL resolve blit: the padded window, straight into the

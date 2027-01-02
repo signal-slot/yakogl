@@ -447,8 +447,6 @@ fn a_clear_and_a_draw_render_into_the_tiles_at_one_sample() {
         assert_eq!(format & GC_PE_COLOR_FORMAT_SUPER_TILED, 0, "TILED, not super-tiled");
         let samples = last(&w, GC_GL_MULTI_SAMPLE_CONFIG).map(|v| v & 3);
         assert_ne!(samples, Some(GC_MSAA_SAMPLES_4X), "one sample");
-        assert!(yakogl::vivante::msaa_fbo::kept(m.gpu).is_none(), "no scratch is kept for it");
-        assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "the sample store is empty");
     });
 }
 

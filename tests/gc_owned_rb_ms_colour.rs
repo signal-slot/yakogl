@@ -571,8 +571,6 @@ fn a_one_sample_storage_is_owned_and_rendered_in_place() {
                 assert_eq!(last(&w, GC_PE_COLOR_STRIDE), Some(l.level[0].pitch), "{what}: the layout's row");
                 assert_eq!(tiling, 0, "{what}: TILED, not super-tiled");
             }
-            assert!(yakogl::vivante::msaa_fbo::kept(m.gpu).is_none(), "{what}: no scratch is kept for it");
-            assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "{what}: the sample store is empty");
         });
     }
 }

@@ -54,7 +54,7 @@ use yakogl::gl::texture::*;
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
-use yakogl::vivante::backend::{gc_attachment_gone, gc_draw, yakogl_backend_vivante};
+use yakogl::vivante::backend::{gc_draw, yakogl_backend_vivante};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::layout::{self, Layout};
 use yakogl::vivante::regs::*;
@@ -396,7 +396,6 @@ unsafe extern "C" fn rec_draw(d: *const GlesDraw) -> i32 {
 
 unsafe extern "C" fn rec_gone(id: u32) {
     GONE.lock().unwrap().push(id);
-    gc_attachment_gone(id)
 }
 
 /// The Vivante table with the two recorders in; built once, from the real
@@ -460,7 +459,7 @@ fn on_gc7000(case: impl FnOnce()) {
 
 /* ---- GL helpers ------------------------------------------------------------ */
 
-/// A multiple of 16 wide and of 4 high: the RS can resolve it (`ms_resolvable`).
+/// A multiple of 16 wide and of 4 high: the RS can resolve it.
 const SIZE: u32 = 16;
 
 fn err() -> GLenum {
@@ -875,7 +874,6 @@ fn a_4x_draw_keeps_its_samples_and_resolves_averaged() {
             assert_eq!(s.targets[0].0, own, "{what}: drawn in the renderbuffer's own storage");
             assert!(!downsamples(&kicks_since(m)), "{what}: the job does not end in a resolve");
             assert_eq!(ms_draws_since(0), [own, own], "{what}: the clear and the draw, into the storage's samples");
-            assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "{what}: no scratch is kept");
             assert!(with_platform(|p| p.resolves.is_empty()), "{what}: nothing resolved before a blit");
 
             let m = kicked();

@@ -838,8 +838,9 @@ pub(super) fn rb_is_image_source(rb: &GlRenderbuffer) -> bool {
 /// (R16F, and the RGBA16F surface of RG16F, RGB16F and RGBA16F) or one of 8
 /// bytes a pixel or more: the GC7000's resolve engine has no such format, so
 /// it never averages one and draws it single-sampled
-/// (`vivante::msaa_fbo::unsupported`), in place in the layout of its own
-/// size. Any other is asked about as its samples ([`rb_ms_colour_samples`]).
+/// (`vivante::backend`'s `ms_no_samples_refusal`), in place in the layout of
+/// its own size. Any other is asked about as its samples
+/// ([`rb_ms_colour_samples`]).
 fn rb_ms_colour_owned(f: GLenum, samples: u8) -> bool {
     let surf = renderbuffer_surf_format(f, samples);
     surf == GLES_SURF_R16F || gles_surf_bytes_per_pixel(surf) >= 8
@@ -853,9 +854,10 @@ fn rb_ms_colour_owned(f: GLenum, samples: u8) -> bool {
 /// storage holds every sample and nothing else: no linear rows, no scratch
 /// and no second copy, as Mesa's etnaviv keeps a multisampled resource. It
 /// is drawn in place, and only a colour glBlitFramebuffer out of it averages
-/// the samples ([`owned_read`]); deleting it, invalidating it and changing
-/// the framebuffer resolve nothing. Where the back end has no answer the
-/// renderbuffer keeps linear rows.
+/// the samples: straight into the destination where the resolve engine can
+/// write it (`hooks::resolve_direct`), else through [`owned_read`]. Deleting it,
+/// invalidating it and changing the framebuffer resolve nothing. Where the
+/// back end has no answer the renderbuffer keeps linear rows.
 fn rb_ms_colour_samples(f: GLenum, samples: u8) -> bool {
     is_color_format(f) && samples > 1 && !rb_ms_colour_owned(f, samples)
 }
@@ -998,10 +1000,10 @@ pub(super) fn owned_texel_bytes(c: &GlContext, img: &OwnedImage) -> u32 {
 /// A multisampled colour image that holds its samples
 /// (`GLES_TEXBIND_OWNED_MS`, [`rb_ms_colour_samples`]) goes straight to the
 /// hook, which gives each pixel the average of its samples: a first sample
-/// is right for depth and stencil only. This read is the one place such an
-/// image is resolved, and a colour glBlitFramebuffer its one GL caller
-/// (glReadPixels and glCopyTexImage2D refuse a multisampled read
-/// framebuffer). False too when the back end has no memory to average in.
+/// is right for depth and stencil only. A colour glBlitFramebuffer is its
+/// one GL caller, and only for a blit that the back end cannot average
+/// straight into the destination (`hooks::resolve_direct`; glReadPixels and
+/// glCopyTexImage2D refuse a multisampled read framebuffer). False too when the back end has no memory to average in.
 #[must_use]
 pub(super) unsafe fn owned_read(
     c: &GlContext,

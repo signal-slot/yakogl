@@ -80,7 +80,6 @@ fn pass(a: &Fbo, one: &Fbo, left: ([f32; 4], [u8; 4]), right: ([f32; 4], [u8; 4]
     let sa = draw_left_of(HALF_EDGE_X, 0.5, left.0);
     assert_in_place(&sa, own, "A");
     assert_eq!(ms_draws_since(d), [own, own], "the clear and the draw, into A's own samples");
-    assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "A keeps no scratch");
 
     /* 1x: no 4x draw, no resolve */
     bind(one.fb);

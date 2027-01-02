@@ -7,7 +7,7 @@
 //! A 4x colour renderbuffer's storage is the image of its samples
 //! (docs/notes/gc-tiled-storage.md, `src/vivante/ms_colour.rs`): one
 //! allocation that lives and dies with the storage, drawn in place, with no
-//! slot in `src/vivante/msaa_fbo.rs` and no scratch beside it. What is
+//! scratch beside it. What is
 //! checked here, with the stand-in OSAL and GPU model of
 //! tests/common/gc_msaa_model.rs (see its module doc): a renderbuffer deleted
 //! while attached frees its samples and resolves nothing; an orphaned one
@@ -136,8 +136,6 @@ fn a_4x_renderbuffer_draws_resolves_and_owns_its_samples() {
         let s = clear_and_draw_left(RED8, RED);
         assert_in_place(&s, samples_of(fbo.colour), "the draw");
         assert_eq!(live_allocations_of(sample_bytes()), base + 1, "drawing allocates no scratch");
-        assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0);
-        assert!(yakogl::vivante::msaa_fbo::kept_id(s.ident.0).is_none(), "no slot is keyed on the id");
         let (e, _dst) = resolve_blit(&fbo, GL_COLOR_BUFFER_BIT);
         assert_eq!(e, GL_NO_ERROR);
         assert_eq!(pixel(3), RED8);
@@ -166,7 +164,6 @@ fn deleting_an_attached_4x_renderbuffer_frees_its_samples() {
         assert!(!allocation_live(own), "the samples went with the storage");
         assert_eq!(live_allocations_of(sample_bytes()), live - 1);
         assert_eq!(resolves_since(r), [], "a deletion resolves nothing");
-        assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0);
     });
 }
 
@@ -266,7 +263,6 @@ fn a_renderbuffer_stored_at_1x_then_4x_again_starts_from_new_samples() {
         /* the stand-in model does not paint single-sampled draws: only that
          * none went to an image of samples is checked */
         assert_eq!(ms_draws_since(d).len(), 0);
-        assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "a 1x draw keeps no scratch");
         let (e, _dst) = resolve_blit(&fbo, GL_COLOR_BUFFER_BIT);
         assert_eq!(e, GL_NO_ERROR, "a 1x to 1x blit");
 
@@ -309,7 +305,6 @@ fn creating_and_deleting_4x_renderbuffers_in_a_loop_keeps_the_allocations_bounde
             assert_eq!(err(), GL_NO_ERROR);
             assert_eq!(live_allocations_of(sample_bytes()), base, "round {round}: the samples are freed");
         }
-        assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0);
         let _ = ms_draws_since(0);
     });
 }
@@ -327,7 +322,6 @@ fn re_storing_one_4x_renderbuffer_in_a_loop_holds_one_allocation() {
             let _ = clear_and_draw_left(RED8, RED);
             assert_eq!(live_allocations_of(sample_bytes()), base + 1, "round {round}: drawn");
         }
-        assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0);
         let (e, _dst) = resolve_blit(&fbo, GL_COLOR_BUFFER_BIT);
         assert_eq!(e, GL_NO_ERROR);
         assert_eq!(pixel(3), RED8);
@@ -357,7 +351,6 @@ fn many_live_4x_renderbuffers_all_keep_their_samples() {
             at.push(own);
             live.push(fbo);
             assert_eq!(live_allocations_of(sample_bytes()), base + round + 1, "round {round}: one allocation each");
-            assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "round {round}");
         }
         assert!(at.iter().all(|a| allocation_live(*a)), "none was evicted");
         let first = live.swap_remove(0);

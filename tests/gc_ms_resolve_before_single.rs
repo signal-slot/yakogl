@@ -172,7 +172,6 @@ mod order {
                 "the clear and both draws at 4x in the storage: no resolve, no single-sampled draw"
             );
             assert_eq!(resolves_since(r), [], "nothing is resolved where a stream ends");
-            assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "no scratch is kept for a renderbuffer");
 
             /* back to one draw buffer: the draw goes on in the same samples,
              * with no reload draw */

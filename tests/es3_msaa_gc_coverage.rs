@@ -286,7 +286,6 @@ fn the_first_draw_with_coverage_state_has_no_draw_before_it() {
             let got = draws_since(mark);
             assert_eq!(got, [want(c)], "{c:?}: the draw alone: {got:x?}");
             assert_eq!(ms_draws_since(d), [own], "{c:?}: into the storage");
-            assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "{c:?}: no scratch");
         }
     });
 }

@@ -206,10 +206,6 @@ fn several_4x_targets_are_drawn_in_their_own_samples() {
             addrs.sort_unstable();
             addrs.dedup();
             assert_eq!(addrs.len(), n, "distinct storage");
-            for id in &ids {
-                assert!(yakogl::vivante::msaa_fbo::kept_id(*id).is_none(), "no slot for target id {id}");
-            }
-            assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "no slot made");
             /* the n clears and the draw, each with all n targets in the registers */
             assert_eq!(ms_draws_since(d), vec![own[0]; n + 1], "{n}: every draw is a 4x draw");
             let drawn = with_platform(|p| p.target_draws[t..].to_vec());
@@ -268,7 +264,6 @@ fn expect_several(n: usize) {
     distinct.sort_unstable();
     distinct.dedup();
     assert_eq!(distinct.len(), n, "distinct storages");
-    assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "no scratch");
     assert_eq!(resolves(), 0, "nothing is resolved with the draws");
     for (k, at) in own.iter().enumerate() {
         let r = resolves();

@@ -82,7 +82,6 @@ use yakogl::gl::vertex::*;
 use yakogl::osal::{self, osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::backend::gc_refused_draws;
 use yakogl::vivante::ms_colour;
-use yakogl::vivante::msaa_fbo;
 
 #[path = "common/gc_msaa_model.rs"]
 mod gc_msaa_model;
@@ -367,7 +366,6 @@ fn a_lent_4x_surface_is_drawn_with_4_samples_with_the_knob_off() {
         assert!(!res.is_empty() && res.iter().all(|&r| r == (into[0], m.gpu)), "averaged into the lent rows: {res:x?}");
         assert_red_blue(|x| row_px(m.gpu, SIZE, x, 8), "the lent rows");
         assert_red_blue(|x| read_px(x as i32, 8), "glReadPixels");
-        assert_eq!(msaa_fbo::slots(), 0, "the sample store keeps nothing for it");
         destroy(c);
         assert!(!allocation_live(into[0]), "the samples go with the context");
         assert!(allocation_live(m.gpu), "the lent rows are the caller's");
@@ -716,7 +714,6 @@ mod egl_surfaces {
                 assert_red_blue(|x| read_px(x as i32, 8), &format!("{what}: glReadPixels of A"));
                 assert_eq!(row_px(rows_b, SIZE, 13, 8), GREEN_PX, "{what}: B");
                 assert_eq!(gc_refused_draws(), refused, "{what}: nothing refused");
-                assert_eq!(msaa_fbo::slots(), 0, "{what}: the sample store keeps nothing");
 
                 /* the samples are freed with their surface, also a current one's */
                 rig.destroy(b);
