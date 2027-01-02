@@ -15,8 +15,18 @@
 # by the script (llvmpipe, softpipe), GL_RENDERER llvmpipe (LLVM 21.1.8, 256 bits),
 # GL_VERSION OpenGL ES 3.2 Mesa 26.2.1; Linux x86_64.
 #
+# [terrain] has two lines. "llvmpipe" (drawn on 2027-01-02, same glmark2, patch,
+# Mesa and renderer) is what the script draws now: with fragment-precision=
+# default,high,default,default (the script's header says why), so its noise is
+# computed in 32-bit float. Use it for a GPU that computes mediump in 32-bit.
+# "llvmpipe-mediump" is the run above, without the option, mediump in 16-bit
+# float: use it for a GPU that computes mediump that way (the mali and ok3572
+# columns of tools/cts/glmark2-pictures.txt). The other scenes are under
+# "llvmpipe" only.
+#
 # Format: the line format of tools/cts/glmark2-pictures.txt with the column name
-# llvmpipe, one line per scene in that table's scene order (glmark2-host-ref.sh --list):
+# llvmpipe, one line per scene in that table's scene order (glmark2-host-ref.sh --list),
+# and the llvmpipe-mediump line of [terrain]:
 #   llvmpipe | <scene info string> | <the text after "glmark2-picture: <scene>: ">
 # No "tolerance" line: readers use their default of 8 levels per channel. Probes are
 # RGBA8888 (alpha ff, or the scene's own alpha); a board's RGB565 probes have alpha 00
@@ -39,7 +49,8 @@
 #   tools/cts/glmark2-host-ref.sh --out records/host/gmref-<sha8>
 #   tools/cts/glmark2-host-ref.sh --list | cut -f1 | while read -r s; do grep -a 'glmark2-picture:' records/host/gmref-<sha8>/$s.log | tail -1; done > records/host/gmref-<sha8>/console.txt
 #   python3 -I tools/cts/common-tally.py --gm-picture-lines records/host/gmref-<sha8> llvmpipe | grep '^llvmpipe | '
-# then replace the 33 lines below and the provenance above.
+# then replace the 33 llvmpipe lines below and the provenance above. The
+# llvmpipe-mediump line stays: the script does not draw it.
 llvmpipe | [build] use-vbo=false | 800x600; probes c a4a4a4ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 043f, crc16q 670e; mean 12 12 12; black no
 llvmpipe | [build] use-vbo=true | 800x600; probes c a4a4a4ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 b9bc, crc16q a224; mean 12 12 12; black no
 llvmpipe | [texture] texture-filter=nearest | 800x600; probes c 2b2d2dff, tl 181a1aff, tr 000000ff, bl 050404ff, br 000000ff; crc16 0404, crc16q 19cd; mean 14 14 14; black no
@@ -62,7 +73,8 @@ llvmpipe | [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fr
 llvmpipe | [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map | 800x600; probes c b4daf0f0, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 632d, crc16q 86db; mean 42 57 66; black no
 llvmpipe | [ideas] speed=duration | 800x600; probes c 2a223bff, tl 010101ff, tr 010101ff, bl 000000ff, br 010101ff; crc16 2ee0, crc16q e1db; mean 5 4 7; black no
 llvmpipe | [jellyfish] <default> | 800x600; probes c 393043cb, tl 578ef9ff, tr 58542caa, bl 3358c8ff, br 3358c8ff; crc16 27e6, crc16q 857d; mean 68 100 185; black no
-llvmpipe | [terrain] <default> | 800x600; probes c 7b981dff, tl 585a10ff, tr 779024ff, bl 63741aff, br 69841fff; crc16 c073, crc16q 8ea9; mean 115 125 43; black no
+llvmpipe | [terrain] <default> | 800x600; probes c a8b321ff, tl 545510ff, tr 7f9926ff, bl 546312ff, br 627f18ff; crc16 7a00, crc16q f0b1; mean 120 130 44; black no
+llvmpipe-mediump | [terrain] <default> | 800x600; probes c 7b981dff, tl 585a10ff, tr 779024ff, bl 63741aff, br 69841fff; crc16 c073, crc16q 8ea9; mean 115 125 43; black no
 llvmpipe | [shadow] <default> | 800x600; probes c a0a0a0ff, tl 000000ff, tr 000000ff, bl 4d4d4dff, br 4d4d4dff; crc16 efb7, crc16q ad55; mean 34 34 34; black no
 llvmpipe | [refract] <default> | 800x600; probes c 53334cff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 79e6, crc16q c5dc; mean 25 20 33; black no
 llvmpipe | [conditionals] fragment-steps=0:vertex-steps=0 | 800x600; probes c 000000ff, tl 000000ff, tr fdfdfdff, bl fefefeff, br f9f9f9ff; crc16 c1da, crc16q b108; mean 56 56 56; black no
