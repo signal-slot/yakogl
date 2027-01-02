@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-mp2-gles2-b8805a95-board-tree-shards115-137: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=gles2
+commit=b8805a9530925658625140d214f836888e042e7d
+date=2027-01-02
+result=cases
+scope=dEQP-GLES2 on the default image, no lane-z knob, ring-init flop reset on (its default), run by tools/board.sh stm32mp257f-dk tree: shards 115..137 of the 138-shard plan (mp2-deqp-shards.py --budget-ms 12500 over mp2-deqp-gles2.txt minus mp2-deqp-gles2-exclude.txt, 17,165 cases), one boot each; console_source=sdlog (MP2_SDLOG=1, the printk ring read back from raw SD sectors)
