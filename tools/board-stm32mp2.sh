@@ -429,12 +429,15 @@
 # layer's "MP2:B console up" and hand-over lines, the end line.
 # After a not_back verdict the runner prints one more line, "NEEDS A PERSON":
 # the board did not answer within the wait, the runner has no reset of its
-# own and never retries. It names the next step (P10 gap G6): a person
-# power-cycles the board through the farm's reset resource for the DK
-# (resource:stm32mp257f-dk-reset), waits for ST's Linux to answer ssh, runs
-# 'status' and then 'disarm', and does not run the image again until the
-# cause is known; the board is released and reported, and no other item
-# takes it until its owner says it is back (plan #322).
+# own and never retries. It names the next step (P10 gap G6): one warm reset
+# of the board through the farm's reset resource for the DK
+# (resource:stm32mp257f-dk-reset; it pulls NRST and does not cut the supply,
+# so it is not a power-cycle), wait for ST's Linux to answer ssh, run
+# 'disarm' and then 'status', read BL2's 'Reset reason:', and do not run the
+# image again until the cause is known. A fault which survives the warm
+# reset needs a person to unplug the supply. The board is released and
+# reported, and no other item takes it until its owner says it is back
+# (plan #322).
 #
 # Exit codes: 0 done or returned; 2 usage; 3 refused before the board was
 # changed; 4 the verdict is not done; 5 the board did not come back, or an
@@ -1716,7 +1719,7 @@ needs_person() {
     [ "$V_RC" = 5 ] || return 0
     bound=$(mget wait_bound "$dir")
     bound=${bound:+$bound s}
-    echo "$TAG: NEEDS A PERSON: the board did not answer ssh from a new boot within ${bound:-the wait} after the reboot (the image $(mget name "$dir"), its staged copy left on the card). This runner has no reset of its own and never retries: do not run it again. The next step is a person's: power-cycle the board through the farm's reset resource (resource:stm32mp257f-dk-reset), wait for ST's Linux to answer ssh, then run 'tools/board-stm32mp2.sh disarm' and 'tools/board-stm32mp2.sh status', and read BL2's 'Reset reason:' on the console (a supply reset or the watchdog). Power-cycle once only, and do not retry the step in the same session. Release the board, report it, and let no other item take it until its owner says it is back."
+    echo "$TAG: NEEDS A PERSON: the board did not answer ssh from a new boot within ${bound:-the wait} after the reboot (the image $(mget name "$dir"), its staged copy left on the card). This runner has no reset of its own and never retries: do not run it again. The next step: one warm reset of the board through the farm's reset resource (resource:stm32mp257f-dk-reset, which does not cut the supply), wait for ST's Linux to answer ssh, then run 'tools/board-stm32mp2.sh disarm' and 'tools/board-stm32mp2.sh status', and read BL2's 'Reset reason:' lines on the console ('Pin reset from NRST' is this reset; an earlier line since the run's reboot is a reset from before it, for example the watchdog's). Reset once only, and do not retry the step in the same session. A fault which survives the warm reset needs a person to unplug the supply. Release the board, report it, and let no other item take it until its owner says it is back."
 }
 write_index() {
     local dir=$1 f

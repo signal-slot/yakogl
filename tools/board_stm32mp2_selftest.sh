@@ -150,7 +150,7 @@
 #    result=record:<KIND> and resets=, record= after back_after; a fail or
 #    FAULT record is failed, an invalid one bad_record, garbled lines no
 #    record (the line as before); the NEEDS A PERSON line after not_back
-#    names the power-cycle through the farm's reset resource and says not to
+#    names one warm reset through the farm's reset resource and says not to
 #    run again (tally and live); the G7 comment at the card lookup; restore
 #    prints the undo lines with the card's u-boot-env resolved now (the
 #    renumbered card's mmcblk2p7, never the stale mmcblk0p7), runs no dd and
@@ -856,9 +856,9 @@ out=$("$B" tally "$d" 2>&1)
 rc=$?
 check "the board did not come back: rc 5, not_back, back_after absent, even with a PASS" \
     eval '[ "$rc" = 5 ] && grep -q " rc=5 verdict=not_back boot=uboot-sd row boot_verdict=complete result=pass:mp2_identify back_after=absent$" <<<"$out"'
-check "P10 G6: after not_back the NEEDS A PERSON line names the reset step (power-cycle through the farm's reset resource), says not to run again, then status and disarm" \
-    eval 'l=$(grep "NEEDS A PERSON" <<<"$out"); [ "$(grep -c . <<<"$l")" = 1 ] && grep -q "power-cycle the board through the farm.s reset resource (resource:stm32mp257f-dk-reset)" <<<"$l" &&
-          grep -q "never retries: do not run it again" <<<"$l" && grep -q "disarm" <<<"$l" && grep -q "status" <<<"$l" && grep -q "Reset reason:" <<<"$l" && grep -q "not retry the step in the same session" <<<"$l" && ! grep -q "Nothing resets it from outside" <<<"$l"'
+check "P10 G6: after not_back the NEEDS A PERSON line names the reset step (one warm reset through the farm's reset resource), says not to run again, then disarm and status" \
+    eval 'l=$(grep "NEEDS A PERSON" <<<"$out"); [ "$(grep -c . <<<"$l")" = 1 ] && grep -q "one warm reset of the board through the farm.s reset resource (resource:stm32mp257f-dk-reset" <<<"$l" &&
+          grep -q "never retries: do not run it again" <<<"$l" && grep -q "disarm" <<<"$l" && grep -q "status" <<<"$l" && grep -q "Reset reason:" <<<"$l" && grep -q "not retry the step in the same session" <<<"$l" && grep -q "survives the warm reset needs a person to unplug the supply" <<<"$l" && ! grep -qi "power-cycle" <<<"$l" && ! grep -q "Nothing resets it from outside" <<<"$l"'
 d="$S/runs/20261108-1209-trial-0123abcd"
 mkrun "$d" name=trial blind=1 back=1 t_reboot=1000 t_back=1060
 out=$("$B" tally "$d" 2>&1)
@@ -1670,10 +1670,10 @@ rc=$?
 rd=$(ls -d "$S"/live-logs/*-gone-* 2>/dev/null | head -1)
 check "live run (never answers again): rc 5, verdict not_back, back_after absent" \
     eval '[ "$rc" = 5 ] && grep -qE "^board-stm32mp2.sh stm32mp257f-dk gone rc=5 verdict=not_back boot=uboot-sd row boot_verdict=complete result=pass:mp2_identify back_after=absent$" <<<"$out"'
-check "live run (never answers again): the NEEDS A PERSON line after the verdict, naming the wait, no retry, and the reset step (P10 G6: a power-cycle through the farm's reset resource)" \
+check "live run (never answers again): the NEEDS A PERSON line after the verdict, naming the wait, no retry, and the reset step (P10 G6: one warm reset through the farm's reset resource)" \
     eval 'v=$(grep -n "verdict=not_back" <<<"$out" | head -1 | cut -d: -f1); p=$(grep -n "NEEDS A PERSON" <<<"$out" | cut -d: -f1);
           [ -n "$v" ] && [ -n "$p" ] && [ "$p" -gt "$v" ] && grep -q "within 2 s after the reboot" <<<"$out" && grep -q "never retries: do not run it again" <<<"$out" &&
-          grep -q "power-cycle the board through the farm.s reset resource (resource:stm32mp257f-dk-reset)" <<<"$out"'
+          grep -q "one warm reset of the board through the farm.s reset resource (resource:stm32mp257f-dk-reset" <<<"$out"'
 check "live run (never answers again): exactly one reboot, no command after the board went silent, the staged image left on the card" \
     eval '[ "$(grep -c "systemctl reboot" "$F/ssh.log")" = 1 ] && [ "$(tail -c 2000 "$F/ssh.log" | grep -c "cut -d. -f1 /proc/uptime")" -ge 1 ] &&
           [ -n "$(ls "$F"/boot/yakogl/once-gone-*.bin 2>/dev/null)" ] && grep -q "^back=0" "$rd/meta.txt" && grep -q "^cleanup=not done: Linux not back" "$rd/meta.txt"'
