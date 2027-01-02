@@ -485,6 +485,12 @@
  *               and 64x64 px; GPU busy time a triangle and PE/SH/RA profile
  *               counters, a log only (gl_test_vsfscost.inc). GC7000UL
  *               (Zephyr) only. Not in the set; by number.
+ *               The STM32MP257F-DK image adds two arms of glmark2 terrain's
+ *               shape, "terrain" and "terraintex": one indexed grid of small
+ *               triangles, 5 varyings, about 83 vertex and 118 fragment
+ *               instructions (each size is printed), without and with
+ *               texture reads. CONFIG_GL_TEST_MP2_VSFS_TERRAIN=y runs them
+ *               alone: the rest of the grid has arms that hang that GPU.
  *               VSFSCOST_NXP_WINDOW (off by default) runs each arm twice in
  *               one boot, first with today's words in VS_HALTI5_OUTPUT_COUNT
  *               (0x870) and VS_HALTI5_UNK008A0 (0x8A0), then with NXP's
