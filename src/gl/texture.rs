@@ -1955,7 +1955,8 @@ fn widen_owned(t: &mut GlTexture) -> bool {
     // SAFETY: the host heap; freed below on every path.
     let narrow = if total > 0 { (unsafe { util::malloc(total * bpp) }) as *mut u8 } else { core::ptr::null_mut() };
     let wide = if total > 0 { (unsafe { util::malloc(total * 4) }) as *mut u8 } else { core::ptr::null_mut() };
-    if total > 0 && (narrow.is_null() || wide.is_null()) {
+    /* (storage without a CPU view would take none of the texels) */
+    if total > 0 && (narrow.is_null() || wide.is_null() || next.cpu.is_null()) {
         // SAFETY: from util::malloc (or null).
         unsafe {
             util::free(narrow as *mut c_void);
@@ -1968,7 +1969,15 @@ fn widen_owned(t: &mut GlTexture) -> bool {
     for &(l, rows) in &kept[..n] {
         let row = level_size(t, l).0 as usize;
         // SAFETY: `narrow` holds `total * bpp` bytes, this level's rows from `at * bpp`.
-        unsafe { owned_level_out(t, l, rows, row * bpp, narrow.add(at * bpp)) };
+        if !unsafe { owned_level_out(t, l, rows, row * bpp, narrow.add(at * bpp)) } {
+            // SAFETY: from util::malloc.
+            unsafe {
+                util::free(narrow as *mut c_void);
+                util::free(wide as *mut c_void);
+            }
+            osal::gpu_free(&mut next);
+            return false;
+        }
         for i in 0..rows * row {
             // SAFETY: texel `at + i` lies inside both buffers.
             unsafe {
@@ -1982,19 +1991,24 @@ fn widen_owned(t: &mut GlTexture) -> bool {
     let old_faces = t.level_faces;
     let (defined, levels, written) = (t.level_defined, t.levels, t.levels_written);
     /* the narrow storage goes as a re-specification frees it (a pending kick
-     * keeps it until it is done); nothing can fail after this but the clear */
-    let ok = texture_alloc_laid_out_ex(t, w, h, layers, GLES_TEXFMT_RGBA8, layout, NewStorage::Given(next)) == 0;
+     * keeps it until it is done); nothing can fail after this but the clear
+     * and a level's write, which leaves the level undefined */
+    let mut ok = texture_alloc_laid_out_ex(t, w, h, layers, GLES_TEXFMT_RGBA8, layout, NewStorage::Given(next)) == 0;
     t.level_defined = 0;
     if ok {
         at = 0;
+        let mut lost = 0u16;
         for &(l, rows) in &kept[..n] {
             let row = level_size(t, l).0 as usize;
             // SAFETY: `wide` holds this level's rows of `row` texels from `at`.
-            unsafe { owned_level_in(t, l, rows, row * 4, wide.add(at * 4)) };
+            if !unsafe { owned_level_in(t, l, rows, row * 4, wide.add(at * 4)) } {
+                lost |= 1u16 << l;
+            }
             at += rows * row;
             t.level_faces[l as usize] = old_faces[l as usize];
         }
-        t.level_defined = defined;
+        t.level_defined = defined & !lost;
+        ok = lost == 0;
         t.levels = levels.max(1);
         t.levels_written = written;
         t.cpu_wrote = true;
@@ -2015,33 +2029,43 @@ fn widen_owned(t: &mut GlTexture) -> bool {
 /// Level `l` of owned texture `t` ([`owned_layout_of`]) untiled into `dst`:
 /// its layers one after another, `rows` rows of `row` bytes in all (a
 /// layer's rows, then the next layer's), through [`hooks::read_texels`].
+/// False when a layer could not be read: `dst` does not hold the level.
 ///
 /// # Safety
 /// `dst` holds `rows * row` bytes; `row` is the level's width in texels of
 /// `t`'s format and `rows` a whole number of its layers' rows.
-unsafe fn owned_level_out(t: &GlTexture, l: u32, rows: usize, row: usize, dst: *mut u8) {
+#[must_use]
+unsafe fn owned_level_out(t: &GlTexture, l: u32, rows: usize, row: usize, dst: *mut u8) -> bool {
     let b = owned_bind(t);
     let (lw, lh) = level_size(t, l);
     for k in 0..rows / lh.max(1) as usize {
         let r = TexelRect { level: l as u8, layer: k as u32, x: 0, y: 0, w: lw, h: lh, ..Default::default() };
         // SAFETY: the caller's contract: layer k's rows lie inside `dst`.
-        unsafe { hooks::read_texels(&b, &r, dst.add(k * lh as usize * row), row as u32) };
+        if !unsafe { hooks::read_texels(&b, &r, dst.add(k * lh as usize * row), row as u32) } {
+            return false;
+        }
     }
+    true
 }
 
 /// [`owned_level_out`]'s rows tiled back into level `l` of owned texture
-/// `t`, through [`hooks::write_texels`].
+/// `t`, through [`hooks::write_texels`]. False when a layer could not be
+/// written.
 ///
 /// # Safety
 /// As [`owned_level_out`], with `src` for `dst`.
-unsafe fn owned_level_in(t: &GlTexture, l: u32, rows: usize, row: usize, src: *const u8) {
+#[must_use]
+unsafe fn owned_level_in(t: &GlTexture, l: u32, rows: usize, row: usize, src: *const u8) -> bool {
     let b = owned_bind(t);
     let (lw, lh) = level_size(t, l);
     for k in 0..rows / lh.max(1) as usize {
         let r = TexelRect { level: l as u8, layer: k as u32, x: 0, y: 0, w: lw, h: lh, ..Default::default() };
         // SAFETY: the caller's contract: layer k's rows lie inside `src`.
-        unsafe { hooks::write_texels(&b, &r, src.add(k * lh as usize * row), row as u32) };
+        if !unsafe { hooks::write_texels(&b, &r, src.add(k * lh as usize * row), row as u32) } {
+            return false;
+        }
     }
+    true
 }
 
 /// [`storage_layout`]'s answer: level offsets, levels, bytes, chain pitch.
@@ -2169,7 +2193,7 @@ const BOUNCE_ROWS: u32 = 4;
 /// that always allocates and the old storage is there to copy from.
 ///
 /// False when the buffer or the storage was refused or a level could not be
-/// read: the new storage is released and `t` is as it was, all of it.
+/// read or written: the new storage is released and `t` is as it was, all of it.
 fn move_levels(t: &mut GlTexture, keeps: u16, new_storage: impl FnOnce(&mut GlTexture) -> bool) -> bool {
     let kept = || (0..CAP_MIP_LEVELS as u32).filter(|l| keeps >> l & 1 != 0);
     let bounce_bytes = |l: u32| {
@@ -2217,7 +2241,7 @@ fn move_levels(t: &mut GlTexture, keeps: u16, new_storage: impl FnOnce(&mut GlTe
 /// Copy level `l` of `old` into level `l` of `new`, [`BOUNCE_ROWS`] rows at a
 /// time through `buf`: an owned layout's texels through the back end's hooks
 /// (docs/notes/gc-tiled-storage.md row 15), a linear one's row by row. False
-/// when a side has no CPU view or the back end could not read its texels.
+/// when a side has no CPU view or the back end could not move its texels.
 ///
 /// # Safety
 /// The level has the same size, layers and format in both, each with live
@@ -2252,7 +2276,9 @@ unsafe fn move_level(old: &GlTexture, new: &GlTexture, l: u32, buf: *mut u8) -> 
             }
             if let Some(b) = &to {
                 // SAFETY: `buf` holds the rectangle's rows, just read.
-                unsafe { hooks::write_texels(b, &r, buf, row as u32) };
+                if !unsafe { hooks::write_texels(b, &r, buf, row as u32) } {
+                    return false;
+                }
             } else {
                 for i in 0..rows {
                     // SAFETY: as above, inside the new storage.
@@ -3484,6 +3510,8 @@ unsafe fn texture_write_rect(
 /// [`hooks::write_texels`] at its level, layer and place. `y` counts rows of
 /// the stack of layers, as every caller gives it on a back end with
 /// [`backend::native_layered_textures`] (layer `k` starts at row `k * lh`).
+/// False when the back end could not write a chunk; the ones after it are
+/// not tried.
 ///
 /// # Safety
 /// As [`texture_write_rect`]; (x, y, w, h) lie inside one layer of the level.
@@ -3547,7 +3575,9 @@ unsafe fn texture_write_rect_owned(
             if converted {
                 let r = TexelRect { level: level as u8, layer, x: x + x0, y: y + j, w: n, h: 1, ..Default::default() };
                 // SAFETY: `row` holds the n converted texels of the one row of `r`.
-                hooks::write_texels(&b, &r, row.as_ptr(), n * bpp);
+                if !hooks::write_texels(&b, &r, row.as_ptr(), n * bpp) {
+                    return false;
+                }
             }
             x0 += n;
         }
@@ -3642,7 +3672,8 @@ fn valid_format_type(format: GLenum, type_: GLenum) -> bool {
 /// texture does not, as GL specifies for glCopyTex*Image2D. Pixels outside
 /// the framebuffer come out as zero. An integer framebuffer is read as the
 /// four 32-bit values glReadPixels gives (ES 3.0 table 3.15) and written as
-/// an upload of them, so every value survives. False when a write failed.
+/// an upload of them, so every value survives. False when a write failed, or a
+/// read: the chunk that could not be read and those after it are not stored.
 ///
 /// # Safety
 /// (dx, dy, w, h) must lie inside the level's storage, which must be
@@ -3702,7 +3733,7 @@ unsafe fn texture_copy_from_fb(
             px[..n as usize * pbytes].fill(0);
             gl_trace!(glReadPixels); /* the C calls the entry point */
             // SAFETY: px holds chunk >= n pixels of pbytes and one row is read.
-            unsafe {
+            let read = unsafe {
                 framebuffer::read_pixels(
                     c,
                     x.wrapping_add(x0 as GLint),
@@ -3715,7 +3746,10 @@ unsafe fn texture_copy_from_fb(
                     false, /* synced once for the whole copy */
                     1,     /* a GL-to-GL copy never sees the pack state */
                     0,
-                );
+                )
+            };
+            if !read {
+                return false;
             }
             for p in px[..n as usize * 4].as_chunks_mut::<4>().0 {
                 match format {
@@ -5020,8 +5054,7 @@ unsafe fn texture_write_decoded(
     // SAFETY: data holds bw * bh blocks (the caller checked imageSize against it).
     let blocks = core::slice::from_raw_parts(data, bw as usize * bh as usize * bb);
     if owned_layout_of(t).is_some() {
-        texture_write_decoded_owned(t, level, (x, y), (w, h), d, blocks);
-        return true;
+        return texture_write_decoded_owned(t, level, (x, y), (w, h), d, blocks);
     }
     let pitch = level_row_pitch(t, level, rw) as usize; /* texels */
     let off = t.level_off[level as usize] as usize;
@@ -5069,7 +5102,8 @@ unsafe fn texture_write_decoded(
 /// A texture whose storage is not the class the decode lands in is left as
 /// it is: the hook sizes its read by the storage's format, so a wider one
 /// would read past the decoded block. A level above 0 can name such a
-/// storage (level 0 of another format, or none yet).
+/// storage (level 0 of another format, or none yet). That is no failure;
+/// false when the back end could not write a block.
 ///
 /// # Safety
 /// As [`texture_write_decoded`]; `blocks` holds the image's blocks.
@@ -5080,9 +5114,9 @@ unsafe fn texture_write_decoded_owned(
     (w, h): (u32, u32),
     d: &DecodeClass,
     blocks: &[u8],
-) {
+) -> bool {
     if t.texfmt != d.texfmt {
-        return;
+        return true;
     }
     let bpp = u32::from(d.bpp);
     let lh = level_size(t, level).1.max(1);
@@ -5105,8 +5139,11 @@ unsafe fn texture_write_decoded_owned(
             ..Default::default()
         };
         // SAFETY: `texels` holds the block's 4 rows of 4 texels, `r` at most those.
-        hooks::write_texels(&b, &r, texels.as_ptr(), 4 * bpp);
+        if !hooks::write_texels(&b, &r, texels.as_ptr(), 4 * bpp) {
+            return false;
+        }
     }
+    true
 }
 
 /// glCompressedTexImage2D of one of the six decoded formats: the level is
@@ -6086,10 +6123,10 @@ fn box_filtered(texfmt: u8) -> bool {
 /// linear chain's filter does, and tiled back (`write_texels`;
 /// docs/notes/gc-tiled-storage.md row 8). 1 when it is no such texture (the
 /// caller's linear filter runs), 0 when the chain is made, -1 when the
-/// scratch could not be had. The caller checked the format
-/// ([`box_filtered`]): the filter here takes every one the linear filter
-/// does, which must never run over an owned texture's tiles. `range`: the
-/// levels it makes and the one it makes them from.
+/// scratch could not be had or a level could not be read or written. The
+/// caller checked the format ([`box_filtered`]): the filter here takes every
+/// one the linear filter does, which must never run over an owned texture's
+/// tiles. `range`: the levels it makes and the one it makes them from.
 fn owned_generate_mipmap(c: &mut GlContext, ti: usize, range: MipRange) -> i32 {
     let t = &c.objs_ref().textures[ti];
     let (srgb, narrow) = (t.texfmt == GLES_TEXFMT_SRGB8_A8, is_narrow(t.texfmt));
@@ -6133,7 +6170,11 @@ fn owned_generate_mipmap(c: &mut GlContext, ti: usize, range: MipRange) -> i32 {
             )
         };
         // SAFETY: `src` holds `layers * ph` rows of `pw * bpp` bytes.
-        unsafe { owned_level_out(t, l - 1, layers * ph, pw * bpp, src.as_mut_ptr()) };
+        if !unsafe { owned_level_out(t, l - 1, layers * ph, pw * bpp, src.as_mut_ptr()) } {
+            // SAFETY: from util::malloc above; `src` and `dst` are not used again.
+            unsafe { util::free(buf as *mut c_void) };
+            return -1;
+        }
         let (sx, sy) = (if pw > 1 { 2usize } else { 1 }, if ph > 1 { 2usize } else { 1 });
         let n = sx * sy;
         for k in 0..layers {
@@ -6194,7 +6235,11 @@ fn owned_generate_mipmap(c: &mut GlContext, ti: usize, range: MipRange) -> i32 {
             }
         }
         // SAFETY: `dst` holds `layers * dh` rows of `dw * bpp` bytes.
-        unsafe { owned_level_in(t, l, layers * dh, dw * bpp, dst.as_ptr()) };
+        if !unsafe { owned_level_in(t, l, layers * dh, dw * bpp, dst.as_ptr()) } {
+            // SAFETY: as above.
+            unsafe { util::free(buf as *mut c_void) };
+            return -1;
+        }
     }
     // SAFETY: from util::malloc above.
     unsafe { util::free(buf as *mut c_void) };
@@ -6710,7 +6755,12 @@ fn generate_mipmap_3d(c: &mut GlContext, ti: usize, range: MipRange, filtered: b
             let row = lw as usize * bpp;
             // SAFETY: the base level's slot, the first in `texels`, holds its
             // rows of `row` bytes.
-            unsafe { owned_level_out(t, base, lh as usize * depth_at(t, base) as usize, row, lin_buf) };
+            if !unsafe { owned_level_out(t, base, lh as usize * depth_at(t, base) as usize, row, lin_buf) } {
+                // SAFETY: allocated by `util::malloc` above; `texels` is not used again.
+                unsafe { util::free(lin_buf as *mut c_void) };
+                c.set_error(GL_OUT_OF_MEMORY, FUNC);
+                return;
+            }
         }
         for l in base + 1..end {
             let (sw, sh, sd) = (pot_level_side(t.width, l - 1), pot_level_side(t.height, l - 1), depth_at(t, l - 1));
@@ -6733,16 +6783,21 @@ fn generate_mipmap_3d(c: &mut GlContext, ti: usize, range: MipRange, filtered: b
             }
         }
         if owned {
+            let mut written = true;
             for l in base + 1..end {
                 let (lw, lh) = level_size(t, l);
                 let row = lw as usize * bpp;
                 // SAFETY: level l's slot in `lin_buf` holds its rows of `row` bytes.
-                unsafe {
+                written &= unsafe {
                     owned_level_in(t, l, lh as usize * depth_at(t, l) as usize, row, lin_buf.add(lin_off[l as usize]))
                 };
             }
             // SAFETY: allocated by `util::malloc` above; `texels` is not used again.
             unsafe { util::free(lin_buf as *mut c_void) };
+            if !written {
+                c.set_error(GL_OUT_OF_MEMORY, FUNC);
+                return;
+            }
         }
         // SAFETY: as above.
         unsafe { osal::cache_flush(t.mem.cpu, t.mem.size) };

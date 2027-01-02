@@ -885,24 +885,24 @@ fn ms_element_bytes(aspect: backend::TexelAspect) -> usize {
 /// Write rectangle `r` of owned image `img` from `src` (rows `src_pitch`
 /// bytes apart, the storage's texels) through
 /// [`crate::gl::hooks::write_texels`]. The caller has waited for the kicks
-/// that render or read the image.
+/// that render or read the image. False when the texels could not be written.
 ///
 /// # Safety
 /// `src` holds `r.h` rows of `r.w` texels of the image's format,
 /// `src_pitch` bytes apart; `r` lies inside the level and layer.
+#[must_use]
 pub(super) unsafe fn owned_write(
     c: &GlContext,
     img: &OwnedImage,
     r: &backend::TexelRect,
     src: *const u8,
     src_pitch: u32,
-) {
+) -> bool {
     let b = owned_image_bind(c, img, false);
     let k = owned_image_scale(c, img);
     if k == 1 {
         // SAFETY: the caller's contract is the hook's.
-        unsafe { super::hooks::write_texels(&b, r, src, src_pitch) };
-        return;
+        return unsafe { super::hooks::write_texels(&b, r, src, src_pitch) };
     }
     /* a multisampled image: every sample of a pixel takes its element, the
      * 2 x 2 block of texels at (2x, 2y) */
@@ -926,11 +926,14 @@ pub(super) unsafe fn owned_write(
                 let part = backend::TexelRect { x: (r.x + x) * k, y: (r.y + y) * k + dy, w: n * k, h: 1, ..*r };
                 // SAFETY: one row of `n * k` texels in `row`; the rectangle
                 // lies inside the level, `k` times the caller's each way.
-                unsafe { super::hooks::write_texels(&b, &part, row.as_ptr(), row.len() as u32) };
+                if !unsafe { super::hooks::write_texels(&b, &part, row.as_ptr(), row.len() as u32) } {
+                    return false;
+                }
             }
             x += n;
         }
     }
+    true
 }
 
 /* --------------------------------------------------------------------------- */
@@ -4861,6 +4864,7 @@ pub unsafe extern "C" fn glReadPixels(
         if pixels.is_null() { pixels as *mut c_void } else { (pixels as *mut u8).wrapping_add(skip) as *mut c_void };
     // SAFETY: the caller's contract, forwarded (see `read_pixels`); a pack
     // buffer holds the `need` bytes from `base` (checked just above).
+    // (a failed read has raised its error)
     unsafe { read_pixels(c, x, y, width, height, format, type_, pixels, true, pack_align, row_len) };
     if pack_buffer && need > 0 {
         /* The rows went into the buffer through the CPU's cache. Write them
@@ -4992,6 +4996,11 @@ pub(super) fn gpu_idle_for_cpu(c: &mut GlContext) -> bool {
 /// `width * bpp` and the next multiple of the alignment belong to the caller
 /// and are not written.
 ///
+/// False when the platform or the back end failed a read of the target
+/// (GL_OUT_OF_MEMORY is raised): `pixels` does not hold the block, and
+/// glCopyTex* must not store it. True otherwise, a refused argument, which has
+/// its own error, included.
+///
 /// # Safety
 /// `pixels` must be null or valid for `height` rows of `width * 4` (FLOAT:
 /// 16) bytes at the `pack_align` stride.
@@ -5007,18 +5016,18 @@ pub unsafe fn read_pixels(
     sync: bool,
     pack_align: usize,
     pack_row_len: usize,
-) {
+) -> bool {
     const FN: &str = "glReadPixels";
-    let Some(ops) = osal::ops() else { return };
+    let Some(ops) = osal::ops() else { return true };
     if width < 0 || height < 0 {
         c.set_error(GL_INVALID_VALUE, FN);
-        return;
+        return true;
     }
     /* ES 3.0 4.3.1: an incomplete read framebuffer is
      * GL_INVALID_FRAMEBUFFER_OPERATION before the pair is looked at */
     if target_loc(c).is_none() {
         c.set_error(GL_INVALID_FRAMEBUFFER_OPERATION, FN);
-        return;
+        return true;
     }
     /* the target's real format: a float FBO attachment is read back either as
      * RGBA/UNSIGNED_BYTE (clamped) or as RGBA/FLOAT (ES 3.0's read type for
@@ -5067,15 +5076,15 @@ pub unsafe fn read_pixels(
          * unknown ones GL_INVALID_ENUM. */
         let known = texture::is_pixel_format_enum(format) && texture::is_pixel_type_enum(type_);
         c.set_error(if known { GL_INVALID_OPERATION } else { GL_INVALID_ENUM }, FN);
-        return;
+        return true;
     }
     if pixels.is_null() || width == 0 || height == 0 {
-        return;
+        return true;
     }
 
     let Some((loc, tw, th, toff)) = target_loc(c) else {
         c.set_error(GL_INVALID_FRAMEBUFFER_OPERATION, FN);
-        return;
+        return true;
     };
     let mut io_failed = false;
 
@@ -5086,7 +5095,7 @@ pub unsafe fn read_pixels(
      * it, and a picture that was never drawn is worse than none (the backend
      * counted it and logged the first). */
     if sync && !read_pixels_sync(c) {
-        return;
+        return true;
     }
     let flip = fb_flip_y(c);
     /* The scan-out surface is B,G,R,X; on a GPU whose pixel engine has no
@@ -5130,7 +5139,7 @@ pub unsafe fn read_pixels(
         let texel = owned_texel_bytes(c, &img) as usize;
         if texel != bpp || bpp > 16 {
             glog!("glReadPixels: owned image {:?} has {}-byte texels, its surface {}", img.obj, texel, bpp);
-            return;
+            return true;
         }
     }
     let mut stage = [0u8; OWNED_CHUNK * 16];
@@ -5297,6 +5306,7 @@ pub unsafe fn read_pixels(
          * "the command could not be carried out" one (state unchanged) */
         c.set_error(GL_OUT_OF_MEMORY, FN);
     }
+    !io_failed
 }
 
 /// IEEE half -> float.

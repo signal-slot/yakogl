@@ -226,17 +226,21 @@ pub(crate) fn read_owned(
 /// texel; an owned depth texture's R32F depth or stencil bytes converted
 /// into its D24S8 words, [`owned::write_depth_rect`]; a window's into its
 /// rows, [`owned::write_window_depth_rect`]), and the bytes written flushed
-/// from the CPU's cache. The samples of a 4x image are refused
-/// ([`owned_rect`]).
+/// from the CPU's cache. False when nothing was written: the samples of a 4x
+/// image, storage without a CPU view or a rectangle outside the layout
+/// ([`owned_rect`]), or no `src`. An empty rectangle is true.
 ///
 /// # Safety
 /// The entry's: `src` holds `r.h` rows of `r.w` texels of `b.format` (of
 /// `r.aspect`'s form for an owned depth texture), `src_pitch` bytes apart, and `b.cpu` is the storage's CPU view for
 /// `b.bytes` bytes, which nothing else refers to during the call.
-unsafe fn hook_write_texels(b: &GlesTextureBind, r: &TexelRect, src: *const u8, src_pitch: u32) {
-    let Some(l) = owned_rect(b, r) else { return };
+unsafe fn hook_write_texels(b: &GlesTextureBind, r: &TexelRect, src: *const u8, src_pitch: u32) -> bool {
+    if r.w == 0 || r.h == 0 {
+        return true; /* nothing given */
+    }
+    let Some(l) = owned_rect(b, r) else { return false };
     if src.is_null() {
-        return;
+        return false;
     }
     // SAFETY: the caller's contract: the rows of `r` at `src`, and the
     // storage of the layout's bytes at `b.cpu` (`owned_rect` checked
@@ -258,6 +262,7 @@ unsafe fn hook_write_texels(b: &GlesTextureBind, r: &TexelRect, src: *const u8, 
         // SAFETY: a range of the storage (`owned::touched` stays in the layer).
         unsafe { crate::osal::cache_flush(storage.as_mut_ptr().add(at) as *mut core::ffi::c_void, n) };
     }
+    true
 }
 
 /// `rig_reset`: the narrow luminance/alpha store is on again, whatever arm
