@@ -22,7 +22,7 @@ In order:
 MP2:A EL2                                   the image's first code (__wrap___start, raw USART2)
 MP2:A1                                      end of z_arm64_el1_init: now at EL1
 MP2:B console up (USART2, polled)           PRE_KERNEL_1 99, through the console
-mp2-handover: v=1 el=2 sctlr=0x... m=0 c=0 i=1 x0=0x... x1=0x0 x2=0x0 x3=0x0 pc=0xa0000000 cntfrq=... mpidr=0x... psci=0x10001
+mp2-handover: v=1 el=2 sctlr=0x... m=0 c=0 i=0 x0=0x1 x1=0x... x2=0x... x3=0xa0000000 pc=0xa000... cntfrq=... mpidr=0x... psci=0x10001
 mp2: system counter at PRE_KERNEL_1: N ticks
 mp2: no watchdog armed by this image; PSCI SYSTEM_RESET at 20 s of uptime at the latest
 *** Booting Zephyr OS build ... ***
@@ -37,8 +37,8 @@ mp2: mp2_hello done: PSCI SYSTEM_RESET at ... ms
 ```
 
 After the last line TF-A resets the SoC, and the console shows TF-A, OP-TEE,
-U-Boot and ST's Linux again. The values shown are what is expected, not
-readings: no board run has happened yet (the return-trial item).
+U-Boot and ST's Linux again. The probe has run on the DK through `tools/board.sh`;
+that run's console lines are in `tools/cts/log/2027-01-02-mp2-gles2-b8805a95-board-tree-shards115-137/README.md`.
 
 What each line means:
 
@@ -56,8 +56,8 @@ What each line means:
     with `-Wl,--wrap=__start`, so the header's branch reaches the layer's
     `__wrap___start` before Zephyr's reset.S, which reuses x0 at once. This
     is the method of `tools/probes/rpi_5/common/boot/`.
-  - `pc`: where the entry code ran. It is the load address if nothing
-    moved the image.
+  - `pc`: the address of `__wrap___start` as it ran. It lies in the image
+    linked at 0xa0000000 if nothing moved the image.
   - `cntfrq`: CNTFRQ_EL0 in Hz, decimal.
   - `mpidr`: MPIDR_EL1.
   - `psci`: PSCI_VERSION from BL31, read through the console report.
@@ -72,8 +72,8 @@ A run that never reaches its end resets the board in one of two ways:
 - A fatal error ends with `mp2: fatal error <reason>`, then
   `mp2: fatal error: PSCI SYSTEM_RESET ...`.
 
-A hang with interrupts locked is covered only by the OP-TEE watchdog. The
-board layer does not arm that watchdog yet (the zephyr-board-layer item);
+A hang with interrupts locked is covered only by the OP-TEE watchdog. This
+probe does not turn on the board layer's arming of it (`mp2_identify` does);
 BL2's IWDG is running when U-Boot hands over, and resets the board in about
 32 s.
 
@@ -129,8 +129,9 @@ default for the SoC.
 
 ## Running it
 
-The runner item adds the board to `tools/board.sh`; it is not there yet. Until
-then this image is not run on the board by hand. Two points for the runner:
+`tools/board.sh stm32mp257f-dk run <image> <logdir> mp2_hello` runs it, with
+`MP2_NO_WATCHDOG=1` because the image has no `gc_wdog_arm: armed` marker. Two
+points about how the image is started:
 
 - An image run with `booti` must sit where booti places it. The Zephyr image
   header has no "place anywhere" flag, so booti moves an image that is
