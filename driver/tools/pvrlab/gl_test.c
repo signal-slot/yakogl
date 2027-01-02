@@ -490,7 +490,10 @@
  *               triangles, 5 varyings, about 83 vertex and 118 fragment
  *               instructions (each size is printed), without and with
  *               texture reads. CONFIG_GL_TEST_MP2_VSFS_TERRAIN=y runs them
- *               alone: the rest of the grid has arms that hang that GPU.
+ *               without the rest of the grid, which has arms that hang that
+ *               GPU, adds "terrainvtf" (terrain's vertex count without
+ *               indices, depth, two vertex texture reads) and prints every
+ *               draw of the three.
  *               VSFSCOST_NXP_WINDOW (off by default) runs each arm twice in
  *               one boot, first with today's words in VS_HALTI5_OUTPUT_COUNT
  *               (0x870) and VS_HALTI5_UNK008A0 (0x8A0), then with NXP's

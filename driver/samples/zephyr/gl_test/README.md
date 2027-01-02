@@ -248,8 +248,12 @@ Kconfig (`Kconfig`, the STM32MP257F-DK menu):
   `gl_test: lane-z A/B: immediate rc -, constant-file rc -, profile rc R0, constant-file-int rc -, fs-zw-split rc -, dual16-sh-config rc R5, ps-msaa-config-init rc R6, profile-first rc R0a, profile-before-flop-reset rc R0b, flop-reset rc R7, vs-8b8-init rc R8, usc-control-init rc R9, fs-dp-split rc R10, vs-zw-split rc R11, vs-out-split rc R13`
   (the literal arms 1-4 no longer run and read `-`; R0 is the last arm's).
 - `GL_TEST_MP2_VSFS_TERRAIN` (off by default): case 262 (`GL_TEST_MP2_CASE=262`)
-  runs only its two arms of glmark2 terrain's shape, `terrain` and
-  `terraintex`, without the rest of its grid, which has arms that hang this GPU
+  runs only its arms of glmark2 terrain's shape, without the rest of its grid,
+  which has arms that hang this GPU: `terrain` and `terraintex` (indexed), and
+  `terrainvtf` (393216 vertices without indices, an 800x600 target with depth,
+  two texture reads in the vertex program). Each arm is drawn 16 times in a
+  row; `gl_test: vsfscost ... draw <n>: busy <us> us, rd <bytes> B` gives every
+  draw, in order, before the arm's usual line
   (`driver/tools/pvrlab/gl_test_vsfscost.inc`).
 - `GL_TEST_GC_TS_PROBE` (off by default; in the "gl_test on a Vivante" menu;
   needs `YAKOGL_TEST_KNOBS`): builds case 246 `tsprobe`, the tile-status

@@ -342,15 +342,20 @@ config GL_TEST_MP2_VS_OUT_QUARTER_AB
 	  together with GL_TEST_MP2_LANE_Z_AB. Off by default.
 
 config GL_TEST_MP2_VSFS_TERRAIN
-	bool "Case 262 (vsfscost): only the two arms of terrain's shape (a measurement)"
+	bool "Case 262 (vsfscost): only the arms of terrain's shape (a measurement)"
 	help
-	  Case 262 then runs only its arms "terrain" and "terraintex": one
-	  draw with the shape of glmark2 terrain's own (program lengths,
-	  varyings, small triangles), without and with texture reads
-	  (driver/tools/pvrlab/gl_test_vsfscost.inc). Off, they come after the
-	  rest of the grid, which has arms that hang this GPU. Run it with
-	  GL_TEST_MP2_CASE=262 or in GL_TEST_MP2_CASES. Read only by case 262.
-	  Off by default.
+	  Case 262 then runs only its arms "terrain" and "terraintex" (one
+	  indexed draw with the program lengths, varyings and small triangles
+	  of glmark2 terrain's own, without and with texture reads) and
+	  "terrainvtf": terrain's vertex count without indices, an 800x600
+	  target with depth, about its number of 2x2 quads and two texture
+	  reads in the vertex program. Each arm is drawn 16 times in a row and
+	  every draw's busy time and bytes read are printed
+	  (driver/tools/pvrlab/gl_test_vsfscost.inc). Off, "terrain" and
+	  "terraintex" come after the rest of the grid, which has arms that
+	  hang this GPU, drawn three times with no line a draw, and there is
+	  no "terrainvtf". Run it with GL_TEST_MP2_CASE=262 or in
+	  GL_TEST_MP2_CASES. Read only by case 262. Off by default.
 
 config GL_TEST_MP2_TS_PROBE_ARM
 	int "Case 246 (tsprobe): the arm this image runs"
