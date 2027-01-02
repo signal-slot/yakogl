@@ -1521,17 +1521,16 @@ pub(crate) fn take_pe_order(c: &mut GlContext, ti: usize) {
     let t = &mut c.objs().textures[ti];
     t.pe_order = true;
     stamp_texels(t);
-    /* An EGLImage's storage is shared: every texture of THIS context on it,
-     * and the image, take the same order. A texture of another share group
-     * on the same image keeps its own flag -- a known limit (it would read
-     * red and blue swapped until something re-specifies it). */
+    /* An EGLImage's storage is shared: every texture on it, in every share
+     * group, and the image take the same order. The texels are converted
+     * once: a render through a sibling finds its flag set. */
     if t.external {
         let gpu = t.mem.gpu;
-        for other in c.objs().textures.iter_mut() {
-            if other.external && other.mem.gpu == gpu && other.texfmt == GLES_TEXFMT_RGBA8 && !other.bgra {
+        context::for_each_image_texture(gpu, |other| {
+            if other.texfmt == GLES_TEXFMT_RGBA8 && !other.bgra {
                 other.pe_order = true;
             }
-        }
+        });
         super::egl::image_note_pe_order(gpu);
     }
 }

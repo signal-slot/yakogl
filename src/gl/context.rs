@@ -2223,6 +2223,22 @@ pub(super) fn contexts_of(group: u8, but: Option<u8>) -> impl Iterator<Item = &'
     })
 }
 
+/// Call `f` on every texture, of every share group, whose storage is the
+/// EGLImage storage at GPU address `gpu`. An EGLImage is the one thing share
+/// groups have in common: what changes its texels for all of them (their
+/// channel order, `texture::take_pe_order`) is recorded in each texture here,
+/// whichever context is current, and whether a texture or a renderbuffer on
+/// the image was written. `f` must not reach the textures another way.
+pub(super) fn for_each_image_texture(gpu: u64, mut f: impl FnMut(&mut GlTexture)) {
+    for g in 0..MAX_SHARE_GROUPS {
+        // SAFETY: single-threaded by contract.
+        if unsafe { GROUP_REFS.get() }[g] == 0 {
+            continue; /* its storage is released already */
+        }
+        objects(g as u8).textures.iter_mut().filter(|t| t.external && t.mem.gpu == gpu).for_each(&mut f);
+    }
+}
+
 /// A context of the pool, in share group `group`.
 ///
 /// `GROUP_NONE` takes a fresh group for it. Any other value is a group the
