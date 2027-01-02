@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-mp2-glmark2-f75fe425-clear-display: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=f75fe425e281c1a1e4aaffdbb65e4c964cb237ca
+date=2027-01-02
+result=cases
+value=ms
+variant=clear-display
+scope=a partial run, not the 33 scenes, 800x600 window, three images of one commit: kick (refract:model=cube and refract, 96 frames each, per-kick log on, two boots), series (build, texture, build again, per-frame log on, two boots), plain (terrain, shadow, refract, both desktop scenes, ideas at normal length, no log, one boot); cases.tsv lists these alone. Two more boots of the plain image were run to look at the screen before the first scene, in console-look1.txt and console-look2.txt. Counted default from the board's own microSD on the STM32MP257F-DK (HDMI connected); README.md has the commands, the verdict lines and the readings

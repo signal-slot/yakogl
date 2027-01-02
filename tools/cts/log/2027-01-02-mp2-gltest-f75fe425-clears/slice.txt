@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-mp2-gltest-f75fe425-clears: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=gltest
+commit=f75fe425e281c1a1e4aaffdbb65e4c964cb237ca
+date=2027-01-02
+result=cases
+scope=a partial run, not the whole suite: the 31 gl_test cases that clear textures, renderbuffers or the window (CONFIG_GL_TEST_MP2_CASES, list in README.md) on the STM32MP257F-DK, default build, two boots of one image as a counted default from the board's own microSD; the multisample cases are skipped by name in this build
