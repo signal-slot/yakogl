@@ -71,17 +71,27 @@ use super::vars::HIGHP;
 /* the parent's imports and items, as the other files of the translation */
 use super::*;
 
-/// The global matrix declared with an initializer whose column 0 is local
-/// `base` (of `cols` columns), stored whole once by the assignment whose
-/// first store is instruction `first`, a constructor of constants only: its
-/// columns' values, or `None` for any other matrix. A global declared with
-/// none (`Module::local_init_of`) is set by a statement, which may stand in
-/// a function or a branch: it is a local's (locals.rs `local_constant`).
+/// Whether the store `i` is a global's initializer: of a global declared
+/// with one (`Module::local_init_of`), the first store of it there is, since
+/// the globals' declarations stand before every function's statements. Any
+/// other store of a global is a statement's.
+pub(super) fn initializes_global(m: &Module<'_>, i: usize) -> bool {
+    let Some(&Op::StoreLocal { local, index: None, .. }) = m.instrs.get(i) else { return false };
+    local.0 < u32::from(m.global_locals)
+        && m.local_init_of(local) == Some(true)
+        && !m.instrs[..i].iter().any(|op| matches!(*op, Op::StoreLocal { local: l, .. } if l == local))
+}
+
+/// The initializer of a global matrix of `cols` columns whose first store
+/// is instruction `first`, a constructor of constants only: its columns'
+/// values, or `None` for any other assignment. A statement's store, which
+/// may stand in a function or a branch, is a local's (locals.rs
+/// `local_constant`), also of a matrix that has an initializer.
 pub(super) fn global_constant(m: &Module<'_>, first: usize, cols: u8) -> Option<[[u32; 4]; 4]> {
     let mut values = [[0u32; 4]; 4];
     for j in 0..usize::from(cols) {
-        let Some(&Op::StoreLocal { local, src, index: None, .. }) = m.instrs.get(first + j) else { return None };
-        if local.0 >= u32::from(m.global_locals) || m.local_init_of(local) != Some(true) {
+        let Some(&Op::StoreLocal { src, index: None, .. }) = m.instrs.get(first + j) else { return None };
+        if !initializes_global(m, first + j) {
             return None;
         }
         let Some(&Op::ConstF32(bits)) = m.def(src.val) else { return None };
@@ -107,23 +117,6 @@ fn globals<'m>(m: &'m Module<'_>) -> impl Iterator<Item = (MatLocal, usize)> + '
         global_constant(m, i, x.cols)?;
         Some((x, i))
     })
-}
-
-/// Refused: a global stored whole by more than its initializer (the IR
-/// does not keep which store is the initializer then).
-pub(super) fn global_constants(m: &Module<'_>) -> Result<(), PassError> {
-    for (x, first) in globals(m) {
-        let of =
-            |l: crate::shaderc::online::ir::LocalId| (x.base..x.base + usize::from(x.cols)).contains(&(l.0 as usize));
-        for (i, op) in m.instrs.iter().enumerate() {
-            if matches!(*op, Op::StoreLocal { local, .. } if of(local))
-                && !(first..first + usize::from(x.cols)).contains(&i)
-            {
-                return Err(shape("a global matrix of constants stored again"));
-            }
-        }
-    }
-    Ok(())
 }
 
 /// Whether instruction `i` is the first column store of a matrix local's

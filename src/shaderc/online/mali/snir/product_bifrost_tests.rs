@@ -358,6 +358,19 @@ fn a_global_matrix_set_by_a_statement_is_mesa_s() {
     programs_are_mesa_s("global_statement");
 }
 
+/// tools/mali/testdata/v7/global_again: a global matrix declared with
+/// constants and set again, whole (from constants, a uniform, another
+/// global), by a column, by an element or by a product, in `main` or in a
+/// function, in a branch or a loop, read before it or not.
+///
+/// Revert check: with every whole store of constants to such a global taken
+/// as its initializer (`initializes_global` in nir/from_ir/mat_ctor.rs) the
+/// constants of a function's store have no value.
+#[test]
+fn a_global_matrix_declared_with_constants_and_set_again_is_mesa_s() {
+    programs_are_mesa_s("global_again");
+}
+
 /// tools/mali/testdata/v7/lane_value: an assignment to some lanes of a
 /// vector that is a structure's member, an array's element or both, its
 /// value read: in a declaration, an argument, a condition, a chain of
