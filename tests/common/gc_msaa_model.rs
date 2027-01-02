@@ -19,9 +19,11 @@
 //! `PE_COLOR_STRIDE` as the padded row (`vivante::layout::offset`,
 //! SUPER_TILED); an RS job with `DOWNSAMPLE_X`/`_Y` averages each 2x2 of
 //! samples of its supertiled source (its `RS_SOURCE_STRIDE` without the
-//! tiling bits, over 4) into the linear destination (`RS_DEST_STRIDE`),
+//! tiling bits, over 4) into the destination (`RS_DEST_STRIDE`: linear rows,
+//! or 4x4 tiles under `RS_CONFIG`'s DEST_TILED, its stride then over 4),
 //! rounding to nearest: for a renderbuffer the temporary of a colour
-//! glBlitFramebuffer out of it (`vivante::storage`), the one event that
+//! glBlitFramebuffer out of it (`vivante::storage`) or the blit's own
+//! destination (`vivante::hooks`, `hook_resolve_direct`), the one event that
 //! averages its samples; for a scratch the surface's rows. What the PE rasterises
 //! is the test's to say (each layer is the coverage the GL draw has at 4x).
 //! How the hardware averages and which sample pattern it uses is a board fact
@@ -412,7 +414,14 @@ pub fn run_model(words: &[u32], p: &mut Platform) {
                             }
                         }
                         let px = sum.map(|s| ((s + 2) / 4) as u8);
-                        bytes(p, dst + u64::from(y * dstride + x * 4), 4).copy_from_slice(&px);
+                        /* a 4x4 TILED destination: the stride is written
+                         * times four (etnaviv_rs.c:76-78) */
+                        let to = if config & GC_RS_DEST_TILED != 0 {
+                            layout::offset(Layout::Tiled, x, y, 4, dstride >> 2) as u64
+                        } else {
+                            u64::from(y * dstride + x * 4)
+                        };
+                        bytes(p, dst + to, 4).copy_from_slice(&px);
                     }
                 }
             }

@@ -6290,6 +6290,70 @@ pub(super) fn rs_copy_now(b: &RsBlit) -> i32 {
     rc
 }
 
+/// Record the resolve-engine job of `words`, which averages window `win` of
+/// a 4x image into a GL image (a 4x blit the engine does straight into its
+/// destination, hooks.rs `hook_resolve_direct`), and say which kick holds
+/// it: the stream being recorded, which is not submitted here. `None`, with
+/// nothing recorded, when no stream can be had.
+///
+/// The job comes after everything recorded so far, in the same stream when
+/// that one can hold it: [`emit_rs`] flushes the pixel engine's caches and
+/// drains it first, as a target change does. Before it, what the stream owes
+/// is settled as a draw that leaves the target settles it: an armed
+/// occlusion query stores its count (the job is no draw of the query's), a
+/// render resource goes back into its image's rows and a 4x surface's
+/// samples into its rows. A stream that must end first is submitted and a
+/// new one opened: one with a 4x scratch, which is resolved at the end of
+/// its stream only, one that owes a copy the CPU makes after the fence, one
+/// that has overflowed, and one without room for the job.
+///
+/// The next draw enters its target anew (the boundary of a target change),
+/// whichever target it is.
+pub fn resolve_direct(words: &super::ms_colour::ResolveWords, win: super::ms_colour::Rect) -> Option<u32> {
+    if !g().inited {
+        return None;
+    }
+    let b = &RsBlit {
+        config: words.config,
+        src: words.src,
+        src_stride: words.src_stride,
+        dst: words.dst,
+        dst_stride: words.dst_stride,
+        /* in samples */
+        w: win.w * msaa_hw::gc::MS_SCALE,
+        h: win.h * msaa_hw::gc::MS_SCALE,
+    };
+    if g().recording {
+        let g = g();
+        let ends = g.ms_dest_gpu != 0
+            || g.ext_owed.is_some_and(|o| !o.direct())
+            || g.ms_surf_owed.is_some_and(|o| !o.direct())
+            || g.frames[g.cur].w.overflow;
+        if !ends {
+            oq_suspend(&mut g.frames[g.cur].w);
+            let _ = ext_settle();
+            let _ = ms_surface_settle();
+        }
+        let w = &self::g().frames[self::g().cur].w;
+        if (ends || w.overflow || w.used + RS_BLIT_WORDS > w.cap)
+            && submit_counted("submit before a direct resolve") != 0
+        {
+            return None;
+        }
+    }
+    if !g().recording && frame_open(0, 0, 0) != 0 {
+        return None;
+    }
+    let g = g();
+    let w = &mut g.frames[g.cur].w;
+    if w.used + RS_BLIT_WORDS > w.cap {
+        return None; /* not even a new stream holds it */
+    }
+    emit_rs(w, b);
+    (g.target_gpu, g.target_w, g.target_h) = (0, 0, 0);
+    Some(gc_kick_id())
+}
+
 /// [`finish`] calls since init, from glFinish and from the back end's own
 /// paths (a 64-bit target, a depth surface): a host test reads
 /// whether a draw waited for the GPU.

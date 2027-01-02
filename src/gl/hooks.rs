@@ -97,6 +97,8 @@ pub struct BackendHooks {
     pub open_frame: OpenFrameHooks,
     /// [`index_bounds`].
     pub index_bounds: fn() -> bool,
+    /// [`resolve_direct`].
+    pub resolve_direct: fn(src: &GlesTextureBind, dst: &GlesTextureBind, r: &TexelRect) -> Option<u32>,
     /// [`renderer`].
     #[cfg(feature = "gpu-mali")]
     pub renderer: fn() -> &'static [u8],
@@ -415,6 +417,36 @@ pub fn no_index_bounds() -> bool {
     false
 }
 
+/// Have the back end's resolve engine average pixels `r` (`x`, `y`, `w`, `h`)
+/// of the multisampled colour image `src`, which holds its samples
+/// (`GLES_TEXBIND_OWNED_MS`), straight into the same pixels of owned image
+/// `dst`, its level `r.level` and layer `r.layer`: a colour
+/// glBlitFramebuffer out of a multisampled renderbuffer without the
+/// temporary and the CPU copy (`gl::blit`).
+///
+/// `Some(kick)`: the job is recorded in kick `kick`, after everything
+/// recorded before and not yet submitted; it writes pixels `r` of the
+/// destination and no other pixel of it. The GL core stamps the destination
+/// as rendered by that kick, so that every CPU reader and writer waits for
+/// it. `None`, with nothing recorded: the engine cannot do this blit without
+/// writing more (its window is wider than `r`), or at all; the GL core then
+/// averages into a temporary and copies, as before. The GC7000's answer is
+/// `vivante::hooks::hook_resolve_direct`; every other back end keeps no
+/// such image and answers `None` ([`no_resolve_direct`]).
+///
+/// The caller has made sure of what the back end cannot see: both images
+/// hold the same GL format in the same byte order, neither is stored
+/// upside down, and the GPU work the blit depends on is recorded.
+pub fn resolve_direct(src: &GlesTextureBind, dst: &GlesTextureBind, r: &TexelRect) -> Option<u32> {
+    (hooks().resolve_direct)(src, dst, r)
+}
+
+/// [`BackendHooks::resolve_direct`] of a back end whose resolve never writes
+/// a blit's destination itself.
+pub fn no_resolve_direct(_: &GlesTextureBind, _: &GlesTextureBind, _: &TexelRect) -> Option<u32> {
+    None
+}
+
 /// How the back end records the last draw again without its being built
 /// (`gl::draw`'s draw_repeat.rs), None when it cannot: a job-manager Mali
 /// can (`mali::backend::repeat_draw`).
@@ -527,6 +559,7 @@ pub(crate) mod stand_in {
         read_texels: super::no_texels_read,
         open_frame: super::OpenFrameHooks::NONE,
         index_bounds: || INDEX_BOUNDS_NOW.load(Ordering::Relaxed),
+        resolve_direct: super::no_resolve_direct,
         #[cfg(feature = "gpu-mali")]
         renderer: || b"Arm Mali (YakoGL)\0",
         #[cfg(feature = "gpu-mali")]

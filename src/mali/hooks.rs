@@ -26,6 +26,7 @@ pub static yakogl_gl_backend_hooks: BackendHooks = BackendHooks {
     /* one open frame, submitted at a context switch as before */
     open_frame: crate::gl::hooks::OpenFrameHooks::NONE,
     index_bounds: hook_index_bounds,
+    resolve_direct: crate::gl::hooks::no_resolve_direct,
     renderer: crate::mali::backend::renderer,
     repeat_draw: crate::mali::backend::repeat_draw,
     #[cfg(feature = "host-test")]

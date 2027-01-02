@@ -8,9 +8,11 @@
 //! level is padded to whole super-tiles (`vivante::ms_colour`). A width that
 //! is not a multiple of 16 or a height that is not a multiple of 4 needs no
 //! special path: the resolve blit has the RS average the padded window of the
-//! blitted rectangle (`ms_colour::window`, `msaa_hw::gc::rs_resolve_extent`)
-//! into a temporary of that window's size, and exactly the rectangle is
-//! copied out of it. `tests/es3_msaa_gc.rs` pins 119x131 and 40x40 at the
+//! blitted rectangle (`ms_colour::window`, `msaa_hw::gc::rs_resolve_extent`).
+//! A blit of the whole image is written straight into the destination, whose
+//! padding takes what the window holds past the image's edges
+//! (`ms_colour::direct_window`); any other goes into a temporary of that
+//! window's size, and exactly the rectangle is copied out of it. `tests/es3_msaa_gc.rs` pins 119x131 and 40x40 at the
 //! draw and the resolve's words; this file checks the resolve blit into a
 //! single-sample FBO of the same size:
 //!
@@ -18,7 +20,8 @@
 //!   (the pixels next to the RS window's padding) included;
 //! * the destination's whole allocation, filled with a guard pattern first:
 //!   not one byte outside the blitted rectangle changes (the odd width's
-//!   pitch column and the bytes past the last row included). The allocation
+//!   pitch column and the bytes past the last row included), but the padding
+//!   inside the window of a blit written straight. The allocation
 //!   is owned tiled storage (`vivante::owned`), read as one TILED level,
 //!   as the draw into it says;
 //! * a sub-rectangle with an unaligned origin, and one that runs to the
@@ -223,7 +226,9 @@ fn pad_case(w: u32, h: u32, rect: (u32, u32, u32, u32)) {
 
         /* the allocation: the rectangle, and not a byte else */
         let all = with_platform(|p| bytes(p, base, len).to_vec());
-        let wrong = wrong_bytes(&all, (target - base) as usize, (layout, stride), (w, h), |x, y| {
+        let window = direct_window_of((w, h), (w, h), rect);
+        assert_eq!(window.is_some(), (x0, y0, x1, y1) == (0, 0, w, h), "{w}x{h} blit {rect:?}: written straight");
+        let wrong = wrong_bytes_outside(&all, (target - base) as usize, (layout, stride), (w, h), window, |x, y| {
             let [r, g, b, a] = expected(w, h, x, y);
             inside(x, y).then_some([b, g, r, a])
         });

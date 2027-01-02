@@ -35,6 +35,7 @@ pub static yakogl_gl_backend_hooks: BackendHooks = BackendHooks {
         last_kick: crate::pvr::backend::pvr_last_kick,
     },
     index_bounds: crate::gl::hooks::no_index_bounds,
+    resolve_direct: crate::gl::hooks::no_resolve_direct,
     #[cfg(feature = "host-test")]
     rig_reset: hook_rig_reset,
 };

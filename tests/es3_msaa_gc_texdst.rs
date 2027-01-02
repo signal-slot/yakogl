@@ -110,9 +110,9 @@ fn assert_pattern(fb: GLuint, what: &str) {
 
 /// Resolve the patterned 4x FBO into `dst` (a `SIZE` x `SIZE` attachment) and
 /// check what reached the back end: one RS 2x2 resolve, of the whole 4x
-/// target, whose destination is neither the texture's storage nor offset by
-/// the subresource (the blit's resolve writes a temporary, and the GL core
-/// copies out of that).
+/// target, straight into the subresource's 4x4 TILED image (the whole image
+/// is the engine's window, `ms_colour::direct_window`; tests/
+/// gc_ms_resolve_direct.rs checks where in the storage it lands).
 fn resolve_into(dst: GLuint) {
     let mark = kicked();
     let a = patterned();
@@ -130,7 +130,7 @@ fn resolve_into(dst: GLuint) {
     assert_eq!(rs.len(), 1, "one resolve, the blit's, and none where the draw's stream ended: {rs:x?}");
     let (src, d, sstride, dstride, win) = rs[0];
     assert_eq!(win, (2 * SIZE) << 16 | (2 * SIZE), "whole 4x target");
-    assert_eq!(dstride, SIZE * 4, "destination stride is one row of the window");
+    assert_eq!(dstride, (SIZE * 4) << 2, "destination stride: the level's TILED row, times four");
     assert_eq!((sstride & 0x00ff_ffff) >> 2, 256, "source stride of the supertiled samples");
     assert_eq!((src % 64, d % 64), (0, 0));
     let drawn = ms_draws_since(0);

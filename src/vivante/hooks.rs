@@ -38,6 +38,7 @@ pub static yakogl_gl_backend_hooks: BackendHooks = BackendHooks {
     /* one open frame, submitted at a context switch as before */
     open_frame: crate::gl::hooks::OpenFrameHooks::NONE,
     index_bounds: crate::gl::hooks::no_index_bounds,
+    resolve_direct: hook_resolve_direct,
     #[cfg(feature = "host-test")]
     rig_reset: hook_rig_reset,
 };
@@ -263,6 +264,43 @@ unsafe fn hook_write_texels(b: &GlesTextureBind, r: &TexelRect, src: *const u8, 
         unsafe { crate::osal::cache_flush(storage.as_mut_ptr().add(at) as *mut core::ffi::c_void, n) };
     }
     true
+}
+
+/// `resolve_direct`: the resolve engine averages pixels `r` of the 4x image
+/// `src` (`GLES_TEXBIND_OWNED_MS`) straight into the same pixels of level
+/// `r.level`, layer `r.layer` of `dst`, when it writes nothing else there
+/// ([`ms_colour::direct_window`], which says what that takes). The
+/// destination is an owned 4x4 TILED level of the source's texels (RGBA8 or
+/// the sRGB bytes: the engine moves the four bytes as they lie, so both
+/// sides hold one encoding and one channel order, which the GL core has
+/// made sure of). `None`, with nothing recorded, for anything else: a
+/// SUPER_TILED or wider destination, a rectangle outside either image,
+/// storage shorter than its layout, an address past 32 bits, or no stream.
+///
+/// The job is recorded, not submitted: the answer is the kick that holds it
+/// (`backend::resolve_direct`), which the GL core stamps the destination
+/// with.
+fn hook_resolve_direct(src: &GlesTextureBind, dst: &GlesTextureBind, r: &TexelRect) -> Option<u32> {
+    if src.owned != GLES_TEXBIND_OWNED_MS || dst.owned != GLES_TEXBIND_OWNED || src.format != dst.format {
+        return None;
+    }
+    let l = ms_layout(src.format, src.width, src.height).filter(|l| src.bytes >= l.bytes)?;
+    let to = owned::bind_layout(dst, dst.mip_levels.max(1)).filter(|to| dst.bytes >= to.bytes)?;
+    if to.is_super_tiled() || to.bpp != ms_colour::BPP {
+        return None;
+    }
+    let lv = to.level[..usize::from(to.levels)].get(usize::from(r.level)).filter(|lv| r.layer < lv.layers)?;
+    let rect = ms_colour::Rect { x: r.x, y: r.y, w: r.w, h: r.h };
+    let win = ms_colour::direct_window(&l, rect, lv.width, lv.height)?;
+    let layer = u64::try_from(to.layer_offset(r.level, r.layer)).ok()?;
+    let dest = ms_colour::Dest {
+        gpu: u32::try_from(dst.base_gpu.checked_add(layer)?).ok()?,
+        layout: ms_colour::DestLayout::Tiled,
+        pitch: lv.pitch,
+        rows: lv.padded_height,
+    };
+    let words = ms_colour::resolve_words(&l, u32::try_from(src.base_gpu).ok()?, win, &dest)?;
+    crate::vivante::backend::resolve_direct(&words, win)
 }
 
 /// `rig_reset`: the narrow luminance/alpha store is on again, whatever arm

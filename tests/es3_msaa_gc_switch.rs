@@ -110,16 +110,16 @@ fn pass(a: &Fbo, one: &Fbo, left: ([f32; 4], [u8; 4]), right: ([f32; 4], [u8; 4]
     assert_eq!(ms_draws_since(d3), [own], "one draw into the same samples: no reload");
 
     /* the switches resolved nothing; the blit is the one resolve, out of
-     * A's samples into a temporary, never into a target */
+     * A's samples straight into its destination, never into another target */
     assert_eq!(resolves_since(r), [], "leaving and entering a 4x framebuffer resolves nothing");
     let (e, dst) = resolve_blit(a, GL_COLOR_BUFFER_BIT);
     assert_eq!(e, GL_NO_ERROR);
     let made = resolves_since(r);
     assert_eq!(made.len(), 1, "the blit's resolve: {made:x?}");
-    let (src, tmp) = made[0];
+    let (src, to) = made[0];
     assert_eq!(src, own, "the RS reads A's samples");
-    let targets = [own, sb.targets[0].0, sw.targets[0].0, rb_gpu(dst.colour)];
-    assert!(!targets.contains(&tmp) && !allocation_live(tmp), "into a temporary, freed: {tmp:#x}");
+    assert_eq!(to, rb_gpu(dst.colour), "into the blit's destination");
+    assert!(![own, sb.targets[0].0, sw.targets[0].0].contains(&to), "no other target: {to:#x}");
     Seen4 { a: sa, one: sb, window: sw, edge: [pixel(3), pixel(8), pixel(13)] }
 }
 
