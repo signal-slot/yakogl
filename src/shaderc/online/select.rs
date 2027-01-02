@@ -587,6 +587,9 @@ struct Sel<'a> {
     /// The fragment shader's varying rows when `places` is not empty; 0
     /// otherwise.
     plan_rows: usize,
+    /// The vertex shader's attribute locations that have an input register
+    /// (`Sel::attrib_rows`); none in a fragment shader.
+    attrib_rows: [bool; ATTRIB_LOCATIONS],
     /// `mov`, resolved once rather than by name per instruction. The name is
     /// the key and the mnemonic is not unique (`branch_unary` and
     /// `branch_binary` both print `branch`), so an `OpId` cannot be ambiguous
@@ -1055,10 +1058,20 @@ impl<'a> Sel<'a> {
     ///
     /// Fragment varyings are registers `1..=N` **in the order the shader
     /// declares them**, which is what the driver's `VS_OUTPUT` map is built
-    /// against; vertex attributes take their location.
+    /// against.
+    ///
+    /// Vertex attributes are registers `0..N` in the order of their
+    /// locations, without a gap: a location's register is the number of
+    /// locations below it that used attributes occupy (`attrib_rows`), as
+    /// Mesa's etnaviv numbers them (etnaviv_compiler_nir.c, `infile.num_reg`).
+    /// The location itself is not the register, because a program whose
+    /// first used attribute is at location 1 would leave t0 without a vertex
+    /// element, and the GC7000UL hangs on such a draw when it also reads
+    /// `gl_VertexID` (gl_test case 285 on the Armadillo-X2, issue #24). The
+    /// driver is told the register through `ShcAttrib::vi_reg`.
     fn input_reg(&self, slot: ir::IoSlot) -> Result<u8, SelectError> {
         match slot {
-            ir::IoSlot::Attrib(loc) => Ok(loc),
+            ir::IoSlot::Attrib(loc) => Ok(attrib_rows_below(&self.attrib_rows, usize::from(loc)) as u8),
             ir::IoSlot::Varying(loc) if !self.places.is_empty() => self.place(loc).map(|p| p.reg),
             ir::IoSlot::Varying(loc) => {
                 let idx = self
@@ -1500,25 +1513,33 @@ impl<'a> Sel<'a> {
     /// more vertex input and sets `FE_HALTI5_ID_CONFIG` to `reg * 4` and
     /// `reg * 4 + 1` (`vivante/shader.rs`, from etnaviv_shader.c).
     ///
-    /// Attribute registers are their locations here, not a compacted count,
-    /// so "after every attribute" is one past the highest location a used
-    /// attribute (every column of a matrix one) occupies. A register below
-    /// that may be one a vertex element writes.
+    /// Attribute registers have no gaps (`input_reg`), so "after every
+    /// attribute" is the number of locations the used attributes occupy,
+    /// every column of a matrix one included. Each register below it is one
+    /// a vertex element writes.
     fn vs_id_reg(&self) -> Result<u8, SelectError> {
-        let mut end = 0usize;
-        let mut rows = 0usize;
-        for d in self.m.inputs.iter().filter(|d| d.kind == ir::IoKind::Attribute && self.decl_is_used(d, true)) {
-            let cols = usize::from(varying_columns(self.m.inputs, d));
-            end = end.max(usize::from(d.location) + cols);
-            rows += cols;
-        }
+        let rows = attrib_rows_below(&self.attrib_rows, ATTRIB_LOCATIONS);
         /* The ids are one more vertex input (vivante/shader.rs appends it
          * after the elements), so they and the attributes share the 16. */
         let max = crate::vivante::state::GC_MAX_VERTEX_ELEMENTS;
         if rows + 1 > max {
             return Err(SelectError::TooManyIo { got: rows + 1, max });
         }
-        Ok(end as u8)
+        Ok(rows as u8)
+    }
+
+    /// The locations used attributes occupy, each one input register: every
+    /// column of a matrix attribute as soon as one is read, because the GL
+    /// core feeds column k to `vi_reg + k` (gl/draw.rs, `vertex_inputs`).
+    /// Attributes bound to one location share its register, so this is a set
+    /// and not a sum.
+    fn attrib_rows(&self) -> [bool; ATTRIB_LOCATIONS] {
+        let mut rows = [false; ATTRIB_LOCATIONS];
+        for d in self.m.inputs.iter().filter(|d| d.kind == ir::IoKind::Attribute && self.decl_is_used(d, true)) {
+            let cols = usize::from(varying_columns(self.m.inputs, d));
+            rows.iter_mut().skip(usize::from(d.location)).take(cols).for_each(|r| *r = true);
+        }
+        rows
     }
 
     fn used_varying_index(&self, decls: &[ir::IoDecl<'a>], location: u8, input: bool) -> Option<usize> {
@@ -6629,6 +6650,7 @@ fn select_pass<'a>(
         fragcoord_copy: None,
         places: &[],
         plan_rows: 0,
+        attrib_rows: [false; ATTRIB_LOCATIONS],
         back_edges: AVec::new(),
         breaks: AVec::new(),
         loop_tops: AVec::new(),
@@ -6645,6 +6667,7 @@ fn select_pass<'a>(
     };
     s.uniform_block(spill)?;
     if m.stage == SHC_STAGE_VERTEX {
+        s.attrib_rows = s.attrib_rows();
         let used = |d: &ir::IoDecl<'_>| s.decl_is_used(d, false);
         s.places = varying_rows::pack_outputs(arena, m.outputs, used, |d| varying_columns(m.outputs, d))?;
     } else {
@@ -7069,6 +7092,14 @@ fn within_caps(srcs: &[Option<SelSrc>; 3]) -> bool {
     per.iter().enumerate().all(|(g, n)| *n <= group_cap(g as u8))
 }
 
+/// The attribute locations an [`ir::IoDecl`] can name (its `location` is a u8).
+const ATTRIB_LOCATIONS: usize = 1 << u8::BITS;
+
+/// How many of `rows` (`Sel::attrib_rows`) are below location `end`.
+fn attrib_rows_below(rows: &[bool; ATTRIB_LOCATIONS], end: usize) -> usize {
+    rows.iter().take(end).filter(|used| **used).count()
+}
+
 /// How many locations -- and registers -- a varying declaration takes: one
 /// per column of a matrix (`GL_FLOAT_MAT2`/`3`/`4`) declared once, one for
 /// anything else.
@@ -7270,7 +7301,8 @@ mod tests {
     /// and a use check at the first location only dropped `a_value` from the
     /// program (glGetAttribLocation -1; 16 cases on the i.MX8MP). One row, at
     /// the first column's register, with the matrix type -- the form the
-    /// driver and the GL core read a matrix attribute in.
+    /// driver and the GL core read a matrix attribute in. That register is 0:
+    /// `a_position` is not read and takes none.
     #[test]
     fn a_matrix_attribute_read_through_column_one_alone_is_in_the_program() {
         let _s = store::test_lock();
@@ -7307,7 +7339,7 @@ mod tests {
             store::with_scratch(|a| {
                 let s = select(&m, a).expect("selects");
                 let rows: std::vec::Vec<(&str, u8, u16)> = s.io_in.iter().map(|r| (r.name, r.reg, r.gl_type)).collect();
-                assert_eq!(rows, [("a_value", 1, gl_type)], "mat{cols}: the matrix, whole, at its first column");
+                assert_eq!(rows, [("a_value", 0, gl_type)], "mat{cols}: the matrix, whole, at its first column");
             })
             .unwrap();
         }
