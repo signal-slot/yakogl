@@ -383,6 +383,12 @@ pub(super) enum Matrix {
     Element(usize, u16),
 }
 
+/// Whether the uniform `d` is a structure's member, an array of arrays or a
+/// built-in: no variable of its own is made for it.
+fn struct_or_builtin(d: &ir::UniformDecl<'_>) -> bool {
+    d.inner > 1 || d.name.contains('.') || d.name.starts_with("gl_")
+}
+
 /// The matrix and the column the load `v` reads whole: `None` for any
 /// other value.
 pub(super) fn column_load(m: &Module<'_>, v: ValueId) -> Option<(Matrix, u8, u8)> {
@@ -404,7 +410,14 @@ fn column_read(m: &Module<'_>, op: Op) -> Option<(Matrix, u8, u8)> {
             let (u, at) = uniform_at(m, dword_off)?;
             let d = m.uniforms[u];
             let (_, rows, cols) = float_type(d.gl_type)?;
-            let x = if d.is_array { Matrix::Element(u, at.elem) } else { Matrix::Uniform(u) };
+            /* a member's array has no variable an element could be a
+             * place of ([`Tx::matrix_place`]): its columns are values,
+             * which a constructor takes as its arguments */
+            let x = match d.is_array {
+                true if struct_or_builtin(&d) => return None,
+                true => Matrix::Element(u, at.elem),
+                false => Matrix::Uniform(u),
+            };
             (cols > 1 && at.lane == 0 && comps == rows).then_some((x, at.col, cols))
         }
         _ => None,
@@ -1387,7 +1400,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                         "a structure uniform's matrix member copied or converted whole (its chain's copy: not built)",
                     ));
                 }
-                if d.inner > 1 || d.name.contains('.') || d.name.starts_with("gl_") {
+                if struct_or_builtin(&d) {
                     return Err(shape("a struct or built-in uniform"));
                 }
                 let var = self.uniform_var(u, rows, cols, BaseType::Float)?;
