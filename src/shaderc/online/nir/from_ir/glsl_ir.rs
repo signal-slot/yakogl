@@ -1191,7 +1191,7 @@ pub(super) fn graft_held_products<'a>(
             }
             let v = ValueId(k as u32);
             arg_graft_reads(m, chain, v, &mut seen, &mut n)?;
-            roots += look_up_products(m, chain, holder, store, v, &|_, x| whole_product(uses, chain, x), arena)?;
+            roots += call_products(m, chain, holder, store, v, &|_, x| whole_product(uses, chain, x), arena)?;
             let Some(&Op::Alu(a, srcs)) = m.def(ValueId(k as u32)) else { continue };
             for (o, x) in srcs[..a.arity()].iter().enumerate() {
                 let i = x.val.0 as usize;
@@ -1374,6 +1374,59 @@ fn in_look_up(m: &Module<'_>, chain: &[Chain], v: ValueId, x: ValueId) -> bool {
             }))
 }
 
+/// The matrix products inside the arguments of the built-in or look-up `v`
+/// that no operand of its last operation is (`clamp(m * v, 0.0, 1.0)` is a
+/// `min` of a `max`), and those of the built-ins in its arguments
+/// (`clamp(length(m * v), 0.0, 1.0)`), flattened ahead of the statement
+/// `key`, as an operand's are: `key` is their holder. The count of them;
+/// none when `v` is neither.
+fn call_products<'a>(
+    m: &Module<'_>,
+    chain: &[Chain],
+    holder: &mut ByValue<'a, (u32, u32)>,
+    key: u32,
+    v: ValueId,
+    root: &dyn Fn(&[Chain], ValueId) -> bool,
+    arena: &Arena<'a>,
+) -> Result<u32, PassError> {
+    let mut roots = 0;
+    let mut calls = [v; 64];
+    let mut n = 1;
+    while n > 0 {
+        n -= 1;
+        let v = calls[n];
+        roots += look_up_products(m, chain, holder, key, v, root, arena)?;
+        /* a call inside an argument, down to the product it reads */
+        for (i, c) in chain.iter().enumerate().take(v.0 as usize) {
+            let x = ValueId(i as u32);
+            if matches!(*c, Chain::Arg { call, .. } if call == v.0) && is_built_in(m, x) {
+                *calls.get_mut(n).ok_or(shape("a built-in's argument of more than 64 calls"))? = x;
+                n += 1;
+            }
+        }
+        let (Some(Origin::Builtin { args, .. }), Some(Op::Alu(..))) = (m.origin_of(v), m.def(v)) else { continue };
+        for (k, a) in m.origin_args_of(args).iter().enumerate() {
+            for r in 0..v.0 {
+                let x = ValueId(r);
+                if holder.get(r as usize).is_some() || !root(chain, x) {
+                    continue;
+                }
+                /* the argument, or an operand of an operation made with it */
+                let inside = a.val == x
+                    || m.instrs[..v.0 as usize].iter().enumerate().any(|(i, op)| {
+                        matches!(chain[i], Chain::Arg { call, k: of } if call == v.0 && usize::from(of) == k)
+                            && matches!(op, Op::Alu(a, srcs) if srcs[..a.arity()].iter().any(|s| s.val == x))
+                    });
+                if inside {
+                    hold(holder, r as usize, (key, v.0 << 2 | k as u32), arena)?;
+                    roots += 1;
+                }
+            }
+        }
+    }
+    Ok(roots)
+}
+
 /// The matrix products inside the arguments of the look-up `v`, flattened
 /// ahead of the statement `key` when the visitor leaves the look-up: `key` is
 /// their holder. The count of them; none when `v` is no look-up.
@@ -1459,7 +1512,7 @@ fn operands_of<'a>(
                 *n += 1;
             }
         }
-        roots += look_up_products(m, chain, holder, key, tree[k], root, arena)?;
+        roots += call_products(m, chain, holder, key, tree[k], root, arena)?;
         k += 1;
     }
     Ok(roots)
@@ -1513,10 +1566,16 @@ fn argument_statement(
     v: u32,
 ) -> Option<u32> {
     let mut x = v;
+    /* a product that is an argument is marked as a product */
+    let mut first = calls.iter().find_map(|c| {
+        let k = m.origin_args_of(c.args).iter().position(|a| a.val.0 == v)?;
+        matches!(chain.get(v as usize), Some(Chain::Root(_))).then_some(Chain::Arg { call: c.r, k: k as u8 })
+    });
     /* each step goes on to a later value, but for the read a grafted value
      * stands for */
     for _ in 0..chain.len() {
-        x = match *chain.get(x as usize)? {
+        let mark = first.take();
+        x = match mark.unwrap_or(*chain.get(x as usize)?) {
             /* made at its own place ([`arguments_of_a_later_block`]) */
             Chain::Arg { .. } if ahead.contains(&x) => return Some(x),
             Chain::Arg { call, k } => {
@@ -1555,11 +1614,11 @@ fn argument_statement(
     None
 }
 
-/// The value of an argument of the look-up `v` that reads the product `r`:
-/// the look-up is the place of every product in its arguments
-/// ([`operands_of`]). None when `v` is no look-up, or reads `r` itself.
-fn look_up_reader(m: &Module<'_>, chain: &[Chain], v: u32, r: usize) -> Option<u32> {
-    if !matches!(m.def(ValueId(v)), Some(Op::Tex { .. } | Op::TexSize { .. })) {
+/// The value of an argument of the built-in or look-up `v` that reads the
+/// product `r`: `v` is the place of every product in its arguments
+/// ([`call_products`]). None when `v` is neither, or reads `r` itself.
+fn argument_reader(m: &Module<'_>, chain: &[Chain], v: u32, r: usize) -> Option<u32> {
+    if !is_built_in(m, ValueId(v)) {
         return None;
     }
     (r as u32 + 1..v).find(|&i| {
@@ -1868,6 +1927,7 @@ pub(super) fn defer_rhs<'a>(
             let mut nr = 0;
             arg_graft_reads(m, chain, tree[k], &mut reads, &mut nr)?;
             graft_held_products(m, uses, chain, holder, r as u32, &reads[..nr], arena)?;
+            call_products(m, chain, holder, r as u32, tree[k], &root, arena)?;
             for (o, x) in tree_operands(m, tree[k]).iter().enumerate() {
                 let i = x.val.0 as usize;
                 if root(chain, x.val) && holder.get(i).is_none() {
@@ -1901,8 +1961,12 @@ pub(super) fn defer_rhs<'a>(
         /* one in no assignment's tree (a condition's) may have such a
          * statement too */
         let Some(place) = holder.get(r).map(|h| h.1).or_else(|| grafted_place(m, uses, chain, r)) else { continue };
-        let reader = look_up_reader(m, chain, place >> 2, r).unwrap_or(place >> 2);
-        if let Some(x) = argument_statement(m, chain, (calls, looks, ahead), reader) {
+        let reader = argument_reader(m, chain, place >> 2, r).unwrap_or(place >> 2);
+        /* an argument itself ([`call_products`]) goes by its call */
+        let argument =
+            calls.iter().any(|c| c.r == place >> 2 && m.origin_args_of(c.args).iter().any(|a| a.val.0 == r as u32));
+        let reader = if argument { r as u32 } else { reader };
+        if let Some(x) = argument_statement(m, chain, (calls, looks, ahead), reader).filter(|x| *x != r as u32) {
             hold(holder, r, (x, place), arena)?;
         }
     }

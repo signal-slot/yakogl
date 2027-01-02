@@ -40,7 +40,9 @@ fn what_a_built_in_with_an_if_leaves_on_each_side() {
 }
 
 /// The programs of testdata/g310/argument_product: a matrix product is
-/// flattened ahead of the argument's statement that reads it.
+/// flattened ahead of the argument's statement that reads it. `built_in_*`:
+/// the product is an argument itself, or in an operation made with one
+/// (`clamp(m * v, 0.0, 1.0)`).
 #[test]
 fn a_product_in_an_argument_goes_ahead_of_that_argument() {
     crate::compare_order::programs_are_mesa_s("argument_product");

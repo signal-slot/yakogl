@@ -1401,6 +1401,10 @@ fn what_a_built_in_with_an_if_leaves_on_each_side() {
 /// `first_statement`); `first_lanes_*`: ahead of the lanes of the
 /// constructor the call is in; `first_beside_retval`: after the statement of
 /// an argument that an earlier call reads twice.
+/// `built_in_*`: the product is an argument itself, or in an operation made
+/// with one, of a built-in whose last operation does not read it: clamp is a
+/// `min` of a `max`, pow an `exp2` of a product (from_ir/glsl_ir.rs
+/// `call_products`).
 #[test]
 fn a_product_in_an_argument_goes_ahead_of_that_argument() {
     programs_are_mesa_s("argument_product");
