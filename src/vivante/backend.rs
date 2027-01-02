@@ -4350,17 +4350,31 @@ pub const KICK_INVALIDATE: [(u32, u32); 12] = [
     (0x0000_0184, 0x0000_0018),
 ];
 
+/// The mask bit above the table's: the front-end command SNAP_PAGES, not a
+/// register write. Its meaning is not documented (the name suggests it aligns
+/// shader-cache allocations to pages). ST's kernel driver sends it after a
+/// flush and stall when it loads a context (gcnano-binaries c981b560,
+/// hal/kernel/arch/gc_hal_kernel_context.c); Mesa never does.
+#[cfg(feature = "test-knobs")]
+pub const KICK_SNAP_PAGES: u32 = 1 << KICK_INVALIDATE.len();
+
+/// SNAP_PAGES: opcode 0x13 in bits 31:27 with bits 4:0 set, then 0; two
+/// words, so the stream stays 64-bit aligned.
+#[cfg(feature = "test-knobs")]
+const SNAP_PAGES: [u32; 2] = [0x9800_001f, 0];
+
 #[cfg(feature = "test-knobs")]
 static INVALIDATE_MASK: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 
 /// Write the invalidations `mask` names ([`KICK_INVALIDATE`]) at the start of
 /// every kick opened from here on, then hold the front end until the pixel
-/// engine is done with them; 0, the default, writes nothing. Returns 0, or
+/// engine is done with them, then send SNAP_PAGES if [`KICK_SNAP_PAGES`] is
+/// set; 0, the default, writes nothing. Returns 0, or
 /// -EINVAL for a mask with an unknown bit, which changes nothing.
 #[cfg(feature = "test-knobs")]
 #[no_mangle]
 pub extern "C" fn gc_debug_set_kick_invalidate(mask: u32) -> i32 {
-    if mask >> KICK_INVALIDATE.len() != 0 {
+    if mask & !(KICK_SNAP_PAGES | (KICK_SNAP_PAGES - 1)) != 0 {
         return -crate::util::EINVAL;
     }
     INVALIDATE_MASK.store(mask, core::sync::atomic::Ordering::Relaxed);
@@ -4369,7 +4383,8 @@ pub extern "C" fn gc_debug_set_kick_invalidate(mask: u32) -> i32 {
 
 /// The invalidations asked for, one LOAD_STATE each, and one FE to PE stall
 /// behind them: the descriptor and instruction cache writes of the context
-/// init have none before the first draw's state.
+/// init have none before the first draw's state. SNAP_PAGES goes behind the
+/// stall, which is there for [`KICK_SNAP_PAGES`] alone as well.
 #[cfg(feature = "test-knobs")]
 fn emit_kick_invalidate(c: &mut GcCmd) {
     let mask = INVALIDATE_MASK.load(core::sync::atomic::Ordering::Relaxed);
@@ -4386,6 +4401,9 @@ fn emit_kick_invalidate(c: &mut GcCmd) {
         c.state(reg, value);
     }
     c.stall(GC_SYNC_FE, GC_SYNC_PE);
+    if mask & KICK_SNAP_PAGES != 0 {
+        SNAP_PAGES.iter().for_each(|&w| c.word(w));
+    }
 }
 
 /* ---- frames ------------------------------------------------------------- */

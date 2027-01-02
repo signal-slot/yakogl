@@ -10,6 +10,8 @@
 //! * each bit of the mask adds its own writes and one stall behind the
 //!   context init of every kick, before its first draw or fill, and changes
 //!   no other word;
+//! * bit 0x1000 adds the front-end command SNAP_PAGES behind that stall,
+//!   alone and with other bits;
 //! * a value out of range is refused and changes nothing.
 //!
 //! And the kick log itself over the same words: they are the same with its
@@ -35,7 +37,7 @@ use gc_scenes::{run_full, terrain, Counts, Gpu, Hooks, OSAL};
 use std::sync::{Mutex, MutexGuard};
 use yakogl::osal::{osal_set_ops, OsalOps};
 use yakogl::vivante::backend::{
-    emit_context_init, gc_debug_set_kick_invalidate, gc_debug_set_stream_slots, KICK_INVALIDATE,
+    emit_context_init, gc_debug_set_kick_invalidate, gc_debug_set_stream_slots, KICK_INVALIDATE, KICK_SNAP_PAGES,
 };
 use yakogl::vivante::cmd::GcCmd;
 use yakogl::vivante::kick::GcKick;
@@ -167,6 +169,11 @@ fn expected(mask: u32) -> Vec<u32> {
             }
         }
         c.stall(GC_SYNC_FE, GC_SYNC_PE);
+        /* SNAP_PAGES, as ST's context load writes it */
+        if mask & 0x1000 != 0 {
+            c.word(0x9800_001f);
+            c.word(0);
+        }
     })
 }
 
@@ -180,7 +187,7 @@ fn the_defaults_change_no_word() {
     assert!(untouched.kicks == off.kicks, "the same words at the same addresses");
     assert_eq!((&untouched.slots, &untouched.counts), (&off.slots, &off.counts));
     /* and a switch put back leaves nothing behind */
-    assert_eq!((gc_debug_set_stream_slots(5), gc_debug_set_kick_invalidate(0xfff)), (0, 0));
+    assert_eq!((gc_debug_set_stream_slots(5), gc_debug_set_kick_invalidate(0x1fff)), (0, 0));
     run();
     assert_eq!((gc_debug_set_stream_slots(4), gc_debug_set_kick_invalidate(0)), (0, 0));
     assert!(untouched.kicks == run().kicks, "off again is off");
@@ -226,11 +233,14 @@ fn each_bit_adds_its_own_words_and_nothing_else() {
     let _t = Turn::take();
     let off = run();
     let at = written(emit_context_init).len();
+    assert_eq!(KICK_SNAP_PAGES, 0x1000);
     let all = (1 << KICK_INVALIDATE.len()) - 1;
-    for mask in (0..KICK_INVALIDATE.len()).map(|i| 1 << i).chain([all]) {
+    let snap = [0x1000, 0x1001, 0x1000 | all];
+    for mask in (0..KICK_INVALIDATE.len()).map(|i| 1 << i).chain([all]).chain(snap) {
         assert_eq!(gc_debug_set_kick_invalidate(mask), 0);
         let on = run();
         let add = expected(mask);
+        assert_eq!(add.len() % 2, 0, "the stream stays 64-bit aligned");
         assert_eq!(on.words().len(), off.words().len());
         for (k, (a, b)) in on.words().iter().zip(off.words()).enumerate() {
             let want = [&b[..at], &add[..], &b[at..]].concat();
@@ -247,7 +257,7 @@ fn an_unknown_value_is_refused_and_changes_nothing() {
     for n in [0, 1, 2, 6, u32::MAX] {
         assert!(gc_debug_set_stream_slots(n) < 0, "{n} slots");
     }
-    for mask in [1 << KICK_INVALIDATE.len(), 0x8000_0001, u32::MAX] {
+    for mask in [0x2000, 0x3000, 0x8000_0001, u32::MAX] {
         assert!(gc_debug_set_kick_invalidate(mask) < 0, "mask {mask:#x}");
     }
     assert!(off.kicks == run().kicks);
