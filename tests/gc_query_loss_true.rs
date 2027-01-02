@@ -11,8 +11,11 @@
 //! stand-in OSAL that answers `completed` and `wait` as the driver does
 //! (tests/gc_reset_loss_seen.rs). Nothing writes the counter slots, so a
 //! kick that is not lost counts no samples.
+//!
+//! Not in a `report-es2` build: occlusion queries are ES 3.0, and that build
+//! answers glBeginQuery with GL_INVALID_OPERATION.
 
-#![cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online"))]
+#![cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online", not(feature = "report-es2")))]
 
 use core::ffi::{c_char, c_void};
 use std::collections::BTreeMap;
