@@ -7,6 +7,7 @@ use crate::gl::state::{glClear, glClearColor, glFlush, glGetError, glPixelStorei
 use crate::gl::texture::{
     glBindTexture, glCopyTexSubImage2D, glDeleteTextures, glGenTextures, glIsTexture, glTexImage2D,
 };
+use crate::osal::OSAL_MEM_DATA;
 use crate::testutil::{gpu_render, CacheOp, MemEvent, TestGl, HEAP_DATA};
 use std::vec::Vec;
 

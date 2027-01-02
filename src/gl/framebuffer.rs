@@ -48,7 +48,7 @@ use crate::backend::{
     GLES_TEXFMT_R11G11B10F, GLES_TEXFMT_R16F, GLES_TEXFMT_R32F, GLES_TEXFMT_RGB10A2, GLES_TEXFMT_RGBA16F,
     GLES_TEXFMT_RGBA32F, GLES_TEXFMT_RGBA8, GLES_TEXFMT_SRGB8_A8,
 };
-use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
+use crate::osal::{self, OsalGpuMem};
 use crate::util::Global;
 
 /// The "said it once" flags of the two entry points that log (function-local
@@ -296,13 +296,16 @@ pub(super) fn alloc_window_depth(c: &GlContext) -> bool {
 /// surfaces: zeroed, on the layout's alignment. `Some(ZERO)` where the back
 /// end keeps the plane itself, `None` when there is no memory or it cannot
 /// be zeroed.
+/// Freed memory the GPU still holds is waited for before it is refused
+/// (`texture::alloc_image_storage`): the callers bind it only after this, so
+/// that submit is of frames recorded for the surface bound before.
 pub(super) fn new_window_depth(w: u32, h: u32, samples: u8) -> Option<OsalGpuMem> {
     let mut m = OsalGpuMem::ZERO;
     let Some(o) = window_depth_layout(w, h, samples) else {
         return Some(m);
     };
     let heap = backend::heap_base(backend::GLES_HEAP_DATA);
-    if osal::gpu_alloc_aligned(heap, o.bytes as usize, o.align, OSAL_MEM_DATA, &mut m) != 0 {
+    if texture::alloc_image_storage(heap, o.bytes as usize, o.align, &mut m) != 0 {
         return None;
     }
     if o.align > 1 && m.gpu & u64::from(o.align - 1) != 0 {
@@ -421,7 +424,7 @@ pub(super) fn new_window_samples(w: u32, h: u32, format: u8, samples: u8) -> Opt
         return Some(m);
     };
     let heap = backend::heap_base(backend::GLES_HEAP_DATA);
-    if osal::gpu_alloc_aligned(heap, o.bytes as usize, o.align, OSAL_MEM_DATA, &mut m) != 0 {
+    if texture::alloc_image_storage(heap, o.bytes as usize, o.align, &mut m) != 0 {
         return None;
     }
     if o.align > 1 && m.gpu & u64::from(o.align - 1) != 0 {

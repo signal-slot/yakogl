@@ -1392,6 +1392,11 @@ pub unsafe extern "C" fn eglChooseConfig(
 }
 
 /* ---- surfaces ------------------------------------------------------------ */
+/* Every allocation for a surface is `texture::alloc_image_storage`: memory
+ * freed while a kick may still use it is waited for before EGL_BAD_ALLOC. Its
+ * submit and wait are the back end's alone, so they need no current context,
+ * and they read no EGL state: a surface half made here is not seen by them. A
+ * glClear not yet recorded stays pending in its context. */
 
 /// The storage of the depth and stencil of a surface of `w` x `h` pixels on
 /// `config` ([`EglSurface::depth`]; every config has D24S8): zeroed, on the
@@ -1403,7 +1408,7 @@ fn surface_depth(config: EGLConfig, w: u32, h: u32) -> Option<OsalGpuMem> {
         return Some(m);
     };
     let heap = backend::heap_base(GLES_HEAP_DATA);
-    if osal::gpu_alloc_aligned(heap, o.bytes as usize, o.align, OSAL_MEM_DATA, &mut m) != 0 {
+    if texture::alloc_image_storage(heap, o.bytes as usize, o.align, &mut m) != 0 {
         return None;
     }
     if o.align > 1 && m.gpu & u64::from(o.align - 1) != 0 {
@@ -1630,7 +1635,7 @@ unsafe fn create_window_surface(
     } else if let Some(mmu_map) = mmu_map {
         /* a GPU VA range from the render pool, repointed at the window's
          * pages (the pool pages behind the VA stay unused) */
-        if osal::gpu_alloc(heap, bytes, OSAL_MEM_DATA, &mut s.mem) != 0 {
+        if texture::alloc_image_storage(heap, bytes, 0, &mut s.mem) != 0 {
             osal::gpu_free(&mut depth);
             osal::gpu_free(&mut samples_mem);
             e.error = EGL_BAD_ALLOC;
@@ -1855,7 +1860,7 @@ pub unsafe extern "C" fn eglCreatePbufferSurface(
     let format = config_surf_format(config);
     let bpp = gles_surf_bytes_per_pixel(format);
     let bytes = context::linear_surface_bytes(w as u32, h as u32, bpp);
-    if osal::gpu_alloc(backend::heap_base(GLES_HEAP_DATA), bytes, OSAL_MEM_DATA, &mut s.mem) != 0 {
+    if texture::alloc_image_storage(backend::heap_base(GLES_HEAP_DATA), bytes, 0, &mut s.mem) != 0 {
         e.error = EGL_BAD_ALLOC;
         return NO_SURFACE;
     }
@@ -2667,7 +2672,7 @@ fn window_buffers_ready(s: &mut EglSurface) -> bool {
     let bytes = s.bufs[0].size;
     let heap = backend::heap_base(GLES_HEAP_DATA);
     for k in 1..n {
-        if osal::gpu_alloc(heap, bytes, OSAL_MEM_DATA, &mut s.bufs[k]) != 0 {
+        if texture::alloc_image_storage(heap, bytes, 0, &mut s.bufs[k]) != 0 {
             glog!("eglSwapBuffers: no memory for the window's buffer {} ({} bytes): rendered in place", k, bytes);
             for b in s.bufs.iter_mut().take(k).skip(1) {
                 osal::gpu_free(b);
@@ -2894,11 +2899,17 @@ pub unsafe extern "C" fn eglSwapBuffers(dpy: EGLDisplay, surface: EGLSurface) ->
     if crate::gl::hooks::flush_recorded() != 0 {
         return e.fail(EGL_CONTEXT_LOST);
     }
+    let lost = backend::gpu_work_lost();
     if e.surf[i].back && !window_buffers_ready(&mut e.surf[i]) {
         /* no memory for the library's buffers: the window stays in place
          * from here on, complete at every swap, and the application shows
          * it (what it would have done on a platform with no display) */
         e.surf[i].back = false;
+    }
+    /* a wait for freed memory in there can be the one that learns of a lost
+     * frame, which the back end reports once: the wait below would not */
+    if backend::gpu_work_lost() != lost {
+        return e.fail(EGL_CONTEXT_LOST);
     }
     let complete = e.surf[i].window && !e.surf[i].back && !e.surf[i].pipelined;
     /* A double-buffered window's frame that submitted no kick (nothing was
@@ -3653,7 +3664,9 @@ pub(crate) fn image_note_pe_order(gpu: u64) {
 /// the first call and kept for the storage's life. Its GPU address, or
 /// `None` for storage that is no image's (attached by a C caller), for a
 /// record that shares an owned object's tiles (it is its own render
-/// resource), and without memory. Reached from a draw, like
+/// resource), and without memory. Freed memory the GPU still holds is not
+/// waited for, unlike for a surface: the draw that asks is half built, its
+/// targets stamped with the open kick a submit would end. Reached from a draw, like
 /// [`image_note_pe_order`]: EGL's own paths (a swap that flushes a parked
 /// clear) hold the lock already, so it is not taken here.
 pub(crate) fn image_render_resource(mem: &OsalGpuMem, layout: &super::hooks::OwnedLayout) -> Option<u64> {
