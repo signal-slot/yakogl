@@ -208,8 +208,8 @@ pub(super) fn touched(target_gpu: u64) {
 /// from here on: nothing of it has to reach its storage.
 pub(super) fn gone(id: u32) {
     if id & SURFACE_ID != 0 && store().get(u64::from(id)).is_some() {
-        /* a submit that fails has lost the frame and said so */
-        super::backend::gc_flush();
+        /* a submit that fails has lost the frame, and is counted */
+        super::backend::submit_counted("submit before a surface's samples go");
     }
     store().gone(u64::from(id), free);
 }

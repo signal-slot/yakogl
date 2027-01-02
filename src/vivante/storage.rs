@@ -59,9 +59,13 @@ pub unsafe fn gc_read_texels(b: &GlesTextureBind, r: &TexelRect, dst: *mut u8, d
         return unsafe { read_averaged(b, r, dst, dst_pitch) };
     }
     let Some(l) = crate::backend::owned_rect(b, r) else { return false };
-    if owned_write_pending(b, backend::kick_pending_retired) && backend::finish() != 0 {
-        crate::glog_once!("yakogl/vivante: the kicks writing an owned texture did not complete: not read back");
-        return false;
+    if owned_write_pending(b, backend::kick_pending_retired) {
+        let rc = backend::finish();
+        if rc != 0 {
+            crate::glog_once!("yakogl/vivante: the kicks writing an owned texture did not complete: not read back");
+            crate::backend::note_work_lost("finish before an owned texture's read", rc);
+            return false;
+        }
     }
     for (at, n) in crate::backend::touched_ranges(b, &l, r).into_iter().flatten() {
         // SAFETY: a range of the storage (`owned::touched` stays in the layer).

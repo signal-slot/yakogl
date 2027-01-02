@@ -577,10 +577,15 @@ fn a_gl_command_whose_read_fails_raises_out_of_memory() {
         assert_eq!(error, GL_OUT_OF_MEMORY, "glReadPixels");
         assert!(got.iter().all(|&v| v == UNTOUCHED), "glReadPixels writes nothing");
 
+        /* the hook counted the render as lost GPU work: the next read is
+         * withheld, with no error (tests/gc_internal_loss_counted.rs) */
+        with_platform(|p| p.good_waits = None);
+        let (error, got) = pixels(from);
+        assert_eq!(error, GL_NO_ERROR, "the read after the loss");
+        assert!(got.iter().all(|&v| v == UNTOUCHED), "the read after the loss is withheld");
+
         // SAFETY: plain GL calls.
         unsafe {
-            with_platform(|p| p.good_waits = None);
-            glFinish();
             glBindFramebuffer(GL_FRAMEBUFFER, from);
             glClear(GL_COLOR_BUFFER_BIT);
             glBindFramebuffer(GL_DRAW_FRAMEBUFFER, to);
@@ -590,6 +595,8 @@ fn a_gl_command_whose_read_fails_raises_out_of_memory() {
             assert_eq!(glGetError(), GL_OUT_OF_MEMORY, "glBlitFramebuffer");
             with_platform(|p| p.good_waits = None);
         }
+        let (_, got) = pixels(to);
+        assert!(got.iter().all(|&v| v == UNTOUCHED), "withheld too: the blit's read lost its render");
         let (error, got) = pixels(to);
         assert_eq!(error, GL_NO_ERROR);
         assert!(got.iter().all(|&v| v == 0x52), "the blit's destination is as it was");

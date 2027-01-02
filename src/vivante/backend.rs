@@ -2074,11 +2074,13 @@ fn emit_resolve(c: &mut GcCmd) {
 /// temporary into the storage, nothing else of the storage written. It runs
 /// right after the submit, before anything else can be recorded, so no later
 /// job, CPU reader or reload draw (which samples the storage) sees the
-/// storage before it.
-fn finish_pad_copy(copy: PadCopy, fence: i64) {
-    if wait_fence(fence) != 0 {
+/// storage before it. Non-zero when that wait failed: the target was not
+/// written, and the submit's caller reports it ([`frame_submit`]).
+fn finish_pad_copy(copy: PadCopy, fence: i64) -> i32 {
+    let rc = wait_fence(fence);
+    if rc != 0 {
         glog_once!("yakogl/vivante: the wait for a padded 4x resolve failed; its target is not written");
-        return;
+        return rc;
     }
     let PadCopy { src, src_pitch, src_bytes, dst, dst_stride, row_bytes, rows } = copy;
     let dst_bytes = (rows.saturating_sub(1) * dst_stride + row_bytes) as usize;
@@ -2100,10 +2102,11 @@ fn finish_pad_copy(copy: PadCopy, fence: i64) {
             rows as usize,
         ) {
             glog_once!("yakogl/vivante: a padded 4x resolve does not fit its temporary; its target is not written");
-            return;
+            return 0;
         }
         osal::cache_flush(dst as *mut c_void, dst_bytes);
     }
+    0
 }
 
 /// The reload quad's corners in clip space (x, y, z, w): a triangle strip
@@ -3825,7 +3828,11 @@ fn frame_open(target_gpu: u64, w: u32, h: u32) -> i32 {
      * completed; wait rather than overwrite a stream being fetched */
     if fence > 0 && !fence_completed(fence) {
         g.waits += 1;
-        if wait_fence(fence) != 0 {
+        let rc = wait_fence(fence);
+        if rc != 0 {
+            /* the caller's GL error speaks of its own draw; the kicks up to
+             * this slot's are lost as well */
+            crate::backend::note_work_lost("wait for a stream slot", rc);
             return -1;
         }
     }
@@ -3879,6 +3886,22 @@ fn frame_open_to_osal(open: bool) {
     }
 }
 
+/// [`frame_submit`] where the back end ends the frame for a reason of its
+/// own: no wrapper of the GL core (`backend::flush`, `finish`, ...) sees the
+/// result, so a failure is counted as lost GPU work here. An entry point the
+/// GL core counts calls [`frame_submit`] and returns what it says instead.
+pub(super) fn submit_counted(what: &str) -> i32 {
+    let rc = frame_submit();
+    if rc != 0 {
+        crate::backend::note_work_lost(what, rc);
+    }
+    rc
+}
+
+/// Close the open frame and hand it to the GPU. Non-zero when work in it is
+/// lost: the kick did not submit, or the wait for its padded 4x resolve
+/// failed ([`finish_pad_copy`]). The caller reports it, once: to the GL core,
+/// whose wrappers count it, or through [`submit_counted`].
 fn frame_submit() -> i32 {
     let g = g();
 
@@ -3978,10 +4001,7 @@ fn frame_submit() -> i32 {
     g.cur = (g.cur + 1) % g.slots;
     /* a padded 4x resolve went into the temporary: its rectangle reaches
      * the storage now (`emit_resolve`) */
-    if let Some(copy) = pad_copy {
-        finish_pad_copy(copy, fence);
-    }
-    0
+    pad_copy.map_or(0, |copy| finish_pad_copy(copy, fence))
 }
 
 /* ---- the clear quad ----------------------------------------------------- */
@@ -5142,7 +5162,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
          * the draw's own overflow is handled below */
         let room = w.used + TARGET_BOUNDARY_WORDS <= w.cap;
         if g.recording && (leaves_4x || retarget && !room || w.overflow || full) {
-            frame_submit();
+            submit_counted("submit before a draw");
         } else if g.recording && retarget {
             /* the stream leaves a render resource: its image's rows first,
              * which this draw may sample ([`ext_settle`]) */
@@ -5273,7 +5293,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         if began_4x {
             g().ms_dest_gpu = 0;
         }
-        frame_submit();
+        submit_counted("submit of a full stream");
         if frame_open(gl.target_gpu, gl.target_w, gl.target_h) != 0 {
             return -1;
         }
@@ -5553,17 +5573,22 @@ pub(super) fn finish() -> i32 {
 /// Run one resolve-engine copy in a kick of its own, after everything
 /// recorded so far, and wait for it: a CPU read of an image that only the
 /// RS can read (storage.rs). Non-zero when a kick was refused or the wait
-/// failed; the destination then holds nothing of use.
+/// failed; the destination then holds nothing of use, and the loss is
+/// counted.
 pub(super) fn rs_copy_now(b: &RsBlit) -> i32 {
-    if !g().inited || frame_submit() != 0 || frame_open(0, 0, 0) != 0 {
+    if !g().inited || submit_counted("submit before a resolve copy") != 0 || frame_open(0, 0, 0) != 0 {
         return -1;
     }
     let g = g();
     emit_rs(&mut g.frames[g.cur].w, b);
-    if frame_submit() != 0 {
+    if submit_counted("submit of a resolve copy") != 0 {
         return -1;
     }
-    wait_frame((g.cur + g.slots - 1) % g.slots)
+    let rc = wait_frame((g.cur + g.slots - 1) % g.slots);
+    if rc != 0 {
+        crate::backend::note_work_lost("wait for a resolve copy", rc);
+    }
+    rc
 }
 
 /// [`finish`] calls since init, from glFinish and from the back end's own
