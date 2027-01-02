@@ -115,12 +115,16 @@ pub const SEPARATE_DEPTH_STENCIL: bool = false;
 /// ([`profile::ACTIVE`]); the ST part's row sets it too.
 pub const NON_POWER_OF_TWO: bool = profile::ACTIVE.non_power_of_two;
 
-/// Whether the built part reads f20 float literals in instruction sources
-/// right ([`profile::ChipProfile::reads_lane_z_literals`]): true on
+/// Whether the online compile of the built part may put a float literal in an
+/// f20 immediate ([`profile::ChipProfile::reads_lane_z_literals`]): true on
 /// the i.MX8MP's GC7000UL, false on the STM32MP257F (`vivante-st`). The
-/// online compile takes it as its default
+/// compile takes it as its default
 /// (`shaderc::online::select::SelectOptions::BUILT`); false puts every float
-/// literal in the constant file.
+/// literal in the constant file. False does not say that the ST part misreads
+/// f20 literals: the board refuted that cause, and what makes lanes z and w
+/// right there is the GPU's flop-reset job at the ring init
+/// (docs/notes/stm32mp257f-dk-lane-z.md, section 6.14). The ST row keeps the
+/// placement that its recorded DK sweeps ran with.
 pub const READS_LANE_Z_LITERALS: bool = profile::ACTIVE.reads_lane_z_literals;
 
 /// Whether the built part's fragment shaders keep every `mul` and `mad`

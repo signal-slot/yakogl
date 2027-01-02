@@ -949,9 +949,10 @@ board, through the runner.
   `mp2-deqp-shards.py`, writes each shard's list into a copy of the image with
   `mp2-deqp-slot.py` and runs that through `MP2_SWEEP_RUNNER` (default
   `tools/board-stm32mp2.sh`; `RUN_BOUND=600` or more is the caller's to set
-  for deqp), skips a shard whose log already holds a result line (`--first` /
-  `--last` resume or split a sweep), and ends with `mp2-p9-diff.py` over all
-  the shard logs, given `--exclude` of the exclude file in use (`--exclude`,
+  for deqp), skips a shard only when its log already has a result line for
+  every case of the shard (a log that stops part way, as a lifetime end leaves
+  one, is run again; `--first` / `--last` resume or split a sweep), and ends
+  with `mp2-p9-diff.py` over all the shard logs, given `--exclude` of the exclude file in use (`--exclude`,
   `MP2_DEQP_EXCLUDE`, or the default one; a name that file covers is then
   "excluded", not "missing") — its exit 1 (new failures, unlisted NotSupported
   cases, missing cases) is the sweep's; last, `mp2-log-redact-check.sh OUT`

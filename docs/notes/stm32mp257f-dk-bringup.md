@@ -639,8 +639,10 @@ are in `tools/cts/log/2026-11-mp2-gltest-p9/set/`.
   Both states came from the same `zephyr.bin`, and the source under
   `src/vivante/` had changed only in licence headers since the earlier rerun.
   So 6 and 11 were not fixed, and the DK's verdict for them depends on the run.
-  The cause is open and is not fixed here. It is given as a new cause for the
-  Vivante back end, not as an expected difference.
+  These runs did not find the cause, and gave it as a new cause for the
+  Vivante back end, not as an expected difference. It is settled since: the
+  GPU came up without the flop-reset job, which the ring init now runs
+  (`docs/notes/stm32mp257f-dk-lane-z.md`, sections 6 and 6.14).
 - No hang and no refusal. The stall dump after `gl_test: FAIL rc=-1` shows the
   front end idle with nothing pending.
 - `tools/cts/mp2-gltest-expected.txt` is unchanged. Q11 is decided (option

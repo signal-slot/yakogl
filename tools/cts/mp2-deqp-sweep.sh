@@ -22,8 +22,8 @@
 # under OUT/run/shard-NNNN; a shard whose log already holds a
 # "deqp: <Status> <case>" result line for every case of the shard is skipped (a
 # log that stops part way, as a lifetime end leaves one, is run again); (4) mp2-p9-diff.py reads all
-# logs, given --cases OUT/cases.txt (only those cases can be missing) and --exclude of the exclude file in use, so the names pending Q11
-# are "excluded", not "missing" (its exit 1, new failures or missing cases, is
+# logs, given --cases OUT/cases.txt (only those cases can be missing) and --exclude of the exclude file in use, so a name that file covers
+# is "excluded", not "missing" (its exit 1, new failures or missing cases, is
 # this script's); (5) mp2-log-redact-check.sh OUT: a hit (or an unreadable
 # input) makes the sweep exit 1, the logs must be redacted before commit.
 #

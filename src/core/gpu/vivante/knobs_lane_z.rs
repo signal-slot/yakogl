@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! The lane-z literal knob: where the online compiler puts a float literal,
-//! for an A/B run of the STM32MP257F-DK's lane-z literal fault on one image
-//! (plan #426; docs/notes/stm32mp257f-dk-p9.md, "Cause of the DK-only
-//! failures").
+//! The lane-z knob: where the online compiler puts a literal, which of the
+//! lane-z lowerings it applies and, in some modes, which extra state the
+//! STM32MP257F-DK's frames write, so that one image can run each arm of a
+//! board A/B and each step can be measured again. It was built to test an f20
+//! float literal read wrong in lane z (plan #426). The board refuted that
+//! cause: the fault was per boot, and the GPU's flop-reset job at the ring
+//! init is what makes lanes z and w right
+//! (docs/notes/stm32mp257f-dk-lane-z.md, sections 2 and 6.14).
 //!
-//! The built part's profile says it
+//! The built part's profile says where a float literal goes
 //! ([`super::profile::ChipProfile::reads_lane_z_literals`], through
 //! [`super::READS_LANE_Z_LITERALS`]): true on the i.MX8MP's
 //! GC7000UL (an f20 immediate in the instruction, `build::Src::imm_f32`),
@@ -40,10 +44,10 @@
 //!   (`shaderc::online::vivante::builtins::int_literal_of`) are read from the constant file
 //!   instead of an s20 immediate. No profile does this; it exists so that a
 //!   board run can A/B the integer immediates (s20, u20 after
-//!   `legal_copy`), which no board run has checked for the lane-z fault.
-//!   The all-ones "true" of a `cmp` (`builtins::compare`, `-1:s20`) stays
-//!   an immediate: the suspected fault sets bits 8-10, which all-ones has
-//!   set already. Pinned in tests/vivante_st_int_literals.rs.
+//!   `legal_copy`). The lane-z note finds that they are not a cause (section
+//!   6.4). The all-ones "true" of a `cmp` (`builtins::compare`, `-1:s20`)
+//!   stays an immediate: the refuted f20 reading set bits 8-10, which
+//!   all-ones has set already. Pinned in tests/vivante_st_int_literals.rs.
 //! - [`LANE_Z_FS_ZW_SPLIT`] (4): mode 3, and no fragment-shader `mul` or
 //!   `mad` writes lane z or w (plan #443's lanez-zw-split). The host studies
 //!   of the DK-only dEQP-GLES2 Fails name that one predicate for the
