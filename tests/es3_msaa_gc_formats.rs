@@ -15,7 +15,9 @@
 //!
 //! What the back end keeps in each case is pinned: every one of these
 //! formats is stored as RGBA8888 (or the sRGB bytes) by the GL core, so each
-//! gets the 4x scratch and the RS 2x2 downsample as A8R8G8B8. RGB10_A2 is its
+//! renderbuffer's storage is the image of its samples, drawn in place, and
+//! the resolve blit is the RS 2x2 downsample as A8R8G8B8 (no scratch, and no
+//! resolve where a job ends). RGB10_A2 is its
 //! own 10/10/10/2 surface at one sample, which the RS has no resolve row for;
 //! with 4 samples it is RGBA8888 (`rgb10a2_keeps_its_samples_as_rgba8888`,
 //! tests/gc_ms_rgb10a2.rs). The
@@ -142,27 +144,35 @@ fn every_format_keeps_four_samples() {
 
 /// A clear then a draw of a known colour into a 4x FBO of each format, then
 /// the resolve blit into a 1x FBO of the same format: the draw reaches the
-/// back end at `samples` 4 on the surface named in [`FORMATS`], the job ends
-/// in the RS's 2x2 downsample as A8R8G8B8, and the colour reads back.
+/// back end at `samples` 4 on the surface named in [`FORMATS`], into the
+/// renderbuffer's own samples; the job ends in no resolve, the blit is the
+/// RS's one 2x2 downsample, as A8R8G8B8, and the colour reads back.
 #[test]
 fn every_format_draws_four_samples_and_resolves() {
     on_gc7000(|| {
         let a8r8g8b8 = yakogl::msaa_hw::gc::rs_config_resolve(yakogl::msaa_hw::gc::RS_FORMAT_A8R8G8B8);
         for (f, name, surf, step) in FORMATS {
             let fbo = framebuffer_of(4, f, None).unwrap_or_else(|e| panic!("{name}: {e:#x}"));
-            let m = kicked();
+            let own = samples_of(fbo.colour);
+            let (m, r) = (kicked(), resolves());
             let (c, c8) = colour_of(f);
             with_platform(|p| p.layers.extend([all(BLACK8), all(c8)]));
             clear(BLACK);
             let s = draw(c);
             assert_eq!((s.samples, s.targets.len(), s.targets[0].1), (4, 1, surf), "{name}");
-            let w = kicks_since(m);
-            assert!(downsamples(&w), "{name}: the job ends in the RS downsample");
-            let cfg = w.iter().rev().find(|(r, _)| *r == GC_RS_CONFIG).map(|w| w.1);
-            assert_eq!(cfg, Some(a8r8g8b8), "{name}");
-            assert!(yakogl::vivante::msaa_fbo::kept(s.targets[0].0).is_some(), "{name}: a slot for the 4x target");
+            assert_in_place(&s, own, name);
+            assert!(!downsamples(&kicks_since(m)), "{name}: the job does not end in a resolve");
+            assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "{name}: no scratch for the 4x target");
+            let m = kicked();
             let (e, _dst) = resolve_into(&fbo, f);
             assert_eq!(e, GL_NO_ERROR, "{name}");
+            let w = kicks_since(m);
+            let both = GC_RS_DOWNSAMPLE_X | GC_RS_DOWNSAMPLE_Y;
+            let cfg: Vec<u32> = w.iter().filter(|(r, v)| *r == GC_RS_CONFIG && v & both == both).map(|w| w.1).collect();
+            assert_eq!(cfg, [a8r8g8b8], "{name}: the blit is one downsample, as A8R8G8B8");
+            let made = resolves_since(r);
+            assert_eq!(made.len(), 1, "{name}: {made:x?}");
+            assert_eq!(made[0].0, own, "{name}: the RS reads the storage");
             for x in [0, 8, 15] {
                 let got = pixel(x);
                 assert!(within(got, expected(name, c8), step), "{name} x={x}: {got:?}");
@@ -175,20 +185,22 @@ fn every_format_draws_four_samples_and_resolves() {
 
 /// A 4x RGB10_A2 framebuffer is drawn with its samples: the GL core stores
 /// it as RGBA8888 (`framebuffer::renderbuffer_surf_format` of 4 samples, as
-/// Mesa's etnaviv), so the kick ends in the downsample and a slot keeps the
-/// samples. A single-sample one stays `GLES_SURF_RGB10_A2`.
+/// Mesa's etnaviv), so its storage is the image of its samples and the draw
+/// goes straight into it. A single-sample one stays `GLES_SURF_RGB10_A2`.
 #[test]
 fn rgb10a2_keeps_its_samples_as_rgba8888() {
     on_gc7000(|| {
-        let _fbo = framebuffer_of(4, GL_RGB10_A2, None).unwrap_or_else(|e| panic!("RGB10_A2: {e:#x}"));
-        let m = kicked();
+        let fbo = framebuffer_of(4, GL_RGB10_A2, None).unwrap_or_else(|e| panic!("RGB10_A2: {e:#x}"));
+        let own = samples_of(fbo.colour);
+        let (m, d) = (kicked(), ms_draws());
         with_platform(|p| p.layers.extend([all(BLACK8), all(RED8)]));
         clear(BLACK);
         let s = draw(RED);
         assert_eq!((s.samples, s.targets.len(), s.targets[0].1), (4, 1, GLES_SURF_RGBA8888));
-        assert!(downsamples(&kicks_since(m)), "the job ends in the RS downsample");
-        assert!(yakogl::vivante::msaa_fbo::kept(s.targets[0].0).is_some());
-        with_platform(|p| assert!(p.layers.is_empty(), "the 4x draw was made"));
+        assert_in_place(&s, own, "RGB10_A2");
+        assert_eq!(ms_draws_since(d), [own, own], "the clear and the draw at 4x, into the storage");
+        assert!(!downsamples(&kicks_since(m)), "the job does not end in a resolve");
+        assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0);
 
         let _one = framebuffer_of(0, GL_RGB10_A2, None).unwrap_or_else(|e| panic!("RGB10_A2: {e:#x}"));
         let s = draw(RED);

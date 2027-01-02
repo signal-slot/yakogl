@@ -7,7 +7,8 @@
 //! gc-msaa-texdst-tests). The GL calls are those of `tests/es3_msaa_gl_layer.rs`.
 //! Each test fills every subresource with a sentinel, resolves a patterned 4x
 //! FBO into one, and checks that only that subresource changed and that the
-//! RS resolves went to the 4x FBO's own storage, not to the texture.
+//! RS resolve read the 4x FBO's own samples and wrote a temporary, not the
+//! texture.
 //!
 //! HOST-ONLY: the GPU is the stand-in model of `tests/common/gc_msaa_model.rs`
 //! (its module doc), not a GC7000UL; nothing here was run on a board.
@@ -110,7 +111,8 @@ fn assert_pattern(fb: GLuint, what: &str) {
 /// Resolve the patterned 4x FBO into `dst` (a `SIZE` x `SIZE` attachment) and
 /// check what reached the back end: one RS 2x2 resolve, of the whole 4x
 /// target, whose destination is neither the texture's storage nor offset by
-/// the subresource (the GL core copies out of the renderbuffer's storage).
+/// the subresource (the blit's resolve writes a temporary, and the GL core
+/// copies out of that).
 fn resolve_into(dst: GLuint) {
     let mark = kicked();
     let a = patterned();
@@ -125,11 +127,11 @@ fn resolve_into(dst: GLuint) {
     unsafe { glBlitFramebuffer(0, 0, n, n, 0, 0, n, n, GL_COLOR_BUFFER_BIT, GL_NEAREST) };
     assert_eq!(err(), GL_NO_ERROR);
     let rs = resolve_words(mark);
-    assert_eq!(rs.len(), 1, "one resolve for the draw, none for the blit: {rs:x?}");
+    assert_eq!(rs.len(), 1, "one resolve, the blit's, and none where the draw's stream ended: {rs:x?}");
     let (src, d, sstride, dstride, win) = rs[0];
     assert_eq!(win, (2 * SIZE) << 16 | (2 * SIZE), "whole 4x target");
-    assert_eq!(dstride, SIZE * 4, "destination stride is one renderbuffer row");
-    assert_eq!((sstride & 0x00ff_ffff) >> 2, 256, "source stride of the supertiled scratch");
+    assert_eq!(dstride, SIZE * 4, "destination stride is one row of the window");
+    assert_eq!((sstride & 0x00ff_ffff) >> 2, 256, "source stride of the supertiled samples");
     assert_eq!((src % 64, d % 64), (0, 0));
     let drawn = ms_draws_since(0);
     assert!(!drawn.is_empty());

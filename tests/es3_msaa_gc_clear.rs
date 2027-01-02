@@ -6,13 +6,15 @@
 //!
 //! The stand-in OSAL and its GPU model are those of
 //! `tests/common/gc_msaa_model.rs` (read its module doc): the real
-//! `yakogl_backend_vivante` runs on host memory, a draw into a 4x supertiled
-//! scratch takes the next queued [`Layer`] (the samples the PE would write),
-//! an RS 2x2 downsample averages them into the renderbuffer's storage, and
-//! the GL core's resolve blit reads that back. A clear is a draw into the
-//! scratch too, so each test queues one layer per 4x draw it expects and
-//! the file pins the layers the back end really asks for (a whole clear is
-//! one draw and needs no reload; a partial one reloads first).
+//! `yakogl_backend_vivante` runs on host memory, a draw into a 4x
+//! renderbuffer's own storage (the supertiled image of its samples) takes
+//! the next queued [`Layer`] (the samples the PE would write), and the GL
+//! core's resolve blit has the RS average them 2x2 into a temporary it
+//! copies from. A clear is a draw into the samples too, so each test queues
+//! one layer per 4x draw it expects and the file pins the layers the back
+//! end really asks for (a whole clear is one draw, and so is a partial one:
+//! the samples it leaves alone are still in the storage). No job ends in a
+//! resolve.
 //!
 //! Every test needs `msaa-fbo`; the crate `cfg` names it, so a build without
 //! it compiles an empty file and no row counts it as running these tests.
@@ -68,21 +70,28 @@ fn resolve_and_read(fbo: &Fbo) -> Fbo {
     dst
 }
 
-/// glClear of a 4x RGBA8 FBO: one 4x draw (no reload: the clear covers the
-/// whole target), the job ends in the RS downsample, and the resolve blit
-/// reads the clear colour in every pixel.
+/// glClear of a 4x RGBA8 FBO: one 4x draw into the renderbuffer's own
+/// samples, no resolve where the job ends; the resolve blit is the one RS
+/// downsample, and reads the clear colour in every pixel.
 #[cfg(feature = "msaa-fbo")]
 #[test]
 fn a_whole_clear_resolves_to_the_clear_colour() {
     on_gc7000(|| {
         let fbo = framebuffer(4, None).expect("4 samples are legal storage");
-        let (m, d) = (kicked(), ms_draws());
+        let own = samples_of(fbo.colour);
+        let (m, d, r) = (kicked(), ms_draws(), resolves());
         expect_layers([all([0, 255, 0, 255])]);
         clear([0.0, 1.0, 0.0, 1.0]);
-        assert_eq!(ms_draws_since(d).len(), 1, "the clear is the job's one 4x draw, no reload");
-        assert!(downsamples(&kicks_since(m)), "the job ends in the RS downsample");
+        assert_eq!(ms_draws_since(d), [own], "the clear is the job's one 4x draw, into the storage");
+        assert!(!downsamples(&kicks_since(m)), "the job does not end in a resolve");
+        assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "no scratch");
         assert_eq!(err(), GL_NO_ERROR);
+        let m = kicked();
         let _dst = resolve_and_read(&fbo);
+        assert!(downsamples(&kicks_since(m)), "the blit is the RS downsample");
+        let made = resolves_since(r);
+        assert_eq!(made.len(), 1, "one resolve, the blit's: {made:x?}");
+        assert_eq!(made[0].0, own, "of the storage");
         for x in [0, 7, 15] {
             assert_eq!(pixel(x), [0, 255, 0, 255], "pixel {x}");
         }
@@ -106,8 +115,9 @@ fn a_half_value_clear_resolves_to_itself() {
 }
 
 /// A scissored clear after a whole clear: the second job draws on in the
-/// kept samples (no reload), the clear writes only the scissor's samples, so
-/// pixels 0..8 take the clear colour and the rest keep the first clear.
+/// samples the storage holds (no reload), the clear writes only the
+/// scissor's samples, so pixels 0..8 take the clear colour and the rest keep
+/// the first clear.
 #[cfg(feature = "msaa-fbo")]
 #[test]
 fn a_scissored_clear_touches_only_its_rectangle() {
@@ -121,24 +131,25 @@ fn a_scissored_clear_touches_only_its_rectangle() {
 /// The body of the scissored clear.
 #[cfg(feature = "msaa-fbo")]
 fn clear_scissored_left_half(fbo: &Fbo, d: usize) {
-    /* the right half is first painted blue and resolved, so that "untouched"
-     * has a colour to keep */
+    let own = samples_of(fbo.colour);
+    /* the whole target is first painted blue, so that "untouched" has a
+     * colour to keep */
     // SAFETY: plain GL calls.
     unsafe { glDisable(GL_SCISSOR_TEST) };
     expect_layers([all(BLUE8)]);
     clear(BLUE);
-    assert_eq!(ms_draws_since(d).len(), 1);
+    assert_eq!(ms_draws_since(d), [own]);
     unsafe {
         glEnable(GL_SCISSOR_TEST);
         glScissor(0, 0, 8, SIZE as GLsizei);
     }
     let d = ms_draws();
-    /* the second job starts from the kept samples: no reload, one clear
-     * draw painting only the scissor's samples (sample columns 0..16) */
+    /* the second job starts from the samples in the storage: no reload,
+     * one clear draw painting only the scissor's samples (sample columns
+     * 0..16) */
     expect_layers([Layer::Paint(Box::new(|sx, _| (sx < 16).then_some(RED8)))]);
     clear(RED);
-    let n = ms_draws_since(d).len();
-    assert_eq!(n, 1, "a scissored clear into kept samples is one draw");
+    assert_eq!(ms_draws_since(d), [own], "a scissored clear into the kept samples is one draw");
     /* the scissor also limits a blit's destination: off for the resolve */
     // SAFETY: a plain GL call.
     unsafe { glDisable(GL_SCISSOR_TEST) };
@@ -149,8 +160,8 @@ fn clear_scissored_left_half(fbo: &Fbo, d: usize) {
     assert_eq!(pixel(13), BLUE8, "outside the scissor: kept");
 }
 
-/// glClearBufferfv on attachment 0 is the same clear: one 4x draw, the
-/// resolve shows the colour.
+/// glClearBufferfv on attachment 0 is the same clear: one 4x draw into the
+/// storage, the resolve blit shows the colour.
 #[cfg(feature = "msaa-fbo")]
 #[test]
 fn clear_bufferfv_on_attachment_0_resolves_to_its_colour() {
@@ -162,7 +173,7 @@ fn clear_bufferfv_on_attachment_0_resolves_to_its_colour() {
         // SAFETY: four floats.
         unsafe { glClearBufferfv(GL_COLOR, 0, c.as_ptr()) };
         assert_eq!(err(), GL_NO_ERROR);
-        assert_eq!(ms_draws_since(d).len(), 1, "one 4x draw, no reload");
+        assert_eq!(ms_draws_since(d), [samples_of(fbo.colour)], "one 4x draw, into the storage");
         let _dst = resolve_and_read(&fbo);
         for x in [0, 8, 15] {
             assert_eq!(pixel(x), BLUE8, "pixel {x}");
@@ -183,8 +194,9 @@ fn a_clear_then_a_half_draw_resolves_both_halves() {
         clear(BLACK);
         /* NDC x of pixel edge 8 is 0 */
         let s = draw_left_of(0.0, 0.5, RED);
-        assert_eq!(s.samples, 4);
-        assert_eq!(ms_draws_since(d).len(), 2, "the clear and the draw");
+        let own = samples_of(fbo.colour);
+        assert_in_place(&s, own, "the draw after the clear");
+        assert_eq!(ms_draws_since(d), [own, own], "the clear and the draw");
         let _dst = resolve_and_read(&fbo);
         assert_eq!(pixel(0), RED8);
         assert_eq!(pixel(7), RED8);
@@ -194,9 +206,11 @@ fn a_clear_then_a_half_draw_resolves_both_halves() {
 }
 
 /// A clear of a 4x FBO of 119x131 (not a multiple of 16x4: gc-msaa-pad):
-/// the clear is one 4x draw, the RS resolves the padded window into a
-/// temporary, and the resolve blit reads the clear colour in every pixel of
-/// the rectangle. The scratch's padding holds garbage that reaches nothing.
+/// the clear is one 4x draw into the renderbuffer's own samples, nothing is
+/// resolved where the job ends, and the resolve blit has the RS average the
+/// padded window into a temporary and reads the clear colour in every pixel
+/// of the rectangle. The storage's padding holds garbage that reaches
+/// nothing.
 #[cfg(feature = "msaa-fbo")]
 #[test]
 fn a_clear_of_a_119x131_4x_fbo_resolves_to_the_clear_colour() {
@@ -207,7 +221,8 @@ fn a_clear_of_a_119x131_4x_fbo_resolves_to_the_clear_colour() {
             p.pad_garbage = Some(GARBAGE8);
         });
         let fbo = framebuffer_sized(4, w, h);
-        let (m, d) = (kicked(), ms_draws());
+        let (own, l) = samples_of_sized(fbo.colour, (w, h));
+        let (m, d, r) = (kicked(), ms_draws(), resolves());
         expect_layers([all([10, 200, 30, 255])]);
         // SAFETY: plain GL calls.
         unsafe {
@@ -216,8 +231,8 @@ fn a_clear_of_a_119x131_4x_fbo_resolves_to_the_clear_colour() {
             glClear(GL_COLOR_BUFFER_BIT);
         }
         assert_eq!(err(), GL_NO_ERROR);
-        assert_eq!(ms_draws_since(d).len(), 1, "the clear is the job's one 4x draw");
-        assert!(downsamples(&kicks_since(m)), "the job ends in the RS downsample");
+        assert_eq!(ms_draws_since(d), [own], "the clear is the job's one 4x draw");
+        assert!(!downsamples(&kicks_since(m)), "the job does not end in a resolve");
         let dst = framebuffer_sized(0, w, h);
         let mut px = vec![0u8; (w * h * 4) as usize];
         // SAFETY: plain GL calls on names this test made; room for w x h RGBA8.
@@ -242,6 +257,12 @@ fn a_clear_of_a_119x131_4x_fbo_resolves_to_the_clear_colour() {
             glReadPixels(0, 0, w as GLsizei, h as GLsizei, GL_RGBA, GL_UNSIGNED_BYTE, px.as_mut_ptr() as *mut c_void);
         }
         assert_eq!(err(), GL_NO_ERROR);
+        let made = resolves_since(r);
+        assert_eq!(made.len(), 1, "one resolve, the blit's: {made:x?}");
+        let (src, tmp) = made[0];
+        assert_eq!(src, own, "the RS reads the storage");
+        assert!(!(own..own + u64::from(l.bytes)).contains(&tmp), "and writes a temporary, not the samples");
+        assert!(tmp != rb_gpu(dst.colour) && !allocation_live(tmp), "nor the destination; and it is freed");
         for y in 0..h {
             for x in 0..w {
                 let i = ((y * w + x) * 4) as usize;

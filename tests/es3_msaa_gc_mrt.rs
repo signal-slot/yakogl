@@ -9,16 +9,16 @@
 //! draws `backend::HOST_DRAW_TARGETS` (4, `GLES_MAX_TARGETS`) colour targets
 //! here, as tests/es3_mrt4_gc.rs.
 //!
-//! **What the back end does today.** `vivante::msaa_fbo::unsupported`
-//! answers a draw with more than one colour target "more than one colour
-//! target": the 8-RT bank is drawn in place, never through a supertiled
-//! scratch, so the draw is single-sampled, there is no slot, no RS
-//! downsample and nothing for the model to rasterise. The tests that pin this
-//! pass; the tests of the expected result (a slot per target keyed on
-//! `GlesDraw::target_ids[k]`, each cleared, drawn and resolved on its own)
-//! are `#[ignore]`d with `src/vivante/msaa_fbo.rs` as the owner. They are
-//! written against that interface: the layers of the model are queued per
-//! draw into a scratch, in target order.
+//! **What happens.** Every 4x colour renderbuffer holds its samples in its
+//! own storage (`vivante::ms_colour`; gl/framebuffer.rs
+//! `rb_ms_colour_samples`), and a draw with several of them is drawn 4x in
+//! place (`backend::ms_in_place`): target 0 through the pixel engine's own
+//! registers, targets 1 and up through the 8-target bank, each at its own
+//! address with the super-tiled bits (tests/gc_ms_inplace_mrt.rs has the
+//! words). There is no scratch and no slot of the sample store, nothing is
+//! resolved where the job ends, and each attachment is averaged on its own by
+//! the blit that reads it. The layers of the model are queued per target a
+//! draw writes, in target order.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,msaa-fbo --test es3_msaa_gc_mrt
@@ -174,44 +174,70 @@ fn resolve_target(read: GLuint, k: usize) -> [u8; 4] {
     pixel(8)
 }
 
-/// Pin, today: a draw into a 4x FBO with several colour targets reaches the
-/// back end with `samples` 4 and every target, but the back end keeps no
-/// samples for it (`msaa_fbo::unsupported`: more than one colour target):
-/// no slot, no draw into a supertiled scratch, no RS downsample.
+/// A draw into a 4x FBO with several colour targets reaches the back end
+/// with `samples` 4 and every target, each a renderbuffer of its own identity
+/// and storage, and is drawn 4x into all of them at once: every target the
+/// registers name is super-tiled, at its renderbuffer's own address and the
+/// pitch of its samples. No slot of the sample store is made and no RS
+/// downsample runs with the draws. Deleting a renderbuffer tells the back
+/// end and frees that renderbuffer's samples alone.
 #[test]
-fn several_4x_targets_are_drawn_single_sampled_today() {
+fn several_4x_targets_are_drawn_in_their_own_samples() {
     on_gc7000(|| {
         let max = max_targets();
         for n in [2, max] {
             let (fb, rbs) = mrt_fbo(n);
-            let (m, d, slots) = (kicked(), ms_draws(), yakogl::vivante::msaa_fbo::slots());
+            let own: Vec<u64> = rbs.iter().map(|rb| samples_of(*rb)).collect();
+            let l = samples_of_sized(rbs[0], (SIZE, SIZE)).1;
+            let (m, d) = (kicked(), ms_draws());
+            let t = with_platform(|p| p.target_draws.len());
+            expect_job(n);
             clear_all(n);
             let s = draw_mrt(n);
             assert_eq!((s.samples, s.targets.len()), (4, n), "{n} targets");
+            assert_in_place(&s, own[0], "target 0");
+            assert_eq!(s.targets.iter().map(|t| t.0).collect::<Vec<_>>(), own, "{n}: each target its own storage");
             let mut ids: Vec<u32> = s.ident_all.clone();
             assert!(ids.iter().all(|&i| i != 0), "every renderbuffer has an identity: {ids:?}");
             ids.sort_unstable();
             ids.dedup();
             assert_eq!(ids.len(), n, "distinct identities");
-            let mut addrs: Vec<u64> = s.targets.iter().map(|t| t.0).collect();
+            let mut addrs = own.clone();
             addrs.sort_unstable();
             addrs.dedup();
             assert_eq!(addrs.len(), n, "distinct storage");
             for id in &ids {
                 assert!(yakogl::vivante::msaa_fbo::kept_id(*id).is_none(), "no slot for target id {id}");
             }
-            assert_eq!(yakogl::vivante::msaa_fbo::slots(), slots, "no slot made");
-            assert_eq!(ms_draws(), d, "nothing drawn into a scratch");
-            assert!(!downsamples(&kicks_since(m)), "no RS downsample");
-            /* deleting a renderbuffer tells the back end and frees nothing */
-            let gone = GONE.lock().unwrap().len();
+            assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "no slot made");
+            /* the n clears and the draw, each with all n targets in the registers */
+            assert_eq!(ms_draws_since(d), vec![own[0]; n + 1], "{n}: every draw is a 4x draw");
+            let drawn = with_platform(|p| p.target_draws[t..].to_vec());
+            for (i, targets) in drawn.iter().enumerate() {
+                let named: Vec<u64> = targets.iter().map(|t| t.addr).collect();
+                assert_eq!(named, own, "{n}, draw {i}: the storages, in target order");
+                for (k, t) in targets.iter().enumerate() {
+                    assert_eq!(
+                        (t.layout, t.stride),
+                        (yakogl::vivante::layout::Layout::SuperTiled, l.pitch),
+                        "{n}, draw {i}, target {k}: super-tiled, a row of samples"
+                    );
+                }
+            }
+            assert!(!downsamples(&kicks_since(m)), "no RS downsample with the draws");
+            /* deleting a renderbuffer tells the back end and frees its samples alone */
+            let (gone, live) = (GONE.lock().unwrap().len(), live_allocations_of(l.bytes as usize));
             // SAFETY: names this test made.
             unsafe {
                 glBindFramebuffer(GL_FRAMEBUFFER, fb);
                 glDeleteRenderbuffers(1, &rbs[0]);
             }
             assert_eq!(GONE.lock().unwrap().len(), gone + 1);
-            assert_eq!(yakogl::vivante::msaa_fbo::slots(), slots);
+            assert_eq!(live_allocations_of(l.bytes as usize), live - 1, "{n}: one storage freed");
+            assert!(!allocation_live(own[0]) && own[1..].iter().all(|a| allocation_live(*a)));
+            /* the rest are freed with their renderbuffers, so the next round counts its own */
+            // SAFETY: names this test made.
+            unsafe { glDeleteRenderbuffers(n as GLsizei - 1, rbs[1..].as_ptr()) };
         }
     });
 }
@@ -222,46 +248,51 @@ fn expect_job(n: usize) {
     expect_layers((0..n).map(|k| all(bytes8(clear_of(k)))).chain((0..n).map(|k| all(bytes8(draw_of(k))))));
 }
 
-/// The expected result with `n` 4x colour targets: each target has its own
-/// slot (keyed on `target_ids[k]`), every output reaches its own target, each
-/// attachment resolves into a 1x FBO in its own colour, and deleting one
-/// renderbuffer frees only its slot.
+/// With `n` 4x colour targets each target has its own allocation of samples,
+/// every output reaches its own target, each attachment resolves into a 1x
+/// FBO in its own colour (one resolve a blit, out of that attachment's
+/// storage), and deleting one renderbuffer frees only its samples: the others
+/// still resolve their colour.
 fn expect_several(n: usize) {
+    let bytes = yakogl::vivante::ms_colour::layout_of(SIZE, SIZE, GLES_SURF_RGBA8888).unwrap().bytes as usize;
+    let live = live_allocations_of(bytes);
     let (fb, rbs) = mrt_fbo(n);
-    let slots = yakogl::vivante::msaa_fbo::slots();
+    assert_eq!(live_allocations_of(bytes), live + n, "an allocation of samples per target");
+    let own: Vec<u64> = rbs.iter().map(|rb| samples_of(*rb)).collect();
     expect_job(n);
     clear_all(n);
     let s = draw_mrt(n);
     assert_eq!((s.samples, s.targets.len()), (4, n));
-    let mut scratches: Vec<u64> = Vec::new();
-    for (k, id) in s.ident_all.iter().enumerate() {
-        let (scratch, _, loadable) =
-            yakogl::vivante::msaa_fbo::kept_id(*id).unwrap_or_else(|| panic!("a slot for target {k}"));
-        assert!(loadable, "target {k}");
-        scratches.push(scratch);
-    }
-    scratches.sort_unstable();
-    scratches.dedup();
-    assert_eq!(scratches.len(), n, "distinct scratches");
-    assert_eq!(yakogl::vivante::msaa_fbo::slots(), slots + n);
-    for k in 0..n {
+    assert_eq!(s.targets.iter().map(|t| t.0).collect::<Vec<_>>(), own, "each target its own storage");
+    let mut distinct = own.clone();
+    distinct.sort_unstable();
+    distinct.dedup();
+    assert_eq!(distinct.len(), n, "distinct storages");
+    assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "no scratch");
+    assert_eq!(resolves(), 0, "nothing is resolved with the draws");
+    for (k, at) in own.iter().enumerate() {
+        let r = resolves();
         assert_eq!(resolve_target(fb, k), bytes8(draw_of(k)), "attachment {k}");
+        let made: Vec<u64> = resolves_since(r).iter().map(|m| m.0).collect();
+        assert_eq!(made, [*at], "attachment {k}: one resolve, of its own samples");
     }
     // SAFETY: names this test made.
     unsafe {
         glBindFramebuffer(GL_FRAMEBUFFER, fb);
         glDeleteRenderbuffers(1, &rbs[1]);
     }
-    assert!(yakogl::vivante::msaa_fbo::kept_id(s.ident_all[1]).is_none(), "its slot is freed");
-    for (k, id) in s.ident_all.iter().enumerate().filter(|(k, _)| *k != 1) {
-        assert!(yakogl::vivante::msaa_fbo::kept_id(*id).is_some(), "target {k}'s slot stays");
+    assert!(!allocation_live(own[1]), "its samples are freed");
+    for (k, at) in own.iter().enumerate().filter(|(k, _)| *k != 1) {
+        assert!(allocation_live(*at), "target {k}'s samples stay");
     }
-    assert_eq!(yakogl::vivante::msaa_fbo::slots(), slots + n - 1);
+    assert_eq!(live_allocations_of(bytes), live + n - 1);
+    for k in (0..n).filter(|k| *k != 1) {
+        assert_eq!(resolve_target(fb, k), bytes8(draw_of(k)), "attachment {k} after the delete");
+    }
 }
 
 #[test]
-#[ignore = "src/vivante/msaa_fbo.rs `unsupported`: a draw with more than one colour target is drawn single-sampled (the 8-RT bank is drawn in place, never through a scratch): no slot per target, no 4x draw, no resolve of a kept scratch"]
-fn two_4x_targets_have_their_own_slots_and_resolve_their_own_colour() {
+fn two_4x_targets_have_their_own_samples_and_resolve_their_own_colour() {
     on_gc7000(|| {
         max_targets();
         expect_several(2);
@@ -269,8 +300,7 @@ fn two_4x_targets_have_their_own_slots_and_resolve_their_own_colour() {
 }
 
 #[test]
-#[ignore = "src/vivante/msaa_fbo.rs `unsupported`: a draw with more than one colour target is drawn single-sampled (the 8-RT bank is drawn in place, never through a scratch): no slot per target, no 4x draw, no resolve of a kept scratch"]
-fn the_most_4x_targets_have_their_own_slots_and_resolve_their_own_colour() {
+fn the_most_4x_targets_have_their_own_samples_and_resolve_their_own_colour() {
     on_gc7000(|| {
         let n = max_targets();
         expect_several(n);

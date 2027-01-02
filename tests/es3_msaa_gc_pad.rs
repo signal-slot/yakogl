@@ -4,13 +4,15 @@
 //! of the corner sizes (1x1, 17x5) on the GC7000UL (i.MX8MP), through the GL
 //! API into the Vivante back end, on the host (item gc-pad-tests).
 //!
-//! gc-msaa-pad removed the limit that refused a 4x FBO whose width was not a
-//! multiple of 16 or whose height was not a multiple of 4: the job ends in
-//! the RS's 2x2 downsample over the padded rectangle
-//! (`msaa_hw::gc::rs_resolve_extent`) into a temporary, and
-//! `copy_resolved_rect` moves exactly `w` x `h` pixels into the storage.
-//! `tests/es3_msaa_gc.rs` pins 119x131 and 40x40 at the job end; this file
-//! goes on to the resolve blit into a single-sample FBO of the same size:
+//! A 4x renderbuffer of any size holds its samples in its own storage, whose
+//! level is padded to whole super-tiles (`vivante::ms_colour`). A width that
+//! is not a multiple of 16 or a height that is not a multiple of 4 needs no
+//! special path: the resolve blit has the RS average the padded window of the
+//! blitted rectangle (`ms_colour::window`, `msaa_hw::gc::rs_resolve_extent`)
+//! into a temporary of that window's size, and exactly the rectangle is
+//! copied out of it. `tests/es3_msaa_gc.rs` pins 119x131 and 40x40 at the
+//! draw and the resolve's words; this file checks the resolve blit into a
+//! single-sample FBO of the same size:
 //!
 //! * the pixels `glReadPixels` returns, the last column and the last row
 //!   (the pixels next to the RS window's padding) included;
@@ -24,8 +26,8 @@
 //!
 //! The stand-in OSAL and the GPU model are those of
 //! `tests/common/gc_msaa_model.rs`; the model writes
-//! garbage into the scratch's padding (`Platform::pad_garbage`), which must
-//! reach nothing. The kick is not executed on the host: how the hardware
+//! garbage into the padding of the samples (`Platform::pad_garbage`), which
+//! must reach nothing. The kick is not executed on the host: how the hardware
 //! averages and which sample pattern it uses is a board fact (note (f3)).
 //!
 //! Every test takes the lock: the online compiler's store is one static.
@@ -62,7 +64,7 @@ use gc_msaa_gl::*;
 
 /* ---- the cases -------------------------------------------------------------- */
 
-/// What the model writes into the padding of a 4x scratch.
+/// What the model writes into the padding of a 4x renderbuffer's samples.
 const GARBAGE8: [u8; 4] = [0x11, 0x22, 0x33, 0x44];
 
 /// A bound `w` x `h` framebuffer with a `samples` RGBA8 colour renderbuffer.
