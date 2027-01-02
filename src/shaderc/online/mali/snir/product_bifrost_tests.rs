@@ -681,6 +681,20 @@ fn es3_structure_and_array_parameters_are_mesa_s() {
     programs_are_mesa_s("es3_run_param");
 }
 
+/// tools/mali/testdata/v7/argtemp:
+/// An `in` argument of several slots whose value GLSL holds in a temporary
+/// (a function's result, `a = b`, a constructor) while a later argument
+/// writes the variable it was made from: an array (`arr`, `two`, `nest`,
+/// `loop`), a structure (`str`, `asg`, `ctor`, `ctorret`) and a matrix
+/// (`mat`), in ES 3.00 and ES 1.00 (`es1_*`). `late_*` pass the variable
+/// itself, which GLSL reads after every argument.
+/// The words of arch 10 are in tests/mali_snir/plain_programs.rs.
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn an_argument_is_read_before_a_later_one_writes_it() {
+    programs_are_mesa_s("argtemp");
+}
+
 /// tools/mali/testdata/v7/matarg:
 /// a matrix constructor of computed arguments, and a function that returns
 /// one

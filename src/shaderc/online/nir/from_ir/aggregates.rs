@@ -128,7 +128,7 @@ pub(super) fn slots(m: &Module<'_>, ty: u16, depth: u32) -> Option<u32> {
             }
             Some(n)
         }
-        Aggregate::Decl { .. } | Aggregate::Field { .. } => None,
+        Aggregate::Decl { .. } | Aggregate::Temporary { .. } | Aggregate::Field { .. } => None,
     }
 }
 
@@ -175,7 +175,7 @@ fn path(m: &Module<'_>, ty: u16, k: u16) -> Option<(Path, u16)> {
                 push(&mut p, Step::Field(f))?;
                 ty = t;
             }
-            Aggregate::Decl { .. } | Aggregate::Field { .. } => return None,
+            Aggregate::Decl { .. } | Aggregate::Temporary { .. } | Aggregate::Field { .. } => return None,
         }
     }
     None
@@ -1769,7 +1769,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 self.b.sh.struct_complete(id);
                 Ok(Type::structure(id))
             }
-            Aggregate::Decl { .. } | Aggregate::Field { .. } => Err(bad()),
+            Aggregate::Decl { .. } | Aggregate::Temporary { .. } | Aggregate::Field { .. } => Err(bad()),
         }
     }
 
@@ -2310,7 +2310,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 }
                 Ok(())
             }
-            Aggregate::Decl { .. } | Aggregate::Field { .. } => Err(bad()),
+            Aggregate::Decl { .. } | Aggregate::Temporary { .. } | Aggregate::Field { .. } => Err(bad()),
         }
     }
 

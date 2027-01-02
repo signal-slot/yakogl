@@ -1161,6 +1161,11 @@ pub enum Aggregate<'a> {
     /// A declaration: its first slot, and its type (the index of the entry
     /// that describes it).
     Decl { first: LocalId, ty: u16 },
+    /// The declaration from `first` is an argument's temporary
+    /// (lower/argument_temporary.rs), GLSL's own variable and none of the
+    /// source's: no candidate of tree grafting unless a constructor fills
+    /// it.
+    Temporary { first: LocalId },
     /// `len` elements of the type at entry `elem`.
     Array { len: u16, elem: u16 },
     /// A structure named `name`; its fields are the `fields` entries right
