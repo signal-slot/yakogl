@@ -4672,7 +4672,7 @@ fn renderbuffer_storage(
             Some(d24s8) => gles_texfmt_bytes(d24s8),
             None => gles_surf_bytes_per_pixel(renderbuffer_surf_format(internalformat, samples)),
         };
-        if osal::gpu_alloc_aligned(context::heap_data(), o.bytes as usize, o.align, OSAL_MEM_DATA, &mut rb.mem) != 0 {
+        if texture::alloc_image_storage(context::heap_data(), o.bytes as usize, o.align, &mut rb.mem) != 0 {
             c.set_error(GL_OUT_OF_MEMORY, FN);
             return;
         }
@@ -4708,7 +4708,7 @@ fn renderbuffer_storage(
         let bytes = context::linear_surface_bytes(width as u32, height as u32, bpp);
         let pitch = context::linear_pitch(width as u32, bpp);
 
-        if osal::gpu_alloc(context::heap_data(), bytes, OSAL_MEM_DATA, &mut rb.mem) != 0 {
+        if texture::alloc_image_storage(context::heap_data(), bytes, 0, &mut rb.mem) != 0 {
             c.set_error(GL_OUT_OF_MEMORY, FN);
             return;
         }

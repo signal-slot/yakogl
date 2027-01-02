@@ -976,6 +976,24 @@ fn deferred_storage_bytes(t: &GlTexture) -> usize {
     chain_layout_npot(t.width, t.height, 1, bpp, false, lvl_align, pot_stack, false).map_or(0, |l| l.2 as usize)
 }
 
+/// [`osal::gpu_alloc_aligned`] for an image's storage (`align` 0: the
+/// OSAL's own), that waits for freed blocks before it reports a refusal. A
+/// freed block is held until the kick that may use it completes, so the pool
+/// may have room only after this frame is submitted and done: submit, wait
+/// and ask once more. With no frame open and the last kick complete nothing
+/// is held, and the refusal stands without a wait.
+pub(super) fn alloc_image_storage(heap: u64, bytes: usize, align: u32, mem: &mut OsalGpuMem) -> i32 {
+    let rc = osal::gpu_alloc_aligned(heap, bytes, align, OSAL_MEM_DATA, mem);
+    let next = backend::kick_id();
+    if rc == 0 || !(backend::kick_pending(next) || backend::kick_pending(next.wrapping_sub(1))) {
+        return rc;
+    }
+    /* a failure of either is counted as lost work; the second answer stands */
+    backend::flush();
+    backend::finish();
+    osal::gpu_alloc_aligned(heap, bytes, align, OSAL_MEM_DATA, mem)
+}
+
 /// Texture `t`'s texels are about to be read or written: a store left
 /// unallocated (`GlTexture::storage_deferred`) is allocated now, cleared, as
 /// [`texture_alloc_laid_out`] would have at the glTexImage2D -- the same
@@ -988,7 +1006,7 @@ pub(crate) fn ensure_storage(t: &mut GlTexture) -> bool {
         return true;
     }
     let bytes = deferred_storage_bytes(t);
-    if bytes == 0 || osal::gpu_alloc(heap_data(), bytes, OSAL_MEM_DATA, &mut t.mem) != 0 {
+    if bytes == 0 || alloc_image_storage(heap_data(), bytes, 0, &mut t.mem) != 0 {
         glog!("texture {}x{} (depth, {} bytes): out of GPU memory for its deferred storage", t.width, t.height, bytes);
         t.mem = OsalGpuMem::default();
         return false;
@@ -3005,7 +3023,7 @@ fn alloc_texels(
     mem: &mut OsalGpuMem,
 ) -> bool {
     let align = storage_align(t, w, h, layers, texfmt, levels);
-    if osal::gpu_alloc_aligned(heap_data(), bytes, align, OSAL_MEM_DATA, mem) == 0 {
+    if alloc_image_storage(heap_data(), bytes, align, mem) == 0 {
         return true;
     }
     /* the C prints the byte count as unsigned (truncated) */
@@ -5497,7 +5515,7 @@ unsafe fn compressed_tex_image(
                 /* `bytes > 0` for the same reason texture_alloc_storage_ex
                  * has it: a 0x0 level is legal and has no texels, and the
                  * OSAL rejects a zero-byte allocation (EINVAL). */
-                if bytes > 0 && osal::gpu_alloc(heap_data(), bytes, OSAL_MEM_DATA, &mut t.mem) != 0 {
+                if bytes > 0 && alloc_image_storage(heap_data(), bytes, 0, &mut t.mem) != 0 {
                     c.set_error(GL_OUT_OF_MEMORY, func);
                     return false;
                 }
