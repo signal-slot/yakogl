@@ -1203,3 +1203,27 @@ YAKOGL_WRITE_NEGABS=1 cargo test --no-default-features \
 ```
 
 then run it again without the variable.
+
+## Case 285 (`vidarms`): a draw with only constant attributes and `gl_VertexID`
+
+Cases 241 and 242 hang the GC7000UL on every draw (issue #24). Their draws have
+constant attributes plus `gl_VertexID`, so no vertex stream has a stride, and a
+128-bit integer target. This case draws case 241's `highp +` program into a 4x4
+target in five arms, one part changed in each, with the likely hangs last:
+
+| order | arm | vertex input | target |
+|---|---|---|---|
+| 1 | C | a position array and the constants, no `gl_VertexID` | RGBA32I |
+| 2 | D | as A, plus an array of zeros the shader adds to the position | RGBA32I |
+| 3 | E | as A, the position from `float(gl_VertexID)`, no shift or and | RGBA32I |
+| 4 | B | as A | R32I |
+| 5 | A | the constants and `gl_VertexID` (the control, expected to hang) | RGBA32I |
+
+Each arm prints `gl_test: vidarms <arm> (...): drawing`, then `PASS` or `FAIL`
+with the GPU resets and the lost work it caused. A hang costs a fence timeout and
+a GPU reset, and the next arm still runs. Where A hung, the `meaning:` lines say:
+D passing while A and B hang, the missing per-vertex stream; E alone of the ID
+arms passing, the integer operations on the ID; B passing, the 128-bit target.
+The case passes only when all five arms do. It is not in the default list; run it
+by number (`CONFIG_GC_GL_TEST_CASE=285` on the Armadillo-X2) in a boot of its
+own.
