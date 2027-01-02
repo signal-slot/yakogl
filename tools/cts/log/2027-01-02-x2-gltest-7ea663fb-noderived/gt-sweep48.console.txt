@@ -1,0 +1,946 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-x2-gltest-7ea663fb-noderived: console of gt-sweep48, measured on the Armadillo-X2
+[  230.162594] sysrq: Trigger a crash
+[  230.169880] Kernel panic - not syncing: sysrq triggered crash
+[  230.179468] CPU: 0 UID: 0 PID: 1912 Comm: kexec_zephyr Kdump: loaded Not tainted 6.12.105-0-at #1-Alpine
+[  230.192854] Hardware name: Atmark-Techno Armadillo-X2 Board (DT)
+[  230.202781] Call trace:
+[  230.209098]  dump_backtrace.part.0+0xcc/0xe0
+[  230.217227]  show_stack+0x18/0x30
+[  230.224344]  dump_stack_lvl+0x60/0x80
+[  230.231754]  dump_stack+0x18/0x24
+[  230.238704]  panic+0x154/0x34c
+[  230.245284]  sysrq_reset_seq_param_set+0x0/0x9c
+[  230.253300]  __handle_sysrq+0xac/0x1dc
+[  230.260473]  write_sysrq_trigger+0xb0/0xe0
+[  230.267968]  proc_reg_write+0x88/0xe4
+[  230.275004]  vfs_write+0xd0/0x414
+[  230.281686]  ksys_write+0x68/0x104
+[  230.288452]  __arm64_sys_write+0x18/0x24
+[  230.295738]  invoke_syscall.constprop.0+0x40/0xe0
+[  230.303782]  el0_svc_common.constprop.0+0x38/0xe0
+[  230.311782]  do_el0_svc+0x1c/0x28
+[  230.318356]  el0_svc+0x24/0x68
+[  230.324630]  el0t_64_sync_handler+0xc8/0xdc
+[  230.332013]  el0t_64_sync+0x174/0x178
+[  230.339096] Starting crashdump kernel...
+[  230.346100] Bye!
+x2 display: adopt (LCDIF3 scanning a frame buffer), 1920x1080 32 bpp pitch 7680 at 0xb0100000
+I: GPC: gpu-share-logic on
+I: GPC: gpu-3d on
+gc_power: rev6204 gating diagnosis: gpipe-cg-off off
+I: identity 0x14010000: GC7000 rev 0x6204 product 0x70003 customer 0x11 eco 0 (built 20181228 13363800)
+I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+I: GC7000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0x80000000+128M)
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+Secondary CPU core 1 (MPID:0x1) is up
+Secondary CPU core 2 (MPID:0x2) is up
+Secondary CPU core 3 (MPID:0x3) is up
+I: the LCDIF runs 1920x1080 inside the 1920x1200 buffer: cropped
+I: adopting the LCDIF: 1920x1080, 32 bpp, pitch 7680 at 0xb0100000, scan-out kept
+I: gc_gl_test: case 7 on the GC7000UL, skipping 25,26,39
+I: carveout: 0x80000000 (128 MiB) at 0x68000000
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: MTLB at 0x80000000, carveout 0x80000000+131072K identity-mapped in 32 slave tables
+I: irq 35 connected
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+I: render service up: 30 events, pool 130688 KiB free
+gl_test: start (case=-1 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+I: osal(gc): ready
+gl_test:   slice 2: texture/lod/fetch/depth (32,32) = 0x05506464  want 0x05506464  ok  [check 1]
+gl_test:   between 0 and 1: blended     (32,32) = 0x05281b1b  want 0x05281c1c  ok  [check 2]
+gl_test: case 48 es3vol: PASS
+gl_test:   window, front CCW: front (green) (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 1]
+gl_test:   window, front CW: back (red) (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 2]
+gl_test:   fbo, front CCW: front (green x0.25) (32,32) = 0x40004000  want 0x40004000  ok  [check 3]
+gl_test:   fbo, front CW: back (red x0.25) (32,32) = 0x40000040  want 0x40000040  ok  [check 4]
+gl_test: case 49 es3facing: PASS
+gl_test: no case 50
+gl_test: heavy: instanced 1 x 4802 tris = 4802 tris: 0 ms (err 0x0)
+gl_test: heavy: instanced 16 x 4802 tris = 76832 tris: 1 ms (err 0x0)
+gl_test: heavy: instanced 64 x 4802 tris = 307328 tris: 4 ms (err 0x0)
+gl_test: heavy: instanced 256 x 4802 tris = 1229312 tris: 16 ms (err 0x0)
+gl_test: heavy: instanced 512 x 4802 tris = 2458624 tris: 32 ms (err 0x0)
+gl_test: heavy: instanced 1024 x 4802 tris = 4917248 tris: 64 ms (err 0x0)
+gl_test: heavy: instanced 2048 x 4802 tris = 9834496 tris: 127 ms (err 0x0)
+gl_test: heavy: draws 1 x 4802 tris = 4802 tris: 0 ms (err 0x0)
+gl_test: heavy: draws 16 x 4802 tris = 76832 tris: 1 ms (err 0x0)
+gl_test: heavy: draws 64 x 4802 tris = 307328 tris: 5 ms (err 0x0)
+gl_test: heavy: draws 256 x 4802 tris = 1229312 tris: 21 ms (err 0x0)
+gl_test: heavy: draws 512 x 4802 tris = 2458624 tris: 42 ms (err 0x0)
+gl_test: heavy: draws 1024 x 4802 tris = 4917248 tris: 85 ms (err 0x0)
+gl_test: heavy: draws 2048 x 4802 tris = 9834496 tris: 169 ms (err 0x0)
+gl_test: case 51 es3heavy: PASS
+gl_test: split: opaque 8 instances: whole 0xffff0000 split 0xffff0000
+gl_test: split: additive 40 instances: whole 0xffff1000 split 0xffff1000
+gl_test: case 52 es3split: PASS
+gl_test:   clear alone: near quad passes (32,32) = 0xffff0000  want 0xffff0000  ok  [check 1]
+gl_test:   clear alone: far quad fails  ( 4, 4) = 0xffff0000  want 0xffff0000  ok  [check 2]
+gl_test:   clear with a draw: near quad passes (32,32) = 0xffff0000  want 0xffff0000  ok  [check 3]
+gl_test:   clear with a draw: far quad fails ( 4, 4) = 0xffff0000  want 0xffff0000  ok  [check 4]
+gl_test: case 53 zprobe: PASS
+gl_test: chain: 512x512 drawn (err 0x0)
+gl_test: chain: 256x256 drawn (err 0x0)
+gl_test: chain: 128x128 drawn (err 0x0)
+gl_test: chain: 64x64 drawn (err 0x0)
+gl_test: chain: 32x32 drawn (err 0x0)
+gl_test: chain: 16x16 drawn (err 0x0)
+gl_test: chain: 8x8 drawn (err 0x0)
+gl_test: chain: 4x4 drawn (err 0x0)
+gl_test: chain: plain 128x128, six kicks (err 0x0)
+gl_test: chain: plain 64x64, six kicks (err 0x0)
+gl_test: chain: plain 32x32, six kicks (err 0x0)
+gl_test: chain: plain 16x16, six kicks (err 0x0)
+gl_test: chain: plain 8x8, six kicks (err 0x0)
+gl_test: chain: plain 4x4, six kicks (err 0x0)
+gl_test: chain: cube 128x128 rgba8, six faces drawn (err 0x0)
+gl_test: chain: cube 64x64 rgba8, six faces drawn (err 0x0)
+gl_test: chain: cube 32x32 rgba8, six faces drawn (err 0x0)
+gl_test: chain: cube 16x16 rgba8, six faces drawn (err 0x0)
+gl_test: chain: cube 8x8 rgba8, six faces drawn (err 0x0)
+gl_test: chain: cube 4x4 rgba8, six faces drawn (err 0x0)
+gl_test: chain: cube 128x128 f16, six faces drawn (err 0x0)
+gl_test: chain: cube 64x64 f16, six faces drawn (err 0x0)
+gl_test: chain: cube 32x32 f16, six faces drawn (err 0x0)
+gl_test: chain: cube 16x16 f16, six faces drawn (err 0x0)
+gl_test: chain: cube 8x8 f16, six faces drawn (err 0x0)
+gl_test: chain: cube 4x4 f16, six faces drawn (err 0x0)
+gl_test: case 54 es3chain: PASS
+gl_test: mrt: uniform locations 0 1
+gl_test: mrt: attachment 0 = 255,0,0,255 (want 255,0,0,255)
+gl_test: mrt: attachment 1 = 0,255,0,255 (want 0,255,0,255)
+gl_test: case 55 es3mrt: PASS
+gl_test: case 56:  2 lines in one draw ->  2 rows lit
+gl_test: case 56:  4 lines in one draw ->  4 rows lit
+gl_test: case 56:  8 lines in one draw ->  8 rows lit
+gl_test: case 56: 16 lines in one draw -> 16 rows lit
+gl_test: case 56: 20 lines in one draw -> 20 rows lit
+gl_test: case 56 manylines: PASS
+gl_test: px GGGGGGGGGGGGGGGGRRRRRRRRRRRRRRRR
+gl_test: px GGGGGGGGGGGGGGGGRRRRRRRRRRRRRRRB
+gl_test: px GGGGGGGGGGGGGGGRRRRRRRRRRRRRRRBB
+gl_test: px GGGGGGGGGGGGGGGRRRRRRRRRRRRRRBBB
+gl_test: px GGGGGGGGGGGGGGRRRRRRRRRRRRRRBBBB
+gl_test: px GGGGGGGGGGGGGGRRRRRRRRRRRRRBBBBB
+gl_test: px GGGGGGGGGGGGGRRRRRRRRRRRRRBBBBBB
+gl_test: px GGGGGGGGGGGGGRRRRRRRRRRRRBBBBBBB
+gl_test: px GGGGGGGGGGGGRRRRRRRRRRRRBBBBBBBB
+gl_test: px GGGGGGGGGGGGRRRRRRRRRRRBBBBBBBBB
+gl_test: px GGGGGGGGGGGRRRRRRRRRRRBBBBBBBBBB
+gl_test: px GGGGGGGGGGGRRRRRRRRRRBBBBBBBBBBB
+gl_test: px GGGGGGGGGGRRRRRRRRRRBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGRRRRRRRRRBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGRRRRRRRRRBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGRRRRRRRRBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGRRRRRRRRRBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGRRRRRRRRRRBBBBBBBBBBBBGG
+gl_test: px GGGGGGGRRRRRRRRRRRRBBBBBBBBBGGGG
+gl_test: px GGGGGGGRRRRRRRRRRRRRBBBBBBGGGGGG
+gl_test: px GGGGGGRRRRRRRRRRRRRRRBBBGGGGGGGG
+gl_test: px GGGGGGRRRRRRRRRRRRRRRRGGGGGGGGGG
+gl_test: px GGGGGRRRRRRRRRRRRRRRRGGGGGGGGGGG
+gl_test: px GGGGGRRRRRRRRRRRRRRRRGGGGGGGGGGG
+gl_test: px GGGGRRRRRRRRRRRRRRRRGGGGGGGGGGGG
+gl_test: px WWWWWWWRRRRRRRRRRRRRGGGGGGGGGGGG
+gl_test: px WWWWWWRRRRRRRRRRRRRGGGGGGGGGGGGG
+gl_test: px WWWWWRRRRRRRRRRRRRRGGGGGGGGGGGGG
+gl_test: px WWWWRRRRRRRRRRRRRRGGGGGGGGGGGGGG
+gl_test: px WWWRRRRRRRRRRRRRRRGGGGGGGGGGGGGG
+gl_test: px WWRRRRRRRRRRRRRRRGGGGGGGGGGGGGGG
+gl_test: px WRRRRRRRRRRRRRRRRGGGGGGGGGGGGGGG
+gl_test:   top-left ~ index 5 green     ( 5, 5) = 0xff16e92c  want 0xff12ed24  ok  [check 1]
+gl_test:   near bottom-left ~ index 0 red ( 8,56) = 0xff1e04dd  want 0xff1200ed  ok  [check 2]
+gl_test:   bottom-right ~ index 1 green (58,58) = 0xff16d316  want 0xff0ee30e  ok  [check 3]
+gl_test: case 57 es3vid_indexed: PASS
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test:   inside the box               (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 1]
+gl_test:   inside, at a corner          (17,17) = 0xff0000ff  want 0xff0000ff  ok  [check 2]
+gl_test:   left of the box              ( 8,32) = 0xffff0000  want 0xffff0000  ok  [check 3]
+gl_test:   right of the box             (56,32) = 0xffff0000  want 0xffff0000  ok  [check 4]
+gl_test:   one row above the box        (32,15) = 0xffff0000  want 0xffff0000  ok  [check 5]
+gl_test:   one row below the box        (32,48) = 0xffff0000  want 0xffff0000  ok  [check 6]
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test:   the clear is after the draw  (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 7]
+gl_test:   the draw is everywhere else  ( 8,32) = 0xff00ff00  want 0xff00ff00  ok  [check 8]
+gl_test:   an empty box clears nothing  (32,32) = 0xffff0000  want 0xffff0000  ok  [check 9]
+gl_test: case 58 clearscis: PASS
+gl_test:   a fully masked colour clear does nothing (32,32) = 0xffff0000  want 0xffff0000  ok  [check 1]
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test:   a masked depth clear does nothing (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 2]
+gl_test:   the masked bits were not cleared (32,32) = 0xffff0000  want 0xffff0000  ok  [check 3]
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test:   the allowed bits were cleared (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 4]
+gl_test: case 59 clearmask: PASS
+gl_test: wrap S = repeat:
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGRRRRRRRRGGGGGGGG
+gl_test:   S first period               ( 8,48) = 0xff0000ff  want 0xff0000ff  ok  [check 1]
+gl_test:   S second period, u 1.25      (40,48) = 0xff0000ff  want 0xff0000ff  ok  [check 2]
+gl_test:   S second period, u 1.75      (56,48) = 0xff00ff00  want 0xff00ff00  ok  [check 3]
+gl_test: wrap S = mirror:
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGRRRRRRRR
+gl_test:   S first period               ( 8,48) = 0xff0000ff  want 0xff0000ff  ok  [check 4]
+gl_test:   S second period, u 1.25      (40,48) = 0xff00ff00  want 0xff00ff00  ok  [check 5]
+gl_test:   S second period, u 1.75      (56,48) = 0xff0000ff  want 0xff0000ff  ok  [check 6]
+gl_test: wrap S = clamp:
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test:   S first period               ( 8,48) = 0xff0000ff  want 0xff0000ff  ok  [check 7]
+gl_test:   S second period, u 1.25      (40,48) = 0xff00ff00  want 0xff00ff00  ok  [check 8]
+gl_test:   S second period, u 1.75      (56,48) = 0xff00ff00  want 0xff00ff00  ok  [check 9]
+gl_test: wrap T = repeat:
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test:   T first period               ( 8,55) = 0xff0000ff  want 0xff0000ff  ok  [check 10]
+gl_test:   T second period, v 1.25      ( 8,23) = 0xff0000ff  want 0xff0000ff  ok  [check 11]
+gl_test:   T second period, v 1.75      ( 8, 7) = 0xffff0000  want 0xffff0000  ok  [check 12]
+gl_test: wrap T = mirror:
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test:   T first period               ( 8,55) = 0xff0000ff  want 0xff0000ff  ok  [check 13]
+gl_test:   T second period, v 1.25      ( 8,23) = 0xffff0000  want 0xffff0000  ok  [check 14]
+gl_test:   T second period, v 1.75      ( 8, 7) = 0xff0000ff  want 0xff0000ff  ok  [check 15]
+gl_test: wrap T = clamp:
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test:   T first period               ( 8,55) = 0xff0000ff  want 0xff0000ff  ok  [check 16]
+gl_test:   T second period, v 1.25      ( 8,23) = 0xffff0000  want 0xffff0000  ok  [check 17]
+gl_test:   T second period, v 1.75      ( 8, 7) = 0xffff0000  want 0xffff0000  ok  [check 18]
+gl_test: case 60 wrapmode: PASS
+gl_test:   complete: the texel          (16,48) = 0xff0000ff  want 0xff0000ff  ok  [check 1]
+I: a texture on unit 0 is incomplete and samples (0,0,0,1): a mipmap min filter, but fewer levels uploaded than the chain needs (target 0xde1, 2x2, levels 1 of 2, min filter 0x2703, wrap 0x2901/0x2901)
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test: px
+gl_test:   incomplete: opaque black     (16,48) = 0xff000000  want 0xff000000  ok  [check 2]
+gl_test:   incomplete: opaque black     (48,16) = 0xff000000  want 0xff000000  ok  [check 3]
+gl_test:   complete again               (16,48) = 0xff0000ff  want 0xff0000ff  ok  [check 4]
+gl_test:   nothing bound: opaque black  (16,48) = 0xff000000  want 0xff000000  ok  [check 5]
+gl_test:   nothing bound: opaque black  (48,16) = 0xff000000  want 0xff000000  ok  [check 6]
+gl_test: case 61 texincomp: PASS
+gl_test: clipz: default configuration    z=-0.5 drawn   z=+0.5 drawn   z=+2.5 CLIPPED -> GL convention (-w <= z <= w)
+gl_test: case 62 clipz: PASS
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test:   mat2                         (32,32) = 0xff804000  want 0xff804000  ok  [check 1]
+gl_test:   mat2                         ( 2, 2) = 0xff804000  want 0xff804000  ok  [check 2]
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test:   mat3                         (32,32) = 0xff804000  want 0xff804000  ok  [check 3]
+gl_test:   mat3                         ( 2, 2) = 0xff804000  want 0xff804000  ok  [check 4]
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test:   mat4                         (32,32) = 0xff804000  want 0xff804000  ok  [check 5]
+gl_test:   mat4                         ( 2, 2) = 0xff804000  want 0xff804000  ok  [check 6]
+gl_test: case 63 matattr: PASS
+gl_test:   bgra matches rgba            (16,48) = 0xff0000ff  want 0xff0000ff  ok  [check 3]
+gl_test:   bgra matches rgba            (48,48) = 0xff00ff00  want 0xff00ff00  ok  [check 4]
+gl_test:   bgra matches rgba            (16,16) = 0xffff0000  want 0xffff0000  ok  [check 5]
+gl_test:   bgra matches rgba            (48,16) = 0xffffffff  want 0xffffffff  ok  [check 6]
+gl_test: case 64 bgra: PASS
+gl_test:   displacement +1 unit at 32,32 (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 1]
+gl_test:   displacement +1 unit at 12,50 (12,50) = 0xff0000ff  want 0xff0000ff  ok  [check 2]
+gl_test:   displacement +1 unit at 50,50 (50,50) = 0xff0000ff  want 0xff0000ff  ok  [check 3]
+gl_test:   displacement +1 unit at 40,20 (40,20) = 0xff0000ff  want 0xff0000ff  ok  [check 4]
+gl_test:   displacement -1 unit at 32,32 (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 5]
+gl_test:   displacement -1 unit at 12,50 (12,50) = 0xff0000ff  want 0xff0000ff  ok  [check 6]
+gl_test:   displacement -1 unit at 50,50 (50,50) = 0xff0000ff  want 0xff0000ff  ok  [check 7]
+gl_test:   displacement -1 unit at 40,20 (40,20) = 0xff0000ff  want 0xff0000ff  ok  [check 8]
+gl_test:   -1 unit is nearer: green     (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 9]
+gl_test:   +1 unit is farther: green wins (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 10]
+gl_test: case 65 polyunit: PASS
+gl_test:   full-viewport clear: inside  (16,16) = 0xffffffff  want 0xffffffff  ok  [check 1]
+gl_test:   full-viewport clear: far corner (63,63) = 0xffffffff  want 0xffffffff  ok  [check 2]
+gl_test:   quarter viewport: inside is cleared (16,16) = 0xffff0000  want 0xffff0000  ok  [check 3]
+gl_test:   outside the viewport, right  (63,16) = 0xffff0000  want 0xffff0000  ok  [check 4]
+gl_test:   outside the viewport, below  (16,63) = 0xffff0000  want 0xffff0000  ok  [check 5]
+gl_test:   outside the viewport, corner (63,63) = 0xffff0000  want 0xffff0000  ok  [check 6]
+gl_test:   first pixel past the edge    (32, 0) = 0xffff0000  want 0xffff0000  ok  [check 7]
+gl_test:   scissored clear: inside the box (16,47) = 0xff00ff00  want 0xff00ff00  ok  [check 8]
+gl_test:   scissored clear: outside the box (63,16) = 0xffff0000  want 0xffff0000  ok  [check 9]
+gl_test: case 66 clearvp: PASS
+gl_test:   no depth buffer              (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 1]
+gl_test:   no stencil buffer            (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 2]
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test:   stencil box, centre          (32,32) = 0xffff0000  want 0xffff0000  ok  [check 3]
+gl_test:   stencil box, corner          (17,17) = 0xffff0000  want 0xffff0000  ok  [check 4]
+gl_test:   left of the box              ( 8,32) = 0xff0000ff  want 0xff0000ff  ok  [check 5]
+gl_test:   right of the box             (56,32) = 0xff0000ff  want 0xff0000ff  ok  [check 6]
+gl_test:   above the box                (32, 8) = 0xff0000ff  want 0xff0000ff  ok  [check 7]
+gl_test:   below the box                (32,56) = 0xff0000ff  want 0xff0000ff  ok  [check 8]
+gl_test:   one kick box                 (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 9]
+gl_test:   one kick outside             ( 8,32) = 0xff0000ff  want 0xff0000ff  ok  [check 10]
+gl_test:   across a kick box            (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 11]
+gl_test:   across a kick outside        ( 8,32) = 0xff0000ff  want 0xff0000ff  ok  [check 12]
+gl_test: case 67 fbods: PASS
+gl_test:   flag set: the colour is u_b  (32,32) = 0xffff0000  want 0xffff0000  ok  [check 1]
+gl_test:   flag set: and at a corner too ( 1, 1) = 0xffff0000  want 0xffff0000  ok  [check 2]
+gl_test:   flag clear: the colour is u_a (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 3]
+gl_test:   flag clear: and at a corner too ( 1, 1) = 0xff0000ff  want 0xff0000ff  ok  [check 4]
+gl_test: case 68 armselect: PASS
+gl_test:   ioswap: the centre is the colour (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 1]
+gl_test:   ioswap: inside the quad near its edge (10,10) = 0xff00ff00  want 0xff00ff00  ok  [check 2]
+gl_test:   ioswap: the corner is outside the quad ( 1, 1) = 0xff000000  want 0xff000000  ok  [check 3]
+gl_test: case 69 ioswap: PASS
+gl_test:   loopcarry: three trips       (32,32) = 0xff0000bf  want 0xff0000bf  ok  [check 1]
+gl_test:   loopcarry: two trips         (32,32) = 0xff000080  want 0xff000080  ok  [check 2]
+gl_test: case 70 loopcarry: PASS
+gl_test:   deadloop: three trips, z > 0 (32,32) = 0xff0000bf  want 0xff0000bf  ok  [check 1]
+gl_test:   deadloop: three trips, z < 0 (32,32) = 0xff0000bf  want 0xff0000bf  ok  [check 2]
+gl_test: case 71 deadloop: PASS
+gl_test:   u_in.x = 2: three passes, the compare true, the constructors right (32,32) = 0xffffffbf  want 0xffffffbf  ok  [check 1]
+gl_test:   u_in.x = 2: and at a corner too ( 1, 1) = 0xffffffbf  want 0xffffffbf  ok  [check 2]
+gl_test:   u_in.x = 1: the compare false, green off (32,32) = 0xffff00bf  want 0xffff00bf  ok  [check 3]
+gl_test:   u_in.x = 1: and at a corner too ( 1, 1) = 0xffff00bf  want 0xffff00bf  ok  [check 4]
+gl_test: case 72 intlit: PASS
+gl_test:   neither test true: green     (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 1]
+gl_test:   neither test true: green     ( 1, 1) = 0xff00ff00  want 0xff00ff00  ok  [check 2]
+gl_test:   the y test true: discarded, the clear stays (32,32) = 0xffff0000  want 0xffff0000  ok  [check 3]
+gl_test:   the y test true: discarded, the clear stays ( 1, 1) = 0xffff0000  want 0xffff0000  ok  [check 4]
+gl_test:   the w test true: discarded, the clear stays (32,32) = 0xffff0000  want 0xffff0000  ok  [check 5]
+gl_test:   the w test true: discarded, the clear stays ( 1, 1) = 0xffff0000  want 0xffff0000  ok  [check 6]
+gl_test: case 73 branchlane: PASS
+gl_test:   true side: red               (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 1]
+gl_test:   false side: green            (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 2]
+gl_test:   true side: red               (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 3]
+gl_test:   false side: green            (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 4]
+gl_test: case 74 ifoutput: PASS
+gl_test:   immneg: the centre           (32,32) = 0xffbf4080  want 0xffbf4080  ok  [check 1]
+gl_test:   immneg: one corner           ( 1, 1) = 0xffbf4080  want 0xffbf4080  ok  [check 2]
+gl_test:   immneg: the opposite corner  (62,62) = 0xffbf4080  want 0xffbf4080  ok  [check 3]
+gl_test: case 75 immneg: PASS
+gl_test:   all true: white              (32,32) = 0xffffffff  want 0xffffffff  ok  [check 1]
+gl_test:   all true: white              ( 1, 1) = 0xffffffff  want 0xffffffff  ok  [check 2]
+gl_test:   u_bv.z and u_v.w alone: any true, all false (32,32) = 0xff00ff40  want 0xff00ff40  ok  [check 3]
+gl_test:   u_bv.z and u_v.w alone: any true, all false ( 1, 1) = 0xff00ff40  want 0xff00ff40  ok  [check 4]
+gl_test:   u_b alone: red 0.5, nothing else (32,32) = 0xff000080  want 0xff000080  ok  [check 5]
+gl_test:   u_b alone: red 0.5, nothing else ( 1, 1) = 0xff000080  want 0xff000080  ok  [check 6]
+gl_test:   all but the last lane: any true, all false (32,32) = 0xff00ff40  want 0xff00ff40  ok  [check 7]
+gl_test:   all but the last lane: any true, all false ( 1, 1) = 0xff00ff40  want 0xff00ff40  ok  [check 8]
+gl_test: case 76 boolany: PASS
+gl_test:   transc: sin, cos, log2, exp2 (32,32) = 0x80407f80  want 0x80408080  ok  [check 1]
+gl_test:   vtransc: sin(vec3), inversesqrt(vec2).y (32,32) = 0x8000ff80  want 0x8000ff80  ok  [check 2]
+gl_test: case 77 transc: PASS
+gl_test:   matvary: both columns and the varying after (32,32) = 0xff80bf40  want 0xff80bf40  ok  [check 1]
+gl_test: case 78 matvary: PASS
+gl_test:   idiv: (3, -2) and 12         (32,32) = 0xffbf80bf  want 0xffbf80bf  ok  [check 1]
+gl_test: case 79 idiv: PASS
+gl_test:   matdyn, u_c true: green 0.75 (32,32) = 0xffbfbfdf  want 0xffbfbfdf  ok  [check 1]
+gl_test:   matdyn, u_c true: green 0.75 ( 1, 1) = 0xffbfbfdf  want 0xffbfbfdf  ok  [check 2]
+gl_test:   matdyn, u_c false: green 0.5 (32,32) = 0xffbf80df  want 0xffbf80df  ok  [check 3]
+gl_test:   matdyn, u_c false: green 0.5 ( 1, 1) = 0xffbf80df  want 0xffbf80df  ok  [check 4]
+gl_test: case 80 matdyn: PASS
+gl_test:   branchquad: bottom-left, neither test true: green (16,48) = 0xff00ff00  want 0xff00ff00  ok  [check 1]
+gl_test:   branchquad: bottom-right, the w test true: the clear (48,48) = 0xffff0000  want 0xffff0000  ok  [check 2]
+gl_test:   branchquad: top-left, the y test true: the clear (16,16) = 0xffff0000  want 0xffff0000  ok  [check 3]
+gl_test:   branchquad: top-right, both tests true: the clear (48,16) = 0xffff0000  want 0xffff0000  ok  [check 4]
+gl_test: case 81 branchquad: PASS
+gl_test:   default fb GL (0,0)          = 0xff600000  want 0xff600000  ok  [check 1]
+gl_test:   default fb GL (63,0)         = 0xff6000fc  want 0xff6000fc  ok  [check 2]
+gl_test:   default fb GL (0,63)         = 0xff60fc00  want 0xff60fc00  ok  [check 3]
+gl_test:   default fb GL (40,20)        = 0xff6050a0  want 0xff6050a0  ok  [check 4]
+gl_test:   fbo GL (0,0)                 = 0xff600000  want 0xff600000  ok  [check 5]
+gl_test:   fbo GL (63,0)                = 0xff6000fc  want 0xff6000fc  ok  [check 6]
+gl_test:   fbo GL (0,63)                = 0xff60fc00  want 0xff60fc00  ok  [check 7]
+gl_test:   fbo GL (40,20)               = 0xff6050a0  want 0xff6050a0  ok  [check 8]
+gl_test: case 82 fragcentre: PASS
+gl_test:   sprite GL (24,39) s,t        = 0xff000808  want 0xff000808  ok  [check 1]
+gl_test:   sprite GL (39,39) s,t        = 0xff0008f7  want 0xff0008f7  ok  [check 2]
+gl_test:   sprite GL (24,24) s,t        = 0xff00f708  want 0xff00f708  ok  [check 3]
+gl_test:   sprite GL (39,24) s,t        = 0xff00f7f7  want 0xff00f7f7  ok  [check 4]
+gl_test:   outside the sprite GL (23,32) = 0xff000000  want 0xff000000  ok  [check 5]
+gl_test: case 83 pointcoord: PASS
+gl_test:   fragcoord: default framebuffer, row 4 (window y 59.5): green 237, red 34 ( 8, 4) = 0xff00ed22  want 0xff00ed22  ok  [check 1]
+gl_test:   fragcoord: default framebuffer, row 59 (window y 4.5): green 18, red 34 ( 8,59) = 0xff001222  want 0xff001222  ok  [check 2]
+gl_test:   fragcoord: fbo, row 4 (window y 59.5): green 237, red 34 ( 8, 4) = 0xff00ed22  want 0xff00ed22  ok  [check 3]
+gl_test:   fragcoord: fbo, row 59 (window y 4.5): green 18, red 34 ( 8,59) = 0xff001222  want 0xff001222  ok  [check 4]
+gl_test: case 84 fragcoord: PASS
+gl_test:   order 0..5: face 0 1x1       = 0xfff04010  want 0xfff04010  ok  [check 1]
+gl_test:   order 0..5: face 1 1x1       = 0xffd04030  want 0xffd04030  ok  [check 2]
+gl_test:   order 0..5: face 2 1x1       = 0xffb04050  want 0xffb04050  ok  [check 3]
+gl_test:   order 0..5: face 3 1x1       = 0xff904070  want 0xff904070  ok  [check 4]
+gl_test:   order 0..5: face 4 1x1       = 0xff704090  want 0xff704090  ok  [check 5]
+gl_test:   order 0..5: face 5 1x1       = 0xff5040b0  want 0xff5040b0  ok  [check 6]
+gl_test:   order 5..0: face 0 1x1       = 0xff6010c8  want 0xff6010c8  ok  [check 7]
+gl_test:   order 5..0: face 1 1x1       = 0xff6030c8  want 0xff6030c8  ok  [check 8]
+gl_test:   order 5..0: face 2 1x1       = 0xff6050c8  want 0xff6050c8  ok  [check 9]
+gl_test:   order 5..0: face 3 1x1       = 0xff6070c8  want 0xff6070c8  ok  [check 10]
+gl_test:   order 5..0: face 4 1x1       = 0xff6090c8  want 0xff6090c8  ok  [check 11]
+gl_test:   order 5..0: face 5 1x1       = 0xff60b0c8  want 0xff60b0c8  ok  [check 12]
+gl_test: case 85 cubetail: PASS
+gl_test:   anyall: all(uv == 0) true, any(n > 0.5) true: yellow (32,32) = 0xff00ffff  want 0xff00ffff  ok  [check 1]
+gl_test:   anyall: all(uv == 0) false, any(n > 0.5) false: black (32,32) = 0xff000000  want 0xff000000  ok  [check 2]
+gl_test: case 86 anyall: PASS
+gl_test:   databreak: top band 0 counts 1 ( 4,16) = 0xffff0020  want 0xffff0020  ok  [check 1]
+gl_test:   databreak: top band 1 counts 2 (12,16) = 0xffff0040  want 0xffff0040  ok  [check 2]
+gl_test:   databreak: top band 2 counts 2 (20,16) = 0xffff0040  want 0xffff0040  ok  [check 3]
+gl_test:   databreak: top band 3 counts 3 (28,16) = 0xffff0060  want 0xffff0060  ok  [check 4]
+gl_test:   databreak: top band 4 counts 4 (36,16) = 0xffff0080  want 0xffff0080  ok  [check 5]
+gl_test:   databreak: top band 5 counts 5 (44,16) = 0xffff009f  want 0xffff009f  ok  [check 6]
+gl_test:   databreak: top band 6 counts 6 (52,16) = 0xffff00bf  want 0xffff00bf  ok  [check 7]
+gl_test:   databreak: top band 7 counts 7 (60,16) = 0xffff00df  want 0xffff00df  ok  [check 8]
+gl_test:   databreak: bottom band 0 counts 1 ( 4,48) = 0xff000020  want 0xff000020  ok  [check 9]
+gl_test:   databreak: bottom band 1 counts 2 (12,48) = 0xff000040  want 0xff000040  ok  [check 10]
+gl_test:   databreak: bottom band 2 counts 3 (20,48) = 0xff000060  want 0xff000060  ok  [check 11]
+gl_test:   databreak: bottom band 3 counts 4 (28,48) = 0xff000080  want 0xff000080  ok  [check 12]
+gl_test:   databreak: bottom band 4 counts 5 (36,48) = 0xff00009f  want 0xff00009f  ok  [check 13]
+gl_test:   databreak: bottom band 5 counts 6 (44,48) = 0xff0000bf  want 0xff0000bf  ok  [check 14]
+gl_test:   databreak: bottom band 6 counts 7 (52,48) = 0xff0000df  want 0xff0000df  ok  [check 15]
+gl_test:   databreak: bottom band 7 counts 8 (60,48) = 0xff0000ff  want 0xff0000ff  ok  [check 16]
+gl_test: case 87 databreak: PASS
+gl_test: rsflip: 1280x800 frame 2 ms without, 552 ms with 100 flipped copies: 5500 us per copy
+gl_test: rsflip: after the copies top 0xff00ff00 bottom 0xff0000ff (rows reversed: RS_CONFIG_FLIP flips)
+gl_test: case 88 rsflip: PASS
+gl_test:   flatlast: the last vertex's flat colour and uint (32,32) = 0xbfff0000  want 0xbfff0000  ok  [check 1]
+gl_test:   flatlast: the last vertex's flat colour and uint ( 4, 4) = 0xbfff0000  want 0xbfff0000  ok  [check 2]
+gl_test:   flatlast: the last vertex's flat colour and uint (59,59) = 0xbfff0000  want 0xbfff0000  ok  [check 3]
+gl_test: case 89 flatlast: PASS
+gl_test: churn: keep before: 133248 held, high-water 133248
+osal(gc): a free refused, memory kept (the first; the rest are counted): pending frees: high-water 128/128, waits 0 (opt-in 0), refused 1 (1 unsubmitted, 0 no wait, 13 KiB kept), held peak 512 KiB
+I: osal: a free of 12352 bytes was refused (-16); the memory is kept, later refusals are only counted
+gl_test:   churn: the last program's colour, centre (32,32) = 0xffbf8040  want 0xffbf8040  ok  [check 1]
+gl_test:   churn: and a corner          ( 1, 1) = 0xffbf8040  want 0xffbf8040  ok  [check 2]
+gl_test: churn: 1000 cycles, 0 refused; keep held 133248 -> 133248 (after 200: 133248), high-water 133248 -> 139392 (after 200: 139392)
+gl_test: case 90 churn: PASS
+gl_test:   hdrblend: left, one/one_minus_src_alpha x0.25 (16,16) = 0x40087060  want 0x40087060  ok  [check 1]
+gl_test:   hdrblend: right, src_alpha/one_minus_src_alpha x0.25 (48,16) = 0x30084050  want 0x30084050  ok  [check 2]
+gl_test:   hdrblend: left, one/one_minus_src_alpha x0.25 (16,48) = 0x40087060  want 0x40087060  ok  [check 3]
+gl_test:   hdrblend: right, src_alpha/one_minus_src_alpha x0.25 (48,48) = 0x30084050  want 0x30084050  ok  [check 4]
+gl_test:   hdrblend: RGBA16F memory, left, x64 floats (1.5, 1.75, 0.125, 1)
+gl_test:   hdrblend: RGBA16F memory, left, x64 = 0x40087060  want 0x40087060  ok  [check 5]
+gl_test:   hdrblend: RGBA16F memory, right, x64 floats (1.25, 1, 0.125, 0.75)
+gl_test:   hdrblend: RGBA16F memory, right, x64 = 0x30084050  want 0x30084050  ok  [check 6]
+gl_test:   hdrblend: an uploaded RGBA16F texel x0.25 (32,32) = 0x40401020  want 0x40401020  ok  [check 7]
+gl_test: case 91 hdrblend: PASS
+gl_test: no case 92
+gl_test: no case 93
+gl_test: no case 94
+gl_test: no case 95
+gl_test: all: 5 of 48 cases failed (43 passed; 0 timed out; first failure case 50 at index 2; second failure case 92; 0 skipped, first skip case -1); precompiled hits 0, compiler runs 3134
+gl_test: done
+I: gc_gl_test: the suite took 6 s
+osal(gc): pending frees: high-water 128/128, waits 0 (opt-in 0), refused 380 (380 unsubmitted, 0 no wait, 2060 KiB kept), held peak 512 KiB
+osal(gc): log: 0 causes logged once, 0 repeats not printed
+I: gc_gl_test: 43 of 48 cases passed; failures: first case 50, second case 92; 0 skipped, the first case -1
+E: gc_gl_test: FAIL at least one case failed
+E: === GC7000 stall dump: gc_gl_test failed ===
+E: fences: next 205, completed 204; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffffe AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE (0x7ffffffe; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030000 MODULE_STATUS 0x002000fc PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x80048c80 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x80048c80 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffffe
+E: ring: 0x80044000, pos 4900 dwords, idle-loop WAIT at 4896
+E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop, 0 words past its WAIT
+E:   ring[4892] 0x48000000
+E:   ring[4893] 0x00000701
+E:   ring[4894] 0x08010e01
+E:   ring[4895] 0x00000040
+E:   ring[4896] 0x38005f5e  <- FE
+E:   ring[4897] 0x00000000
+E:   ring[4898] 0x40000002
+E:   ring[4899] 0x80048c80
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 204 times
+E: counter: vertex shader instructions 0 then 0 after 5055 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5012 us: constant
+E: counter: pixels drawn 1 then 1 after 5012 us: constant
+E: === 0 events in flight ===
+I: resetting the SoC
+U-Boot SPL 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+DDRINFO: start DRAM init
+DDRINFO: DRAM rate 4000MTS
+DDRINFO:ddrphy calibration done
+DDRINFO: ddrmix config done
+Normal Boot
+Trying to boot from BOOTROM
+image offset 0x0, pagesize 0x200, ivt offset 0x0
+NOTICE:  BL31: v2.4(release):2020.04-at28
+NOTICE:  BL31: Built : 05:54:19, Oct 10 2025
+
+
+U-Boot 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+
+CPU:   i.MX8MP[8] rev1.1 1600 MHz (running at 1200 MHz)
+CPU:   Industrial temperature grade (-40C to 105C) at 51C
+Model: Atmark-Techno Armadillo X2 Series
+DRAM:    Hold key pressed for tests: t (fast) / T (slow)
+2 GiB
+WDT:   Started with servicing (10s timeout)
+MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+Loading Environment from MMC... OK
+In:    serial
+Out:   serial
+Err:   serial
+
+ BuildInfo:
+  - ATF 2020.04
+  - U-Boot 2020.04-at30
+
+reset cause: watchdog

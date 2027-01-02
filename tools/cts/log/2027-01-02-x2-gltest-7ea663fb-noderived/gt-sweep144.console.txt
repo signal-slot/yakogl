@@ -1,0 +1,845 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-x2-gltest-7ea663fb-noderived: console of gt-sweep144, measured on the Armadillo-X2
+[  352.124962] sysrq: Trigger a crash
+[  352.132252] Kernel panic - not syncing: sysrq triggered crash
+[  352.141814] CPU: 0 UID: 0 PID: 1914 Comm: kexec_zephyr Kdump: loaded Not tainted 6.12.105-0-at #1-Alpine
+[  352.155208] Hardware name: Atmark-Techno Armadillo-X2 Board (DT)
+[  352.165114] Call trace:
+[  352.171394]  dump_backtrace.part.0+0xcc/0xe0
+[  352.179484]  show_stack+0x18/0x30
+[  352.186557]  dump_stack_lvl+0x60/0x80
+[  352.193879]  dump_stack+0x18/0x24
+[  352.200738]  panic+0x154/0x34c
+[  352.207261]  sysrq_reset_seq_param_set+0x0/0x9c
+[  352.215230]  __handle_sysrq+0xac/0x1dc
+[  352.222380]  write_sysrq_trigger+0xb0/0xe0
+[  352.229863]  proc_reg_write+0x88/0xe4
+[  352.236909]  vfs_write+0xd0/0x414
+[  352.243603]  ksys_write+0x68/0x104
+[  352.250367]  __arm64_sys_write+0x18/0x24
+[  352.257618]  invoke_syscall.constprop.0+0x40/0xe0
+[  352.265633]  el0_svc_common.constprop.0+0x38/0xe0
+[  352.273610]  do_el0_svc+0x1c/0x28
+[  352.280161]  el0_svc+0x24/0x68
+[  352.286430]  el0t_64_sync_handler+0xc8/0xdc
+[  352.293805]  el0t_64_sync+0x174/0x178
+[  352.300920] Starting crashdump kernel...
+[  352.307951] Bye!
+x2 display: adopt (LCDIF3 scanning a frame buffer), 1920x1080 32 bpp pitch 7680 at 0xb0100000
+I: GPC: gpu-share-logic on
+I: GPC: gpu-3d on
+gc_power: rev6204 gating diagnosis: gpipe-cg-off off
+I: identity 0x14010000: GC7000 rev 0x6204 product 0x70003 customer 0x11 eco 0 (built 20181228 13363800)
+I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+I: GC7000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0x80000000+128M)
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+Secondary CPU core 1 (MPID:0x1) is up
+Secondary CPU core 2 (MPID:0x2) is up
+Secondary CPU core 3 (MPID:0x3) is up
+I: the LCDIF runs 1920x1080 inside the 1920x1200 buffer: cropped
+I: adopting the LCDIF: 1920x1080, 32 bpp, pitch 7680 at 0xb0100000, scan-out kept
+I: gc_gl_test: case 7 on the GC7000UL, skipping 25,26,39
+I: carveout: 0x80000000 (128 MiB) at 0x68000000
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: MTLB at 0x80000000, carveout 0x80000000+131072K identity-mapped in 32 slave tables
+I: irq 35 connected
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+I: render service up: 30 events, pool 130688 KiB free
+gl_test: start (case=-1 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+I: osal(gc): ready
+gl_test: no case 144
+gl_test: case 145 samplecov: SKIP (no 4x EGL config offered)
+gl_test: no case 146
+gl_test: no case 147
+gl_test:   texbranch: then arm, gate on, 3 passes ( 8, 8) = 0xff2099cc  want 0xff2099cc  ok  [check 1]
+gl_test:   texbranch: then arm, gate on, 3 passes (40,20) = 0xff2099cc  want 0xff2099cc  ok  [check 2]
+gl_test:   texbranch: then arm, gate on, 3 passes (55,57) = 0xff2099cc  want 0xff2099cc  ok  [check 3]
+gl_test:   texbranch: else arm, gate off, no pass ( 8, 8) = 0xff000033  want 0xff000033  ok  [check 4]
+gl_test:   texbranch: else arm, gate off, no pass (40,20) = 0xff000033  want 0xff000033  ok  [check 5]
+gl_test:   texbranch: else arm, gate off, no pass (55,57) = 0xff000033  want 0xff000033  ok  [check 6]
+gl_test:   texbranch: else arm, gate on, 24 passes ( 8, 8) = 0xffff9933  want 0xffff9933  ok  [check 7]
+gl_test:   texbranch: else arm, gate on, 24 passes (40,20) = 0xffff9933  want 0xffff9933  ok  [check 8]
+gl_test:   texbranch: else arm, gate on, 24 passes (55,57) = 0xffff9933  want 0xffff9933  ok  [check 9]
+gl_test: case 148 texbranch: PASS
+gl_test: vsunits: GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS = 16; drawing with 16, 0 fragment samplers beside
+gl_test:   vsunits: unit 0              ( 8,55) = 0xff40ff08  want 0xff40ff08  ok  [check 1]
+gl_test:   vsunits: unit 1              (24,55) = 0xffc0ef18  want 0xffc0ef18  ok  [check 2]
+gl_test:   vsunits: unit 2              (40,55) = 0xff40df28  want 0xff40df28  ok  [check 3]
+gl_test:   vsunits: unit 3              (56,55) = 0xffc0cf38  want 0xffc0cf38  ok  [check 4]
+gl_test:   vsunits: unit 4              ( 8,39) = 0xff40bf48  want 0xff40bf48  ok  [check 5]
+gl_test:   vsunits: unit 5              (24,39) = 0xffc0af58  want 0xffc0af58  ok  [check 6]
+gl_test:   vsunits: unit 6              (40,39) = 0xff409f68  want 0xff409f68  ok  [check 7]
+gl_test:   vsunits: unit 7              (56,39) = 0xffc08f78  want 0xffc08f78  ok  [check 8]
+gl_test:   vsunits: unit 8              ( 8,23) = 0xff407f88  want 0xff407f88  ok  [check 9]
+gl_test:   vsunits: unit 9              (24,23) = 0xffc06f98  want 0xffc06f98  ok  [check 10]
+gl_test:   vsunits: unit 10             (40,23) = 0xff405fa8  want 0xff405fa8  ok  [check 11]
+gl_test:   vsunits: unit 11             (56,23) = 0xffc04fb8  want 0xffc04fb8  ok  [check 12]
+gl_test:   vsunits: unit 12             ( 8, 7) = 0xff403fc8  want 0xff403fc8  ok  [check 13]
+gl_test:   vsunits: unit 13             (24, 7) = 0xffc02fd8  want 0xffc02fd8  ok  [check 14]
+gl_test:   vsunits: unit 14             (40, 7) = 0xff401fe8  want 0xff401fe8  ok  [check 15]
+gl_test:   vsunits: unit 15             (56, 7) = 0xffc00ff8  want 0xffc00ff8  ok  [check 16]
+gl_test: case 149 vsunits: PASS
+gl_test: shprobe: arm A: vertex u_p[64] = sh0..sh255
+gl_test: shprobe: arm A cell 0: u_p[0] (sh0..3) -> 0xff40ff00 = u_p 0
+gl_test:   shprobe A: u_p[0]            ( 8,55) = 0xff40ff00  want 0xff40ff00  ok  [check 1]
+gl_test: shprobe: arm A cell 1: u_p[32] (sh128..131) -> 0xff409f60 = u_p 32
+gl_test:   shprobe A: u_p[32]           (24,55) = 0xff409f60  want 0xff409f60  ok  [check 2]
+gl_test: shprobe: arm A cell 2: u_p[60] (sh240..243) -> 0xff404bb4 = u_p 60
+gl_test:   shprobe A: u_p[60]           (40,55) = 0xff404bb4  want 0xff404bb4  ok  [check 3]
+gl_test: shprobe: arm A cell 3: u_p[63] (sh252..255) -> 0xffc042bd = u_p 63
+gl_test:   shprobe A: u_p[63]           (56,55) = 0xffc042bd  want 0xffc042bd  ok  [check 4]
+gl_test: shprobe: arm A cell 4: selector sh233 only -> 0xffff00ff (magenta)
+gl_test:   shprobe A: selector          ( 8,39) = 0xffff00ff  want 0xffff00ff  ok  [check 5]
+gl_test: shprobe: arm B: vertex u_p[70] = sh0..sh279
+gl_test: shprobe: arm B cell 5: u_p[0] (sh0..3) -> 0xff40ff00 = u_p 0
+gl_test:   shprobe B: u_p[0]            (24,39) = 0xff40ff00  want 0xff40ff00  ok  [check 6]
+gl_test: shprobe: arm B cell 6: u_p[32] (sh128..131) -> 0xff409f60 = u_p 32
+gl_test:   shprobe B: u_p[32]           (40,39) = 0xff409f60  want 0xff409f60  ok  [check 7]
+gl_test: shprobe: arm B cell 7: u_p[60] (sh240..243) -> 0xff404bb4 = u_p 60
+gl_test:   shprobe B: u_p[60]           (56,39) = 0xff404bb4  want 0xff404bb4  ok  [check 8]
+gl_test: shprobe: arm B cell 8: u_p[63] (sh252..255) -> 0xffc042bd = u_p 63
+gl_test:   shprobe B: u_p[63]           ( 8,23) = 0xffc042bd  want 0xffc042bd  ok  [check 9]
+gl_test: shprobe: arm B cell 9: u_p[64] (sh256..259) -> 0xff403fc0 = u_p 64
+gl_test:   shprobe B: u_p[64]           (24,23) = 0xff403fc0  want 0xff403fc0  ok  [check 10]
+gl_test: shprobe: arm B cell 10: u_p[65] (sh260..263) -> 0xffc03cc3 = u_p 65
+gl_test:   shprobe B: u_p[65]           (40,23) = 0xffc03cc3  want 0xffc03cc3  ok  [check 11]
+gl_test: shprobe: arm B cell 11: u_p[66] (sh264..267) -> 0xff4039c6 = u_p 66
+gl_test:   shprobe B: u_p[66]           (56,23) = 0xff4039c6  want 0xff4039c6  ok  [check 12]
+gl_test: shprobe: arm B cell 12: u_p[67] (sh268..271) -> 0xffc036c9 = u_p 67
+gl_test:   shprobe B: u_p[67]           ( 8, 7) = 0xffc036c9  want 0xffc036c9  ok  [check 13]
+gl_test: shprobe: arm B cell 13: u_p[69] (sh276..279) -> 0xffc030cf = u_p 69
+gl_test:   shprobe B: u_p[69]           (24, 7) = 0xffc030cf  want 0xffc030cf  ok  [check 14]
+gl_test: shprobe: arm B cell 14: selector sh233 only -> 0xffff00ff (magenta)
+gl_test:   shprobe B: selector          (40, 7) = 0xffff00ff  want 0xffff00ff  ok  [check 15]
+gl_test: case 150 shprobe: PASS
+gl_test: no case 151
+gl_test: no case 152
+gl_test: no case 153
+gl_test: no case 154
+gl_test: no case 155
+gl_test: no case 156
+gl_test: no case 157
+gl_test: no case 158
+gl_test: no case 159
+gl_test: no case 160
+gl_test: no case 161
+gl_test: dskeep: 33 framebuffer(s) drew with no error, framebuffer -1 refused (GL_OUT_OF_MEMORY)
+gl_test:   dskeep: fb 0 below the diagonal ( 8,55) = 0xffff0000  want 0xffff0000  ok  [check 2]
+gl_test:   dskeep: fb 0 above the diagonal (55, 8) = 0xff00ff00  want 0xff00ff00  ok  [check 3]
+gl_test: dskeep: 33 of 33 framebuffer(s) still have their depth
+gl_test: case 162 dskeep: PASS
+gl_test:   drawbuf0 control attachment 0 = 0xff808080, 1 = 0xff808080  want 0xff808080
+gl_test:   control: both attachments grey = 1  want 1  ok  [check 1]
+gl_test:   drawbuf0 {NONE, ATT1}: error 0x0 (drawn), attachment 0 = 0xff808080, 1 = 0xff00ff00
+gl_test:   attachment 0 keeps its grey  = 1  want 1  ok  [check 2]
+gl_test:   no error, or the backend's refusal = 1  want 1  ok  [check 3]
+gl_test:   drawn: attachment 1 green    = 1  want 1  ok  [check 4]
+gl_test: case 163 drawbuf0: PASS
+gl_test:   control: green left half     (16,32) = 0xff00ff00  want 0xff00ff00  ok  [check 1]
+gl_test:   control: black right half    (48,32) = 0xff000000  want 0xff000000  ok  [check 2]
+gl_test:   attrib 0 buffer binding after delete = 0  want 0  ok  [check 3]
+gl_test:   bufdel: deleted name 6, new buffer 6 (reused: step 3 discriminates)
+I: build_common: attribute 0 is a client array at 0x0 (no ARRAY_BUFFER binding): refused
+I: GL error 0x502 in build_common
+gl_test:   draw with a zero binding at offset 0 = 1282  want 1282  ok  [check 4]
+gl_test:   still green left half        (16,32) = 0xff00ff00  want 0xff00ff00  ok  [check 5]
+gl_test:   still black right half       (48,32) = 0xff000000  want 0xff000000  ok  [check 6]
+gl_test: case 164 bufdel: PASS
+gl_test:   B: green left half           (16,32) = 0xff00ff00  want 0xff00ff00  ok  [check 1]
+gl_test:   ctxclear: B's right half 0x00000000 (A's red there is the defect)
+gl_test:   B: right half is not A's red = 1  want 1  ok  [check 2]
+gl_test:   A: red (its clear kept)      (48,32) = 0xff0000ff  want 0xff0000ff  ok  [check 3]
+gl_test:   A: red corner                ( 1, 1) = 0xff0000ff  want 0xff0000ff  ok  [check 4]
+gl_test:   B: blue (its clear carried out) (48,32) = 0xffff0000  want 0xffff0000  ok  [check 5]
+gl_test:   B: blue left half            (16,32) = 0xffff0000  want 0xffff0000  ok  [check 6]
+gl_test: case 165 ctxclear: PASS
+gl_test: fshprobe: arm A: fragment u_p[64] = sh0..sh255
+gl_test: fshprobe: arm A cell 0: u_p[0] (sh0..3) -> 0xff40ff00 = u_p 0
+gl_test:   fshprobe A: u_p[0]           ( 8,55) = 0xff40ff00  want 0xff40ff00  ok  [check 1]
+gl_test: fshprobe: arm A cell 1: u_p[32] (sh128..131) -> 0xff409f60 = u_p 32
+gl_test:   fshprobe A: u_p[32]          (24,55) = 0xff409f60  want 0xff409f60  ok  [check 2]
+gl_test: fshprobe: arm A cell 2: u_p[60] (sh240..243) -> 0xff404bb4 = u_p 60
+gl_test:   fshprobe A: u_p[60]          (40,55) = 0xff404bb4  want 0xff404bb4  ok  [check 3]
+gl_test: fshprobe: arm A cell 3: u_p[63] (sh252..255) -> 0xffc042bd = u_p 63
+gl_test:   fshprobe A: u_p[63]          (56,55) = 0xffc042bd  want 0xffc042bd  ok  [check 4]
+gl_test: fshprobe: arm A cell 4: selector sh233 only -> 0xffff00ff (magenta)
+gl_test:   fshprobe A: selector         ( 8,39) = 0xffff00ff  want 0xffff00ff  ok  [check 5]
+gl_test: fshprobe: arm B: fragment u_p[70] = sh0..sh279
+gl_test: fshprobe: arm B cell 5: u_p[0] (sh0..3) -> 0xff40ff00 = u_p 0
+gl_test:   fshprobe B: u_p[0]           (24,39) = 0xff40ff00  want 0xff40ff00  ok  [check 6]
+gl_test: fshprobe: arm B cell 6: u_p[32] (sh128..131) -> 0xff409f60 = u_p 32
+gl_test:   fshprobe B: u_p[32]          (40,39) = 0xff409f60  want 0xff409f60  ok  [check 7]
+gl_test: fshprobe: arm B cell 7: u_p[60] (sh240..243) -> 0xff404bb4 = u_p 60
+gl_test:   fshprobe B: u_p[60]          (56,39) = 0xff404bb4  want 0xff404bb4  ok  [check 8]
+gl_test: fshprobe: arm B cell 8: u_p[63] (sh252..255) -> 0xffc042bd = u_p 63
+gl_test:   fshprobe B: u_p[63]          ( 8,23) = 0xffc042bd  want 0xffc042bd  ok  [check 9]
+gl_test: fshprobe: arm B cell 9: u_p[64] (sh256..259) -> 0xff403fc0 = u_p 64
+gl_test:   fshprobe B: u_p[64]          (24,23) = 0xff403fc0  want 0xff403fc0  ok  [check 10]
+gl_test: fshprobe: arm B cell 10: u_p[65] (sh260..263) -> 0xffc03cc3 = u_p 65
+gl_test:   fshprobe B: u_p[65]          (40,23) = 0xffc03cc3  want 0xffc03cc3  ok  [check 11]
+gl_test: fshprobe: arm B cell 11: u_p[66] (sh264..267) -> 0xff4039c6 = u_p 66
+gl_test:   fshprobe B: u_p[66]          (56,23) = 0xff4039c6  want 0xff4039c6  ok  [check 12]
+gl_test: fshprobe: arm B cell 12: u_p[67] (sh268..271) -> 0xffc036c9 = u_p 67
+gl_test:   fshprobe B: u_p[67]          ( 8, 7) = 0xffc036c9  want 0xffc036c9  ok  [check 13]
+gl_test: fshprobe: arm B cell 13: u_p[69] (sh276..279) -> 0xffc030cf = u_p 69
+gl_test:   fshprobe B: u_p[69]          (24, 7) = 0xffc030cf  want 0xffc030cf  ok  [check 14]
+gl_test: fshprobe: arm B cell 14: selector sh233 only -> 0xffff00ff (magenta)
+gl_test:   fshprobe B: selector         (40, 7) = 0xffff00ff  want 0xffff00ff  ok  [check 15]
+gl_test: fshprobe: arm C: 16 samplers = sh0..sh319, u_w[4] = sh320..sh335
+gl_test: fshprobe: arm C cell 0: sampler 0 (image sh0, sampler sh8) -> 0xff40ff08 = unit 0
+gl_test:   fshprobe C: sampler 0        ( 8,55) = 0xff40ff08  want 0xff40ff08  ok  [check 16]
+gl_test: fshprobe: arm C cell 1: sampler 1 (image sh20, sampler sh28) -> 0xffc0ef18 = unit 1
+gl_test:   fshprobe C: sampler 1        (24,55) = 0xffc0ef18  want 0xffc0ef18  ok  [check 17]
+gl_test: fshprobe: arm C cell 2: sampler 2 (image sh40, sampler sh48) -> 0xff40df28 = unit 2
+gl_test:   fshprobe C: sampler 2        (40,55) = 0xff40df28  want 0xff40df28  ok  [check 18]
+gl_test: fshprobe: arm C cell 3: sampler 3 (image sh60, sampler sh68) -> 0xffc0cf38 = unit 3
+gl_test:   fshprobe C: sampler 3        (56,55) = 0xffc0cf38  want 0xffc0cf38  ok  [check 19]
+gl_test: fshprobe: arm C cell 4: sampler 4 (image sh80, sampler sh88) -> 0xff40bf48 = unit 4
+gl_test:   fshprobe C: sampler 4        ( 8,39) = 0xff40bf48  want 0xff40bf48  ok  [check 20]
+gl_test: fshprobe: arm C cell 5: sampler 5 (image sh100, sampler sh108) -> 0xffc0af58 = unit 5
+gl_test:   fshprobe C: sampler 5        (24,39) = 0xffc0af58  want 0xffc0af58  ok  [check 21]
+gl_test: fshprobe: arm C cell 6: sampler 6 (image sh120, sampler sh128) -> 0xff409f68 = unit 6
+gl_test:   fshprobe C: sampler 6        (40,39) = 0xff409f68  want 0xff409f68  ok  [check 22]
+gl_test: fshprobe: arm C cell 7: sampler 7 (image sh140, sampler sh148) -> 0xffc08f78 = unit 7
+gl_test:   fshprobe C: sampler 7        (56,39) = 0xffc08f78  want 0xffc08f78  ok  [check 23]
+gl_test: fshprobe: arm C cell 8: sampler 8 (image sh160, sampler sh168) -> 0xff407f88 = unit 8
+gl_test:   fshprobe C: sampler 8        ( 8,23) = 0xff407f88  want 0xff407f88  ok  [check 24]
+gl_test: fshprobe: arm C cell 9: sampler 9 (image sh180, sampler sh188) -> 0xffc06f98 = unit 9
+gl_test:   fshprobe C: sampler 9        (24,23) = 0xffc06f98  want 0xffc06f98  ok  [check 25]
+gl_test: fshprobe: arm C cell 10: sampler 10 (image sh200, sampler sh208) -> 0xff405fa8 = unit 10
+gl_test:   fshprobe C: sampler 10       (40,23) = 0xff405fa8  want 0xff405fa8  ok  [check 26]
+gl_test: fshprobe: arm C cell 11: sampler 11 (image sh220, sampler sh228) -> 0xffc04fb8 = unit 11
+gl_test:   fshprobe C: sampler 11       (56,23) = 0xffc04fb8  want 0xffc04fb8  ok  [check 27]
+gl_test: fshprobe: arm C cell 12: sampler 12 (image sh240, sampler sh248) -> 0xff403fc8 = unit 12
+gl_test:   fshprobe C: sampler 12       ( 8, 7) = 0xff403fc8  want 0xff403fc8  ok  [check 28]
+gl_test: fshprobe: arm C cell 13: sampler 13 (image sh260, sampler sh268) -> 0xffc02fd8 = unit 13
+gl_test:   fshprobe C: sampler 13       (24, 7) = 0xffc02fd8  want 0xffc02fd8  ok  [check 29]
+gl_test: fshprobe: arm C cell 14: sampler 14 (image sh280, sampler sh288) -> 0xff401fe8 = unit 14
+gl_test:   fshprobe C: sampler 14       (40, 7) = 0xff401fe8  want 0xff401fe8  ok  [check 30]
+gl_test: fshprobe: arm C cell 15: sampler 15 (image sh300, sampler sh308) -> 0xffc00ff8 = unit 15
+gl_test:   fshprobe C: sampler 15       (56, 7) = 0xffc00ff8  want 0xffc00ff8  ok  [check 31]
+gl_test: case 166 fshprobe: PASS
+gl_test: stcycle: 13 framebuffer(s), 0 with a draw refused (GL_OUT_OF_MEMORY)
+gl_test:   stcycle: fb 0 lower left     ( 8,55) = 0xff00ff00  want 0xff00ff00  ok  [check 2]
+gl_test:   stcycle: fb 0 upper right    (55, 8) = 0xff000000  want 0xff000000  ok  [check 3]
+gl_test:   stcycle: fb 1 lower left     ( 8,55) = 0xff000000  want 0xff000000  ok  [check 4]
+gl_test:   stcycle: fb 1 upper right    (55, 8) = 0xff00ff00  want 0xff00ff00  ok  [check 5]
+gl_test:   stcycle: fb 2 lower left     ( 8,55) = 0xff00ff00  want 0xff00ff00  ok  [check 6]
+gl_test:   stcycle: fb 2 upper right    (55, 8) = 0xff000000  want 0xff000000  ok  [check 7]
+gl_test:   stcycle: fb 3 lower left     ( 8,55) = 0xff000000  want 0xff000000  ok  [check 8]
+gl_test:   stcycle: fb 3 upper right    (55, 8) = 0xff00ff00  want 0xff00ff00  ok  [check 9]
+gl_test:   stcycle: fb 4 lower left     ( 8,55) = 0xff00ff00  want 0xff00ff00  ok  [check 10]
+gl_test:   stcycle: fb 4 upper right    (55, 8) = 0xff000000  want 0xff000000  ok  [check 11]
+gl_test:   stcycle: fb 5 lower left     ( 8,55) = 0xff000000  want 0xff000000  ok  [check 12]
+gl_test:   stcycle: fb 5 upper right    (55, 8) = 0xff00ff00  want 0xff00ff00  ok  [check 13]
+gl_test:   stcycle: fb 6 lower left     ( 8,55) = 0xff00ff00  want 0xff00ff00  ok  [check 14]
+gl_test:   stcycle: fb 6 upper right    (55, 8) = 0xff000000  want 0xff000000  ok  [check 15]
+gl_test:   stcycle: fb 7 lower left     ( 8,55) = 0xff000000  want 0xff000000  ok  [check 16]
+gl_test:   stcycle: fb 7 upper right    (55, 8) = 0xff00ff00  want 0xff00ff00  ok  [check 17]
+gl_test:   stcycle: fb 8 lower left     ( 8,55) = 0xff00ff00  want 0xff00ff00  ok  [check 18]
+gl_test:   stcycle: fb 8 upper right    (55, 8) = 0xff000000  want 0xff000000  ok  [check 19]
+gl_test:   stcycle: fb 9 lower left     ( 8,55) = 0xff000000  want 0xff000000  ok  [check 20]
+gl_test:   stcycle: fb 9 upper right    (55, 8) = 0xff00ff00  want 0xff00ff00  ok  [check 21]
+gl_test:   stcycle: fb 10 lower left    ( 8,55) = 0xff00ff00  want 0xff00ff00  ok  [check 22]
+gl_test:   stcycle: fb 10 upper right   (55, 8) = 0xff000000  want 0xff000000  ok  [check 23]
+gl_test:   stcycle: fb 11 lower left    ( 8,55) = 0xff000000  want 0xff000000  ok  [check 24]
+gl_test:   stcycle: fb 11 upper right   (55, 8) = 0xff00ff00  want 0xff00ff00  ok  [check 25]
+gl_test:   stcycle: fb 12 lower left    ( 8,55) = 0xff00ff00  want 0xff00ff00  ok  [check 26]
+gl_test:   stcycle: fb 12 upper right   (55, 8) = 0xff000000  want 0xff000000  ok  [check 27]
+gl_test: case 167 stcycle: PASS
+gl_test: stlayers: 13 of 13 layer(s) of 600x600 made, alive together; 0 refused on the first pass (GL_OUT_OF_MEMORY), 0 texture(s) not allocated
+gl_test:   stlayers: fb  0 lower left  ( 60, 60) = 0xff00ff00  want 0xff00ff00  ok  [check 1]
+gl_test:   stlayers: fb  0 upper right (539,539) = 0xff000000  want 0xff000000  ok  [check 2]
+gl_test:   stlayers: fb  1 lower left  ( 60, 60) = 0xff000000  want 0xff000000  ok  [check 3]
+gl_test:   stlayers: fb  1 upper right (539,539) = 0xff00ff00  want 0xff00ff00  ok  [check 4]
+gl_test:   stlayers: fb  2 lower left  ( 60, 60) = 0xff00ff00  want 0xff00ff00  ok  [check 5]
+gl_test:   stlayers: fb  2 upper right (539,539) = 0xff000000  want 0xff000000  ok  [check 6]
+gl_test:   stlayers: fb  3 lower left  ( 60, 60) = 0xff000000  want 0xff000000  ok  [check 7]
+gl_test:   stlayers: fb  3 upper right (539,539) = 0xff00ff00  want 0xff00ff00  ok  [check 8]
+gl_test:   stlayers: fb  4 lower left  ( 60, 60) = 0xff00ff00  want 0xff00ff00  ok  [check 9]
+gl_test:   stlayers: fb  4 upper right (539,539) = 0xff000000  want 0xff000000  ok  [check 10]
+gl_test:   stlayers: fb  5 lower left  ( 60, 60) = 0xff000000  want 0xff000000  ok  [check 11]
+gl_test:   stlayers: fb  5 upper right (539,539) = 0xff00ff00  want 0xff00ff00  ok  [check 12]
+gl_test:   stlayers: fb  6 lower left  ( 60, 60) = 0xff00ff00  want 0xff00ff00  ok  [check 13]
+gl_test:   stlayers: fb  6 upper right (539,539) = 0xff000000  want 0xff000000  ok  [check 14]
+gl_test:   stlayers: fb  7 lower left  ( 60, 60) = 0xff000000  want 0xff000000  ok  [check 15]
+gl_test:   stlayers: fb  7 upper right (539,539) = 0xff00ff00  want 0xff00ff00  ok  [check 16]
+gl_test:   stlayers: fb  8 lower left  ( 60, 60) = 0xff00ff00  want 0xff00ff00  ok  [check 17]
+gl_test:   stlayers: fb  8 upper right (539,539) = 0xff000000  want 0xff000000  ok  [check 18]
+gl_test:   stlayers: fb  9 lower left  ( 60, 60) = 0xff000000  want 0xff000000  ok  [check 19]
+gl_test:   stlayers: fb  9 upper right (539,539) = 0xff00ff00  want 0xff00ff00  ok  [check 20]
+gl_test:   stlayers: fb 10 lower left  ( 60, 60) = 0xff00ff00  want 0xff00ff00  ok  [check 21]
+gl_test:   stlayers: fb 10 upper right (539,539) = 0xff000000  want 0xff000000  ok  [check 22]
+gl_test:   stlayers: fb 11 lower left  ( 60, 60) = 0xff000000  want 0xff000000  ok  [check 23]
+gl_test:   stlayers: fb 11 upper right (539,539) = 0xff00ff00  want 0xff00ff00  ok  [check 24]
+gl_test:   stlayers: fb 12 lower left  ( 60, 60) = 0xff00ff00  want 0xff00ff00  ok  [check 25]
+gl_test:   stlayers: fb 12 upper right (539,539) = 0xff000000  want 0xff000000  ok  [check 26]
+gl_test: stlayers: second pass: 0 refused (GL_OUT_OF_MEMORY), 13 read back, 0 drawn layer(s) refused, 0 not checked
+gl_test: case 168 stlayers: PASS
+gl_test:   dstex: ramp column 0         ( 8,32) = 0xff000000  want 0xff000000  ok  [check 1]
+gl_test:   dstex: ramp column 1         (24,32) = 0xff000055  want 0xff000055  ok  [check 2]
+gl_test:   dstex: ramp column 2         (40,32) = 0xff0000aa  want 0xff0000aa  ok  [check 3]
+gl_test:   dstex: ramp column 3         (56,32) = 0xff0000ff  want 0xff0000ff  ok  [check 4]
+gl_test:   dstex: fbo top quarter       (32, 4) = 0xff00ff00  want 0xff00ff00  ok  [check 5]
+gl_test:   dstex: fbo left              ( 4,32) = 0xffff0000  want 0xffff0000  ok  [check 6]
+gl_test:   dstex: fbo bottom            (32,59) = 0xffff0000  want 0xffff0000  ok  [check 7]
+gl_test:   dstex: fbo right             (59,32) = 0xffff0000  want 0xffff0000  ok  [check 8]
+gl_test:   dstex: depth top quarter     (32, 4) = 0xff000080  want 0xff000080  ok  [check 9]
+gl_test:   dstex: depth left            ( 4,32) = 0xff000048  want 0xff000048  ok  [check 10]
+gl_test:   dstex: depth bottom          (32,59) = 0xff00004a  want 0xff00004a  ok  [check 11]
+gl_test:   dstex: depth right           (59,32) = 0xff0000b5  want 0xff0000b5  ok  [check 12]
+gl_test: case 169 dstex: PASS
+gl_test: no case 170
+gl_test:   a view window (stride wider than the width) = 1  want 1  ok  [check 1]
+gl_test:   eglSwapBuffers               = 1  want 1  ok  [check 2]
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRGRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRGGRRRRRRRRBBBRRRRRRRRR
+gl_test: px RRRRRRRRRGGGGGRRRRRBBBBRRRRRRRRR
+gl_test: px RRRRRRRRRGGGGGGRRBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRGGGGGGGGBBBBBBBBBRRRRRRR
+gl_test: px RRRRRRRGGGGGGGGGBBBBBBBBBRRRRRRR
+gl_test: px RRRRRRRGGGGGGGGGBBBBBBBBBBRRRRRR
+gl_test: px RRRRRRGGGGGGGGGGBBBBBBBBBBRRRRRR
+gl_test: px RRRRRRGGGGGGGGGGBBBBBBBBBBBRRRRR
+gl_test: px RRRRRGGGGGGGGGGGBBBBBBBBBBBRRRRR
+gl_test: px RRRRRGGGGGGGGGGGBBBBBBBBBBBBRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test:   view: centroid               (32,40) = 0xff595452  want 0xff595452  ok  [check 3]
+gl_test:   view: first row, left        ( 0, 0) = 0xff0000ff  want 0xff0000ff  ok  [check 4]
+gl_test:   view: first row, right       (63, 0) = 0xff0000ff  want 0xff0000ff  ok  [check 5]
+gl_test:   view: last row, left         ( 0,63) = 0xff0000ff  want 0xff0000ff  ok  [check 6]
+gl_test:   view: last row, right        (63,63) = 0xff0000ff  want 0xff0000ff  ok  [check 7]
+gl_test:   raw: row 0, last pixel red   = 4294901760  want 4294901760  ok  [check 8]
+gl_test:   raw: row 0, first padding pixel kept = 1515870810  want 1515870810  ok  [check 9]
+gl_test:   raw: row 0, last padding pixel kept = 1515870810  want 1515870810  ok  [check 10]
+gl_test:   raw: last row, first pixel red = 4294901760  want 4294901760  ok  [check 11]
+gl_test:   raw: last row, first padding pixel kept = 1515870810  want 1515870810  ok  [check 12]
+gl_test:   eglSwapBuffers 2             = 1  want 1  ok  [check 13]
+gl_test:   view: earlier frame kept     (32,40) = 0xff595452  want 0xff595452  ok  [check 14]
+gl_test:   view: first row kept         (63, 0) = 0xff0000ff  want 0xff0000ff  ok  [check 15]
+gl_test:   view: corner triangle blue   ( 6,60) = 0xffff0000  want 0xffff0000  ok  [check 16]
+gl_test:   raw: padding still kept      = 1515870810  want 1515870810  ok  [check 17]
+gl_test:   release                      = 1  want 1  ok  [check 18]
+gl_test:   eglDestroySurface            = 1  want 1  ok  [check 19]
+gl_test:   eglDestroyContext            = 1  want 1  ok  [check 20]
+gl_test:   eglTerminate                 = 1  want 1  ok  [check 21]
+gl_test: case 171 viewwin: PASS
+gl_test:   a window config with depth   = 1  want 1  ok  [check 1]
+gl_test:   eglSwapBuffers               = 1  want 1  ok  [check 2]
+gl_test:   frame 1: left red            (16,32) = 0xff0000ff  want 0xff0000ff  ok  [check 3]
+gl_test:   frame 1: right black         (48,32) = 0xff000000  want 0xff000000  ok  [check 4]
+gl_test:   eglSwapBuffers 2             = 1  want 1  ok  [check 5]
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test: px                 GGGGGGGGGGGGGGGG
+gl_test:   frame 2: left kept its depth (16,32) = 0xff000000  want 0xff000000  ok  [check 6]
+gl_test:   frame 2: right green         (48,32) = 0xff00ff00  want 0xff00ff00  ok  [check 7]
+gl_test: case 172 swapzs: PASS
+gl_test:   a window config with depth   = 1  want 1  ok  [check 1]
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+gl_test:   split: left kept its depth   (16,32) = 0xff0000ff  want 0xff0000ff  ok  [check 2]
+gl_test:   split: right green           (48,32) = 0xff00ff00  want 0xff00ff00  ok  [check 3]
+gl_test:   eglSwapBuffers               = 1  want 1  ok  [check 4]
+gl_test:   after the swap: left red     (16,32) = 0xff0000ff  want 0xff0000ff  ok  [check 5]
+gl_test:   after the swap: right green  (48,32) = 0xff00ff00  want 0xff00ff00  ok  [check 6]
+gl_test: case 173 splitzs: PASS
+gl_test: no case 174
+gl_test: no case 175
+gl_test:   GL_OES_mapbuffer advertised  = 1  want 1  ok  [check 1]
+gl_test:   mapbuf: the triangle from the VBO (32,40) = 0xff595452  want 0xff595452  ok  [check 2]
+gl_test:   BUFFER_ACCESS_OES            = 35001  want 35001  ok  [check 3]
+gl_test:   glMapBufferOES returns a pointer = 1  want 1  ok  [check 4]
+gl_test:   BUFFER_MAPPED_OES while mapped = 1  want 1  ok  [check 5]
+gl_test:   BUFFER_MAP_POINTER_OES is the mapping = 1  want 1  ok  [check 6]
+gl_test:   glUnmapBufferOES             = 1  want 1  ok  [check 7]
+gl_test:   BUFFER_MAPPED_OES after the unmap = 0  want 0  ok  [check 8]
+gl_test:   mapbuf: unwritten, the triangle stays (32,40) = 0xff595452  want 0xff595452  ok  [check 9]
+gl_test:   glUnmapBufferOES 2           = 1  want 1  ok  [check 10]
+gl_test:   mapbuf: collapsed, the centroid is empty (32,40) = 0xff000000  want 0xff000000  ok  [check 11]
+gl_test:   glUnmapBufferOES 3           = 1  want 1  ok  [check 12]
+gl_test:   mapbuf: written back, the triangle again (32,40) = 0xff595452  want 0xff595452  ok  [check 13]
+gl_test: case 176 mapbuf: PASS
+gl_test:   zonly: programs linked       = 0x00000003  want 0x00000003  ok  [check 1]
+gl_test:   zonly: error after setup     = 0x00000000  want 0x00000000  ok  [check 2]
+gl_test:   zonly: status                = 0x00008cd5  want 0x00008cd5  ok  [check 3]
+gl_test:   zonly: error after the draw  = 0x00000000  want 0x00000000  ok  [check 4]
+gl_test:   zonly: error after sampling  = 0x00000000  want 0x00000000  ok  [check 5]
+gl_test:   zonly: pass 1 top            (32, 4) = 0xff0000b8  want 0xff0000b7  ok  [check 6]
+gl_test:   zonly: pass 1 left           ( 4,32) = 0xff000049  want 0xff000048  ok  [check 7]
+gl_test:   zonly: pass 1 bottom         (32,59) = 0xff00004b  want 0xff00004a  ok  [check 8]
+gl_test:   zonly: pass 1 right          (59,32) = 0xff0000b6  want 0xff0000b5  ok  [check 9]
+gl_test:   zonly: pass 2 target         = 0x00008cd5  want 0x00008cd5  ok  [check 10]
+gl_test:   zonly: pass 2 top            (32, 4) = 0xff000043  want 0xff000044  ok  [check 11]
+gl_test:   zonly: pass 2 left           ( 4,32) = 0xff00007b  want 0xff00007c  ok  [check 12]
+gl_test:   zonly: pass 2 bottom         (32,59) = 0xff00007a  want 0xff00007b  ok  [check 13]
+gl_test:   zonly: pass 2 right          (59,32) = 0xff000044  want 0xff000045  ok  [check 14]
+gl_test: case 177 zonly: PASS
+gl_test:   heldfree: programs linked    = 0x00000003  want 0x00000003  ok  [check 1]
+gl_test:   heldfree: 96 MiB allocated, then deleted with no frame open
+gl_test:   heldfree: filled MiB >= 8    = 0x00000008  want 0x00000008  ok  [check 2]
+gl_test:   heldfree: error after setup  = 0x00000000  want 0x00000000  ok  [check 3]
+gl_test:   heldfree: status             = 0x00008cd5  want 0x00008cd5  ok  [check 4]
+gl_test:   heldfree: error after the draw = 0x00000000  want 0x00000000  ok  [check 5]
+gl_test:   heldfree: error after sampling = 0x00000000  want 0x00000000  ok  [check 6]
+gl_test:   heldfree: depth top          (32, 4) = 0xff0000b7  want 0xff0000b7  ok  [check 7]
+gl_test:   heldfree: depth left         ( 4,32) = 0xff000048  want 0xff000048  ok  [check 8]
+gl_test:   heldfree: depth bottom       (32,59) = 0xff00004a  want 0xff00004a  ok  [check 9]
+gl_test:   heldfree: depth right        (59,32) = 0xff0000b5  want 0xff0000b5  ok  [check 10]
+gl_test: case 178 heldfree: PASS
+gl_test:   retile: programs linked      = 0x00000003  want 0x00000003  ok  [check 1]
+gl_test:   retile: status               = 0x00008cd5  want 0x00008cd5  ok  [check 2]
+gl_test:   retile: frame 1 (32,32)      (32,32) = 0xff000040  want 0xff000040  ok  [check 3]
+gl_test:   retile: frame 1 (4,4)        ( 4, 4) = 0xff000040  want 0xff000040  ok  [check 4]
+gl_test:   retile: frame 2 (32,32)      (32,32) = 0xff0000bf  want 0xff0000bf  ok  [check 5]
+gl_test:   retile: frame 2 (4,4)        ( 4, 4) = 0xff0000bf  want 0xff0000bf  ok  [check 6]
+gl_test:   retile: GL error             = 0x00000000  want 0x00000000  ok  [check 7]
+gl_test: case 179 retile: PASS
+gl_test:   teardown: program linked     = 0x00000001  want 0x00000001  ok  [check 1]
+gl_test:   teardown: A                  (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 2]
+gl_test:   teardown: B                  (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 3]
+gl_test:   teardown: GL error           = 0x00000000  want 0x00000000  ok  [check 4]
+gl_test: case 180 teardown: PASS
+I: yakogl: program 6 has no uniform 'u_q'
+I: yakogl: program 8 has no uniform 'u_q'
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test:   fused shapes, fragment       (16,16) = 0xff809f80  want 0xff809f80  ok  [check 1]
+gl_test:   fused shapes, vertex         (48,16) = 0xff809f80  want 0xff809f80  ok  [check 2]
+gl_test:   controls, fragment           (16,48) = 0x409f409f  want 0x409f409f  ok  [check 3]
+gl_test:   controls, vertex             (48,48) = 0x409f409f  want 0x409f409f  ok  [check 4]
+gl_test: case 181 fusemad: PASS
+I: yakogl: program 2 has no uniform 'u_b'
+I: yakogl: program 4 has no uniform 'u_b'
+I: yakogl: program 6 has no uniform 'u_b'
+I: yakogl: program 8 has no uniform 'u_b'
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test:   folded clamps, fragment      (16,16) = 0x73bf7340  want 0x73bf7340  ok  [check 1]
+gl_test:   folded clamps, vertex        (48,16) = 0x73bf7340  want 0x73bf7340  ok  [check 2]
+gl_test:   controls, fragment           (16,48) = 0x59a63373  want 0x59a63373  ok  [check 3]
+gl_test:   controls, vertex             (48,48) = 0x59a63373  want 0x59a63373  ok  [check 4]
+gl_test: case 182 fsat: PASS
+gl_test: unipad: 500 draws in 8 ms (16 us a draw)
+gl_test:   the quad                     (32,32) = 0xff00bf40  want 0xff00bf40  ok  [check 1]
+gl_test:   outside the quad             ( 2, 2) = 0xff000000  want 0xff000000  ok  [check 2]
+gl_test:   500 draws under 250 ms       = 1  want 1  ok  [check 3]
+gl_test: case 183 unipad: PASS
+gl_test: depchain 0: one chain (distance 1): best 309 ms; per frame 3D busy 0 us, TA busy 0 us
+gl_test:   the colour is the chains' 0.5 (0x7f..0x81) = 1  want 1  ok  [check 1]
+gl_test: depchain 1: two chains (distance 2): best 327 ms; per frame 3D busy 0 us, TA busy 0 us
+gl_test:   the colour is the chains' 0.5 (0x7f..0x81) = 1  want 1  ok  [check 2]
+gl_test: depchain 2: four chains (distance 4): best 358 ms; per frame 3D busy 0 us, TA busy 0 us
+gl_test:   the colour is the chains' 0.5 (0x7f..0x81) = 1  want 1  ok  [check 3]
+gl_test: case 184 depchain: PASS
+I: yakogl: program 2 has no uniform 'u_d'
+gl_test: kindcost 0: fmul: best 309 ms; per frame 3D busy 0 us, TA busy 0 us
+gl_test:   the colour is the chain's 0.5 (0x7f..0x81) = 1  want 1  ok  [check 1]
+I: yakogl: program 4 has no uniform 'u_d'
+gl_test: kindcost 1: maxmul (fmul + tst/movc): best 309 ms; per frame 3D busy 0 us, TA busy 0 us
+gl_test:   the colour is the chain's 0.5 (0x7f..0x81) = 1  want 1  ok  [check 2]
+I: yakogl: program 2 has no uniform 'u_c'
+I: yakogl: program 2 has no uniform 'u_d'
+gl_test: kindcost 2: mulneg (fmul + mbyp): best 309 ms; per frame 3D busy 0 us, TA busy 0 us
+gl_test:   the colour is the chain's 0.5 (0x7f..0x81) = 1  want 1  ok  [check 3]
+I: yakogl: program 4 has no uniform 'u_b'
+I: yakogl: program 4 has no uniform 'u_d'
+gl_test: kindcost 3: maxneg (tst/movc + mbyp): best 604 ms; per frame 3D busy 0 us, TA busy 0 us
+gl_test:   the colour is the chain's 0.5 (0x7f..0x81) = 1  want 1  ok  [check 4]
+I: yakogl: program 2 has no uniform 'u_b'
+gl_test: kindcost 4: fadd: best 456 ms; per frame 3D busy 0 us, TA busy 0 us
+gl_test:   the colour is the chain's 0.5 (0x7f..0x81) = 1  want 1  ok  [check 5]
+I: yakogl: program 4 has no uniform 'u_d'
+gl_test: kindcost 5: fmad, femtovg's blend: best 309 ms; per frame 3D busy 0 us, TA busy 0 us
+gl_test:   the colour is the chain's 0.5 (0x7f..0x81) = 1  want 1  ok  [check 6]
+I: yakogl: program 2 has no uniform 'u_d'
+gl_test: kindcost 6: fmad, blend off: best 308 ms; per frame 3D busy 0 us, TA busy 0 us
+gl_test:   the colour is the chain's 0.5 (0x7f..0x81) = 1  want 1  ok  [check 7]
+gl_test: case 185 kindcost: PASS
+I: a texture on unit 0 is incomplete and samples (0,0,0,1): a mipmap min filter, but a level of the chain has no image (target 0xde1, 1024x600, levels 1 of 1, min filter 0x2702, wrap 0x2901/0x2901)
+gl_test: fcsplit 0: fill_color, femtovg's blend: best 272 ms; per frame 3D busy 0 us, TA busy 0 us
+gl_test: fcsplit 1: fill_color.nodiscard, femtovg's blend: best 259 ms; per frame 3D busy 0 us, TA busy 0 us
+gl_test: fcsplit 2: fill_color, blend off: best 272 ms; per frame 3D busy 0 us, TA busy 0 us
+gl_test: fcsplit 3: fill_color.nodiscard, blend off: best 259 ms; per frame 3D busy 0 us, TA busy 0 us
+gl_test: fcsplit pixels: ff000098 ff000098 8000004c 8000004c
+gl_test:   fill_color and its nodiscard twin agree, blended = 1  want 1  ok  [check 1]
+gl_test:   fill_color and its nodiscard twin agree, blend off = 1  want 1  ok  [check 2]
+gl_test:   blend off: innerCol's red (0x4b..0x4d) = 1  want 1  ok  [check 3]
+gl_test:   the blend stacks the layers (red past blend off's) = 1  want 1  ok  [check 4]
+gl_test: case 186 fcsplit: PASS
+gl_test: predarm 0: fill_color, femtovg's blend: best 272 ms; per frame 3D busy 0 us, TA busy 0 us
+gl_test: predarm 1: fill_color.nodiscard, femtovg's blend: best 259 ms; per frame 3D busy 0 us, TA busy 0 us
+gl_test: predarm 2: fill_color, blend off: best 272 ms; per frame 3D busy 0 us, TA busy 0 us
+gl_test: predarm 3: fill_color.nodiscard, blend off: best 259 ms; per frame 3D busy 0 us, TA busy 0 us
+gl_test: predarm pixels: ff000087 ff000087 21000014 21000014
+gl_test:   fill_color and its nodiscard twin agree, blended = 1  want 1  ok  [check 1]
+gl_test:   fill_color and its nodiscard twin agree, blend off = 1  want 1  ok  [check 2]
+gl_test:   the blend stacks the layers (red past blend off's) = 1  want 1  ok  [check 3]
+gl_test: case 187 predarm: PASS
+I: yakogl: program 2 has no uniform 'u_b'
+I: yakogl: program 2 has no uniform 'u_b'
+I: yakogl: program 4 has no uniform 'u_b'
+I: yakogl: program 4 has no uniform 'u_b'
+I: yakogl: program 6 has no uniform 'u_x'
+I: yakogl: program 6 has no uniform 'u_b'
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+gl_test:   uniform, fragment, then      (16,10) = 0xff409f80  want 0xff409f80  ok  [check 1]
+gl_test:   uniform, fragment, else      (48,10) = 0xffbf2020  want 0xffbf2020  ok  [check 2]
+gl_test:   uniform, vertex, then        (16,32) = 0xff409f80  want 0xff409f80  ok  [check 3]
+gl_test:   uniform, vertex, else        (48,32) = 0xffbf2020  want 0xffbf2020  ok  [check 4]
+gl_test:   per pixel, then (x < 32)     (16,53) = 0xff409f80  want 0xff409f80  ok  [check 5]
+gl_test:   per pixel, else (x >= 32)    (48,53) = 0xffbf2020  want 0xffbf2020  ok  [check 6]
+gl_test:   per pixel, the last then column (31,53) = 0xff409f80  want 0xff409f80  ok  [check 7]
+gl_test:   per pixel, the first else column (32,53) = 0xffbf2020  want 0xffbf2020  ok  [check 8]
+gl_test: case 188 predif: PASS
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test:   M * vec3(0.5, 0.5, 1.0)      (32,10) = 0xff502070  want 0xff502070  ok  [check 1]
+gl_test:   M * vec3(0.5), no lane 1.0   (32,32) = 0xff303050  want 0xff303050  ok  [check 2]
+gl_test:   abs, negation, uniform, each * 1.0 (32,53) = 0xff402040  want 0xff402040  ok  [check 3]
+gl_test: case 189 mulone: PASS
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+gl_test:   1 - As in every channel      ( 8,32) = 0x709f8060  want 0x709f8060  ok  [check 1]
+gl_test:   red masked, green computes it (24,32) = 0x709f8040  want 0x709f8040  ok  [check 2]
+gl_test:   MIN on colour, alpha computes it (40,32) = 0x70408040  want 0x70408040  ok  [check 3]
+gl_test:   1 - Ad and 1 - As together   (56,32) = 0x40af9f8f  want 0x40af9f8f  ok  [check 4]
+gl_test: case 190 blendonce: PASS
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test:   v.x * 2 - 1, v.y * 0.5 + 0.25, 1 - v.x * v.y (32,32) = 0xff9f8080  want 0xff9f8080  ok  [check 1]
+gl_test:   the same at a corner         ( 1, 1) = 0xff9f8080  want 0xff9f8080  ok  [check 2]
+gl_test: case 191 varyfma: PASS
+gl_test: all: 17 of 47 cases failed (30 passed; 0 timed out; first failure case 144 at index 0; second failure case 146; 1 skipped, first skip case 145); precompiled hits 0, compiler runs 184
+gl_test: done
+I: gc_gl_test: the suite took 39 s
+osal(gc): pending frees: high-water 1/128, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept), held peak 5462 KiB
+osal(gc): log: 0 causes logged once, 0 repeats not printed
+I: gc_gl_test: 30 of 47 cases passed; failures: first case 144, second case 146; 1 skipped, the first case 145
+E: gc_gl_test: FAIL at least one case failed
+E: === GC7000 stall dump: gc_gl_test failed ===
+E: fences: next 271, completed 270; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffffe AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE (0x7ffffffe; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030000 MODULE_STATUS 0x002000fc PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x8004a540 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x8004a540 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffffe
+E: ring: 0x80044000, pos 6484 dwords, idle-loop WAIT at 6480
+E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop, 0 words past its WAIT
+E:   ring[6476] 0x48000000
+E:   ring[6477] 0x00000701
+E:   ring[6478] 0x08010e01
+E:   ring[6479] 0x00000040
+E:   ring[6480] 0x38005f5e  <- FE
+E:   ring[6481] 0x00000000
+E:   ring[6482] 0x40000002
+E:   ring[6483] 0x8004a540
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 270 times
+E: counter: vertex shader instructions 0 then 0 after 5010 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5012 us: constant
+E: counter: pixels drawn 1 then 1 after 5012 us: constant
+E: === 0 events in flight ===
+I: resetting the SoC
+U-Boot SPL 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+DDRINFO: start DRAM init
+DDRINFO: DRAM rate 4000MTS
+DDRINFO:ddrphy calibration done
+DDRINFO: ddrmix config done
+Normal Boot
+Trying to boot from BOOTROM
+image offset 0x0, pagesize 0x200, ivt offset 0x0
+NOTICE:  BL31: v2.4(release):2020.04-at28
+NOTICE:  BL31: Built : 05:54:19, Oct 10 2025
+
+
+U-Boot 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+
+CPU:   i.MX8MP[8] rev1.1 1600 MHz (running at 1200 MHz)
+CPU:   Industrial temperature grade (-40C to 105C) at 51C
+Model: Atmark-Techno Armadillo X2 Series
+DRAM:    Hold key pressed for tests: t (fast) / T (slow)
+2 GiB
+WDT:   Started with servicing (10s timeout)
+MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+Loading Environment from MMC... OK
+In:    serial
+Out:   serial
+Err:   serial
+
+ BuildInfo:
+  - ATF 2020.04
+  - U-Boot 2020.04-at30
+
+reset cause: watchdog
