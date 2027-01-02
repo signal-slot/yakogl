@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-am62p-gles3-5af0086b-outside: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=gles3
+commit=5af0086b8b899ae1653a3136d992389a71700e37
+date=2027-01-02
+result=cases
+listed=all
+scope=not tree rows: the 208 dEQP-GLES3 cases outside tools/cts/gles3-mustpass.txt whose last AM62P result was Fail at 637c0dd5, in 3 images (img1-img3; README.md)
