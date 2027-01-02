@@ -231,6 +231,14 @@ void gc_idle_state_decode(uint32_t idle);  /* names the busy modules */
  * Returns true when this GPU raised something. */
 bool gc_irq_handle(struct gc_dev *g);
 
+/* The newest fence handed out, 0 before the first. Not fence_next - 1: the
+ * counter leaves 0 out when it wraps, so the fence before 1 is UINT32_MAX,
+ * unless nothing was handed out yet (then nothing has completed either). */
+static inline uint32_t gc_fence_last(const struct gc_dev *g)
+{
+	return g->fence_next == 1u && g->fence_done != 0u ? UINT32_MAX : g->fence_next - 1u;
+}
+
 /* Wake a gc_render_wait() (gc_render.c): the interrupt calls it after
  * yd_gc_irq_handle() moved fence_done or irq_errors. ISR-safe. */
 void gc_render_irq_wake(struct gc_dev *g);

@@ -537,7 +537,9 @@ static int wait_pending(uint32_t fence, uint32_t *completed)
 		return 1;
 	if (rc)
 		return rc;
-	*completed = MAX(gc_render_completed(), fence);
+	*completed = gc_render_completed();
+	if (!fence32_at_or_before(fence, *completed))
+		*completed = fence;
 	return 0;
 }
 

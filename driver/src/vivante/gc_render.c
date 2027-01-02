@@ -807,6 +807,11 @@ int gc_render_submit(const struct gc_submit *s, uint32_t *fence_out)
 		if (g->fence_next == 0) {
 			g->fence_next = 1;   /* 0 means "nothing submitted" */
 		}
+		/* Forget an abandoned fence this far back: 2^31 kicks after
+		 * it, fence_lost() would take new fences for older ones. */
+		if (fence - g->fence_lost >= UINT32_C(1) << 30) {
+			g->fence_lost = 0;
+		}
 	}
 	event = gc_event_alloc(g, fence, 1000);
 	if (event < 0) {
@@ -901,10 +906,9 @@ uint32_t gc_render_issued(void)
 	uint32_t issued = 0;
 
 	/* Under the lock gc_render_submit() takes the number with, so the 0 that
-	 * fence_next passes through when it wraps is never read. Just after a wrap
-	 * this is 0, and 0 + 1 is the next fence there too. */
+	 * fence_next passes through when it wraps is never read. */
 	K_SPINLOCK(&g->lock) {
-		issued = g->fence_next - 1;
+		issued = gc_fence_last(g);
 	}
 	return issued;
 }
@@ -1053,7 +1057,7 @@ int gc_render_recover(const char *why)
 	/* Hold the ring against new writers for the whole sequence: between
 	 * the reset and gc_ring_init() there is no ring to write into. */
 	k_mutex_lock(&g->submit_lock, K_FOREVER);
-	abandoned = g->fence_next - 1;
+	abandoned = gc_fence_last(g);
 	LOG_ERR("recovering the GPU (%s): fences %u..%u abandoned, %u already done", why,
 		g->fence_done + 1, abandoned, g->fence_done);
 
@@ -1113,10 +1117,10 @@ int gc_render_reset_idle(void)
 		return -ENODEV;
 	}
 	k_mutex_lock(&g->submit_lock, K_FOREVER);
-	if (g->fence_done != (uint32_t)(g->fence_next - 1)) {
+	if (g->fence_done != gc_fence_last(g)) {
 		k_mutex_unlock(&g->submit_lock);
 		LOG_WRN("idle reset refused: fences through %u submitted, %u done",
-			g->fence_next - 1, g->fence_done);
+			gc_fence_last(g), g->fence_done);
 		return -EBUSY;
 	}
 	rc = reset_reinit(g, "idle reset");
@@ -1158,7 +1162,7 @@ int gc_render_quiesce(uint32_t timeout_ms)
 		return -EBUSY;
 	}
 	s_ready = false;
-	last = g->fence_next - 1;
+	last = gc_fence_last(g);
 	while (!(done = fence_done(g, last)) && k_uptime_get() - t0 < (int64_t)timeout_ms) {
 		k_sleep(K_MSEC(1));
 	}
@@ -1211,10 +1215,10 @@ int gc_render_wait(uint32_t fence, uint32_t timeout_ms)
 	 * fence_next (the kick being recorded), and a full defer queue waits on
 	 * the oldest stamp, which is fence_next when every entry is younger than
 	 * the last submit. Say so without waiting, and never recover for it.
-	 * Every fence at or below fence_next - 1 was submitted before its id
+	 * Every fence up to gc_fence_last() was submitted before its id
 	 * could reach a caller, so from here on some work is outstanding for as
 	 * long as the fence is not done -- which is what the hang bound needs. */
-	if ((int32_t)(fence - (uint32_t)(g->fence_next - 1)) > 0) {
+	if ((int32_t)(fence - gc_fence_last(g)) > 0) {
 		return -EAGAIN;
 	}
 	if (fence_done(g, fence)) {

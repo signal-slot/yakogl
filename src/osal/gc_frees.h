@@ -9,9 +9,10 @@
  * freed block is held until the last kick that may read it has completed:
  * - while the backend records a frame (OSAL_QUERY_GC_FRAME_OPEN 1), that is
  *   the frame being recorded, whose kick takes the next fence the driver
- *   hands out (fence issued + 1). Not submitted + 1: a submit that fails uses
- *   up a fence too, and a recovery then counts it as completed, so a block
- *   stamped with it went back while the open frame's kick still read it;
+ *   hands out (the one after `issued`). Not submitted + 1: a submit that
+ *   fails uses up a fence too, and a recovery then counts it as completed,
+ *   so a block stamped with it went back while the open frame's kick still
+ *   read it;
  * - with no frame open, it is the last kick submitted (fence submitted),
  *   and a block whose kick has already completed goes back at once.
  * A held block goes back through `release` once its fence has completed:
@@ -85,8 +86,9 @@ static inline void gc_frees_count(struct gc_frees *f)
 		f->held_peak_bytes = held;
 }
 
-/* Give back every held block whose kick has completed. Fences never wrap in
- * an image's life (gc_render.h), so a plain comparison is right. */
+/* Give back every held block whose kick has completed. The driver's fences
+ * are 32 bits and wrap, 0 left out: they are ordered by distance
+ * (fence32.h), here and below. */
 static inline void gc_frees_drain(struct gc_frees *f, uint32_t completed, gc_frees_release_fn release)
 {
 	f->drained += pf_drain(&f->q, completed, release);
@@ -97,19 +99,20 @@ static inline void gc_frees_drain(struct gc_frees *f, uint32_t completed, gc_fre
  * held for it. On a full queue, pending_frees.h's rule: `wait` (PF_WAIT of
  * the OSAL's wait, NULL without the opt-in) for the oldest kick, or refuse.
  * `issued` is the newest fence the driver handed out, `submitted` the newest
- * whose submit succeeded (<= issued). Only the open frame's stamp uses
- * `issued`: a fence whose submit failed never signals by itself, so neither a
- * free with no frame open nor the full-queue wait may wait for it.
+ * whose submit succeeded (`issued` or one before it). Only the open frame's
+ * stamp uses `issued`: a fence whose submit failed never signals by itself,
+ * so neither a free with no frame open nor the full-queue wait may wait for
+ * it.
  * Returns 0, or the refusal's negative code (counted in f->q). */
 static inline int gc_frees_free(struct gc_frees *f, const struct gc_frees_block *b, uint32_t submitted,
 				uint32_t issued, uint32_t completed, pf_wait_fn wait, gc_frees_release_fn release)
 {
-	uint32_t fence = f->frame_open ? issued + 1 : submitted;
+	uint32_t fence = f->frame_open ? fence32_next(issued) : submitted;
 	unsigned int before;
 	int rc;
 
 	gc_frees_drain(f, completed, release);
-	if (fence <= completed) {
+	if (fence32_at_or_before(fence, completed)) {
 		release(b);
 		f->freed_at_once++;
 		return 0;
