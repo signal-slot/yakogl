@@ -292,8 +292,16 @@ Waveshare's round 3.4-inch HDMI panel, through the board's one MIPI-DSI to
 ADV7535 HDMI output. The criterion above stays as it is for this board; the
 800x800 picture is added to it. What holds now: the board's facts are recorded and the farm's
 access is complete from the farm; the GPU back end is selected by one Cargo
-feature; a standalone boot from the board's own eMMC has run (its slice);
-our image powers the GPU, and the comparison of the 800x800 offscreen
+feature; a standalone boot from the board's own eMMC has drawn with the GPU:
+U-Boot's boot scan took `/boot.scr`, which started our image, and the image
+powered the GPU, drew the 800x800 offscreen picture of `gl_test`, read it back
+and passed the comparison with its reference
+(`tools/cts/log/2027-01-02-imx8mn-standalone-1a2199fc/`). On today's boot
+chain that start needs a typed command: `run linux_bootcmd` at the full
+U-Boot's prompt, which that run reached with keys sent after a power cycle;
+with nothing typed, the board starts the Jog Display, the other image above,
+and does not reach `/boot.scr` (`docs/standalone-boot.md`). Our image
+powers the GPU, and the comparison of the 800x800 offscreen
 read-back in `gl_test` with its reference is recorded
 (`tools/cts/log/2026-12-26-imx8mn-gltest-6fcd71dc/`); from a cold start the board sends the mode of
 the Waveshare panel's own EDID, 800x800, and the panel shows our picture,
