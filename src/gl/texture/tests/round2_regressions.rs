@@ -128,7 +128,7 @@ fn a_texture_whose_chain_does_not_fit_the_offsets_is_out_of_memory() {
     let gl = TestGl::new(4, 4);
     bind_new(GL_TEXTURE_2D_ARRAY);
     // SAFETY: plain GL call; no pixels are read.
-    unsafe { glTexStorage3D(GL_TEXTURE_2D_ARRAY, 1, GL_RGBA16F, 4096, 4096, 1024) };
+    unsafe { glTexStorage3D(GL_TEXTURE_2D_ARRAY, 1, GL_RGBA16F, 4096, 4096, 256) };
     assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
     assert_eq!(gl.live_allocs(), 1, "nothing was allocated");
     // SAFETY: plain GL call.
