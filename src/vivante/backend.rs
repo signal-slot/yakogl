@@ -1896,8 +1896,10 @@ fn ms_surface_shape(gl: &GlesDraw) -> bool {
 /// [`finish_pad_copy`]), which runs after the kick's fence: so leaving such
 /// a surface ends the kick.
 ///
-/// The GL core hands no such draw over yet. Host-tested only
-/// (tests/gc_ms_surface_draw.rs); XRGB8888's resolve format and a top-down
+/// The GL core hands every multisampled default surface over this way
+/// (gl/framebuffer.rs `WINDOW_SAMPLES`, gl/draw.rs `resolve_target`), in
+/// every build. Host-tested only (tests/gc_ms_surface_draw.rs,
+/// tests/gc_ms_surface.rs); XRGB8888's resolve format and a top-down
 /// surface's picture are a board's to show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct MsSurface {
@@ -1978,9 +1980,6 @@ fn ms_surface_refusal(gl: &GlesDraw) -> Option<&'static str> {
     use super::ms_colour;
     if !ms_surface_shape(gl) {
         return None;
-    }
-    if !super::msaa_fbo::ON {
-        return Some("a 4x surface with samples of its own in a build without 4x framebuffers (msaa-fbo)");
     }
     if !one_target(gl) || !slot_owned(gl, 0) {
         return Some("a 4x surface whose samples are not one owned image");

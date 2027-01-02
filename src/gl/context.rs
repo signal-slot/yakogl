@@ -1313,6 +1313,9 @@ pub extern "C" fn yakogl_pool_owners() -> u64 {
         if let Some(depth) = super::framebuffer::window_depth_mem(c) {
             surfs.add(&depth);
         }
+        if let Some(samples) = super::framebuffer::window_samples_mem(c) {
+            surfs.add(&samples);
+        }
     }
     let (progs, staging) = super::draw::pool_owners();
     bufs.report("gl buffers")
@@ -2277,6 +2280,7 @@ fn alloc_context(w: u32, h: u32, group: u8) -> Option<&'static mut GlContext> {
     super::framebuffer::reset_loss_seen(c.index);
     super::framebuffer::reset_default_draw_buffer(c.index);
     super::framebuffer::reset_window_depth(c.index);
+    super::framebuffer::reset_window_samples(c.index);
     super::draw::reset_pending_clear(c.index);
     super::vao::reset_context(c.index);
     /* every draw hands a stage's constants over (GlProgram::append_constants) */
@@ -2468,15 +2472,12 @@ pub(super) unsafe fn create_for_egl_surface(
 /// were asked for (0 says 1). Where the back end owns the layout of a
 /// window's depth and stencil it also says where a 4x colour image keeps its
 /// samples (`GLES_TEXTYPE_2D_MS`), and a format it has no such layout for
-/// (RGB565) gets one sample. Decided here and not at a draw: the depth made
-/// for the surface has this count, and GL_SAMPLES answers it. Any other back
-/// end keeps the count.
+/// (RGB565) gets one sample. Decided here and not at a draw: the depth and
+/// the image of samples made for the surface have this count
+/// (`framebuffer::new_window_samples`), and GL_SAMPLES answers it. Any other
+/// back end keeps the count.
 fn lent_samples(w: u32, h: u32, format: u8, samples: u8) -> u8 {
-    let texfmt = crate::backend::gles_surf_texfmt(format);
-    if samples > 1
-        && super::framebuffer::window_depth_layout(w, h, 1).is_some()
-        && super::hooks::owned_layout(crate::backend::GLES_TEXTYPE_2D_MS, texfmt, w, h, 1, 1).is_none()
-    {
+    if super::framebuffer::window_samples_layout(w, h, format, samples).is_err() {
         crate::glog_once!(
             "yakogl: no {}-sample layout for a {}x{} surface of format {}: it has one sample",
             samples,
@@ -2511,15 +2512,30 @@ fn create_for_lent(
         glog!("gl_context_create_for_surface: {}x{} format {} needs {} bytes, got {}", w, h, format, need, s.size);
         return core::ptr::null_mut();
     }
-    let samples = lent_samples(w, h, format, samples);
+    let mut samples = lent_samples(w, h, format, samples);
+    if own_depth {
+        samples = lent_rows_samples(s, w, h, format, samples);
+    }
     /* before the slot is taken: no memory leaves the pools as they were */
     let depth = if own_depth { super::framebuffer::new_window_depth(w, h, samples) } else { Some(OsalGpuMem::ZERO) };
     let Some(mut depth) = depth else {
         glog!("gl_context_create_for_surface: {}x{} has no memory for its depth", w, h);
         return core::ptr::null_mut();
     };
+    /* the image of a multisampled surface's samples, beside its depth; EGL
+     * binds its surface's own after this */
+    let ms = match own_depth {
+        true => super::framebuffer::new_window_samples(w, h, format, samples),
+        false => Some(OsalGpuMem::ZERO),
+    };
+    let Some(mut ms) = ms else {
+        glog!("gl_context_create_for_surface: {}x{} has no memory for its {} samples", w, h, samples);
+        osal::gpu_free(&mut depth);
+        return core::ptr::null_mut();
+    };
     let Some(c) = alloc_context(w, h, group) else {
         osal::gpu_free(&mut depth);
+        osal::gpu_free(&mut ms);
         return core::ptr::null_mut();
     };
     c.default_format = format;
@@ -2529,8 +2545,31 @@ fn create_for_lent(
     c.default_surface_valid = true;
     c.default_surface_owned = false;
     super::framebuffer::own_window_depth(c, &depth);
+    super::framebuffer::own_window_samples(c, &ms);
     switch_current(c);
     c
+}
+
+/// [`lent_samples`] of a surface lent through the C entries, whose rows are
+/// `s`: where the surface keeps its samples in an image of its own, rows the
+/// back end cannot average them into (`framebuffer::window_rows_averaged`:
+/// off the resolve engine's size or address, with no CPU view to copy
+/// through) make it a surface of one sample, with a log line. EGL refuses
+/// such a window when it is created.
+fn lent_rows_samples(s: &OsalGpuMem, w: u32, h: u32, format: u8, samples: u8) -> u8 {
+    if matches!(super::framebuffer::window_samples_layout(w, h, format, samples), Ok(Some(_)))
+        && !super::framebuffer::window_rows_averaged(w, h, s)
+    {
+        glog!(
+            "yakogl: a lent {}x{} surface off the resolve engine's 16x4 pixels or 64 bytes has no CPU view: \
+             it has one sample, not {}",
+            w,
+            h,
+            samples
+        );
+        return 1;
+    }
+    samples
 }
 
 /// Make `c` current (null = none), flushing the outgoing context's pending
@@ -2572,6 +2611,15 @@ pub unsafe extern "C" fn gl_context_set_current(c: *mut GlContext) {
 /// the size and sample count of the one before it that the context also had
 /// such storage for, as an EGL window's stays beside its next colour buffer;
 /// any other surface gets new, zeroed storage.
+///
+/// A multisampled surface keeps its samples in an image of the context's
+/// too, beside the depth and by the same rule: kept for a surface of the
+/// same size and sample count, new and zeroed for any other. Every draw
+/// goes into that image and is averaged into the surface's rows. One limit:
+/// the pixels that are in a lent multisampled surface's rows before it is
+/// bound are not loaded into the samples, so the first frame starts from
+/// the image (zero, or what the surface before it left there), not from the
+/// rows; an application that needs them clears or draws the whole surface.
 ///
 /// The return value is the point of the function as much as the rebinding is.
 /// A refusal leaves `default_surface`, `target_w` and `target_h` on the
@@ -2618,18 +2666,32 @@ fn bind_lent(s: &OsalGpuMem, w: u32, h: u32, format: u8, samples: u8, own_depth:
         glog!("gl_context_bind_surface: {}x{} format {} needs {} bytes, got {}", w, h, format, need, s.size);
         return -EINVAL;
     }
-    let samples = lent_samples(w, h, format, samples);
+    let mut samples = lent_samples(w, h, format, samples);
+    if own_depth {
+        samples = lent_rows_samples(s, w, h, format, samples);
+    }
     let keep = own_depth
         && (c.target_w, c.target_h, c.default_samples) == (w, h, samples)
         && super::framebuffer::window_depth_mem(c).is_some();
+    /* the image of the samples stays by the depth's rule */
+    let keep_ms = keep && super::framebuffer::window_samples_mem(c).is_some();
     /* the new storage before anything of the previous surface goes: with no
      * memory for it that one stays bound, whole */
     let depth = match own_depth && !keep {
         true => super::framebuffer::new_window_depth(w, h, samples),
         false => Some(OsalGpuMem::ZERO),
     };
-    let Some(depth) = depth else {
+    let Some(mut depth) = depth else {
         glog!("gl_context_bind_surface: {}x{} has no memory for its depth", w, h);
+        return -ENOMEM;
+    };
+    let ms = match own_depth && !keep_ms {
+        true => super::framebuffer::new_window_samples(w, h, format, samples),
+        false => Some(OsalGpuMem::ZERO),
+    };
+    let Some(ms) = ms else {
+        glog!("gl_context_bind_surface: {}x{} has no memory for its {} samples", w, h, samples);
+        osal::gpu_free(&mut depth);
         return -ENOMEM;
     };
     /* A pending glClear is a command against the surface bound now: carried
@@ -2656,6 +2718,9 @@ fn bind_lent(s: &OsalGpuMem, w: u32, h: u32, format: u8, samples: u8, own_depth:
     c.default_pitch = 0;
     if !keep {
         super::framebuffer::own_window_depth(c, &depth);
+    }
+    if !keep_ms {
+        super::framebuffer::own_window_samples(c, &ms);
     }
     0
 }
@@ -2750,6 +2815,7 @@ pub unsafe fn destroy_with(c: *mut GlContext, release_external: &mut dyn FnMut(&
     }
     /* the context's own, whoever lent the colour */
     super::framebuffer::free_window_depth(ctx);
+    super::framebuffer::free_window_samples(ctx);
     ctx.default_surface_valid = false;
     ctx.default_surface_owned = false;
     if core::mem::replace(&mut POOL_USED.get()[ctx.index as usize], false) {

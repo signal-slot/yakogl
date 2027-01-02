@@ -347,6 +347,158 @@ pub(super) fn window_depth_place(c: &GlContext) -> Option<(u64, u32)> {
     window_depth(c).map(|d| (d.mem.gpu, d.pitch))
 }
 
+/// Per context slot: the image of the samples of a multisampled default
+/// surface where the back end lays such an image out
+/// ([`window_samples_layout`]; issue #24), beside its depth
+/// ([`WINDOW_DEPTH`]): the storage the EGL surface holds, or the context's
+/// own (`own`: beside a colour surface lent through the C entries), and the
+/// samples of one of its rows. Every draw into the default framebuffer goes
+/// into this image, and the back end averages it into the surface's rows
+/// (`draw.rs` `resolve_target`). The samples belong to the surface, not to
+/// one of its colour buffers: a double-buffered window draws every frame
+/// into the same image, so a swap marks and reloads nothing. `mem.gpu` 0:
+/// the surface has one sample, or the back end keeps the samples itself.
+/// Kept here rather than in `GlContext` so that the struct's C view does
+/// not change (as `WINDOW_DEPTH`).
+#[derive(Clone, Copy)]
+struct WindowSamples {
+    mem: OsalGpuMem,
+    pitch: u32,
+    /// The context allocated `mem` and frees it ([`free_window_samples`]).
+    own: bool,
+}
+
+impl WindowSamples {
+    const NONE: WindowSamples = WindowSamples { mem: OsalGpuMem::ZERO, pitch: 0, own: false };
+}
+
+static WINDOW_SAMPLES: Global<[WindowSamples; MAX_CONTEXTS]> = Global::new([WindowSamples::NONE; MAX_CONTEXTS]);
+
+/// Where a default surface of `w` x `h` pixels, `format` (`GLES_SURF_*`) and
+/// `samples` samples keeps its samples: the layout the back end owns for a
+/// multisampled colour image (`GLES_TEXTYPE_2D_MS`, the question of a 4x
+/// colour renderbuffer, [`rb_ms_colour_samples`]). `Ok(None)` for a surface
+/// of one sample and where the back end keeps a window's planes itself
+/// (every back end but the GC7000's, [`window_depth_layout`]); `Err` where
+/// it owns them and has no such layout for this surface.
+pub(super) fn window_samples_layout(
+    w: u32,
+    h: u32,
+    format: u8,
+    samples: u8,
+) -> Result<Option<super::hooks::OwnedLayout>, ()> {
+    if samples <= 1 || window_depth_layout(w, h, 1).is_none() {
+        return Ok(None);
+    }
+    let texfmt = backend::gles_surf_texfmt(format);
+    super::hooks::owned_layout(backend::GLES_TEXTYPE_2D_MS, texfmt, w, h, 1, 1)
+        .filter(|o| o.levels == 1 && o.level[0].pitch != 0)
+        .map(Some)
+        .ok_or(())
+}
+
+/// Can the back end average the samples of a `w` x `h` default surface into
+/// the rows `rows`? The GC7000's resolve engine writes windows of 16 x 4
+/// pixels at an address of 64 bytes (`msaa_hw::gc::rs_resolvable`,
+/// `vivante::ms_colour::DEST_ALIGN`); any other rows are written through a
+/// temporary the CPU copies, which needs their CPU view (as
+/// [`ExternalRender::copies`]).
+pub(super) fn window_rows_averaged(w: u32, h: u32, rows: &OsalGpuMem) -> bool {
+    /// `vivante::ms_colour::DEST_ALIGN`, which a build without that back
+    /// end does not have.
+    const ROWS_ALIGN: u64 = 64;
+    (yakogl_core::msaa_hw::gc::rs_resolvable(w, h) && rows.gpu.is_multiple_of(ROWS_ALIGN)) || !rows.cpu.is_null()
+}
+
+/// Storage for the samples of a default surface of `w` x `h` pixels,
+/// `format` and `samples` samples, as [`new_window_depth`] makes its depth:
+/// zeroed, on the layout's alignment. `Some(ZERO)` where the surface keeps
+/// none ([`window_samples_layout`] `Ok(None)`); `None` when the back end has
+/// no layout for it, there is no memory or it cannot be zeroed.
+pub(super) fn new_window_samples(w: u32, h: u32, format: u8, samples: u8) -> Option<OsalGpuMem> {
+    let mut m = OsalGpuMem::ZERO;
+    let Some(o) = window_samples_layout(w, h, format, samples).ok()? else {
+        return Some(m);
+    };
+    let heap = backend::heap_base(backend::GLES_HEAP_DATA);
+    if osal::gpu_alloc_aligned(heap, o.bytes as usize, o.align, OSAL_MEM_DATA, &mut m) != 0 {
+        return None;
+    }
+    if o.align > 1 && m.gpu & u64::from(o.align - 1) != 0 {
+        osal::gpu_free(&mut m);
+        return None;
+    }
+    /* pool memory: no earlier user's pixels are averaged into the rows */
+    if !super::context::clear_storage(&mut m) {
+        osal::gpu_free(&mut m);
+        return None;
+    }
+    Some(m)
+}
+
+/// `mem`, from [`new_window_samples`] for the surface just bound to `c`,
+/// holds its samples; storage that does not hold the layout of the
+/// surface's size (none was allocated: `OsalGpuMem::ZERO`) does not. `mem`
+/// stays the caller's (an EGL surface's) to free; storage the context has of
+/// its own goes.
+pub(super) fn bind_window_samples(c: &GlContext, mem: &OsalGpuMem) {
+    free_window_samples(c);
+    set_window_samples(c, mem, false);
+}
+
+/// As [`bind_window_samples`], and `mem` is the context's to free.
+pub(super) fn own_window_samples(c: &GlContext, mem: &OsalGpuMem) {
+    free_window_samples(c);
+    set_window_samples(c, mem, true);
+}
+
+fn set_window_samples(c: &GlContext, mem: &OsalGpuMem, own: bool) {
+    let s = (mem.gpu != 0)
+        .then(|| window_samples_layout(c.target_w, c.target_h, c.default_format, c.default_samples).ok().flatten())
+        .flatten()
+        .filter(|o| mem.size >= o.bytes as usize)
+        .map_or(WindowSamples::NONE, |o| WindowSamples { mem: *mem, pitch: o.level[0].pitch / RGBA8_BPP, own });
+    // SAFETY: single-threaded by contract; no other reference is live.
+    unsafe { WINDOW_SAMPLES.get()[c.index as usize % MAX_CONTEXTS] = s };
+}
+
+/// Context slot `index` starts, or has given back what it had: no storage
+/// holds its default surface's samples.
+pub(super) fn reset_window_samples(index: u8) {
+    // SAFETY: as above.
+    unsafe { WINDOW_SAMPLES.get()[index as usize % MAX_CONTEXTS] = WindowSamples::NONE };
+}
+
+/// `c`'s default surface has no image of samples any more: the context's own
+/// is freed (the OSAL keeps it until the kicks that may use it are done); an
+/// EGL surface's is only let go, EGL frees it.
+pub(super) fn free_window_samples(c: &GlContext) {
+    if let Some(mut mem) = window_samples_mem(c) {
+        osal::gpu_free(&mut mem);
+    }
+    reset_window_samples(c.index);
+}
+
+/// The storage of the samples of `c`'s default surface, when it is the
+/// context's own.
+pub(super) fn window_samples_mem(c: &GlContext) -> Option<OsalGpuMem> {
+    window_samples(c).filter(|s| s.own).map(|s| s.mem)
+}
+
+fn window_samples(c: &GlContext) -> Option<WindowSamples> {
+    // SAFETY: single-threaded by contract; a plain read.
+    let s = unsafe { WINDOW_SAMPLES.get()[c.index as usize % MAX_CONTEXTS] };
+    (s.mem.gpu != 0).then_some(s)
+}
+
+/// The image of the samples of `c`'s default surface and the samples of one
+/// of its rows (`GlesDraw::target_gpu` and `target_pitch` of a draw into the
+/// default framebuffer); `None` for a surface that keeps none
+/// ([`WINDOW_SAMPLES`]).
+pub(super) fn window_samples_place(c: &GlContext) -> Option<(u64, u32)> {
+    window_samples(c).map(|s| (s.mem.gpu, s.pitch))
+}
+
 pub(super) fn default_draw_none(c: &GlContext) -> bool {
     // SAFETY: single-threaded by contract; a plain read.
     unsafe { DEFAULT_DRAW_NONE.get()[c.index as usize % MAX_CONTEXTS] }

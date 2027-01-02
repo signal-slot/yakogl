@@ -30,9 +30,11 @@
 //! - respecified and deleted storage is freed;
 //! - with `test-knobs` (the 4x window is offered only with `gc_debug_msaa`
 //!   on): a 4x window's depth is such a resource, allocated with the
-//!   surface; a frame names it in place; a blit from it takes sample 0 in
-//!   GL's row order; and a window whose size the resolve engine cannot
-//!   resolve has its draws refused instead of drawn single-sampled.
+//!   surface beside the image of its colour samples; a frame names it in
+//!   place; a blit from it takes sample 0 in GL's row order; and a window
+//!   whose size the resolve engine cannot resolve is drawn in its samples
+//!   all the same, never single-sampled (tests/gc_ms_surface.rs has the
+//!   colour's side, and the window with no CPU view, which is not created).
 //!
 //! The stand-in GPU executes nothing: the tests put the words in the storage
 //! themselves, and what the pixel engine writes there is the X2 run's to
@@ -789,8 +791,11 @@ fn respecified_and_deleted_4x_storage_is_freed() {
 
 /// A 4x window: `gc_debug_msaa` on (the config is offered only then), a
 /// `w` x `h` RGBA8888 window on the 4x config made current, and the
-/// allocation its creation made for the depth. The knob is off again when
-/// `case` returns.
+/// allocation its creation made for the depth. The surface makes two: the
+/// depth, then the image of its colour samples, which has the same bytes
+/// (both are padded to the same super-tiles), so the depth is the first;
+/// the cases' draws name it as the depth surface. The knob is off again
+/// when `case` returns.
 #[cfg(feature = "test-knobs")]
 fn on_4x_window(w: u32, h: u32, bottom_up: bool, case: impl FnOnce(&OsalGpuMem)) {
     use yakogl::vivante::backend::gc_debug_set_msaa;
@@ -821,8 +826,8 @@ fn on_4x_window(w: u32, h: u32, bottom_up: bool, case: impl FnOnce(&OsalGpuMem))
         }
         let c = context::current().expect("a current context");
         assert_eq!(c.default_samples, 4, "the window is 4x");
-        /* of the allocations the surface made, the one of the samples'
-         * layout that is not the colour */
+        /* of the allocations the surface made, those of the samples'
+         * layout that are not the colour */
         let want = (layout(w, h, 2).bytes as usize).div_ceil(8) * 8;
         let colour = c.default_surface.gpu;
         let made: Vec<OsalGpuMem> = with_platform(|p| {
@@ -835,8 +840,10 @@ fn on_4x_window(w: u32, h: u32, bottom_up: bool, case: impl FnOnce(&OsalGpuMem))
                 })
                 .collect()
         });
-        assert_eq!(made.len(), 1, "one depth storage of 2w x 2h texels: {:x?}", made.iter().map(|m| m.gpu));
-        assert_eq!(made[0].gpu % u64::from(layout(w, h, 2).align), 0, "on the layout's alignment");
+        assert_eq!(made.len(), 2, "the depth and the colour samples: {:x?}", made.iter().map(|m| m.gpu));
+        for m in &made {
+            assert_eq!(m.gpu % u64::from(layout(w, h, 2).align), 0, "on the layout's alignment");
+        }
         case(&made[0]);
     });
 }
@@ -909,19 +916,20 @@ fn a_blit_from_a_4x_window_takes_each_pixel_s_first_sample() {
 }
 
 /// A 4x window of a size the resolve engine cannot resolve (not a multiple
-/// of 16 x 4) used to be drawn single-sampled. Its depth holds samples, so
-/// its draws are refused instead, and nothing is written.
+/// of 16 x 4) was once drawn single-sampled, and then, its depth holding
+/// samples, refused. The window owns the image of its colour samples, which
+/// any size has, so its draws are drawn 4x with the depth in place; the
+/// resolve engine averages them through a padded temporary that the CPU
+/// copies into the window's rows (this window has a CPU view).
 #[cfg(feature = "test-knobs")]
 #[test]
-fn a_4x_window_that_is_not_a_resolve_size_is_refused_not_drawn_single_sampled() {
+fn a_4x_window_that_is_not_a_resolve_size_is_drawn_in_its_samples() {
     on_4x_window(W, H, false, |m| {
-        let px = pattern(2 * W, 2 * H, 9);
-        put(m, W, H, 2, &px);
-        let refused = gc_refused_draws();
-        let (e, w) = draw_quad(D24S8, program(), W, H);
-        assert_eq!(e, GL_INVALID_OPERATION, "the draw is refused");
-        assert!(gc_refused_draws() > refused, "the back end refused it");
-        assert!(all(&w, pe_pipe_depth_addr(0)).is_empty(), "no depth surface was named");
-        assert_words(&words(m, W, H, 2), &px, 2 * W, "the samples");
+        let pitch = layout(W, H, 2).level[0].pitch;
+        let w = draw(D24S8, program(), W, H);
+        assert_in_place(&w, m, pitch, "the draw");
+        let colour = context::current().expect("a current context").default_surface.gpu as u32;
+        let at = all(&w, pe_pipe_color_addr(0));
+        assert!(!at.is_empty() && !at.contains(&colour), "the colour is drawn in the samples, not the rows: {at:x?}");
     });
 }
