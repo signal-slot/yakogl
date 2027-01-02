@@ -1,0 +1,2339 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) dEQP-GLES3 image T15 at b3b7ccda: the console of the run (README.md)
+18:18:05 [!p]104[?7h[6n[32766;32766H[6n[   46.496911] ------------[ cut here ]------------
+18:18:05 [   46.502579] WARNING: CPU: 2 PID: 1 at drivers/gpu/drm/vc4/vc4_hvs.c:1064 __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+18:18:05 [   46.514982] Modules linked in: snd_seq_dummy snd_hrtimer snd_seq snd_seq_device xt_connmark xt_conntrack xt_MASQUERADE xt_tcpudp xt_mark nft_compat nft_chain_nat nf_nat nf_conntrack nf_defrag_ipv6 nf_defrag_ipv4 tun nf_tables rfcomm cmac algif_hash aes_arm64 aes_generic algif_skcipher af_alg bnep brcmfmac_wcc binfmt_misc hci_uart brcmfmac btbcm brcmutil bluetooth cfg80211 ecdh_generic ecc rfkill libaes v3d gpu_sched raspberrypi_hwmon drm_shmem_helper bcm2835_v4l2(C) bcm2835_codec(C) als_ltr30x(O) bcm2835_isp(C) industrialio_triggered_buffer bcm2835_mmal_vchiq(C) rpi_hevc_dec kfifo_buf industrialio lis331dlh_i2c(O) i2c_brcmstb v4l2_mem2mem vc_sm_cma(C) videobuf2_vmalloc videobuf2_dma_contig videobuf2_memops videobuf2_v4l2 snd_bcm2835(C) videodev raspberrypi_gpiomem videobuf2_common mc nvmem_rmem gpio_keys joydev sch_fq_codel i2c_dev zram lz4_compress fuse nfnetlink ip_tables x_tables ipv6 vc4 snd_soc_hdmi_codec snd_soc_core gpio_pca953x pinctrl_mcp23s08_i2c mipi_dsi(O) pinctrl_mcp23s08 regmap_i2c snd_compress
+18:18:05 [   46.515173]  snd_pcm_dmaengine snd_pcm rtc_pcf8563 snd_timer snd drm_display_helper drm_dma_helper drm_kms_helper drm i2c_bcm2835 drm_panel_orientation_quirks backlight cec uio_pdrv_genirq uio
+18:18:05 [   46.638429] CPU: 2 UID: 0 PID: 1 Comm: systemd-shutdow Tainted: G        WC O       6.12.47+rpt-rpi-v8 #1  Debian 1:6.12.47-1+rpt1
+18:18:05 [   46.652473] Tainted: [W]=WARN, [C]=CRAP, [O]=OOT_MODULE
+18:18:05 [   46.658823] Hardware name: Raspberry Pi Compute Module 4 Rev 1.0 (DT)
+18:18:05 [   46.666415] pstate: 80000005 (Nzcv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+18:18:05 [   46.674536] pc : __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+18:18:05 [   46.681103] lr : __vc4_hvs_stop_channel+0x50/0x180 [vc4]
+18:18:05 [   46.687563] sp : ffffffc08002b8b0
+18:18:05 [   46.691955] x29: ffffffc08002b8c0 x28: 0000000000000004 x27: ffffff8040f53c00
+18:18:05 [   46.700237] x26: ffffffe396d86bb8 x25: 0000000ad1c53019 x24: ffffff80436f0000
+18:18:05 [   46.708501] x23: ffffff8043aa9680 x22: 0000000000000001 x21: ffffff8045f86508
+18:18:05 [   46.716759] x20: ffffff80436f8080 x19: 0000000000000001 x18: ffffffffffffffff
+18:18:05 [   46.725014] x17: ffffff9cf7778000 x16: ffffffe402d3fff0 x15: 0000000000000000
+18:18:05 [   46.733259] x14: 0000000000000000 x13: 0000000000000000 x12: 0000000000000311
+18:18:05 [   46.741498] x11: 00000000000000c0 x10: 0000000000001a40 x9 : ffffffe396b15124
+18:18:05 [   46.749727] x8 : ffffff8040239aa0 x7 : 7fffffffffffffff x6 : 0000000ad3239f00
+18:18:05 [   46.757953] x5 : 000000000000005b x4 : 0000000000000000 x3 : 0000000040000000
+18:18:05 [   46.766175] x2 : 0000000000000000 x1 : 0000000010000000 x0 : 0000000000000000
+18:18:05 [   46.774378] Call trace:
+18:18:05 [   46.777807]  __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+18:18:05 [   46.783924]  vc4_hvs_stop_channel+0x38/0x50 [vc4]
+18:18:05 [   46.789686]  vc4_crtc_disable+0x13c/0x1e8 [vc4]
+18:18:05 [   46.795262]  vc4_crtc_atomic_disable+0xa4/0xe0 [vc4]
+18:18:05 [   46.801267]  disable_outputs+0x22c/0x350 [drm_kms_helper]
+18:18:05 [   46.807745]  drm_atomic_helper_commit_modeset_disables+0x24/0x60 [drm_kms_helper]
+18:18:05 [   46.816313]  vc4_atomic_commit_tail+0xe4/0x958 [vc4]
+18:18:05 [   46.822315]  commit_tail+0xa8/0x1b0 [drm_kms_helper]
+18:18:05 [   46.828311]  drm_atomic_helper_commit+0x184/0x1c0 [drm_kms_helper]
+18:18:05 [   46.835531]  drm_atomic_commit+0xc0/0x110 [drm]
+18:18:05 [   46.841173]  drm_atomic_helper_disable_all+0x204/0x220 [drm_kms_helper]
+18:18:05 [   46.848837]  drm_atomic_helper_shutdown+0x94/0x158 [drm_kms_helper]
+18:18:05 [   46.856137]  vc4_platform_drm_shutdown+0x1c/0x30 [vc4]
+18:18:05 [   46.862290]  platform_shutdown+0x2c/0x48
+18:18:05 [   46.867182]  device_shutdown+0x150/0x278
+18:18:05 [   46.872066]  kernel_restart+0x48/0xc0
+18:18:05 [   46.876682]  __do_sys_reboot+0x1a8/0x240
+18:18:05 [   46.881550]  __arm64_sys_reboot+0x2c/0x40
+18:18:05 [   46.886490]  invoke_syscall+0x50/0x120
+18:18:05 [   46.891164]  el0_svc_common.constprop.0+0x48/0xf0
+18:18:05 [   46.896789]  do_el0_svc+0x24/0x38
+18:18:05 [   46.900986]  el0_svc+0x30/0xf8
+18:18:05 [   46.904908]  el0t_64_sync_handler+0x120/0x130
+18:18:05 [   46.910142]  el0t_64_sync+0x190/0x198
+18:18:05 [   46.914666] ---[ end trace 0000000000000000 ]---
+18:18:05 [   46.946282] gpio-keys gpio_keys: failed to configure IRQ 42 as wakeup source: -22
+18:18:05 [   46.954713] gpio-keys gpio_keys: failed to shutdown
+18:18:33 [   46.960548] reboot: Restarting system with command '0 tryboot'
+18:18:33  27.94 [sdcard] pieeprom.upd not found
+18:18:33  27.96 [sdcard] recover4.elf not found
+18:18:33  27.99 [sdcard] recovery.elf not found
+18:18:33  27.44 Read start4.elf bytes  2299008 hnd 0x64fb
+18:18:33  27.47 Read fixup4.dat bytes     5496 hnd 0x257
+18:18:33  27.49 0x00c03140 0x00000000 0x00001fff
+18:18:33  27.53 MEM GPU: 76 ARM: 948 TOTAL: 1024
+18:18:33  27.08 Starting start4.elf @ 0xfec00200 partition 0
+18:18:33  27.32 PCI0 reset
+18:18:33  27.82 +
+18:18:33 
+18:18:33 MESS:00:00:28.082280:0: arasan: arasan_emmc_open
+18:18:33 MESS:00:00:28.083942:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+18:18:33 MESS:00:00:28.204181:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+18:18:33 MESS:00:00:28.217052:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+18:18:33 MESS:00:00:28.267875:0: boot-part: 0 fs-type: 0
+18:18:33 MESS:00:00:28.269288:0: boot-part: 0 fs-type: 3
+18:18:33 MESS:00:00:28.273667:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+18:18:34 MESS:00:00:28.440044:0: brfs: File read: /mfs/sd/tryboot.txt
+18:18:34 MESS:00:00:28.442886:0: brfs: File read: 164 bytes
+18:18:34 MESS:00:00:28.527755:0: HDMI1:EDID error reading EDID block 0 attempt 0
+18:18:34 MESS:00:00:28.532262:0: HDMI1:EDID giving up on reading EDID block 0
+18:18:34 MESS:00:00:28.538216:0: brfs: File read: /mfs/sd/tryboot.txt
+18:18:34 MESS:00:00:28.542966:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+18:18:34 MESS:00:00:28.549931:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+18:18:34 MESS:00:00:29.052513:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+18:18:34 MESS:00:00:29.058153:0: *** Restart logging
+18:18:34 MESS:00:00:29.060798:0: brfs: File read: 164 bytes
+18:18:34 MESS:00:00:29.131140:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+18:18:34 MESS:00:00:29.136164:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+18:18:34 MESS:00:00:29.147895:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+18:18:34 MESS:00:00:29.157877:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+18:18:34 MESS:00:00:29.162406:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+18:18:34 MESS:00:00:29.170447:0: HDMI0: hdmi_pixel_encoding: 300000000
+18:18:34 MESS:00:00:29.175918:0: HDMI1: hdmi_pixel_encoding: 300000000
+18:18:34 MESS:00:00:29.192961:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+18:18:34 MESS:00:00:29.208231:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+18:18:34 MESS:00:00:29.211527:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+18:18:34 MESS:00:00:29.252799:0: brfs: File read: 56810 bytes
+18:18:34 MESS:00:00:29.270315:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+18:18:35 MESS:00:00:29.335774:0: brfs: File read: 5887 bytes
+18:18:35 MESS:00:00:29.338351:0: brfs: File read: /mfs/sd/tryboot.txt
+18:18:35 MESS:00:00:29.388018:0: brfs: File read: 164 bytes
+18:18:35 MESS:00:00:29.391747:0: brfs: File read: /mfs/sd/cmdline.txt
+18:18:35 MESS:00:00:29.395193:0: Read command line from file 'cmdline.txt':
+18:18:35 MESS:00:00:29.401031:0: 'console=serial0,115200 console=tty1 root=PARTUUID=b4c81969-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+18:18:35 MESS:00:00:29.550827:0: brfs: File read: 195 bytes
+18:18:38 MESS:00:00:32.409551:0: brfs: File read: /mfs/sd/yakogl-T15.bin
+18:18:38 MESS:00:00:32.412365:0: Loaded 'yakogl-T15.bin' to 0x200000 size 0x10623a0
+18:18:38 MESS:00:00:32.418976:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+18:18:38 MESS:00:00:32.427757:0: uart: Set PL011 baud rate to 103448.300000 Hz
+18:18:38 MESS:00:00:32.434277:0: uart: Baud rate change done...
+18:18:38 MESS:00:00:32.436300:0:board: watchdog armed
+18:18:38 *** Booting Zephyr OS build af17c0c8aa2a ***
+18:18:38 I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+18:18:38 v3d_deqp: build b3b7ccda6
+18:18:38 board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+18:18:38 v3d_deqp: the record at 210 s after boot at the latest
+18:18:38 V3D clock 250000000 -> 500000000 Hz (0)
+18:18:38 deqp: case filter 'dEQP-GLES3.functional.texture.wrap.astc_10x10.*,dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.*,dEQP-GLES3.functional.texture.wrap.astc_10x5.*,dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.*,dEQP-GLES3.functional.texture.wrap.astc_10x6.*,dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.*,dEQP-GLES3.functional.texture.wrap.astc_10x8.*,dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.*,dEQP-GLES3.functional.texture.wrap.astc_12x10.*,dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.*,dEQP-GLES3.functional.texture.wrap.astc_12x12.*,dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.*'
+18:18:38 Writing test log into deqp.qpa
+18:18:38 dEQP Core vulkan-cts-192.0.2.1-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+18:18:38   target implementation = 'YakoGL-Zephyr'
+18:18:38 I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+18:18:38 I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+18:18:38 osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+18:18:38 osal(v3d): UIFCFG 0x00000045
+18:18:38 osal(v3d): ready: carve-out 48 MiB at phys 0x2818000, GPU VA 0x181000..0x3100000
+18:18:38 yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+18:18:38 yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+18:18:38 yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+18:18:38 yakogl/v3d: clear program built: 400 bytes of code
+18:18:38 
+18:18:38 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_clamp_linear_divisible'..
+18:18:38 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_clamp_linear_divisible
+18:18:38 v3d_deqp: case #0 N 180ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_clamp_linear_divisible
+18:18:38   NotSupported (ASTC not supported)
+18:18:38 
+18:18:38 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_clamp_linear_not_divisible'..
+18:18:38 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_clamp_linear_not_divisible
+18:18:38 v3d_deqp: case #1 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_clamp_linear_not_divisible
+18:18:38   NotSupported (ASTC not supported)
+18:18:38 
+18:18:38 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_clamp_nearest_divisible'..
+18:18:38 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_clamp_nearest_divisible
+18:18:38 v3d_deqp: case #2 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_clamp_nearest_divisible
+18:18:38   NotSupported (ASTC not supported)
+18:18:38 
+18:18:38 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_clamp_nearest_not_divisible'..
+18:18:38 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_clamp_nearest_not_divisible
+18:18:38 v3d_deqp: case #3 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_clamp_nearest_not_divisible
+18:18:38   NotSupported (ASTC not supported)
+18:18:38 
+18:18:38 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_mirror_linear_divisible'..
+18:18:38 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_mirror_linear_divisible
+18:18:38 v3d_deqp: case #4 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_mirror_linear_divisible
+18:18:38   NotSupported (ASTC not supported)
+18:18:38 
+18:18:38 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_mirror_linear_not_divisible'..
+18:18:38 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_mirror_linear_not_divisible
+18:18:38 v3d_deqp: case #5 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_mirror_linear_not_divisible
+18:18:38   NotSupported (ASTC not supported)
+18:18:38 
+18:18:38 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_mirror_nearest_divisible'..
+18:18:38 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_mirror_nearest_divisible
+18:18:38 v3d_deqp: case #6 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_mirror_nearest_divisible
+18:18:38   NotSupported (ASTC not supported)
+18:18:38 
+18:18:38 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_mirror_nearest_not_divisible'..
+18:18:38 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_mirror_nearest_not_divisible
+18:18:38 v3d_deqp: case #7 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_mirror_nearest_not_divisible
+18:18:38   NotSupported (ASTC not supported)
+18:18:38 
+18:18:38 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_repeat_linear_divisible'..
+18:18:38 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_repeat_linear_divisible
+18:18:38 v3d_deqp: case #8 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_repeat_linear_divisible
+18:18:38   NotSupported (ASTC not supported)
+18:18:38 
+18:18:38 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_repeat_linear_not_divisible'..
+18:18:38 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_repeat_linear_not_divisible
+18:18:38 v3d_deqp: case #9 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_repeat_linear_not_divisible
+18:18:38   NotSupported (ASTC not supported)
+18:18:38 
+18:18:38 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_repeat_nearest_divisible'..
+18:18:38 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_repeat_nearest_divisible
+18:18:38 v3d_deqp: case #10 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_repeat_nearest_divisible
+18:18:38   NotSupported (ASTC not supported)
+18:18:38 
+18:18:38 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_repeat_nearest_not_divisible'..
+18:18:38 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_repeat_nearest_not_divisible
+18:18:38 v3d_deqp: case #11 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_repeat_nearest_not_divisible
+18:18:38   NotSupported (ASTC not supported)
+18:18:38 
+18:18:38 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_clamp_linear_divisible'..
+18:18:38 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_clamp_linear_divisible
+18:18:38 v3d_deqp: case #12 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_clamp_linear_divisible
+18:18:38   NotSupported (ASTC not supported)
+18:18:38 
+18:18:38 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_clamp_linear_not_divisible'..
+18:18:38 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_clamp_linear_not_divisible
+18:18:38 v3d_deqp: case #13 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_clamp_linear_not_divisible
+18:18:38   NotSupported (ASTC not supported)
+18:18:38 
+18:18:38 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_clamp_nearest_divisible'..
+18:18:38 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_clamp_nearest_divisible
+18:18:38 v3d_deqp: case #14 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_clamp_nearest_divisible
+18:18:38   NotSupported (ASTC not supported)
+18:18:38 
+18:18:38 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_clamp_nearest_not_divisible'..
+18:18:38 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_clamp_nearest_not_divisible
+18:18:38 v3d_deqp: case #15 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_clamp_nearest_not_divisible
+18:18:38   NotSupported (ASTC not supported)
+18:18:38 
+18:18:38 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_mirror_linear_divisible'..
+18:18:38 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_mirror_linear_divisible
+18:18:38 v3d_deqp: case #16 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_mirror_linear_divisible
+18:18:38   NotSupported (ASTC not supported)
+18:18:38 
+18:18:38 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_mirror_linear_not_divisible'..
+18:18:38 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_mirror_linear_not_divisible
+18:18:39 v3d_deqp: case #17 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_mirror_linear_not_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_mirror_nearest_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_mirror_nearest_divisible
+18:18:39 v3d_deqp: case #18 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_mirror_nearest_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_mirror_nearest_not_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_mirror_nearest_not_divisible
+18:18:39 v3d_deqp: case #19 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_mirror_nearest_not_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_repeat_linear_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_repeat_linear_divisible
+18:18:39 v3d_deqp: case #20 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_repeat_linear_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_repeat_linear_not_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_repeat_linear_not_divisible
+18:18:39 v3d_deqp: case #21 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_repeat_linear_not_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_repeat_nearest_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_repeat_nearest_divisible
+18:18:39 v3d_deqp: case #22 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_repeat_nearest_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_repeat_nearest_not_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_repeat_nearest_not_divisible
+18:18:39 v3d_deqp: case #23 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.mirror_repeat_nearest_not_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_clamp_linear_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_clamp_linear_divisible
+18:18:39 v3d_deqp: case #24 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_clamp_linear_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_clamp_linear_not_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_clamp_linear_not_divisible
+18:18:39 v3d_deqp: case #25 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_clamp_linear_not_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_clamp_nearest_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_clamp_nearest_divisible
+18:18:39 v3d_deqp: case #26 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_clamp_nearest_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_clamp_nearest_not_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_clamp_nearest_not_divisible
+18:18:39 v3d_deqp: case #27 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_clamp_nearest_not_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_mirror_linear_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_mirror_linear_divisible
+18:18:39 v3d_deqp: case #28 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_mirror_linear_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_mirror_linear_not_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_mirror_linear_not_divisible
+18:18:39 v3d_deqp: case #29 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_mirror_linear_not_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_mirror_nearest_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_mirror_nearest_divisible
+18:18:39 v3d_deqp: case #30 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_mirror_nearest_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_mirror_nearest_not_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_mirror_nearest_not_divisible
+18:18:39 v3d_deqp: case #31 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_mirror_nearest_not_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_repeat_linear_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_repeat_linear_divisible
+18:18:39 v3d_deqp: case #32 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_repeat_linear_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_repeat_linear_not_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_repeat_linear_not_divisible
+18:18:39 v3d_deqp: case #33 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_repeat_linear_not_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_repeat_nearest_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_repeat_nearest_divisible
+18:18:39 v3d_deqp: case #34 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_repeat_nearest_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_repeat_nearest_not_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_repeat_nearest_not_divisible
+18:18:39 v3d_deqp: case #35 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_repeat_nearest_not_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_clamp_linear_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_clamp_linear_divisible
+18:18:39 v3d_deqp: case #36 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_clamp_linear_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_clamp_linear_not_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_clamp_linear_not_divisible
+18:18:39 v3d_deqp: case #37 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_clamp_linear_not_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_clamp_nearest_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_clamp_nearest_divisible
+18:18:39 v3d_deqp: case #38 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_clamp_nearest_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_clamp_nearest_not_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_clamp_nearest_not_divisible
+18:18:39 v3d_deqp: case #39 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_clamp_nearest_not_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_mirror_linear_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_mirror_linear_divisible
+18:18:39 v3d_deqp: case #40 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_mirror_linear_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_mirror_linear_not_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_mirror_linear_not_divisible
+18:18:39 v3d_deqp: case #41 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_mirror_linear_not_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_mirror_nearest_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_mirror_nearest_divisible
+18:18:39 v3d_deqp: case #42 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_mirror_nearest_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_mirror_nearest_not_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_mirror_nearest_not_divisible
+18:18:39 v3d_deqp: case #43 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_mirror_nearest_not_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_repeat_linear_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_repeat_linear_divisible
+18:18:39 v3d_deqp: case #44 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_repeat_linear_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_repeat_linear_not_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_repeat_linear_not_divisible
+18:18:39 v3d_deqp: case #45 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_repeat_linear_not_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_repeat_nearest_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_repeat_nearest_divisible
+18:18:39 v3d_deqp: case #46 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_repeat_nearest_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_repeat_nearest_not_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_repeat_nearest_not_divisible
+18:18:39 v3d_deqp: case #47 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.clamp_repeat_nearest_not_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:39 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_clamp_linear_divisible'..
+18:18:39 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_clamp_linear_divisible
+18:18:39 v3d_deqp: case #48 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_clamp_linear_divisible
+18:18:39   NotSupported (ASTC not supported)
+18:18:39 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_clamp_linear_not_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_clamp_linear_not_divisible
+18:18:40 v3d_deqp: case #49 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_clamp_linear_not_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_clamp_nearest_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_clamp_nearest_divisible
+18:18:40 v3d_deqp: case #50 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_clamp_nearest_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_clamp_nearest_not_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_clamp_nearest_not_divisible
+18:18:40 v3d_deqp: case #51 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_clamp_nearest_not_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_mirror_linear_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_mirror_linear_divisible
+18:18:40 v3d_deqp: case #52 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_mirror_linear_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_mirror_linear_not_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_mirror_linear_not_divisible
+18:18:40 v3d_deqp: case #53 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_mirror_linear_not_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_mirror_nearest_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_mirror_nearest_divisible
+18:18:40 v3d_deqp: case #54 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_mirror_nearest_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_mirror_nearest_not_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_mirror_nearest_not_divisible
+18:18:40 v3d_deqp: case #55 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_mirror_nearest_not_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_repeat_linear_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_repeat_linear_divisible
+18:18:40 v3d_deqp: case #56 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_repeat_linear_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_repeat_linear_not_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_repeat_linear_not_divisible
+18:18:40 v3d_deqp: case #57 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_repeat_linear_not_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_repeat_nearest_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_repeat_nearest_divisible
+18:18:40 v3d_deqp: case #58 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_repeat_nearest_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_repeat_nearest_not_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_repeat_nearest_not_divisible
+18:18:40 v3d_deqp: case #59 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_repeat_nearest_not_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_clamp_linear_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_clamp_linear_divisible
+18:18:40 v3d_deqp: case #60 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_clamp_linear_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_clamp_linear_not_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_clamp_linear_not_divisible
+18:18:40 v3d_deqp: case #61 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_clamp_linear_not_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_clamp_nearest_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_clamp_nearest_divisible
+18:18:40 v3d_deqp: case #62 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_clamp_nearest_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_clamp_nearest_not_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_clamp_nearest_not_divisible
+18:18:40 v3d_deqp: case #63 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_clamp_nearest_not_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_mirror_linear_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_mirror_linear_divisible
+18:18:40 v3d_deqp: case #64 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_mirror_linear_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_mirror_linear_not_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_mirror_linear_not_divisible
+18:18:40 v3d_deqp: case #65 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_mirror_linear_not_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_mirror_nearest_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_mirror_nearest_divisible
+18:18:40 v3d_deqp: case #66 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_mirror_nearest_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_mirror_nearest_not_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_mirror_nearest_not_divisible
+18:18:40 v3d_deqp: case #67 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_mirror_nearest_not_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_repeat_linear_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_repeat_linear_divisible
+18:18:40 v3d_deqp: case #68 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_repeat_linear_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_repeat_linear_not_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_repeat_linear_not_divisible
+18:18:40 v3d_deqp: case #69 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_repeat_linear_not_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_repeat_nearest_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_repeat_nearest_divisible
+18:18:40 v3d_deqp: case #70 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_repeat_nearest_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_repeat_nearest_not_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_repeat_nearest_not_divisible
+18:18:40 v3d_deqp: case #71 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.repeat_repeat_nearest_not_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_clamp_linear_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_clamp_linear_divisible
+18:18:40 v3d_deqp: case #72 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_clamp_linear_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_clamp_linear_not_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_clamp_linear_not_divisible
+18:18:40 v3d_deqp: case #73 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_clamp_linear_not_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_clamp_nearest_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_clamp_nearest_divisible
+18:18:40 v3d_deqp: case #74 N 30ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_clamp_nearest_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_clamp_nearest_not_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_clamp_nearest_not_divisible
+18:18:40 v3d_deqp: case #75 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_clamp_nearest_not_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_mirror_linear_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_mirror_linear_divisible
+18:18:40 v3d_deqp: case #76 N 30ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_mirror_linear_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_mirror_linear_not_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_mirror_linear_not_divisible
+18:18:40 v3d_deqp: case #77 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_mirror_linear_not_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_mirror_nearest_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_mirror_nearest_divisible
+18:18:40 v3d_deqp: case #78 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_mirror_nearest_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_mirror_nearest_not_divisible'..
+18:18:40 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_mirror_nearest_not_divisible
+18:18:40 v3d_deqp: case #79 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_mirror_nearest_not_divisible
+18:18:40   NotSupported (ASTC not supported)
+18:18:40 
+18:18:40 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_repeat_linear_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_repeat_linear_divisible
+18:18:41 v3d_deqp: case #80 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_repeat_linear_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_repeat_linear_not_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_repeat_linear_not_divisible
+18:18:41 v3d_deqp: case #81 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_repeat_linear_not_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_repeat_nearest_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_repeat_nearest_divisible
+18:18:41 v3d_deqp: case #82 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_repeat_nearest_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_repeat_nearest_not_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_repeat_nearest_not_divisible
+18:18:41 v3d_deqp: case #83 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_repeat_nearest_not_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_clamp_linear_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_clamp_linear_divisible
+18:18:41 v3d_deqp: case #84 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_clamp_linear_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_clamp_linear_not_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_clamp_linear_not_divisible
+18:18:41 v3d_deqp: case #85 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_clamp_linear_not_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_clamp_nearest_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_clamp_nearest_divisible
+18:18:41 v3d_deqp: case #86 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_clamp_nearest_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_clamp_nearest_not_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_clamp_nearest_not_divisible
+18:18:41 v3d_deqp: case #87 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_clamp_nearest_not_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_mirror_linear_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_mirror_linear_divisible
+18:18:41 v3d_deqp: case #88 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_mirror_linear_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_mirror_linear_not_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_mirror_linear_not_divisible
+18:18:41 v3d_deqp: case #89 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_mirror_linear_not_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_mirror_nearest_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_mirror_nearest_divisible
+18:18:41 v3d_deqp: case #90 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_mirror_nearest_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_mirror_nearest_not_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_mirror_nearest_not_divisible
+18:18:41 v3d_deqp: case #91 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_mirror_nearest_not_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_repeat_linear_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_repeat_linear_divisible
+18:18:41 v3d_deqp: case #92 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_repeat_linear_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_repeat_linear_not_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_repeat_linear_not_divisible
+18:18:41 v3d_deqp: case #93 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_repeat_linear_not_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_repeat_nearest_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_repeat_nearest_divisible
+18:18:41 v3d_deqp: case #94 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_repeat_nearest_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_repeat_nearest_not_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_repeat_nearest_not_divisible
+18:18:41 v3d_deqp: case #95 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.mirror_repeat_nearest_not_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_clamp_linear_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_clamp_linear_divisible
+18:18:41 v3d_deqp: case #96 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_clamp_linear_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_clamp_linear_not_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_clamp_linear_not_divisible
+18:18:41 v3d_deqp: case #97 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_clamp_linear_not_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_clamp_nearest_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_clamp_nearest_divisible
+18:18:41 v3d_deqp: case #98 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_clamp_nearest_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_clamp_nearest_not_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_clamp_nearest_not_divisible
+18:18:41 v3d_deqp: case #99 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_clamp_nearest_not_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_mirror_linear_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_mirror_linear_divisible
+18:18:41 v3d_deqp: case #100 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_mirror_linear_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_mirror_linear_not_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_mirror_linear_not_divisible
+18:18:41 v3d_deqp: case #101 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_mirror_linear_not_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_mirror_nearest_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_mirror_nearest_divisible
+18:18:41 v3d_deqp: case #102 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_mirror_nearest_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_mirror_nearest_not_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_mirror_nearest_not_divisible
+18:18:41 v3d_deqp: case #103 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_mirror_nearest_not_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_repeat_linear_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_repeat_linear_divisible
+18:18:41 v3d_deqp: case #104 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_repeat_linear_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_repeat_linear_not_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_repeat_linear_not_divisible
+18:18:41 v3d_deqp: case #105 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_repeat_linear_not_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_repeat_nearest_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_repeat_nearest_divisible
+18:18:41 v3d_deqp: case #106 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_repeat_nearest_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_repeat_nearest_not_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_repeat_nearest_not_divisible
+18:18:41 v3d_deqp: case #107 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_repeat_nearest_not_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_clamp_linear_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_clamp_linear_divisible
+18:18:41 v3d_deqp: case #108 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_clamp_linear_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_clamp_linear_not_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_clamp_linear_not_divisible
+18:18:41 v3d_deqp: case #109 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_clamp_linear_not_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_clamp_nearest_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_clamp_nearest_divisible
+18:18:41 v3d_deqp: case #110 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_clamp_nearest_divisible
+18:18:41   NotSupported (ASTC not supported)
+18:18:41 
+18:18:41 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_clamp_nearest_not_divisible'..
+18:18:41 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_clamp_nearest_not_divisible
+18:18:42 v3d_deqp: case #111 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_clamp_nearest_not_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_mirror_linear_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_mirror_linear_divisible
+18:18:42 v3d_deqp: case #112 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_mirror_linear_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_mirror_linear_not_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_mirror_linear_not_divisible
+18:18:42 v3d_deqp: case #113 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_mirror_linear_not_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_mirror_nearest_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_mirror_nearest_divisible
+18:18:42 v3d_deqp: case #114 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_mirror_nearest_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_mirror_nearest_not_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_mirror_nearest_not_divisible
+18:18:42 v3d_deqp: case #115 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_mirror_nearest_not_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_repeat_linear_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_repeat_linear_divisible
+18:18:42 v3d_deqp: case #116 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_repeat_linear_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_repeat_linear_not_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_repeat_linear_not_divisible
+18:18:42 v3d_deqp: case #117 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_repeat_linear_not_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_repeat_nearest_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_repeat_nearest_divisible
+18:18:42 v3d_deqp: case #118 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_repeat_nearest_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_repeat_nearest_not_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_repeat_nearest_not_divisible
+18:18:42 v3d_deqp: case #119 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.clamp_repeat_nearest_not_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_clamp_linear_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_clamp_linear_divisible
+18:18:42 v3d_deqp: case #120 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_clamp_linear_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_clamp_linear_not_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_clamp_linear_not_divisible
+18:18:42 v3d_deqp: case #121 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_clamp_linear_not_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_clamp_nearest_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_clamp_nearest_divisible
+18:18:42 v3d_deqp: case #122 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_clamp_nearest_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_clamp_nearest_not_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_clamp_nearest_not_divisible
+18:18:42 v3d_deqp: case #123 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_clamp_nearest_not_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_mirror_linear_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_mirror_linear_divisible
+18:18:42 v3d_deqp: case #124 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_mirror_linear_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_mirror_linear_not_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_mirror_linear_not_divisible
+18:18:42 v3d_deqp: case #125 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_mirror_linear_not_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_mirror_nearest_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_mirror_nearest_divisible
+18:18:42 v3d_deqp: case #126 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_mirror_nearest_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_mirror_nearest_not_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_mirror_nearest_not_divisible
+18:18:42 v3d_deqp: case #127 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_mirror_nearest_not_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_repeat_linear_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_repeat_linear_divisible
+18:18:42 v3d_deqp: case #128 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_repeat_linear_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_repeat_linear_not_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_repeat_linear_not_divisible
+18:18:42 v3d_deqp: case #129 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_repeat_linear_not_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_repeat_nearest_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_repeat_nearest_divisible
+18:18:42 v3d_deqp: case #130 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_repeat_nearest_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_repeat_nearest_not_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_repeat_nearest_not_divisible
+18:18:42 v3d_deqp: case #131 N 34ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_repeat_nearest_not_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_clamp_linear_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_clamp_linear_divisible
+18:18:42 v3d_deqp: case #132 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_clamp_linear_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_clamp_linear_not_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_clamp_linear_not_divisible
+18:18:42 v3d_deqp: case #133 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_clamp_linear_not_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_clamp_nearest_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_clamp_nearest_divisible
+18:18:42 v3d_deqp: case #134 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_clamp_nearest_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_clamp_nearest_not_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_clamp_nearest_not_divisible
+18:18:42 v3d_deqp: case #135 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_clamp_nearest_not_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_mirror_linear_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_mirror_linear_divisible
+18:18:42 v3d_deqp: case #136 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_mirror_linear_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_mirror_linear_not_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_mirror_linear_not_divisible
+18:18:42 v3d_deqp: case #137 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_mirror_linear_not_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_mirror_nearest_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_mirror_nearest_divisible
+18:18:42 v3d_deqp: case #138 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_mirror_nearest_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_mirror_nearest_not_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_mirror_nearest_not_divisible
+18:18:42 v3d_deqp: case #139 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_mirror_nearest_not_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_repeat_linear_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_repeat_linear_divisible
+18:18:42 v3d_deqp: case #140 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_repeat_linear_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:42 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_repeat_linear_not_divisible'..
+18:18:42 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_repeat_linear_not_divisible
+18:18:42 v3d_deqp: case #141 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_repeat_linear_not_divisible
+18:18:42   NotSupported (ASTC not supported)
+18:18:42 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_repeat_nearest_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_repeat_nearest_divisible
+18:18:43 v3d_deqp: case #142 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_repeat_nearest_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_repeat_nearest_not_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_repeat_nearest_not_divisible
+18:18:43 v3d_deqp: case #143 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.repeat_repeat_nearest_not_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_clamp_linear_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_clamp_linear_divisible
+18:18:43 v3d_deqp: case #144 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_clamp_linear_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_clamp_linear_not_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_clamp_linear_not_divisible
+18:18:43 v3d_deqp: case #145 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_clamp_linear_not_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_clamp_nearest_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_clamp_nearest_divisible
+18:18:43 v3d_deqp: case #146 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_clamp_nearest_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_clamp_nearest_not_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_clamp_nearest_not_divisible
+18:18:43 v3d_deqp: case #147 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_clamp_nearest_not_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_mirror_linear_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_mirror_linear_divisible
+18:18:43 v3d_deqp: case #148 N 30ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_mirror_linear_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_mirror_linear_not_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_mirror_linear_not_divisible
+18:18:43 v3d_deqp: case #149 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_mirror_linear_not_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_mirror_nearest_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_mirror_nearest_divisible
+18:18:43 v3d_deqp: case #150 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_mirror_nearest_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_mirror_nearest_not_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_mirror_nearest_not_divisible
+18:18:43 v3d_deqp: case #151 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_mirror_nearest_not_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_repeat_linear_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_repeat_linear_divisible
+18:18:43 v3d_deqp: case #152 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_repeat_linear_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_repeat_linear_not_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_repeat_linear_not_divisible
+18:18:43 v3d_deqp: case #153 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_repeat_linear_not_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_repeat_nearest_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_repeat_nearest_divisible
+18:18:43 v3d_deqp: case #154 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_repeat_nearest_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_repeat_nearest_not_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_repeat_nearest_not_divisible
+18:18:43 v3d_deqp: case #155 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.clamp_repeat_nearest_not_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_clamp_linear_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_clamp_linear_divisible
+18:18:43 v3d_deqp: case #156 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_clamp_linear_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_clamp_linear_not_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_clamp_linear_not_divisible
+18:18:43 v3d_deqp: case #157 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_clamp_linear_not_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_clamp_nearest_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_clamp_nearest_divisible
+18:18:43 v3d_deqp: case #158 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_clamp_nearest_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_clamp_nearest_not_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_clamp_nearest_not_divisible
+18:18:43 v3d_deqp: case #159 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_clamp_nearest_not_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_mirror_linear_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_mirror_linear_divisible
+18:18:43 v3d_deqp: case #160 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_mirror_linear_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_mirror_linear_not_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_mirror_linear_not_divisible
+18:18:43 v3d_deqp: case #161 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_mirror_linear_not_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_mirror_nearest_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_mirror_nearest_divisible
+18:18:43 v3d_deqp: case #162 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_mirror_nearest_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_mirror_nearest_not_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_mirror_nearest_not_divisible
+18:18:43 v3d_deqp: case #163 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_mirror_nearest_not_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_repeat_linear_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_repeat_linear_divisible
+18:18:43 v3d_deqp: case #164 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_repeat_linear_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_repeat_linear_not_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_repeat_linear_not_divisible
+18:18:43 v3d_deqp: case #165 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_repeat_linear_not_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_repeat_nearest_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_repeat_nearest_divisible
+18:18:43 v3d_deqp: case #166 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_repeat_nearest_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_repeat_nearest_not_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_repeat_nearest_not_divisible
+18:18:43 v3d_deqp: case #167 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_repeat_nearest_not_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_clamp_linear_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_clamp_linear_divisible
+18:18:43 v3d_deqp: case #168 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_clamp_linear_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_clamp_linear_not_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_clamp_linear_not_divisible
+18:18:43 v3d_deqp: case #169 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_clamp_linear_not_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_clamp_nearest_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_clamp_nearest_divisible
+18:18:43 v3d_deqp: case #170 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_clamp_nearest_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_clamp_nearest_not_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_clamp_nearest_not_divisible
+18:18:43 v3d_deqp: case #171 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_clamp_nearest_not_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_mirror_linear_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_mirror_linear_divisible
+18:18:43 v3d_deqp: case #172 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_mirror_linear_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_mirror_linear_not_divisible'..
+18:18:43 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_mirror_linear_not_divisible
+18:18:43 v3d_deqp: case #173 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_mirror_linear_not_divisible
+18:18:43   NotSupported (ASTC not supported)
+18:18:43 
+18:18:43 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_mirror_nearest_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_mirror_nearest_divisible
+18:18:44 v3d_deqp: case #174 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_mirror_nearest_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_mirror_nearest_not_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_mirror_nearest_not_divisible
+18:18:44 v3d_deqp: case #175 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_mirror_nearest_not_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_repeat_linear_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_repeat_linear_divisible
+18:18:44 v3d_deqp: case #176 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_repeat_linear_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_repeat_linear_not_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_repeat_linear_not_divisible
+18:18:44 v3d_deqp: case #177 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_repeat_linear_not_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_repeat_nearest_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_repeat_nearest_divisible
+18:18:44 v3d_deqp: case #178 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_repeat_nearest_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_repeat_nearest_not_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_repeat_nearest_not_divisible
+18:18:44 v3d_deqp: case #179 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6.repeat_repeat_nearest_not_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_clamp_linear_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_clamp_linear_divisible
+18:18:44 v3d_deqp: case #180 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_clamp_linear_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_clamp_linear_not_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_clamp_linear_not_divisible
+18:18:44 v3d_deqp: case #181 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_clamp_linear_not_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_clamp_nearest_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_clamp_nearest_divisible
+18:18:44 v3d_deqp: case #182 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_clamp_nearest_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_clamp_nearest_not_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_clamp_nearest_not_divisible
+18:18:44 v3d_deqp: case #183 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_clamp_nearest_not_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_mirror_linear_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_mirror_linear_divisible
+18:18:44 v3d_deqp: case #184 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_mirror_linear_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_mirror_linear_not_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_mirror_linear_not_divisible
+18:18:44 v3d_deqp: case #185 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_mirror_linear_not_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_mirror_nearest_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_mirror_nearest_divisible
+18:18:44 v3d_deqp: case #186 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_mirror_nearest_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_mirror_nearest_not_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_mirror_nearest_not_divisible
+18:18:44 v3d_deqp: case #187 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_mirror_nearest_not_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_repeat_linear_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_repeat_linear_divisible
+18:18:44 v3d_deqp: case #188 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_repeat_linear_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_repeat_linear_not_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_repeat_linear_not_divisible
+18:18:44 v3d_deqp: case #189 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_repeat_linear_not_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_repeat_nearest_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_repeat_nearest_divisible
+18:18:44 v3d_deqp: case #190 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_repeat_nearest_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_repeat_nearest_not_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_repeat_nearest_not_divisible
+18:18:44 v3d_deqp: case #191 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_repeat_nearest_not_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_clamp_linear_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_clamp_linear_divisible
+18:18:44 v3d_deqp: case #192 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_clamp_linear_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_clamp_linear_not_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_clamp_linear_not_divisible
+18:18:44 v3d_deqp: case #193 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_clamp_linear_not_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_clamp_nearest_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_clamp_nearest_divisible
+18:18:44 v3d_deqp: case #194 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_clamp_nearest_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_clamp_nearest_not_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_clamp_nearest_not_divisible
+18:18:44 v3d_deqp: case #195 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_clamp_nearest_not_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_mirror_linear_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_mirror_linear_divisible
+18:18:44 v3d_deqp: case #196 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_mirror_linear_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_mirror_linear_not_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_mirror_linear_not_divisible
+18:18:44 v3d_deqp: case #197 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_mirror_linear_not_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_mirror_nearest_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_mirror_nearest_divisible
+18:18:44 v3d_deqp: case #198 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_mirror_nearest_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_mirror_nearest_not_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_mirror_nearest_not_divisible
+18:18:44 v3d_deqp: case #199 N 34ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_mirror_nearest_not_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_repeat_linear_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_repeat_linear_divisible
+18:18:44 v3d_deqp: case #200 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_repeat_linear_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_repeat_linear_not_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_repeat_linear_not_divisible
+18:18:44 v3d_deqp: case #201 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_repeat_linear_not_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_repeat_nearest_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_repeat_nearest_divisible
+18:18:44 v3d_deqp: case #202 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_repeat_nearest_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_repeat_nearest_not_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_repeat_nearest_not_divisible
+18:18:44 v3d_deqp: case #203 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.mirror_repeat_nearest_not_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_clamp_linear_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_clamp_linear_divisible
+18:18:44 v3d_deqp: case #204 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_clamp_linear_divisible
+18:18:44   NotSupported (ASTC not supported)
+18:18:44 
+18:18:44 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_clamp_linear_not_divisible'..
+18:18:44 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_clamp_linear_not_divisible
+18:18:45 v3d_deqp: case #205 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_clamp_linear_not_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_clamp_nearest_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_clamp_nearest_divisible
+18:18:45 v3d_deqp: case #206 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_clamp_nearest_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_clamp_nearest_not_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_clamp_nearest_not_divisible
+18:18:45 v3d_deqp: case #207 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_clamp_nearest_not_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_mirror_linear_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_mirror_linear_divisible
+18:18:45 v3d_deqp: case #208 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_mirror_linear_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_mirror_linear_not_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_mirror_linear_not_divisible
+18:18:45 v3d_deqp: case #209 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_mirror_linear_not_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_mirror_nearest_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_mirror_nearest_divisible
+18:18:45 v3d_deqp: case #210 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_mirror_nearest_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_mirror_nearest_not_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_mirror_nearest_not_divisible
+18:18:45 v3d_deqp: case #211 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_mirror_nearest_not_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_repeat_linear_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_repeat_linear_divisible
+18:18:45 v3d_deqp: case #212 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_repeat_linear_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_repeat_linear_not_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_repeat_linear_not_divisible
+18:18:45 v3d_deqp: case #213 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_repeat_linear_not_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_repeat_nearest_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_repeat_nearest_divisible
+18:18:45 v3d_deqp: case #214 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_repeat_nearest_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_repeat_nearest_not_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_repeat_nearest_not_divisible
+18:18:45 v3d_deqp: case #215 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_repeat_nearest_not_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_clamp_linear_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_clamp_linear_divisible
+18:18:45 v3d_deqp: case #216 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_clamp_linear_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_clamp_linear_not_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_clamp_linear_not_divisible
+18:18:45 v3d_deqp: case #217 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_clamp_linear_not_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_clamp_nearest_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_clamp_nearest_divisible
+18:18:45 v3d_deqp: case #218 N 30ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_clamp_nearest_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_clamp_nearest_not_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_clamp_nearest_not_divisible
+18:18:45 v3d_deqp: case #219 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_clamp_nearest_not_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_mirror_linear_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_mirror_linear_divisible
+18:18:45 v3d_deqp: case #220 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_mirror_linear_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_mirror_linear_not_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_mirror_linear_not_divisible
+18:18:45 v3d_deqp: case #221 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_mirror_linear_not_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_mirror_nearest_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_mirror_nearest_divisible
+18:18:45 v3d_deqp: case #222 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_mirror_nearest_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_mirror_nearest_not_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_mirror_nearest_not_divisible
+18:18:45 v3d_deqp: case #223 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_mirror_nearest_not_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_repeat_linear_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_repeat_linear_divisible
+18:18:45 v3d_deqp: case #224 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_repeat_linear_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_repeat_linear_not_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_repeat_linear_not_divisible
+18:18:45 v3d_deqp: case #225 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_repeat_linear_not_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_repeat_nearest_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_repeat_nearest_divisible
+18:18:45 v3d_deqp: case #226 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_repeat_nearest_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_repeat_nearest_not_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_repeat_nearest_not_divisible
+18:18:45 v3d_deqp: case #227 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.clamp_repeat_nearest_not_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_clamp_linear_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_clamp_linear_divisible
+18:18:45 v3d_deqp: case #228 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_clamp_linear_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_clamp_linear_not_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_clamp_linear_not_divisible
+18:18:45 v3d_deqp: case #229 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_clamp_linear_not_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_clamp_nearest_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_clamp_nearest_divisible
+18:18:45 v3d_deqp: case #230 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_clamp_nearest_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_clamp_nearest_not_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_clamp_nearest_not_divisible
+18:18:45 v3d_deqp: case #231 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_clamp_nearest_not_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_mirror_linear_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_mirror_linear_divisible
+18:18:45 v3d_deqp: case #232 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_mirror_linear_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_mirror_linear_not_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_mirror_linear_not_divisible
+18:18:45 v3d_deqp: case #233 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_mirror_linear_not_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_mirror_nearest_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_mirror_nearest_divisible
+18:18:45 v3d_deqp: case #234 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_mirror_nearest_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_mirror_nearest_not_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_mirror_nearest_not_divisible
+18:18:45 v3d_deqp: case #235 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_mirror_nearest_not_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_repeat_linear_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_repeat_linear_divisible
+18:18:45 v3d_deqp: case #236 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_repeat_linear_divisible
+18:18:45   NotSupported (ASTC not supported)
+18:18:45 
+18:18:45 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_repeat_linear_not_divisible'..
+18:18:45 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_repeat_linear_not_divisible
+18:18:46 v3d_deqp: case #237 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_repeat_linear_not_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_repeat_nearest_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_repeat_nearest_divisible
+18:18:46 v3d_deqp: case #238 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_repeat_nearest_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_repeat_nearest_not_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_repeat_nearest_not_divisible
+18:18:46 v3d_deqp: case #239 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_repeat_nearest_not_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_clamp_linear_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_clamp_linear_divisible
+18:18:46 v3d_deqp: case #240 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_clamp_linear_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_clamp_linear_not_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_clamp_linear_not_divisible
+18:18:46 v3d_deqp: case #241 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_clamp_linear_not_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_clamp_nearest_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_clamp_nearest_divisible
+18:18:46 v3d_deqp: case #242 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_clamp_nearest_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_clamp_nearest_not_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_clamp_nearest_not_divisible
+18:18:46 v3d_deqp: case #243 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_clamp_nearest_not_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_mirror_linear_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_mirror_linear_divisible
+18:18:46 v3d_deqp: case #244 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_mirror_linear_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_mirror_linear_not_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_mirror_linear_not_divisible
+18:18:46 v3d_deqp: case #245 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_mirror_linear_not_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_mirror_nearest_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_mirror_nearest_divisible
+18:18:46 v3d_deqp: case #246 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_mirror_nearest_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_mirror_nearest_not_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_mirror_nearest_not_divisible
+18:18:46 v3d_deqp: case #247 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_mirror_nearest_not_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_repeat_linear_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_repeat_linear_divisible
+18:18:46 v3d_deqp: case #248 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_repeat_linear_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_repeat_linear_not_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_repeat_linear_not_divisible
+18:18:46 v3d_deqp: case #249 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_repeat_linear_not_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_repeat_nearest_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_repeat_nearest_divisible
+18:18:46 v3d_deqp: case #250 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_repeat_nearest_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_repeat_nearest_not_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_repeat_nearest_not_divisible
+18:18:46 v3d_deqp: case #251 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8.repeat_repeat_nearest_not_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_clamp_linear_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_clamp_linear_divisible
+18:18:46 v3d_deqp: case #252 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_clamp_linear_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_clamp_linear_not_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_clamp_linear_not_divisible
+18:18:46 v3d_deqp: case #253 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_clamp_linear_not_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_clamp_nearest_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_clamp_nearest_divisible
+18:18:46 v3d_deqp: case #254 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_clamp_nearest_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_clamp_nearest_not_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_clamp_nearest_not_divisible
+18:18:46 v3d_deqp: case #255 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_clamp_nearest_not_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_mirror_linear_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_mirror_linear_divisible
+18:18:46 v3d_deqp: case #256 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_mirror_linear_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_mirror_linear_not_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_mirror_linear_not_divisible
+18:18:46 v3d_deqp: case #257 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_mirror_linear_not_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_mirror_nearest_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_mirror_nearest_divisible
+18:18:46 v3d_deqp: case #258 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_mirror_nearest_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_mirror_nearest_not_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_mirror_nearest_not_divisible
+18:18:46 v3d_deqp: case #259 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_mirror_nearest_not_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_repeat_linear_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_repeat_linear_divisible
+18:18:46 v3d_deqp: case #260 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_repeat_linear_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_repeat_linear_not_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_repeat_linear_not_divisible
+18:18:46 v3d_deqp: case #261 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_repeat_linear_not_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_repeat_nearest_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_repeat_nearest_divisible
+18:18:46 v3d_deqp: case #262 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_repeat_nearest_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_repeat_nearest_not_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_repeat_nearest_not_divisible
+18:18:46 v3d_deqp: case #263 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_repeat_nearest_not_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_clamp_linear_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_clamp_linear_divisible
+18:18:46 v3d_deqp: case #264 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_clamp_linear_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_clamp_linear_not_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_clamp_linear_not_divisible
+18:18:46 v3d_deqp: case #265 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_clamp_linear_not_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_clamp_nearest_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_clamp_nearest_divisible
+18:18:46 v3d_deqp: case #266 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_clamp_nearest_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:46 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_clamp_nearest_not_divisible'..
+18:18:46 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_clamp_nearest_not_divisible
+18:18:46 v3d_deqp: case #267 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_clamp_nearest_not_divisible
+18:18:46   NotSupported (ASTC not supported)
+18:18:46 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_mirror_linear_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_mirror_linear_divisible
+18:18:47 v3d_deqp: case #268 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_mirror_linear_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_mirror_linear_not_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_mirror_linear_not_divisible
+18:18:47 v3d_deqp: case #269 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_mirror_linear_not_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_mirror_nearest_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_mirror_nearest_divisible
+18:18:47 v3d_deqp: case #270 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_mirror_nearest_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_mirror_nearest_not_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_mirror_nearest_not_divisible
+18:18:47 v3d_deqp: case #271 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_mirror_nearest_not_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_repeat_linear_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_repeat_linear_divisible
+18:18:47 v3d_deqp: case #272 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_repeat_linear_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_repeat_linear_not_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_repeat_linear_not_divisible
+18:18:47 v3d_deqp: case #273 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_repeat_linear_not_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_repeat_nearest_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_repeat_nearest_divisible
+18:18:47 v3d_deqp: case #274 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_repeat_nearest_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_repeat_nearest_not_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_repeat_nearest_not_divisible
+18:18:47 v3d_deqp: case #275 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.mirror_repeat_nearest_not_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_clamp_linear_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_clamp_linear_divisible
+18:18:47 v3d_deqp: case #276 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_clamp_linear_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_clamp_linear_not_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_clamp_linear_not_divisible
+18:18:47 v3d_deqp: case #277 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_clamp_linear_not_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_clamp_nearest_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_clamp_nearest_divisible
+18:18:47 v3d_deqp: case #278 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_clamp_nearest_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_clamp_nearest_not_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_clamp_nearest_not_divisible
+18:18:47 v3d_deqp: case #279 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_clamp_nearest_not_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_mirror_linear_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_mirror_linear_divisible
+18:18:47 v3d_deqp: case #280 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_mirror_linear_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_mirror_linear_not_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_mirror_linear_not_divisible
+18:18:47 v3d_deqp: case #281 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_mirror_linear_not_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_mirror_nearest_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_mirror_nearest_divisible
+18:18:47 v3d_deqp: case #282 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_mirror_nearest_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_mirror_nearest_not_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_mirror_nearest_not_divisible
+18:18:47 v3d_deqp: case #283 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_mirror_nearest_not_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_repeat_linear_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_repeat_linear_divisible
+18:18:47 v3d_deqp: case #284 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_repeat_linear_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_repeat_linear_not_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_repeat_linear_not_divisible
+18:18:47 v3d_deqp: case #285 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_repeat_linear_not_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_repeat_nearest_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_repeat_nearest_divisible
+18:18:47 v3d_deqp: case #286 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_repeat_nearest_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_repeat_nearest_not_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_repeat_nearest_not_divisible
+18:18:47 v3d_deqp: case #287 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_repeat_nearest_not_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_clamp_linear_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_clamp_linear_divisible
+18:18:47 v3d_deqp: case #288 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_clamp_linear_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_clamp_linear_not_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_clamp_linear_not_divisible
+18:18:47 v3d_deqp: case #289 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_clamp_linear_not_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_clamp_nearest_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_clamp_nearest_divisible
+18:18:47 v3d_deqp: case #290 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_clamp_nearest_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_clamp_nearest_not_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_clamp_nearest_not_divisible
+18:18:47 v3d_deqp: case #291 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_clamp_nearest_not_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_mirror_linear_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_mirror_linear_divisible
+18:18:47 v3d_deqp: case #292 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_mirror_linear_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_mirror_linear_not_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_mirror_linear_not_divisible
+18:18:47 v3d_deqp: case #293 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_mirror_linear_not_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_mirror_nearest_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_mirror_nearest_divisible
+18:18:47 v3d_deqp: case #294 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_mirror_nearest_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_mirror_nearest_not_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_mirror_nearest_not_divisible
+18:18:47 v3d_deqp: case #295 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_mirror_nearest_not_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_repeat_linear_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_repeat_linear_divisible
+18:18:47 v3d_deqp: case #296 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_repeat_linear_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_repeat_linear_not_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_repeat_linear_not_divisible
+18:18:47 v3d_deqp: case #297 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_repeat_linear_not_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:47 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_repeat_nearest_divisible'..
+18:18:47 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_repeat_nearest_divisible
+18:18:47 v3d_deqp: case #298 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_repeat_nearest_divisible
+18:18:47   NotSupported (ASTC not supported)
+18:18:47 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_repeat_nearest_not_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_repeat_nearest_not_divisible
+18:18:48 v3d_deqp: case #299 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.clamp_repeat_nearest_not_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_clamp_linear_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_clamp_linear_divisible
+18:18:48 v3d_deqp: case #300 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_clamp_linear_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_clamp_linear_not_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_clamp_linear_not_divisible
+18:18:48 v3d_deqp: case #301 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_clamp_linear_not_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_clamp_nearest_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_clamp_nearest_divisible
+18:18:48 v3d_deqp: case #302 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_clamp_nearest_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_clamp_nearest_not_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_clamp_nearest_not_divisible
+18:18:48 v3d_deqp: case #303 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_clamp_nearest_not_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_mirror_linear_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_mirror_linear_divisible
+18:18:48 v3d_deqp: case #304 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_mirror_linear_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_mirror_linear_not_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_mirror_linear_not_divisible
+18:18:48 v3d_deqp: case #305 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_mirror_linear_not_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_mirror_nearest_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_mirror_nearest_divisible
+18:18:48 v3d_deqp: case #306 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_mirror_nearest_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_mirror_nearest_not_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_mirror_nearest_not_divisible
+18:18:48 v3d_deqp: case #307 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_mirror_nearest_not_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_repeat_linear_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_repeat_linear_divisible
+18:18:48 v3d_deqp: case #308 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_repeat_linear_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_repeat_linear_not_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_repeat_linear_not_divisible
+18:18:48 v3d_deqp: case #309 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_repeat_linear_not_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_repeat_nearest_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_repeat_nearest_divisible
+18:18:48 v3d_deqp: case #310 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_repeat_nearest_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_repeat_nearest_not_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_repeat_nearest_not_divisible
+18:18:48 v3d_deqp: case #311 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_repeat_nearest_not_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_clamp_linear_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_clamp_linear_divisible
+18:18:48 v3d_deqp: case #312 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_clamp_linear_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_clamp_linear_not_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_clamp_linear_not_divisible
+18:18:48 v3d_deqp: case #313 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_clamp_linear_not_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_clamp_nearest_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_clamp_nearest_divisible
+18:18:48 v3d_deqp: case #314 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_clamp_nearest_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_clamp_nearest_not_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_clamp_nearest_not_divisible
+18:18:48 v3d_deqp: case #315 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_clamp_nearest_not_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_mirror_linear_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_mirror_linear_divisible
+18:18:48 v3d_deqp: case #316 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_mirror_linear_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_mirror_linear_not_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_mirror_linear_not_divisible
+18:18:48 v3d_deqp: case #317 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_mirror_linear_not_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_mirror_nearest_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_mirror_nearest_divisible
+18:18:48 v3d_deqp: case #318 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_mirror_nearest_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_mirror_nearest_not_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_mirror_nearest_not_divisible
+18:18:48 v3d_deqp: case #319 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_mirror_nearest_not_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_repeat_linear_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_repeat_linear_divisible
+18:18:48 v3d_deqp: case #320 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_repeat_linear_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_repeat_linear_not_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_repeat_linear_not_divisible
+18:18:48 v3d_deqp: case #321 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_repeat_linear_not_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_repeat_nearest_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_repeat_nearest_divisible
+18:18:48 v3d_deqp: case #322 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_repeat_nearest_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_repeat_nearest_not_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_repeat_nearest_not_divisible
+18:18:48 v3d_deqp: case #323 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10.repeat_repeat_nearest_not_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_clamp_linear_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_clamp_linear_divisible
+18:18:48 v3d_deqp: case #324 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_clamp_linear_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_clamp_linear_not_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_clamp_linear_not_divisible
+18:18:48 v3d_deqp: case #325 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_clamp_linear_not_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_clamp_nearest_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_clamp_nearest_divisible
+18:18:48 v3d_deqp: case #326 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_clamp_nearest_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_clamp_nearest_not_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_clamp_nearest_not_divisible
+18:18:48 v3d_deqp: case #327 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_clamp_nearest_not_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_mirror_linear_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_mirror_linear_divisible
+18:18:48 v3d_deqp: case #328 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_mirror_linear_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_mirror_linear_not_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_mirror_linear_not_divisible
+18:18:48 v3d_deqp: case #329 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_mirror_linear_not_divisible
+18:18:48   NotSupported (ASTC not supported)
+18:18:48 
+18:18:48 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_mirror_nearest_divisible'..
+18:18:48 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_mirror_nearest_divisible
+18:18:49 v3d_deqp: case #330 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_mirror_nearest_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_mirror_nearest_not_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_mirror_nearest_not_divisible
+18:18:49 v3d_deqp: case #331 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_mirror_nearest_not_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_repeat_linear_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_repeat_linear_divisible
+18:18:49 v3d_deqp: case #332 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_repeat_linear_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_repeat_linear_not_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_repeat_linear_not_divisible
+18:18:49 v3d_deqp: case #333 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_repeat_linear_not_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_repeat_nearest_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_repeat_nearest_divisible
+18:18:49 v3d_deqp: case #334 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_repeat_nearest_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_repeat_nearest_not_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_repeat_nearest_not_divisible
+18:18:49 v3d_deqp: case #335 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_repeat_nearest_not_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_clamp_linear_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_clamp_linear_divisible
+18:18:49 v3d_deqp: case #336 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_clamp_linear_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_clamp_linear_not_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_clamp_linear_not_divisible
+18:18:49 v3d_deqp: case #337 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_clamp_linear_not_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_clamp_nearest_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_clamp_nearest_divisible
+18:18:49 v3d_deqp: case #338 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_clamp_nearest_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_clamp_nearest_not_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_clamp_nearest_not_divisible
+18:18:49 v3d_deqp: case #339 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_clamp_nearest_not_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_mirror_linear_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_mirror_linear_divisible
+18:18:49 v3d_deqp: case #340 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_mirror_linear_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_mirror_linear_not_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_mirror_linear_not_divisible
+18:18:49 v3d_deqp: case #341 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_mirror_linear_not_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_mirror_nearest_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_mirror_nearest_divisible
+18:18:49 v3d_deqp: case #342 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_mirror_nearest_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_mirror_nearest_not_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_mirror_nearest_not_divisible
+18:18:49 v3d_deqp: case #343 N 34ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_mirror_nearest_not_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_repeat_linear_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_repeat_linear_divisible
+18:18:49 v3d_deqp: case #344 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_repeat_linear_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_repeat_linear_not_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_repeat_linear_not_divisible
+18:18:49 v3d_deqp: case #345 N 34ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_repeat_linear_not_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_repeat_nearest_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_repeat_nearest_divisible
+18:18:49 v3d_deqp: case #346 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_repeat_nearest_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_repeat_nearest_not_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_repeat_nearest_not_divisible
+18:18:49 v3d_deqp: case #347 N 34ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.mirror_repeat_nearest_not_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_clamp_linear_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_clamp_linear_divisible
+18:18:49 v3d_deqp: case #348 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_clamp_linear_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_clamp_linear_not_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_clamp_linear_not_divisible
+18:18:49 v3d_deqp: case #349 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_clamp_linear_not_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_clamp_nearest_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_clamp_nearest_divisible
+18:18:49 v3d_deqp: case #350 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_clamp_nearest_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_clamp_nearest_not_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_clamp_nearest_not_divisible
+18:18:49 v3d_deqp: case #351 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_clamp_nearest_not_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_mirror_linear_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_mirror_linear_divisible
+18:18:49 v3d_deqp: case #352 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_mirror_linear_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_mirror_linear_not_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_mirror_linear_not_divisible
+18:18:49 v3d_deqp: case #353 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_mirror_linear_not_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_mirror_nearest_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_mirror_nearest_divisible
+18:18:49 v3d_deqp: case #354 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_mirror_nearest_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_mirror_nearest_not_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_mirror_nearest_not_divisible
+18:18:49 v3d_deqp: case #355 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_mirror_nearest_not_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_repeat_linear_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_repeat_linear_divisible
+18:18:49 v3d_deqp: case #356 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_repeat_linear_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_repeat_linear_not_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_repeat_linear_not_divisible
+18:18:49 v3d_deqp: case #357 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_repeat_linear_not_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:49 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_repeat_nearest_divisible'..
+18:18:49 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_repeat_nearest_divisible
+18:18:49 v3d_deqp: case #358 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_repeat_nearest_divisible
+18:18:49   NotSupported (ASTC not supported)
+18:18:49 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_repeat_nearest_not_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_repeat_nearest_not_divisible
+18:18:50 v3d_deqp: case #359 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_repeat_nearest_not_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_clamp_linear_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_clamp_linear_divisible
+18:18:50 v3d_deqp: case #360 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_clamp_linear_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_clamp_linear_not_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_clamp_linear_not_divisible
+18:18:50 v3d_deqp: case #361 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_clamp_linear_not_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_clamp_nearest_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_clamp_nearest_divisible
+18:18:50 v3d_deqp: case #362 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_clamp_nearest_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_clamp_nearest_not_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_clamp_nearest_not_divisible
+18:18:50 v3d_deqp: case #363 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_clamp_nearest_not_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_mirror_linear_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_mirror_linear_divisible
+18:18:50 v3d_deqp: case #364 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_mirror_linear_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_mirror_linear_not_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_mirror_linear_not_divisible
+18:18:50 v3d_deqp: case #365 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_mirror_linear_not_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_mirror_nearest_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_mirror_nearest_divisible
+18:18:50 v3d_deqp: case #366 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_mirror_nearest_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_mirror_nearest_not_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_mirror_nearest_not_divisible
+18:18:50 v3d_deqp: case #367 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_mirror_nearest_not_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_repeat_linear_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_repeat_linear_divisible
+18:18:50 v3d_deqp: case #368 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_repeat_linear_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_repeat_linear_not_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_repeat_linear_not_divisible
+18:18:50 v3d_deqp: case #369 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_repeat_linear_not_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_repeat_nearest_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_repeat_nearest_divisible
+18:18:50 v3d_deqp: case #370 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_repeat_nearest_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_repeat_nearest_not_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_repeat_nearest_not_divisible
+18:18:50 v3d_deqp: case #371 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.clamp_repeat_nearest_not_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_clamp_linear_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_clamp_linear_divisible
+18:18:50 v3d_deqp: case #372 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_clamp_linear_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_clamp_linear_not_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_clamp_linear_not_divisible
+18:18:50 v3d_deqp: case #373 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_clamp_linear_not_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_clamp_nearest_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_clamp_nearest_divisible
+18:18:50 v3d_deqp: case #374 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_clamp_nearest_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_clamp_nearest_not_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_clamp_nearest_not_divisible
+18:18:50 v3d_deqp: case #375 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_clamp_nearest_not_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_mirror_linear_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_mirror_linear_divisible
+18:18:50 v3d_deqp: case #376 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_mirror_linear_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_mirror_linear_not_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_mirror_linear_not_divisible
+18:18:50 v3d_deqp: case #377 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_mirror_linear_not_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_mirror_nearest_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_mirror_nearest_divisible
+18:18:50 v3d_deqp: case #378 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_mirror_nearest_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_mirror_nearest_not_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_mirror_nearest_not_divisible
+18:18:50 v3d_deqp: case #379 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_mirror_nearest_not_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_repeat_linear_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_repeat_linear_divisible
+18:18:50 v3d_deqp: case #380 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_repeat_linear_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_repeat_linear_not_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_repeat_linear_not_divisible
+18:18:50 v3d_deqp: case #381 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_repeat_linear_not_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_repeat_nearest_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_repeat_nearest_divisible
+18:18:50 v3d_deqp: case #382 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_repeat_nearest_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_repeat_nearest_not_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_repeat_nearest_not_divisible
+18:18:50 v3d_deqp: case #383 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_repeat_nearest_not_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_clamp_linear_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_clamp_linear_divisible
+18:18:50 v3d_deqp: case #384 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_clamp_linear_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_clamp_linear_not_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_clamp_linear_not_divisible
+18:18:50 v3d_deqp: case #385 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_clamp_linear_not_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_clamp_nearest_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_clamp_nearest_divisible
+18:18:50 v3d_deqp: case #386 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_clamp_nearest_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_clamp_nearest_not_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_clamp_nearest_not_divisible
+18:18:50 v3d_deqp: case #387 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_clamp_nearest_not_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_mirror_linear_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_mirror_linear_divisible
+18:18:50 v3d_deqp: case #388 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_mirror_linear_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_mirror_linear_not_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_mirror_linear_not_divisible
+18:18:50 v3d_deqp: case #389 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_mirror_linear_not_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_mirror_nearest_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_mirror_nearest_divisible
+18:18:50 v3d_deqp: case #390 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_mirror_nearest_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_mirror_nearest_not_divisible'..
+18:18:50 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_mirror_nearest_not_divisible
+18:18:50 v3d_deqp: case #391 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_mirror_nearest_not_divisible
+18:18:50   NotSupported (ASTC not supported)
+18:18:50 
+18:18:50 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_repeat_linear_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_repeat_linear_divisible
+18:18:51 v3d_deqp: case #392 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_repeat_linear_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_repeat_linear_not_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_repeat_linear_not_divisible
+18:18:51 v3d_deqp: case #393 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_repeat_linear_not_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_repeat_nearest_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_repeat_nearest_divisible
+18:18:51 v3d_deqp: case #394 N 31ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_repeat_nearest_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_repeat_nearest_not_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_repeat_nearest_not_divisible
+18:18:51 v3d_deqp: case #395 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12.repeat_repeat_nearest_not_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_clamp_linear_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_clamp_linear_divisible
+18:18:51 v3d_deqp: case #396 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_clamp_linear_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_clamp_linear_not_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_clamp_linear_not_divisible
+18:18:51 v3d_deqp: case #397 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_clamp_linear_not_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_clamp_nearest_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_clamp_nearest_divisible
+18:18:51 v3d_deqp: case #398 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_clamp_nearest_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_clamp_nearest_not_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_clamp_nearest_not_divisible
+18:18:51 v3d_deqp: case #399 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_clamp_nearest_not_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_mirror_linear_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_mirror_linear_divisible
+18:18:51 v3d_deqp: case #400 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_mirror_linear_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_mirror_linear_not_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_mirror_linear_not_divisible
+18:18:51 v3d_deqp: case #401 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_mirror_linear_not_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_mirror_nearest_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_mirror_nearest_divisible
+18:18:51 v3d_deqp: case #402 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_mirror_nearest_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_mirror_nearest_not_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_mirror_nearest_not_divisible
+18:18:51 v3d_deqp: case #403 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_mirror_nearest_not_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_repeat_linear_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_repeat_linear_divisible
+18:18:51 v3d_deqp: case #404 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_repeat_linear_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_repeat_linear_not_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_repeat_linear_not_divisible
+18:18:51 v3d_deqp: case #405 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_repeat_linear_not_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_repeat_nearest_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_repeat_nearest_divisible
+18:18:51 v3d_deqp: case #406 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_repeat_nearest_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_repeat_nearest_not_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_repeat_nearest_not_divisible
+18:18:51 v3d_deqp: case #407 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_repeat_nearest_not_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_clamp_linear_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_clamp_linear_divisible
+18:18:51 v3d_deqp: case #408 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_clamp_linear_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_clamp_linear_not_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_clamp_linear_not_divisible
+18:18:51 v3d_deqp: case #409 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_clamp_linear_not_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_clamp_nearest_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_clamp_nearest_divisible
+18:18:51 v3d_deqp: case #410 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_clamp_nearest_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_clamp_nearest_not_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_clamp_nearest_not_divisible
+18:18:51 v3d_deqp: case #411 N 34ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_clamp_nearest_not_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_mirror_linear_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_mirror_linear_divisible
+18:18:51 v3d_deqp: case #412 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_mirror_linear_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_mirror_linear_not_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_mirror_linear_not_divisible
+18:18:51 v3d_deqp: case #413 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_mirror_linear_not_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_mirror_nearest_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_mirror_nearest_divisible
+18:18:51 v3d_deqp: case #414 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_mirror_nearest_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_mirror_nearest_not_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_mirror_nearest_not_divisible
+18:18:51 v3d_deqp: case #415 N 34ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_mirror_nearest_not_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_repeat_linear_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_repeat_linear_divisible
+18:18:51 v3d_deqp: case #416 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_repeat_linear_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_repeat_linear_not_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_repeat_linear_not_divisible
+18:18:51 v3d_deqp: case #417 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_repeat_linear_not_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_repeat_nearest_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_repeat_nearest_divisible
+18:18:51 v3d_deqp: case #418 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_repeat_nearest_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_repeat_nearest_not_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_repeat_nearest_not_divisible
+18:18:51 v3d_deqp: case #419 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.mirror_repeat_nearest_not_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_clamp_linear_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_clamp_linear_divisible
+18:18:51 v3d_deqp: case #420 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_clamp_linear_divisible
+18:18:51   NotSupported (ASTC not supported)
+18:18:51 
+18:18:51 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_clamp_linear_not_divisible'..
+18:18:51 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_clamp_linear_not_divisible
+18:18:52 v3d_deqp: case #421 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_clamp_linear_not_divisible
+18:18:52   NotSupported (ASTC not supported)
+18:18:52 
+18:18:52 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_clamp_nearest_divisible'..
+18:18:52 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_clamp_nearest_divisible
+18:18:52 v3d_deqp: case #422 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_clamp_nearest_divisible
+18:18:52   NotSupported (ASTC not supported)
+18:18:52 
+18:18:52 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_clamp_nearest_not_divisible'..
+18:18:52 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_clamp_nearest_not_divisible
+18:18:52 v3d_deqp: case #423 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_clamp_nearest_not_divisible
+18:18:52   NotSupported (ASTC not supported)
+18:18:52 
+18:18:52 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_mirror_linear_divisible'..
+18:18:52 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_mirror_linear_divisible
+18:18:52 v3d_deqp: case #424 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_mirror_linear_divisible
+18:18:52   NotSupported (ASTC not supported)
+18:18:52 
+18:18:52 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_mirror_linear_not_divisible'..
+18:18:52 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_mirror_linear_not_divisible
+18:18:52 v3d_deqp: case #425 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_mirror_linear_not_divisible
+18:18:52   NotSupported (ASTC not supported)
+18:18:52 
+18:18:52 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_mirror_nearest_divisible'..
+18:18:52 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_mirror_nearest_divisible
+18:18:52 v3d_deqp: case #426 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_mirror_nearest_divisible
+18:18:52   NotSupported (ASTC not supported)
+18:18:52 
+18:18:52 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_mirror_nearest_not_divisible'..
+18:18:52 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_mirror_nearest_not_divisible
+18:18:52 v3d_deqp: case #427 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_mirror_nearest_not_divisible
+18:18:52   NotSupported (ASTC not supported)
+18:18:52 
+18:18:52 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_repeat_linear_divisible'..
+18:18:52 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_repeat_linear_divisible
+18:18:52 v3d_deqp: case #428 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_repeat_linear_divisible
+18:18:52   NotSupported (ASTC not supported)
+18:18:52 
+18:18:52 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_repeat_linear_not_divisible'..
+18:18:52 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_repeat_linear_not_divisible
+18:18:52 v3d_deqp: case #429 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_repeat_linear_not_divisible
+18:18:52   NotSupported (ASTC not supported)
+18:18:52 
+18:18:52 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_repeat_nearest_divisible'..
+18:18:52 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_repeat_nearest_divisible
+18:18:52 v3d_deqp: case #430 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_repeat_nearest_divisible
+18:18:52   NotSupported (ASTC not supported)
+18:18:52 
+18:18:52 Test case 'dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_repeat_nearest_not_divisible'..
+18:18:52 deqp: NotSupported dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_repeat_nearest_not_divisible
+18:18:52 v3d_deqp: case #431 N 34ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_repeat_nearest_not_divisible
+18:18:52   NotSupported (ASTC not supported)
+18:18:52 
+18:18:52 DONE!
+18:18:52 
+18:18:52 Test run totals:
+18:18:52   Passed:        0/432 (0.0%)
+18:18:52   Failed:        0/432 (0.0%)
+18:18:52   Not supported: 432/432 (100.0%)
+18:18:52   Warnings:      0/432 (0.0%)
+18:18:52   Waived:        0/432 (0.0%)
+18:18:52 deqp: done: 0 passed, 0 failed, 432 not supported, 0 warnings, complete=1
+18:18:52 deqp: summary: 432 cases begun, 432 with a result, 0 without
+18:18:52 v3d_deqp DONE, none failed: build b3b7ccda6, filter 'dEQP-GLES3.functional.texture.wrap.astc_10x10.*,dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.*,dE...
+18:18:52   432 cases in 14003 ms, record at 14 s after boot, reset at ~250 s
+18:18:52   totals: N 432  (R: not passed, a draw was refused in it; passed with one refused: 0)
+18:18:52   done: 0 passed, 0 failed, 432 not supported, 0 warnings, complete=1
+18:18:52   summary: 432 cases begun, 432 with a result, 0 without
+18:18:52   keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 6, before #0 (first not passed) 0; slowest #0 180 ms
+18:18:52   carve-out (KiB, of 48636): after #0 19880, last 19880, high-water 19880
+18:18:52   jobs: slow in 0 cases; no job hung or timed out
+18:18:52 BASELINE: none (no job completed)
+18:18:52 FIRST FAILURE: none (no timeout)
+18:18:52 slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+18:18:52 binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+18:18:52 binning by interrupt (IRQ 106): 0 interrupts, 0 overflow blocks fed by the ISR
+18:18:52 carve-out: 20095488 bytes used now, 20357632 at most, of 49803264; 0 frees held
+18:18:52 osal(v3d): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+18:18:52 carve-out find: 17 calls, 4963 map reads (291 a call, at most 1153 in one); free runs 1, longest 29707776 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+18:18:52 packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 0 jobs ended; emitted 0, skipped 0; groups compared 0, mismatches 0
+18:18:52 allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+18:18:52 UIFCFG 0x00000045 (read at init)
+18:18:52 log: 0 causes logged once, 0 repeats not printed
+18:18:52 case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout (letters stop before the last cases)
+18:18:52     0 NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN
+18:18:52 driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+18:18:52 driver: osal(v3d): UIFCFG 0x00000045
+18:18:52 driver: osal(v3d): ready: carve-out 48 MiB at phys 0x2818000, GPU VA 0x181000..0x3100000
+18:18:52 driver: ... 4 more lines (UART)
+18:18:52 not passed, by group (count, letters; reasons by count, F/R before N):
+18:18:52   astc_10x10                                                 36 N36                    36x ASTC not supported
+18:18:52   astc_10x10_srgb                                            36 N36                    36x ASTC not supported
+18:18:52   astc_10x5                                                  36 N36                    36x ASTC not supported
+18:18:52   astc_10x5_srgb                                             36 N36                    36x ASTC not supported
+18:18:52   astc_10x6                                                  36 N36                    36x ASTC not supported
+18:18:52   astc_10x6_srgb                                             36 N36                    36x ASTC not supported
+18:18:52   astc_10x8                                                  36 N36                    36x ASTC not supported
+18:18:52   astc_10x8_srgb                                             36 N36                    36x ASTC not supported
+18:18:52   astc_12x10                                                 36 N36                    36x ASTC not supported
+18:18:52   astc_12x10_srgb                                            36 N36                    36x ASTC not supported
+18:18:52   astc_12x12                                                 36 N36                    36x ASTC not supported
+18:18:52   astc_12x12_srgb                                            36 N36                    36x ASTC not supported
+18:18:52     0 N astc_10x10.clamp_clamp_linear_divisible          180ms k2/6 c19880/19880         ASTC not supported
+18:18:52     1 N astc_10x10.clamp_clamp_linear_not_divisible      31ms k2/6 c19880/19880          ASTC not supported
+18:18:52   ... 430 more not passed (the UART has every line)
+18:18:52 v3d_deqp: build b3b7ccda6 DONE, none failed: 432 cases, P 0 F 0 R 0 N 432 other 0
