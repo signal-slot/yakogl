@@ -372,11 +372,12 @@ choice GLMARK2_KICK_SERIES_SET
 	  What mc, sh and tx count (MC_PROFILE_CONFIG2, 0 and 1); ra is the
 	  quads left after early depth in every set. mc is meant to be the
 	  reads of one client of the memory controller, at the register 0x468
-	  (MC_PROFILE_MC_READ). ST's own driver reads the same register with the
-	  same selects, but reading mc there is unverified on a board: on the
-	  STM32MP257F-DK mc, sh and tx do not count, and clock gating was tested
-	  and is not the reason. The unit of these signals is not in the
-	  register header.
+	  (MC_PROFILE_MC_READ), which ST's own driver reads with the same
+	  selects. On the STM32MP257F-DK sh, tx and ra count, in the units the
+	  sets name; mc does not
+	  (tools/cts/log/2027-01-02-mp2-glmark2-201012f8-counter-setup). On
+	  the i.MX8MP mc, sh and tx read nothing. The unit of mc is not in
+	  the register header.
 
 config GLMARK2_KICK_SERIES_SET_SH0
 	bool "SH0 reads, fragment instructions, texture reads in 8 bytes"

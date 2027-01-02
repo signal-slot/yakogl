@@ -425,10 +425,11 @@ void gc_render_perf_select(uint32_t config0, uint32_t config1);
 /* Write MC_PROFILE_CONFIG2 (0x478), which gc_render_perf_select() leaves
  * alone: bits 7:0 select a memory-controller signal (bytes read by one
  * client: FE, MMU, SH0, SH1, ...). It is read at MC_PROFILE_MC_READ (0x468):
- * ST's own driver reads the same register with the same selects. Unverified on
- * a board: on the STM32MP257F-DK it does not count, nor do the shader and
- * texture counters, and clock gating was tested and is not the reason
- * (driver/docs/glmark2.md). */
+ * ST's own driver reads the same register with the same selects. No board has
+ * shown it to count: on the STM32MP257F-DK it does not, while the shader,
+ * texture and RA counters do
+ * (tools/cts/log/2027-01-02-mp2-glmark2-201012f8-counter-setup,
+ * driver/docs/glmark2.md). */
 void gc_render_perf_select_mc(uint32_t config2);
 
 /* The position in the FE ring, in 32-bit words, where the next submit

@@ -32,12 +32,12 @@
 //! (docs/notes/imx8mp-gc-driver-notes.md "M2: the MMU").
 //! galcore's stream also
 //! programs two more states (0x3848, 0x3878) and a semaphore/stall before
-//! its END (gc_hal_kernel_hardware_func.c `_ProgramMMUStates`); the board
-//! has run without them. The STM32MP257F's GPU can be given them as an
-//! experiment ([`build_st_setup`], [`HwOptions::st_vendor_setup`]).
+//! its END (gc_hal_kernel_hardware_func.c `_ProgramMMUStates`). The
+//! STM32MP257F's GPU gets them ([`build_st_setup`]), because its shader and
+//! texture counters count only then; every other part runs without them.
 
 use super::cmd::Cmd;
-use super::hw::{st_vendor_setup_of, HwOptions, StVendorSetup};
+use super::hw::is_st_part;
 use super::regs::*;
 use super::{
     cmdbuf, GcCore, IMPORT_VA_BASE, OFF_MMU_CMD, OFF_MTLB, OFF_POOL, OFF_PTA, OFF_SAFE_PAGE, OFF_STLB, PAGE_SIZE,
@@ -178,14 +178,16 @@ pub fn build_pta_config(c: &GcCore, index: u32) -> u32 {
 /// - state 0x3878 four times, selects 0 to 3 (:2711-2733);
 /// - the FE-to-PE semaphore and stall (:2735-2752).
 ///
-/// `pta` is PTA_CONFIG's word: 0 as [`build_pta_config`] writes it, or
-/// galcore's 0xfffe0000, the same index with the unused bits 31:17 set.
-pub fn build_st_setup(c: &GcCore, pta: u32) -> u32 {
+/// Without them the module counters for the shader and the texture unit
+/// (MC_PROFILE) read 0 on the STM32MP257F-DK
+/// (tools/cts/log/2027-01-02-mp2-glmark2-201012f8-counter-setup/, issue
+/// #1281). What the two states do is not documented.
+pub fn build_st_setup(c: &GcCore) -> u32 {
     const STATE_3848: u32 = 0x3848;
     const STATE_3878: u32 = 0x3878;
     let mem = c.mem();
     let mut s = Cmd::new(&mem, OFF_MMU_CMD, (c.carveout_phys + OFF_MMU_CMD as u64) as u32, PAGE_SIZE / 4);
-    s.state(VIVS_MMUv2_PTA_CONFIG, pta);
+    s.state(VIVS_MMUv2_PTA_CONFIG, 0);
     s.state(STATE_3848, 1 << 16 | 1 << 19 | 1 << 22 | 1 << 24);
     for select in 0..4 {
         s.state(STATE_3878, 1 << 24 | 0x0a << 16 | select);
@@ -197,15 +199,11 @@ pub fn build_st_setup(c: &GcCore, pta: u32) -> u32 {
     s.n * 4
 }
 
-/// Turn the MMU on (the module text's order).
+/// Turn the MMU on (the module text's order). The setup stream is
+/// [`build_st_setup`]'s on the ST part, [`build_pta_config`]'s on every other.
+/// Each reset turns the MMU off, so this runs, and sends the stream, after
+/// every one: the bring-up's, a recovery's and a power cycle's.
 pub fn enable(c: &mut GcCore, m: &impl Mmio, env: &impl Env) -> Result<(), i32> {
-    enable_with(c, m, env, HwOptions::default())
-}
-
-/// [`enable`] with the opt-ins of `opts`: with
-/// [`HwOptions::st_vendor_setup`] on, on the ST part, [`build_st_setup`]'s
-/// stream in place of [`build_pta_config`]'s. Nothing else changes.
-pub fn enable_with(c: &mut GcCore, m: &impl Mmio, env: &impl Env, opts: HwOptions) -> Result<(), i32> {
     let regs = c.regs;
     let rd = |o: u32| m.read32(regs + o as usize);
     let wr = |o: u32, v: u32| m.write32(regs + o as usize, v);
@@ -237,11 +235,7 @@ pub fn enable_with(c: &mut GcCore, m: &impl Mmio, env: &impl Env, opts: HwOption
     );
     c.mem().w64(OFF_PTA, mtlb | u64::from(VIVS_MMUv2_CONFIGURATION_MODE_MODE4_K));
 
-    let bytes = match c.identity().map_or(StVendorSetup::Off, |id| st_vendor_setup_of(id, opts)) {
-        StVendorSetup::Off => build_pta_config(c, 0),
-        StVendorSetup::MmuWords | StVendorSetup::PulseEater => build_st_setup(c, 0),
-        StVendorSetup::Init => build_st_setup(c, 0xfffe_0000),
-    };
+    let bytes = if c.identity().is_some_and(is_st_part) { build_st_setup(c) } else { build_pta_config(c, 0) };
     cmdbuf::fe_start(c, m, (c.carveout_phys + OFF_MMU_CMD as u64) as u32, bytes / 8);
     if let Err(e) = cmdbuf::fe_wait_idle(c, m, env, 100) {
         ylog!(env, Err, "mmu: the PTA-config stream did not finish; the MMU stays off");
