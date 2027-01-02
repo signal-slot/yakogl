@@ -10,6 +10,7 @@
  *                 Any other library does not exist, as dlopen says for a
  *                 missing file.
  *   data files    the table glmark2_assets.S holds (CMakeLists.txt).
+ *   scene clock   the value main.cpp pins it to, for the fixed-time frame.
  *   isatty        "not a terminal" for every descriptor (include/unistd.h).
  */
 #include <zephyr/kernel.h>
@@ -124,3 +125,5 @@ unsigned int glmark2_num_cpus(void)
 {
 	return arch_num_cpus();
 }
+
+int64_t glmark2_scene_clock_us = -1;

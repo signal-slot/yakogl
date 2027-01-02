@@ -11,6 +11,8 @@ takes them from the APK's assets:
   - get_num_processors: arch_num_cpus().
   - get_process_times: NaN (not measured; a --results cpu line prints nan).
   - get_idle_time: 0.0, upstream's own answer when /proc/uptime is missing.
+  - get_timestamp_us: glmark2_scene_clock_us while the sample pins it (the
+    untimed frame at a fixed scene time); else the clock, as upstream.
 Applied by CMakeLists.txt to a copy in the build directory.
 --- a/src/libmatrix/util.cc
 +++ b/src/libmatrix/util.cc
@@ -27,7 +29,17 @@ Applied by CMakeLists.txt to a copy in the build directory.
  #else
  #include <unistd.h>
  #include <sys/resource.h>
-@@ -230,7 +236,91 @@
+@@ -225,12 +231,101 @@
+ uint64_t
+ Util::get_timestamp_us()
+ {
++#if defined(__ZEPHYR__)
++    /* the scene clock main.cpp pinned for the frame at a fixed scene time */
++    if (glmark2_scene_clock_us >= 0)
++        return static_cast<uint64_t>(glmark2_scene_clock_us);
++#endif
+     return
+         std::chrono::duration_cast<std::chrono::microseconds>(
              std::chrono::steady_clock::now().time_since_epoch()).count();
  }
  
@@ -120,7 +132,7 @@ Applied by CMakeLists.txt to a copy in the build directory.
  
  std::istream *
  Util::get_resource(const std::filesystem::path &path)
-@@ -330,6 +420,8 @@
+@@ -330,6 +425,8 @@
      SYSTEM_INFO sysinfo;
      GetSystemInfo(&sysinfo);
      return sysinfo.dwNumberOfProcessors;
@@ -129,7 +141,7 @@ Applied by CMakeLists.txt to a copy in the build directory.
  #else
      return sysconf(_SC_NPROCESSORS_ONLN);
  #endif
-@@ -351,6 +443,11 @@
+@@ -351,6 +448,11 @@
      // FILETIME contains the number of 100 nsec intervals.
      *user_sec = user.QuadPart / 1e7;
      *system_sec = kernel.QuadPart / 1e7;
@@ -141,7 +153,7 @@ Applied by CMakeLists.txt to a copy in the build directory.
  #else
      struct rusage usage;
  
-@@ -371,6 +468,11 @@
+@@ -371,6 +473,11 @@
      ulIdleTime.HighPart = idleTime.dwHighDateTime;
      // FILETIME contains the number of 100 nsec intervals.
      return ulIdleTime.QuadPart / 1e7;

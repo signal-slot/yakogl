@@ -62,6 +62,14 @@ if cmp -s "$work/ip.txt" "$work/new.txt"; then ok "--in-place equals --out"; els
 mkdir -p "$work/run"; cp "$work/console.txt" "$work/run/console.txt"
 py "$work/t.txt" imx8mp "$work/run" "${common[@]}" --out "$work/rd.txt" 2> /dev/null
 if cmp -s "$work/rd.txt" "$work/new.txt"; then ok "run dir source equals console file"; else bad "run dir source differs"; fi
+# the image's fixed-time frames, after the last picture line: other pictures, read and not judged
+{ cat "$work/console.txt"
+  sed 's/glmark2-picture: \(.*\): \([0-9]*x[0-9]*;\) probes c ......../glmark2-fixed: \1: at 9750 ms: \2 probes c 12345678/' "$work/console.txt"
+  echo "12:00:00 glmark2-fixed: [x] y=z: at 9750 ms: absent (the set-up failed)"; } > "$work/fixed.txt"
+if [ "$(grep -c 'glmark2-fixed: .*probes c 12345678' "$work/fixed.txt")" = "$ncol" ] \
+   && py "$work/t.txt" imx8mp "$work/fixed.txt" "${common[@]}" --out "$work/fx.txt" 2> /dev/null \
+   && cmp -s "$work/fx.txt" "$work/new.txt"; then ok "a console with fixed-time lines gives the same table"
+else bad "a console with fixed-time lines gives another table"; fi
 usage_err "an imx8mp console run with --header-text" "$work/t.txt" imx8mp "$work/console.txt" "${common[@]}" \
     --header-text "looked at by eye on the X2, 0123abcd, records/imx8mp/test-run, framebuffer"
 

@@ -135,6 +135,8 @@ carries them) and `glmark2-picture:` (the picture value, below). An entry
 that is unsupported or failed prints `glmark2: entry N <scene>: unsupported`
 or `... failed, why <w>` and has no frame or picture line
 (`log_scene_result` in `driver/samples/zephyr/glmark2/src/main.cpp`).
+When the last scene is done, one `glmark2-fixed:` line per scene that ran
+("The picture at a fixed scene time", below).
 At the end, from the score line on, one block that fits the record screen
 ("The list at the end", below).
 
@@ -146,6 +148,8 @@ glmark2: upstream 22c527cb... (2023.01), size 800x600, args ""
     <canvas.print_info(): GL_VENDOR, GL_RENDERER, GL_VERSION, surface config, size>
 =======================================================
 [build] use-vbo=false: FPS: <n> FrameTime: <ms> ms        (one line per scene, upstream's)
+...
+glmark2-fixed: [build] use-vbo=false: at 9750 ms: ...      (one per scene that ran)
 ...
 =======================================================
                                   glmark2 Score: <n>
@@ -302,7 +306,7 @@ driver/samples/zephyr/glmark2/
   include/           dlfcn.h, getopt.h, unistd.h, glmark2_platform.h
   src/main.cpp       NativeStateBoard, the run, the outcome counts, the list at
                      the end, board_finish
-  src/platform.c     dlopen/dlsym, the data-file table, isatty
+  src/platform.c     dlopen/dlsym, the data-file table, isatty, the scene clock's pin
 ```
 
 Build (the Verdin AM62P):
@@ -429,6 +433,41 @@ map the window without a CPU view, so `glReadPixels` there raises
 A board whose EGL does not double-buffer the window and maps it without a CPU
 view would print `absent (the readback failed)` and count one GL error per
 scene: the first board run must show it.
+
+### The picture at a fixed scene time (`glmark2-fixed:`)
+
+The picture value is of the last frame of a timed run. A scene that moves
+with the clock ends at another scene time in every run, so that value
+differs between two runs of one image. For a picture that does not depend on
+the board's speed, the image draws one more frame per scene:
+
+```text
+glmark2-fixed: <scene info string>: at 9750 ms: <the picture value>
+glmark2-fixed: <scene info string>: at 9750 ms: absent (the readback failed)
+glmark2-fixed: <scene info string>: at 9750 ms: absent (the set-up failed)
+```
+
+This is done after the timed run of the whole list (`FixedFrameLoop` in
+`driver/samples/zephyr/glmark2/src/main.cpp`): the scenes' FPS, the score and
+the `glmark2-picture:` lines are taken by then. Each scene that ran is set up
+once more with its clock at 0, gets 39 `update()` calls at 250, 500, ... 9750
+ms, and is drawn once and read back. The frame is not swapped. In an A/B image
+it is the on arm's.
+
+The clock is pinned in one place, `Util::get_timestamp_us()`
+(`patches/libmatrix-util-zephyr.patch`, `glmark2_scene_clock_us`). Every
+scene's time comes from it, the clocks that `[jellyfish]`, `[desktop]` and
+`[ideas]` keep for themselves too, so every scene of the default list has a
+fixed frame.
+
+The scene time is that of the last frame of
+`tools/cts/glmark2-host-pose.sh --dt 250`, which draws it on the host. That
+script's patch pins `Scene`'s clock only: its `[jellyfish]`, `[desktop]` and
+`[ideas]` pictures are not at this pose.
+
+The lines are not judged and have no reference. GL errors and GPU resets of
+these frames count in the run's end block. The frame dump, below, does not
+cover them.
 
 ### The frame dump (`CONFIG_GLMARK2_FRAME_DUMP`, a picture for a page)
 
