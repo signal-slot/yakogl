@@ -26,9 +26,15 @@
 /// the setter or the `[loop]` hang knob's mode 9 set it.
 pub fn on() -> bool {
     #[cfg(feature = "gpu-vivante")]
-    if crate::vivante::knob_loop_hang::no_loop_guard() {
-        return true;
-    }
+    let by_mode9 = crate::vivante::knob_loop_hang::no_loop_guard();
+    #[cfg(not(feature = "gpu-vivante"))]
+    let by_mode9 = false;
+    by_mode9 || by_setting()
+}
+
+/// [`on`] without mode 9: the calling thread's setting in the host tests,
+/// else the setter's, else false.
+fn by_setting() -> bool {
     #[cfg(feature = "host-test")]
     {
         ON.with(|m| m.get())
