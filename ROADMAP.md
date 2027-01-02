@@ -263,13 +263,11 @@ section of `docs/standalone-boot.md`); glmark2-es2 has run the whole scene list
 at 800x600 from that standalone boot, each scene's picture looked at on the HDMI
 output (`tools/cts/log/*-mp2-glmark2-*`;
 `docs/notes/stm32mp257f-dk-glmark2.md`); and whole dEQP-GLES2 trees are
-recorded (`tools/cts/log/*-mp2-gles2-*`). What is open: a whole tree with the
-present default lane-z lowerings, which have changed since those trees and under
-which only part of the list has run
-(`docs/notes/stm32mp257f-dk-lane-z.md` 6.14;
-`tools/cts/log/*-mp2-gles2-*-newprofile`); the standalone default `forever`,
-the product form, which needs a person at the board and has not been run; and
-the formal claim under stage 5. The slices are the record:
+recorded, the latest with the present default lane-z lowerings
+(`tools/cts/log/*-mp2-gles2-*`; `docs/notes/stm32mp257f-dk-lane-z.md` 6.14).
+What is open: the standalone default `forever`, the product form, which needs a
+person at the board and has not been run; and the formal claim under stage 5.
+The slices are the record:
 `python3 -I tools/cts/slices.py state --board mp2` prints the current results.
 
 NXP i.MX 8M Nano EVK (8MNANOD4-EVK, `imx8mn`; i.MX8MNano Quad, 4x
