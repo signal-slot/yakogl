@@ -122,7 +122,7 @@ fn same(a: Link<'_>, b: Link<'_>) -> bool {
 /// Whether the index values `a` and `b` are one value evaluated twice:
 /// the same variable's read, a constant of the same value, or the same
 /// operation of such values.
-fn same_index(m: &Module<'_>, a: Src, b: Src, depth: u32) -> bool {
+pub(super) fn same_index(m: &Module<'_>, a: Src, b: Src, depth: u32) -> bool {
     if a.swizzle[0] != b.swizzle[0] || depth > 8 {
         return false;
     }

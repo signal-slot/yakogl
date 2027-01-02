@@ -165,3 +165,11 @@ fn a_structure_uniform_s_member_is_taken() {
     let v = path_verdict(STRUCT_VS, FS);
     assert!(!v.contains("structure uniform"), "{v}");
 }
+
+/// tools/mali/testdata/g310/matrix_element_copy: an element of a matrix
+/// uniform array or a structure uniform's member, assigned to a matrix
+/// variable or passed to a function.
+#[test]
+fn an_element_copied_to_a_matrix() {
+    crate::compare_order::programs_are_mesa_s("matrix_element_copy");
+}
