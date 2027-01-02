@@ -23,10 +23,13 @@
 
 use super::alloc::{allocate_from, rf_end, AllocError, Allocation, Rule, ACCS, RF_FIRST, RF_FIRST_NO_PAYLOAD};
 use super::encode::{encode_program, ProgramEncodeError};
-use super::isa::Instr;
+use super::isa::{AddOp, Instr, MulOp};
 use super::prepare::{fragment_inputs, prepare_fragment_keyed, prepare_vertex_with, PrepError, SOp};
 use super::sched::{schedule, SchedError};
-use super::select::{select_fragment_ordered, select_vertex_keyed, Pressure, SelectError, Selected, Uniform, VOp};
+use super::select::{
+    is_sfu, select_fragment_ordered, select_vertex_keyed, Dst, FlagOp, Operand, Pressure, SelectError, Selected,
+    Uniform, VOp,
+};
 use super::verify::{branches_are_structured, registers_fit_threads, verify, VerifyError};
 use crate::shaderc::online::arena::{AVec, Arena, ArenaError};
 use crate::shaderc::online::ir::{self, IoKind};
@@ -485,7 +488,8 @@ fn shortest(
 /// `pairings` on an order made before allocation (order.rs
 /// `reorder_before`), at each of the thread count's limits ([`BEFORE_4`],
 /// [`BEFORE_2`]) and with each of the stage's weights of the outside
-/// effects ([`STORES_VERTEX_4`]). An error of such a walk (its order does not fit the
+/// effects ([`STORES_VERTEX_4`]; its second only while `best` is longer than
+/// [`least_words`]). An error of such a walk (its order does not fit the
 /// registers, the scratch is too small) is not the program's: `best`
 /// stands. The scratch is left as it was.
 fn shortest_before(
@@ -501,9 +505,16 @@ fn shortest_before(
     let weights = if sel.fragment || plain.threads != 4 { STORES_PLAIN } else { STORES_VERTEX_4 };
     if super::order::on() {
         let mark = a.used();
+        /* 0, which skips nothing, when the scratch is too small for it */
+        let least = if weights.len() > 1 { least_words(sel, a).unwrap_or(0) } else { 0 };
+        // SAFETY: the bound is a number.
+        unsafe { a.reset_to(mark) };
         for &(rule, rounds) in pairings {
             for limit in slack.iter().filter_map(|&s| registers.checked_sub(s)).filter(|&l| l > 0) {
-                for &stores in weights {
+                for (nth, &stores) in weights.iter().enumerate() {
+                    if nth > 0 && !try_second(best.2, least) {
+                        break;
+                    }
                     let way = Way { rule, rounds: rounds.min(most_rounds), before: limit, stores, ..plain };
                     if let Ok(Walked::Best(Some((step, n)))) = walk(sel, way, None, a) {
                         if n < best.2 {
@@ -517,6 +528,173 @@ fn shortest_before(
         }
     }
     (best.0, best.1)
+}
+
+/// When [`shortest_before`] tries a second order.
+#[cfg(test)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Second {
+    /// As in every other build.
+    Bounded,
+    Always,
+    Never,
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// A test's switch (per thread).
+    static SECOND: core::cell::Cell<Second> = const { core::cell::Cell::new(Second::Bounded) };
+    /// The second orders left out on this thread.
+    static SECOND_LEFT_OUT: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
+/// Whether a second order is tried when the shortest packing so far has
+/// `best` words: where it can be shorter, `least` being [`least_words`].
+fn try_second(best: usize, least: usize) -> bool {
+    let can_win = best > least;
+    #[cfg(test)]
+    {
+        let tried = match SECOND.with(|c| c.get()) {
+            Second::Bounded => can_win,
+            Second::Always => true,
+            Second::Never => false,
+        };
+        SECOND_LEFT_OUT.with(|c| c.set(c.get() + usize::from(!tried)));
+        tried
+    }
+    #[cfg(not(test))]
+    {
+        can_win
+    }
+}
+
+/// A number of words no packing of the vertex or coordinate shader `sel` is
+/// shorter than, whatever its order and its registers. A packing that has
+/// this length is the shortest there is, so no other order of the same
+/// operations is worth a walk.
+///
+/// It holds because it counts only what every packing keeps (sched.rs):
+/// - an operation goes in a later word than the values it reads (two later
+///   for an SFU result), a conditional move in a later one than the flag
+///   push it reads;
+/// - the VPM accesses keep their order (order.rs, the outside effects) and
+///   each takes the add unit, so each has a later word than the one before;
+/// - a word has one add, one mul and one uniform;
+/// - three words follow the VPMWT, which no thread-end slot takes.
+///
+/// A plain move the allocator may make a move to itself, which is dropped,
+/// takes no unit and no word. What depends on the registers (read ports, a
+/// register's reuse) and what a thread switch or a branch costs is left
+/// out: that can only make a packing longer than the bound.
+///
+/// From the first two and the last, each operation has a least number of
+/// words before it (`before`) and after it (`after`). Then, for each unit
+/// by itself: word by word, of the operations that may go there the one
+/// with the most words after it takes the unit. For operations of one word
+/// that order ends the earliest there is (Jackson's rule), so the most of
+/// `word + 1 + after` over them is a length no packing is below.
+fn least_words(sel: &Selected<'_>, a: &Arena<'_>) -> Result<usize, ArenaError> {
+    let ops = sel.ops;
+    let moves = |op: &VOp| {
+        matches!(op, VOp::Mul { op: MulOp::Mov, dst: Dst::V(_), a: Operand::V(_), b: Operand::None } | VOp::Copy { .. })
+    };
+    let vpm = |op: &VOp| matches!(op, VOp::Add { op: AddOp::LdvpmvIn | AddOp::Stvpmv | AddOp::Vpmwt, .. });
+    let latency = |op: &VOp| match *op {
+        VOp::Add { op, .. } if is_sfu(op) => 2,
+        _ => u32::from(!moves(op)),
+    };
+    let written = |op: &VOp| match *op {
+        VOp::CondMov { dst, .. } | VOp::Copy { dst, .. } => Some(dst.0 as usize),
+        _ => op.def().map(|v| v.0 as usize),
+    };
+    let reads = |op: &VOp| op.uses().into_iter().filter_map(|o| o.vreg()).map(|v| v.0 as usize);
+
+    /* per value, the first word it can be read in */
+    let ready = a.alloc_filled(sel.vregs as usize, 0u32)?;
+    let before = a.alloc_filled(ops.len(), 0u32)?;
+    let (mut access, mut push) = (0, 0);
+    for (b, op) in before.iter_mut().zip(ops) {
+        *b = reads(op).map(|v| ready[v]).max().unwrap_or(0);
+        if vpm(op) {
+            *b = access.max(*b);
+            access = *b + 1;
+        }
+        match op {
+            VOp::CondMov { .. } => *b = push.max(*b),
+            VOp::Flags { .. } => push = *b + 1,
+            _ => {}
+        }
+        if let Some(v) = written(op) {
+            ready[v] = *b + latency(op);
+        }
+    }
+    /* per value, the words from its next reader's on (0: no reader); the
+     * same for the next access and the conditional moves of a push */
+    let wanted = a.alloc_filled(sel.vregs as usize, 0u32)?;
+    let after = a.alloc_filled(ops.len(), 0u32)?;
+    let (mut access, mut moved) = (0, 0);
+    for (t, op) in after.iter_mut().zip(ops).rev() {
+        if let Some(v) = written(op) {
+            let from = core::mem::take(&mut wanted[v]);
+            if from > 0 {
+                *t = from - 1 + latency(op);
+            }
+        }
+        if vpm(op) {
+            let end = if matches!(op, VOp::Add { op: AddOp::Vpmwt, .. }) { 3 } else { 0 };
+            *t = access.max(end).max(*t);
+            access = *t + 1;
+        }
+        match op {
+            VOp::CondMov { .. } => moved = moved.max(*t + 1),
+            VOp::Flags { .. } => *t = core::mem::take(&mut moved).max(*t),
+            _ => {}
+        }
+        for v in reads(op) {
+            wanted[v] = wanted[v].max(*t + 1);
+        }
+    }
+
+    let placed = || (0..ops.len()).filter(|&i| !moves(&ops[i]));
+    let mut least = placed().map(|i| (before[i] + 1 + after[i]) as usize).max().unwrap_or(0);
+    /* per word, the operations that may go there and no earlier (a list
+     * through `next`); per `after`, how many wait for the unit */
+    let first = a.alloc_filled(least + 1, usize::MAX)?;
+    let next = a.alloc_filled(ops.len(), usize::MAX)?;
+    let waiting = a.alloc_filled(least + 1, 0u32)?;
+    let add = |op: &VOp| matches!(op, VOp::Add { .. } | VOp::Setmsf { .. } | VOp::Flags { unit: FlagOp::Add(_), .. });
+    let mul = |op: &VOp| matches!(op, VOp::Mul { .. } | VOp::CondMov { .. } | VOp::Flags { unit: FlagOp::Mul(_), .. });
+    let uniform = |op: &VOp| matches!(op, VOp::Ldunif { .. } | VOp::Wrtmuc { .. });
+    let units: [&dyn Fn(&VOp) -> bool; 3] = [&add, &mul, &uniform];
+    for unit in units {
+        first.fill(usize::MAX);
+        let mut left = 0;
+        for i in placed().filter(|&i| unit(&ops[i])) {
+            next[i] = core::mem::replace(&mut first[before[i] as usize], i);
+            left += 1;
+        }
+        let (mut word, mut ready, mut most) = (0, 0, 0);
+        while left > 0 {
+            let mut i = first.get(word).copied().unwrap_or(usize::MAX);
+            while i != usize::MAX {
+                waiting[after[i] as usize] += 1;
+                most = most.max(after[i] as usize);
+                ready += 1;
+                i = next[i];
+            }
+            if ready > 0 {
+                while waiting[most] == 0 {
+                    most -= 1;
+                }
+                waiting[most] -= 1;
+                least = least.max(word + 1 + most);
+                ready -= 1;
+                left -= 1;
+            }
+            word += 1;
+        }
+    }
+    Ok(least)
 }
 
 /// The orders made before allocation that [`shortest_before`] tries for a
@@ -565,7 +743,8 @@ const STORES_PLAIN: &[i32] = &[1];
 /// the better one for every shader, so both are measured. glmark2's corpus
 /// (2026-12-30): the second order in place of the first makes 18 stages
 /// shorter and 52 longer; beside it, 18 shorter (shading's gouraud vertex
-/// shader 61 -> 60, blinn-phong 60 -> 54) and none longer. In the orders made
+/// shader 61 -> 60, blinn-phong 60 -> 54) and none longer. It is left out
+/// where the packing found before it has [`least_words`] already. In the orders made
 /// after allocation the weight was worth four words in all, in a fragment
 /// shader at most two, and at 2 threads nothing: not a walk more there.
 const STORES_VERTEX_4: &[i32] = &[1, 2];
@@ -2071,6 +2250,87 @@ mod tests {
      * the Mesa pins (es300/cube.vert + texfetch.frag, texoffset.frag); no
      * NotYet is left in the corpus. */
     const COMPILED: usize = if cfg!(feature = "report-es2") { 170 } else { 198 };
+
+    /// The words and uniforms of a program's three stages.
+    fn stage_codes(p: &V3dProgram<'_>) -> [(Vec<u64>, Vec<Uniform>); 3] {
+        [&p.fs.code, &p.vs.code, &p.cs.code].map(|c| (c.words.to_vec(), c.uniforms.to_vec()))
+    }
+
+    /// `f` with the second order tried as `second` says, and how many were
+    /// left out.
+    fn with_second<R>(second: Second, f: impl FnOnce() -> R) -> (R, usize) {
+        SECOND.with(|c| c.set(second));
+        SECOND_LEFT_OUT.with(|c| c.set(0));
+        let r = f();
+        SECOND.with(|c| c.set(Second::Bounded));
+        (r, SECOND_LEFT_OUT.with(|c| c.get()))
+    }
+
+    /// Leaving the second order out where the first has [`least_words`]
+    /// changes no word: every pair of the corpus gives the code it gives
+    /// with the second order always tried.
+    #[test]
+    fn a_second_order_left_out_changes_no_word_of_the_corpus() {
+        let (mut programs, mut left_out) = (0, 0);
+        for l in MESA_PAIRS.lines().filter_map(|l| l.strip_prefix("real ")) {
+            let read = |p: &str| std::fs::read_to_string(std::format!("{}/tools/shaders/{p}", repo_root!())).unwrap();
+            let mut names = l.split_whitespace();
+            let (vs, fs) = (read(names.next().unwrap()), read(names.next().unwrap()));
+            let code = |second| {
+                with_second(second, || {
+                    store::with_scratch(|a| {
+                        let v = lower::compile_to_ir(a, Stage::Vertex, a.alloc_str(&vs).unwrap()).ok()?;
+                        let f = lower::compile_to_ir(a, Stage::Fragment, a.alloc_str(&fs).unwrap()).ok()?;
+                        compile_program(&v.module, &f.module, Prim::Triangles, TARGET, a).ok().map(|p| stage_codes(&p))
+                    })
+                    .expect("scratch")
+                })
+            };
+            let ((always, none), (bounded, some)) = (code(Second::Always), code(Second::Bounded));
+            assert_eq!(none, 0, "{l}: every second order tried");
+            assert!(always == bounded, "{l}: leaving the second order out changed the code");
+            programs += usize::from(bounded.is_some());
+            left_out += some;
+        }
+        std::println!("{programs} programs, {left_out} second orders left out");
+        assert!(programs > 0 && left_out > 0, "{programs} programs, {left_out} second orders left out");
+    }
+
+    /// Where the second order is the shorter one it is tried and kept, here
+    /// with one word between the plain order's packing and [`least_words`].
+    /// Revert check: a bound one word too long leaves it out, and the code is
+    /// the plain order's.
+    #[test]
+    fn a_second_order_that_wins_is_kept() {
+        static VS: &str = "
+attribute highp vec4 a_position;
+attribute highp vec4 a_level;
+varying mediump vec4 v_color;
+void main() {
+    gl_Position = a_position;
+    mediump float level = a_level.x;
+    for (int i = 0; i < 4; i++) {
+        v_color[i] = level;
+        level = level * 0.5;
+    }
+}
+";
+        static FS: &str = "precision mediump float;
+varying vec4 v_color;
+void main() { gl_FragColor = v_color; }
+";
+        let code = |second| {
+            let mut out = None;
+            with_second(second, || {
+                with_program(VS, FS, Prim::Triangles, |p| out = Some(stage_codes(p.expect("compiles"))))
+            });
+            out.unwrap()
+        };
+        let (always, bounded, never) = (code(Second::Always), code(Second::Bounded), code(Second::Never));
+        assert!(always == bounded, "the second order's code");
+        let words = |c: &[(Vec<u64>, Vec<Uniform>); 3]| c[1].0.len() + c[2].0.len();
+        assert!(words(&bounded) < words(&never), "{} words, {} without it", words(&bounded), words(&never));
+    }
 
     #[test]
     fn corpus_coverage_is_pinned() {
