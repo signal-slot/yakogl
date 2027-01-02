@@ -236,10 +236,12 @@ The bits written are the low bytes of what the RGBA class writes for the same
 texel today. The test can therefore compare the native bytes with a slice of
 the RGBA bytes (section 5).
 
-Unchanged and still refusing:
+Copies and mipmaps:
 
-* glCopyTexImage/glCopyTexSubImage into an integer or snorm image is refused
-  before any texel moves (`src/gl/texture.rs:5787-5796`, `es3_copy_compatible`).
+* glCopyTexImage/glCopyTexSubImage into an integer image takes an integer
+  colour buffer of the same signedness and component sizes (channels may be
+  dropped, not added). Into a snorm image it is refused before any texel moves
+  (`es3_copy_compatible`, src/gl/texture.rs).
 * glGenerateMipmap on any es3_formats texture but RGB10_A2-in-RGBA8 is
   GL_INVALID_OPERATION (`src/gl/texture.rs:4147-4151`).
 
@@ -451,7 +453,7 @@ mask holds.
 | `src/gl/es3_formats.rs:603` `encode` (new arms next to the RGBA8_SNORM and RGBA8UI/I, RGBA16UI/I arms) | the table in 2.3: `R8_SNORM => dst[0] = snorm8(fl[0])` (`snorm8`, `:571`); `RG8_SNORM` two bytes; `R8UI \| R8I => dst[0] = ints[0] as u8`; `RG8UI \| RG8I` two bytes; `R16UI \| R16I => put16(dst, 0, ints[0] as u16)`; `RG16UI \| RG16I` two `put16`. Without an arm `encode` returns `false` (`_ => return false`) and the upload fails |
 | `src/gl/es3_formats.rs:673` `convert_row` | no change |
 | `src/gl/texture.rs:5752` (`sized_format`, es3 arm: `e.storage_here()?`), `:5806` `es3_storage_or_refuse`, `:5864` `texfmt_of`, `:2202` `convert_row` call | no change: they take the class `storage_in` answers and size rows through `gles_texfmt_bytes` |
-| `src/gl/texture.rs:5787` `es3_copy_compatible` | no change (glCopyTexImage into these formats stays refused) |
+| `src/gl/texture.rs` `es3_copy_compatible` | no change in this item (glCopyTexImage into a snorm format is refused; a matching integer copy is taken, 2.3) |
 | `src/gl/tf_capture.rs:1152-1160` `decode`, arms before `_ => return None` (`:1162`) | `R8_SNORM`: `Texel::F([max(p[0] as i8 / 127, -1), 0, 0, 1])`; `RG8_SNORM` two components; `R8UI` `Texel::I([p[0], 0, 0, 1])`; `R8I` sign-extended (`p[k] as i8 as i32 as u32`); `R16UI/I` from `u16_at(0)` (`as i16` for the signed one); `RG8*`, `RG16*` two components; add the ten names to the `use` at `:65` |
 | `src/gl/framebuffer.rs:2122-2123` `es3_texture_bits` | **needed.** Add `R8UI \| R8I \| RG8UI \| RG8I` to the `first(8)` arm and `R16UI \| R16I \| RG16UI \| RG16I` to the `first(16)` arm; otherwise `_ => first(32)` (`:2124`) reports 32 bits for GL_R8UI. The snorm arm (`:2133`) reads `first(8)` for any class and needs nothing. Plan #155's file: a separate small commit (step 3) |
 | `src/gl/framebuffer.rs:411` `integer_texture_surface` | **no change in this item.** The new classes are incomplete attachments, as the widened ones are for these formats today (2.4 item 1; step 4) |

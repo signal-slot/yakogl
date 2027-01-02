@@ -392,10 +392,8 @@ fn integer_source_into_a_float_level_is_invalid_operation() {
 }
 
 /// An integer source into an integer level of the same signedness copies
-/// without error (ES 3.0 3.8.5). DEFECT: es3_copy_compatible refuses every
-/// Int/Uint destination class, so this answers GL_INVALID_OPERATION.
+/// without error (ES 3.0 3.8.5).
 #[test]
-#[ignore = "defect: src/gl/texture.rs:6482 es3_copy_compatible refuses Int/Uint destinations; ES 3.0 3.8.5 allows a matching integer copy"]
 fn integer_source_into_an_integer_level_is_accepted() {
     let _g = context();
     let (fb, texs) = fill(GL_RGBA8UI, [0.0; 4], [1, 2, 3, 4]);

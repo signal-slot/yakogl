@@ -12,15 +12,11 @@
 //! the buffer lacks, and the image keeps only its own channels. The source is
 //! attachment 0 as a 2D texture, as a 2D-array layer and as level 1.
 //!
-//! Held: the errors, which come out right today (an integer source into a
-//! normalised, float or other-signedness image, into an image with a channel
-//! the source lacks, and a normalised source into an integer image), for every
-//! call. Pinned with `#[ignore]`, each naming its cause: the copy itself,
-//! which `es3_copy_compatible` (src/gl/texture.rs) refuses for every integer
-//! image and `texture_copy_from_fb` could not make anyway (it reads GL_RGBA /
-//! GL_UNSIGNED_BYTE, an error on an integer buffer). The ignored cases check
-//! the copied texels: the destination's channels from the source, 0, 0, 1 for
-//! the rest (an R image from an RG source never receives G).
+//! Held: the errors (an integer source into a normalised, float or
+//! other-signedness image, into an image with a channel the source lacks, and
+//! a normalised source into an integer image), for every call, and the copied
+//! texels: the destination's channels from the source, 0, 0, 1 for the rest
+//! (an R image from an RG source never receives G).
 //!
 //! What it cannot see: the GPU. The back end is a stand-in that stores a
 //! clear in the target's memory; nothing here is verified on hardware.
@@ -28,10 +24,11 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_v3d_copytex_int_rg
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-v3d", not(feature = "report-es2")))]
 #![allow(dead_code)]
-#![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-v3d", not(feature = "report-es2")))]
 
 use core::ffi::{c_char, c_void};
 use std::sync::atomic::Ordering;
@@ -536,7 +533,6 @@ macro_rules! copy_tests {
         /// Source and destination of the same signedness: the copy is taken
         /// and the destination holds the format's channels, 0, 0, 1 else.
         #[test]
-        #[ignore = "src/gl/texture.rs:6477 es3_copy_compatible is false for every Int/Uint image (glCopyTex* answers GL_INVALID_OPERATION), and texture_copy_from_fb (src/gl/texture.rs:2615) reads GL_RGBA/GL_UNSIGNED_BYTE, an error on an integer buffer"]
         fn $name() {
             run_copies($api, $kind);
         }
