@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-x2-gltest-a8a113eb-vidarms: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the Armadillo-X2
+board=x2
+set=gltest
+commit=a8a113ebe65c7b37012beecb3703a96977fd631d
+date=2027-01-02
+result=cases
+variant=msaa
+scope=gl_test case 285 alone in its own boot, all eight arms, built with msaa-fbo.conf (the default plus the 4x options); measured on the Armadillo-X2 in place of the Verdin i.MX8MP
