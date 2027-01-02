@@ -203,6 +203,7 @@ struct gl_renderbuffer {
 	bool     external;        /* storage belongs to an EGLImage: the image frees it once unused */
 	bool     orphan;          /* as gl_texture.orphan */
 	uint8_t  samples;         /* GL_RENDERBUFFER_SAMPLES: 0, or 1 for one-sample storage (ES 3.0) */
+	bool     external_tiled;  /* as gl_texture.external_tiled */
 	uint32_t serial;      /* as gl_texture.serial */
 	uint32_t storage_gen; /* as gl_texture.storage_gen */
 	uint32_t pitch;       /* row pitch in pixels where not tex_pitch(width): the backend's linear one, or an image's */

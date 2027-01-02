@@ -94,6 +94,7 @@ const RENDERBUFFER_ZERO: GlRenderbuffer = GlRenderbuffer {
     external: false,
     orphan: false,
     samples: 0,
+    external_tiled: false,
     serial: 0,
     storage_gen: 0,
     pitch: 0,
@@ -658,11 +659,23 @@ fn rb_depth_question(internalformat: GLenum) -> Option<u8> {
 /// keeps no samples) is one pixel a texel, asked about as one with samples 0
 /// is. A colour one of more samples ([`rb_ms_colour_owned`]) is asked about
 /// at its own size when its pixels are wider than 32 bits, else not at all.
-/// Never asked either: an EGLImage's storage (`external`).
+/// Never asked either: an EGLImage's storage in linear rows (`external`
+/// without `external_tiled`). An image that shares an owned resource's tiles
+/// is asked about as the one RGBA8 level it is.
 /// Asked again whenever needed, as for a texture: the answer reads only
 /// what the storage fixes.
 pub(super) fn rb_owned_layout(rb: &GlRenderbuffer) -> Option<super::hooks::OwnedLayout> {
-    rb_owned_layout_of(rb.internalformat, rb.width, rb.height, rb.samples, rb.external)
+    rb_owned_layout_of(rb.internalformat, rb.width, rb.height, rb.samples, rb.external && !rb.external_tiled)
+}
+
+/// Can the owned tiles of renderbuffer `rb` be an EGLImage's
+/// (`egl::image_of_renderbuffer`)? Those of an RGBA8888 surface with at least
+/// red, green and blue: the image's siblings are RGBA8 texels. GL_RGBA is the
+/// renderbuffer of such an image itself. GL_R8 and GL_RG8 have that surface
+/// too, but not the channels a sibling would sample.
+pub(super) fn rb_is_image_source(rb: &GlRenderbuffer) -> bool {
+    matches!(rb.internalformat, GL_RGBA8 | GL_RGB8 | GL_RGBA4 | GL_RGB5_A1 | GL_RGB565 | GL_RGBA)
+        && renderbuffer_surf_format(rb.internalformat, rb.samples) == GLES_SURF_RGBA8888
 }
 
 /// Is a colour renderbuffer of format `f` that keeps more than one sample
@@ -2012,13 +2025,13 @@ fn gc_colour_list_ok(c: &GlContext, fb: &GlFramebuffer) -> bool {
 }
 
 /// Is attachment `a` an external image (an EGLImage's storage) in linear
-/// rows, not one that shares an owned texture's tiled resource
-/// (`GlTexture::external_tiled`)?
+/// rows, not one that shares an owned texture's or renderbuffer's tiled
+/// resource (`GlTexture::external_tiled`, `GlRenderbuffer::external_tiled`)?
 #[cfg(feature = "gpu-vivante")]
 fn linear_external(c: &GlContext, a: &GlAttachment) -> bool {
     match a.type_ {
         GL_TEXTURE => c.texture_ref(a.name).is_some_and(|t| t.external && !t.external_tiled),
-        GL_RENDERBUFFER => c.renderbuffer_ref(a.name).is_some_and(|rb| rb.external),
+        GL_RENDERBUFFER => c.renderbuffer_ref(a.name).is_some_and(|rb| rb.external && !rb.external_tiled),
         _ => false,
     }
 }
@@ -2081,7 +2094,7 @@ pub(super) fn external_render_image(c: &GlContext, fb: &GlFramebuffer, a: &GlAtt
                     .then_some(ExternalRender { mem: t.mem, w: t.width, h: t.height })?
             }
             GL_RENDERBUFFER => {
-                let rb = c.renderbuffer_ref(a.name).filter(|rb| rb.external)?;
+                let rb = c.renderbuffer_ref(a.name).filter(|rb| rb.external && !rb.external_tiled)?;
                 ExternalRender { mem: rb.mem, w: rb.width, h: rb.height }
             }
             _ => return None,
@@ -5474,14 +5487,41 @@ pub fn renderbuffer_attach_external(c: &mut GlContext, mem: &OsalGpuMem, w: u32,
 /// [`renderbuffer_attach_external`] of storage laid out `pitch` pixels a
 /// row (0: the pair-padded pitch), as an EGLImage's source left it.
 pub fn renderbuffer_attach_external_pitched(c: &mut GlContext, mem: &OsalGpuMem, w: u32, h: u32, pitch: u32) -> i32 {
+    renderbuffer_attach_external_laid_out(c, mem, w, h, pitch, false)
+}
+
+/// Does `mem` hold one RGBA8 level of `w` x `h` in the layout the back end
+/// owns for a renderbuffer ([`rb_owned_layout`]), from its start and with
+/// rows of `pitch` pixels (the image's record of them)?
+fn owned_image_fits(mem: &OsalGpuMem, w: u32, h: u32, pitch: u32) -> bool {
+    rb_owned_layout_of(GL_RGBA, w, h, 0, false).is_some_and(|o| {
+        let l0 = o.level[0];
+        l0.off == 0 && u64::from(l0.pitch) == u64::from(pitch) * u64::from(RGBA8_BPP) && mem.size >= o.bytes as usize
+    })
+}
+
+/// [`renderbuffer_attach_external_pitched`], or with `tiled` the storage of
+/// an EGLImage that shares an owned texture's or renderbuffer's tiles
+/// (`EglImage::tiled`): the renderbuffer takes the same owned layout
+/// (`GlRenderbuffer::external_tiled`) and renders the one TILED resource in
+/// place. -1 (renderbuffer unchanged) when the back end's layout for that
+/// size is not the image's ([`owned_image_fits`]).
+pub(crate) fn renderbuffer_attach_external_laid_out(
+    c: &mut GlContext,
+    mem: &OsalGpuMem,
+    w: u32,
+    h: u32,
+    pitch: u32,
+    tiled: bool,
+) -> i32 {
     let rows = if pitch == 0 { tex_pitch(w) } else { pitch };
     if w == 0
         || h == 0
         || w > 4096
         || h > 4096
         || mem.impl_.is_null()
-        || rows < tex_pitch(w)
-        || !storage_holds_at(mem, 0, w, h, RGBA8_BPP, rows)
+        || (!tiled && (rows < tex_pitch(w) || !storage_holds_at(mem, 0, w, h, RGBA8_BPP, rows)))
+        || (tiled && !owned_image_fits(mem, w, h, pitch))
     {
         return -1;
     }
@@ -5493,10 +5533,12 @@ pub fn renderbuffer_attach_external_pitched(c: &mut GlContext, mem: &OsalGpuMem,
     context::release_storage(&mut rb.mem, &mut rb.external);
     rb.mem = *mem;
     rb.external = true;
+    rb.external_tiled = tiled;
     rb.internalformat = GL_RGBA;
     rb.width = w;
     rb.height = h;
-    rb.pitch = if rows == tex_pitch(w) { 0 } else { rows };
+    /* an owned layout's row is kept as it is, as renderbuffer_storage does */
+    rb.pitch = if !tiled && rows == tex_pitch(w) { 0 } else { rows };
     rb.samples = 0;
     rb.storage_gen = context::respecified(rb.serial, false);
     0

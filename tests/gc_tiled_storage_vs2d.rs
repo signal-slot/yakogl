@@ -743,7 +743,8 @@ fn a_render_into_a_vertex_map_lands_in_place_and_is_sampled_there() {
 
 /// A 2D texture whose storage is tiled is an EGLImage source: the image
 /// carries the layout and shares the tiles (docs/notes/gc-tiled-storage.md
-/// section 6 row 16), allocating nothing and touching no byte of them.
+/// section 6 row 16), allocating nothing; the texels stay where they are, in
+/// the pixel engine's B,G,R,A order.
 #[test]
 fn an_eglimage_of_a_tiled_2d_texture_shares_its_tiles() {
     use yakogl::gl::egl::*;
@@ -778,7 +779,11 @@ fn an_eglimage_of_a_tiled_2d_texture_shares_its_tiles() {
             );
             assert!(!img.is_null(), "an EGLImage of the tiled texture: 0x{:x}", eglGetError());
             assert_eq!(allocations(), allocs0, "the image allocated nothing (no linear copy)");
-            assert!(read_gpu(m.gpu, layout().bytes as usize) == tiled_image(|x, y| texel(x, y, 3)), "untouched");
+            let bgra = |x, y| {
+                let [r, g, b, a] = texel(x, y, 3);
+                [b, g, r, a]
+            };
+            assert!(read_gpu(m.gpu, layout().bytes as usize) == tiled_image(bgra), "the same texels in place");
             assert_eq!(eglDestroyImageKHR(dpy, img), 1);
 
             assert_eq!(eglMakeCurrent(dpy, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut()), 1);

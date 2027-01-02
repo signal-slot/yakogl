@@ -798,15 +798,9 @@ fn an_eglimage_made_of_an_attachment() {
     assert_ne!((own.id, own.ids[0], own.gens[0]), ((0, 0), 0, 0), "a renderbuffer has an identity");
     let img = make(EGL_GL_RENDERBUFFER as EGLenum, r);
     let got = app.targets("the renderbuffer is an image's");
-    if cfg!(feature = "gpu-vivante") {
-        /* a tiled layout of the back end's: no image is made of it */
-        assert!(img.is_null());
-        assert_eq!(got, own);
-    } else {
-        assert!(!img.is_null());
-        let none = [0; GLES_MAX_TARGETS];
-        assert_eq!(got, Got { id: (0, 0), ids: none, gens: none, ..own }, "the same storage, no identity");
-    }
+    assert!(!img.is_null());
+    let none = [0; GLES_MAX_TARGETS];
+    assert_eq!(got, Got { id: (0, 0), ids: none, gens: none, ..own }, "the same storage, no identity");
 
     let t = rgba(8, 8);
     attach_texture(GL_COLOR_ATTACHMENT0, t);

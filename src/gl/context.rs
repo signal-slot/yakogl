@@ -974,6 +974,12 @@ pub struct GlRenderbuffer {
     /// sample either way; the count decides completeness (4.4.4.2) and
     /// GL_SAMPLE_BUFFERS. Sits in what was padding.
     pub samples: u8,
+    /// As `GlTexture::external_tiled`: read only while `external`, the image's
+    /// storage is one RGBA8 level in the layout the back end owns
+    /// (`framebuffer::rb_owned_layout`). Set on the owned source of
+    /// `eglCreateImage` and by glEGLImageTargetRenderbufferStorageOES of such
+    /// an image. Sits in what was padding.
+    pub external_tiled: bool,
     /// As `GlTexture::serial`.
     pub serial: u32,
     /// As `GlTexture::storage_gen`: glRenderbufferStorage*, an EGLImage.

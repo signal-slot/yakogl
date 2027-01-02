@@ -1,29 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! GC7000UL (i.MX8MP, Armadillo-X2): a single-sampled colour or
-//! depth/stencil renderbuffer is one owned TILED resource
-//! (`framebuffer::rb_owned_layout`), and `eglCreateImageKHR` refuses it as
-//! an EGLImage source (`egl::image_of_renderbuffer`; issue #24,
+//! GC7000UL (i.MX8MP, Armadillo-X2): a single-sampled renderbuffer is one
+//! owned TILED resource (`framebuffer::rb_owned_layout`), and an EGLImage of
+//! a colour one shares it (`egl::image_of_renderbuffer`,
+//! `GlRenderbuffer::external_tiled`; issue #24,
 //! docs/notes/gc-tiled-storage.md).
 //!
-//! For a colour (RGBA8) and a depth (DEPTH_COMPONENT24, DEPTH24_STENCIL8)
-//! renderbuffer this file checks:
+//! For RGBA8, RGB8, RGBA4, RGB5_A1 and RGB565, whose surface is RGBA8888:
 //!
-//! - the refusal: EGL_NO_IMAGE_KHR, EGL_BAD_PARAMETER, the back end's line
-//!   that names the reason, and no GL error;
-//! - nothing left behind: no allocation, the storage's bytes as they were,
-//!   the renderbuffer not marked as an image's sibling, and no EGLImage slot
-//!   taken (after more refusals than there are slots, every slot still
-//!   takes an image);
-//! - the renderbuffer afterwards: a draw names its storage as the pixel
-//!   engine's colour or depth surface, and its texels are read back
-//!   (glReadPixels for colour; for depth, a glBlitFramebuffer into a depth
-//!   texture);
-//! - glDeleteRenderbuffers frees the storage.
+//! - the image, a texture on it and a renderbuffer on it allocate nothing and
+//!   leave the tiles as they were; all three names read the same texels in
+//!   the same colours, and an upload through the texture is read through the
+//!   renderbuffers;
+//! - a draw into either renderbuffer, alone or beside a depth renderbuffer,
+//!   names the one storage as its colour surface with the owned row, and a
+//!   draw samples the texture from it, TILED;
+//! - glRenderbufferStorage on the source gives it new storage; the siblings
+//!   keep the old texels, and the last of them frees the storage, once.
 //!
-//! EGL_KHR_gl_renderbuffer_image makes a complete, non-multisampled
-//! renderbuffer a valid source, so the refusal is this library's limit, not
-//! an error that text lists; the file asserts what the code does.
+//! Every other owned renderbuffer (depth, depth/stencil, a colour format with
+//! another surface or without green or blue) is refused: EGL_NO_IMAGE_KHR,
+//! EGL_BAD_PARAMETER and the back end's line that names the reason, with
+//! nothing left behind and the renderbuffer usable afterwards. So is a
+//! multisampled one, for its samples.
 //!
 //! The stand-in GPU executes nothing: the tests put the texels in the
 //! storage themselves, and what the pixel engine writes there is the X2
@@ -469,7 +468,8 @@ fn pattern(seed: u32) -> Vec<u32> {
 const IMAGE_SLOTS: usize = 8;
 
 /// The line `image_of_renderbuffer` logs when it refuses an owned one.
-const REFUSAL: &str = "yakogl: an EGLImage of a renderbuffer with a back-end-owned tiled layout: refused";
+const REFUSAL: &str =
+    "yakogl: an EGLImage of a renderbuffer with a back-end-owned tiled layout of another format than RGBA8: refused";
 
 /// `eglCreateImageKHR` of renderbuffer `rb` is refused, more times than
 /// there are image slots, and nothing is left behind; then every slot still
@@ -524,39 +524,235 @@ fn delete_frees(rb: GLuint) {
 
 /* ---- the cases ----------------------------------------------------------- */
 
-/// An owned RGBA8 renderbuffer: refused; then drawn into in place, read back
-/// and freed.
+/// The colour formats whose renderbuffer is stored as RGBA8888 pixels.
+const SHARED: [GLenum; 5] = [GL_RGBA8, GL_RGB8, GL_RGBA4, GL_RGB5_A1, GL_RGB565];
+
+fn colour_layout() -> Layout {
+    owned::owned_layout(Kind::Tex2D, 4, W, H, 1, 1, owned::PAD_X).expect("an owned layout")
+}
+
+/// The W x H 32-bit texels of `m` as the tiles hold them.
+fn get(l: &Layout, m: &OsalGpuMem) -> Vec<u32> {
+    let mut out = vec![0u8; (W * H * 4) as usize];
+    owned::read_rect(l, bytes_of(m), 0, 0, 0, 0, W, H, &mut out, W as usize * 4);
+    out.as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect()
+}
+
+/// Words the pixel engine stored (B,G,R,A in memory) as glReadPixels gives
+/// them: R,G,B,A, with alpha 255 where the image has none.
+fn as_rgba(px: &[u32], alpha: bool) -> Vec<u8> {
+    px.iter()
+        .flat_map(|v| {
+            let [b, g, r, a] = v.to_le_bytes();
+            [r, g, b, if alpha { a } else { 255 }]
+        })
+        .collect()
+}
+
+/// glReadPixels of the bound framebuffer.
+fn read_pixels() -> Vec<u8> {
+    let mut out = vec![0u8; (W * H * 4) as usize];
+    // SAFETY: `out` holds W x H RGBA8 pixels.
+    unsafe { glReadPixels(0, 0, W as GLsizei, H as GLsizei, GL_RGBA, GL_UNSIGNED_BYTE, out.as_mut_ptr().cast()) };
+    no_error("glReadPixels");
+    out
+}
+
+/// A new texture on the image's storage, and a framebuffer of it.
+fn texture_sibling(img: EGLImage) -> (GLuint, GLuint) {
+    let (mut t, mut fb) = (0, 0);
+    // SAFETY: plain GL calls with a live image.
+    unsafe {
+        glGenTextures(1, &mut t);
+        glBindTexture(GL_TEXTURE_2D, t);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST as GLint);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST as GLint);
+        glEGLImageTargetTexture2DOES(GL_TEXTURE_2D, img as GLeglImageOES);
+        no_error("glEGLImageTargetTexture2DOES");
+        glGenFramebuffers(1, &mut fb);
+        glBindFramebuffer(GL_FRAMEBUFFER, fb);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0);
+        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
+    }
+    no_error("texture sibling");
+    (t, fb)
+}
+
+/// A new renderbuffer on the image's storage.
+fn renderbuffer_sibling(img: EGLImage) -> GLuint {
+    let mut rb = 0;
+    // SAFETY: plain GL calls with a live image.
+    unsafe {
+        glGenRenderbuffers(1, &mut rb);
+        glBindRenderbuffer(GL_RENDERBUFFER, rb);
+        glEGLImageTargetRenderbufferStorageOES(GL_RENDERBUFFER, img as GLeglImageOES);
+    }
+    no_error("glEGLImageTargetRenderbufferStorageOES");
+    rb
+}
+
+fn bind(fb: GLuint) {
+    // SAFETY: a plain GL call with a live name.
+    unsafe { glBindFramebuffer(GL_FRAMEBUFFER, fb) };
+}
+
+/// Draw into framebuffer `fb`: its colour surface is the storage at `gpu`,
+/// tiled as `l` says.
+fn draws_into(fb: GLuint, gpu: u64, l: &Layout, what: &str) {
+    bind(fb);
+    let w = draw();
+    assert_eq!(last(&w, pe_pipe_color_addr(0)), Some(gpu as u32), "{what}: RT0 is the shared storage");
+    assert_eq!(last(&w, GC_PE_COLOR_STRIDE), Some(l.level[0].pitch), "{what}: the owned row");
+    let fmt = last(&w, GC_PE_COLOR_FORMAT).expect("PE_COLOR_FORMAT");
+    assert_eq!(fmt & GC_PE_COLOR_FORMAT_SUPER_TILED, 0, "{what}: TILED, not super-tiled");
+}
+
+/// Source, texture sibling and renderbuffer sibling of an owned colour
+/// renderbuffer's image are one storage for reads, uploads and draws.
 #[test]
-fn an_owned_colour_renderbuffer_is_refused_and_stays_usable() {
+fn an_owned_colour_renderbuffer_shares_its_tiles_with_both_siblings() {
+    for internal in SHARED {
+        on_gc7000(|dpy| {
+            let what = format!("0x{internal:x}");
+            let alpha = !matches!(internal, GL_RGB8 | GL_RGB565);
+            let l = colour_layout();
+            let src = new_rb(internal);
+            let m = renderbuffer(src).mem;
+            let px = pattern(1);
+            put(&l, &m, &px);
+            let fb_src = fbo(&[(GL_COLOR_ATTACHMENT0, src)]);
+            let (allocs, bytes) = (live(), storage(m.gpu));
+
+            let (img, err) = create(dpy, EGL_GL_RENDERBUFFER as u32, src);
+            assert!(!img.is_null(), "{what}: an EGLImage of an owned renderbuffer: 0x{err:x}");
+            assert_eq!(err, EGL_SUCCESS);
+            let (t, fb_t) = texture_sibling(img);
+            let rb = renderbuffer_sibling(img);
+            let fb_rb = fbo(&[(GL_COLOR_ATTACHMENT0, rb)]);
+            assert_eq!(live(), allocs, "{what}: the image and its siblings allocated nothing");
+            assert_eq!(storage(m.gpu), bytes, "{what}: the tiles are as they were");
+            for r in [src, rb] {
+                let r = renderbuffer(r);
+                assert!(r.external && r.external_tiled, "{what}: shared tiles");
+                assert_eq!(r.mem.gpu, m.gpu, "{what}: the one storage");
+            }
+
+            /* one set of texels under three names */
+            let reads = |px: &[u32], when: &str| {
+                for (fb, a, name) in [(fb_src, alpha, "source"), (fb_t, true, "texture"), (fb_rb, true, "renderbuffer")]
+                {
+                    bind(fb);
+                    assert!(read_pixels() == as_rgba(px, a), "{what}: the {name} reads {when}");
+                }
+            };
+            reads(&px, "what was rendered");
+
+            /* an upload through the texture: R,G,B,A in, the pixel engine's
+             * order in the tiles */
+            let up = [0x11u8, 0x22, 0x33, 0x44];
+            let rect: Vec<u8> = (0..7 * 3).flat_map(|_| up).collect();
+            // SAFETY: plain GL calls; `rect` holds 7 x 3 RGBA8 texels.
+            unsafe {
+                glBindTexture(GL_TEXTURE_2D, t);
+                glTexSubImage2D(GL_TEXTURE_2D, 0, 61, 30, 7, 3, GL_RGBA, GL_UNSIGNED_BYTE, rect.as_ptr().cast());
+            }
+            no_error("glTexSubImage2D");
+            let mut want = px.clone();
+            for y in 30..33 {
+                for x in 61..68 {
+                    want[(y * W + x) as usize] = u32::from_le_bytes([up[2], up[1], up[0], up[3]]);
+                }
+            }
+            assert!(get(&l, &m) == want, "{what}: the upload is in the shared tiles");
+            reads(&want, "the texture's upload");
+
+            /* draws into every name, the sibling beside a depth image too */
+            draws_into(fb_src, m.gpu, &l, "the source");
+            draws_into(fb_t, m.gpu, &l, "the texture");
+            draws_into(fb_rb, m.gpu, &l, "the sibling");
+            let depth = new_rb(GL_DEPTH24_STENCIL8);
+            let fb_ds = fbo(&[(GL_COLOR_ATTACHMENT0, rb), (GL_DEPTH_STENCIL_ATTACHMENT, depth)]);
+            draws_into(fb_ds, m.gpu, &l, "the sibling with depth");
+
+            /* and the texels the pixel engine leaves are read by each */
+            let px = pattern(2);
+            put(&l, &m, &px);
+            reads(&px, "a later render");
+        });
+    }
+}
+
+/// glRenderbufferStorage on the source leaves the siblings the old texels;
+/// the storage goes with its last user, once.
+#[test]
+fn the_siblings_keep_the_storage_the_source_leaves() {
     on_gc7000(|dpy| {
-        let rb = new_rb(GL_RGBA8);
-        let fb = fbo(&[(GL_COLOR_ATTACHMENT0, rb)]);
-        let l = owned::owned_layout(Kind::Tex2D, 4, W, H, 1, 1, owned::PAD_X).expect("an owned layout");
-        let m = renderbuffer(rb).mem;
-        put(&l, &m, &pattern(1));
+        let l = colour_layout();
+        let src = new_rb(GL_RGBA8);
+        let old = renderbuffer(src).mem;
+        let px = pattern(5);
+        put(&l, &old, &px);
+        let (img, err) = create(dpy, EGL_GL_RENDERBUFFER as u32, src);
+        assert!(!img.is_null(), "0x{err:x}");
+        let (t, fb_t) = texture_sibling(img);
+        let rb = renderbuffer_sibling(img);
+        let fb_rb = fbo(&[(GL_COLOR_ATTACHMENT0, rb)]);
 
-        refused_and_no_state_left(dpy, rb);
+        // SAFETY: plain GL calls with live names.
+        unsafe {
+            glBindRenderbuffer(GL_RENDERBUFFER, src);
+            glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, W as GLsizei, H as GLsizei);
+        }
+        no_error("glRenderbufferStorage");
+        let new = renderbuffer(src);
+        assert!(new.mem.gpu != old.gpu && !new.external, "the source has storage of its own again");
+        put(&l, &new.mem, &pattern(6));
+        for fb in [fb_t, fb_rb] {
+            bind(fb);
+            assert!(read_pixels() == as_rgba(&px, true), "a sibling keeps the old texels");
+        }
 
-        // SAFETY: a plain GL call.
-        unsafe { glBindFramebuffer(GL_FRAMEBUFFER, fb) };
-        let w = draw();
-        assert_eq!(last(&w, pe_pipe_color_addr(0)), Some(m.gpu as u32), "RT0 is the renderbuffer's storage");
-        assert_eq!(last(&w, GC_PE_COLOR_STRIDE), Some(l.level[0].pitch), "the owned row");
+        // SAFETY: plain GL and EGL calls with live names.
+        unsafe {
+            assert_eq!(eglDestroyImageKHR(dpy, img), 1);
+            glDeleteFramebuffers(1, &fb_t);
+            glDeleteTextures(1, &t);
+        }
+        assert!(live().contains(&old.gpu), "the renderbuffer sibling still uses the storage");
+        bind(fb_rb);
+        assert!(read_pixels() == as_rgba(&px, true), "the last sibling reads the old texels");
+        // SAFETY: plain GL calls with live names.
+        unsafe {
+            glDeleteFramebuffers(1, &fb_rb);
+            glDeleteRenderbuffers(1, &rb);
+        }
+        no_error("delete");
+        /* a second free is a fault `on_gc7000` reports */
+        assert!(!live().contains(&old.gpu), "the last sibling freed the storage");
+        delete_frees(src);
+    });
+}
 
-        let px = pattern(2);
-        put(&l, &m, &px);
-        let mut out = vec![0u8; (W * H * 4) as usize];
-        // SAFETY: `out` holds W x H RGBA8 pixels.
-        unsafe { glReadPixels(0, 0, W as GLsizei, H as GLsizei, GL_RGBA, GL_UNSIGNED_BYTE, out.as_mut_ptr().cast()) };
-        no_error("glReadPixels");
-        /* the surface holds B,G,R,A (the pixel engine's order) */
-        let want: Vec<u8> = px.iter().flat_map(|v| v.to_le_bytes()).collect();
-        let want: Vec<u8> = want.as_chunks::<4>().0.iter().flat_map(|&[b, g, r, a]| [r, g, b, a]).collect();
-        assert!(out == want, "glReadPixels reads the renderbuffer's texels");
+/// A multisampled renderbuffer is no source, and neither is an owned colour
+/// one whose texels are not an RGBA8 image's.
+#[test]
+fn a_multisampled_or_other_colour_renderbuffer_is_refused() {
+    on_gc7000(|dpy| {
+        let ms = new_rb(GL_RGBA8);
+        // SAFETY: a plain GL call; `ms` is bound.
+        unsafe { glRenderbufferStorageMultisample(GL_RENDERBUFFER, 1, GL_RGBA8, W as GLsizei, H as GLsizei) };
+        no_error("glRenderbufferStorageMultisample");
+        assert_ne!(renderbuffer(ms).samples, 0);
+        let (img, err) = create(dpy, EGL_GL_RENDERBUFFER as u32, ms);
+        assert!(img.is_null(), "an EGLImage of a multisampled renderbuffer");
+        assert_eq!(err, EGL_BAD_PARAMETER);
+        assert!(!renderbuffer(ms).external);
 
-        delete_frees(rb);
-        // SAFETY: a plain GL call with a live name.
-        unsafe { glDeleteFramebuffers(1, &fb) };
+        for internal in [GL_SRGB8_ALPHA8, GL_RGB10_A2, GL_R8, GL_RG8, GL_RGBA8UI] {
+            let rb = new_rb(internal);
+            refused_and_no_state_left(dpy, rb);
+            delete_frees(rb);
+        }
     });
 }
 
