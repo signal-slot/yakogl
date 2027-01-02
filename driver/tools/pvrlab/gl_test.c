@@ -753,6 +753,13 @@
  *               costs a fence timeout and a GPU reset; the next arm still
  *               runs. Every GPU; an ES 2.0 library FAILs at the link. Not in
  *               the set; by number
+ * 286 imgtiled  EGLImages of rendered storage (issue #24): a 42x38 RGBA8
+ *               renderbuffer and the +Y face of a 42x42 cube map each get a
+ *               pattern (red 6x, green 6y, blue 255), become an EGLImage, and
+ *               are sampled through a texture sibling into the window; every
+ *               pixel compared, and the -X and -Y faces must keep their own
+ *               colours. Every GPU; SKIP by name where eglCreateImage refuses
+ *               a source. Not in the set; by number
  * 221 instmix   dEQP's instanced "mixed" shape: a per-vertex position, an
  *               attribute with divisor 1 and one with divisor 3, 4 instances,
  *               arrays and elements; each instance in its own quadrant, its
@@ -9014,6 +9021,7 @@ static const char *const case_names[] = {
 	[283] = "parkedjob",
 	[284] = "lodbound",
 	[285] = "vidarms",
+	[286] = "imgtiled",
 	[274] = "fetchgang",
 	[275] = "ms3live", [276] = "msmrt", [277] = "imgdepth",
 	[278] = "streams16",
@@ -21224,6 +21232,271 @@ out:
 	return ok ? 0 : -1;
 }
 
+/* ---- case 286: EGLImages of a renderbuffer and a cube face (imgtiled) ------
+ *
+ * Case 18 images a 2D texture and a native buffer. Here the GPU renders the
+ * source: first an RGBA8 renderbuffer, then the +Y face of a cube map. A
+ * texture sibling of each one's EGLImage is drawn 1:1 into the window and
+ * every pixel compared. The -X and -Y faces, beside +Y in the cube, were
+ * uploaded with colours of their own and must still hold them.
+ *
+ * The pattern is red = 6x, green = 6y, blue = 255 at pixel (x, y) from the
+ * bottom left: red is never within 9 of blue, so swapped channels show, and
+ * every pixel differs from its neighbours, so a texel out of place shows. No
+ * side is a multiple of 16.
+ *
+ * SKIP by name when eglCreateImage refuses a source (EGL_BAD_PARAMETER) and
+ * nothing before it failed. All GPUs; not in the set, opt-in by number. */
+#define IMT_W 42u      /* the renderbuffer */
+#define IMT_H 38u
+#define IMT_FACE 42u   /* the cube's sides */
+
+/* Draw the pattern over the bound w x h framebuffer: a column strip a pixel
+ * writes red and blue, then a row strip a pixel writes green only */
+static void imt_draw_pattern(GLuint prog, uint32_t w, uint32_t h)
+{
+	struct cuv_vertex v[6];
+	static const float corner[6][2] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 0 }, { 1, 1 }, { 0, 1 } };
+	GLuint vbo = upload_vbo(NULL, sizeof(v));
+
+	glUseProgram(prog);
+	cuv_attribs();
+	glViewport(0, 0, (GLsizei)w, (GLsizei)h);
+	for (uint32_t x = 0; x < w; x++) {
+		for (int i = 0; i < 6; i++)
+			cuv_set(&v[i], ((float)x + corner[i][0]) * 2.0f / (float)w - 1.0f, corner[i][1] * 2.0f - 1.0f,
+				0.0f, (float)(6u * x) / 255.0f, 0.0f, 1.0f);
+		glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(v), v);
+		glDrawArrays(GL_TRIANGLES, 0, 6);
+	}
+	glColorMask(GL_FALSE, GL_TRUE, GL_FALSE, GL_FALSE);
+	for (uint32_t y = 0; y < h; y++) {
+		for (int i = 0; i < 6; i++)
+			cuv_set(&v[i], corner[i][0] * 2.0f - 1.0f, ((float)y + corner[i][1]) * 2.0f / (float)h - 1.0f,
+				0.0f, 0.0f, (float)(6u * y) / 255.0f, 0.0f);
+		glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(v), v);
+		glDrawArrays(GL_TRIANGLES, 0, 6);
+	}
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	glDeleteBuffers(1, &vbo);
+}
+
+/* Draw a texture sibling of `img` 1:1 into the window's bottom-left w x h and
+ * compare every pixel with the pattern */
+static bool imt_sample(const char *what, GLuint prog, EGLImage img, uint32_t w, uint32_t h)
+{
+	struct puv_vertex q[6];
+	GLuint tex = 0, vbo;
+	uint32_t bad = 0, bx = 0, by = 0, got = 0, want = 0;
+	bool ok;
+
+	glGenTextures(1, &tex);
+	glBindTexture(GL_TEXTURE_2D, tex);
+	glEGLImageTargetTexture2DOES(GL_TEXTURE_2D, (GLeglImageOES)img);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glUseProgram(prog);
+	puv_quad(q);
+	vbo = upload_vbo(q, sizeof(q));
+	glDisableVertexAttribArray(2);
+	glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(struct puv_vertex), (const void *)0);
+	glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(struct puv_vertex), (const void *)16);
+	glViewport(0, 0, TW, TH);
+	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+	glClear(GL_COLOR_BUFFER_BIT);
+	glViewport(0, 0, (GLsizei)w, (GLsizei)h);
+	glDrawArrays(GL_TRIANGLES, 0, 6);
+	ok = gl_test_check(check_gl_error(what), 0, 0);
+
+	glReadPixels(0, 0, (GLsizei)w, (GLsizei)h, GL_RGBA, GL_UNSIGNED_BYTE, s_rows);
+	for (uint32_t y = 0; y < h; y++) {
+		for (uint32_t x = 0; x < w; x++) {
+			const uint32_t g = s_rows[y * w + x];
+			const uint32_t e = rgba_u32((uint8_t)(6u * x), (uint8_t)(6u * y), 255, 255);
+
+			if (chan_diff(g, e) > 1 && !bad++) {
+				bx = x;
+				by = y;
+				got = g;
+				want = e;
+			}
+		}
+	}
+	pr_info("gl_test:   imgtiled: %s sampled: %u of %u pixels wrong  want 0  %s  [check %d]\n", what, bad, w * h,
+		bad ? "MISMATCH" : "ok", gl_test_check_no + 1);
+	if (bad)
+		pr_info("gl_test:   imgtiled: %s: first wrong pixel (%u,%u) from the bottom left: 0x%08x, want 0x%08x\n",
+			what, bx, by, got, want);
+	ok &= gl_test_check(!bad, got, want);
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glDeleteTextures(1, &tex);
+	glDeleteBuffers(1, &vbo);
+	return ok;
+}
+
+/* Every pixel of the bound framebuffer, a cube face, is still `want` */
+static bool imt_face_kept(const char *face, uint32_t want)
+{
+	uint32_t bad = 0, got = want;
+
+	glReadPixels(0, 0, IMT_FACE, IMT_FACE, GL_RGBA, GL_UNSIGNED_BYTE, s_rows);
+	for (uint32_t i = 0; i < IMT_FACE * IMT_FACE; i++)
+		if (s_rows[i] != want && !bad++)
+			got = s_rows[i];
+	pr_info("gl_test:   imgtiled: face %s kept 0x%08x: %u of %u pixels wrong  want 0  %s  [check %d]\n", face, want,
+		bad, IMT_FACE * IMT_FACE, bad ? "MISMATCH" : "ok", gl_test_check_no + 1);
+	if (bad)
+		pr_info("gl_test:   imgtiled: face %s: first wrong pixel reads 0x%08x\n", face, got);
+	return gl_test_check(!bad, got, want);
+}
+
+/* eglCreateImage of a GL object of the current context. 0: made. -3: refused,
+ * the SKIP line printed. -1: failed some other way, a failed check. */
+static int imt_image(EGLDisplay dpy, EGLenum target, GLuint name, const char *what, EGLImage *img)
+{
+	char line[32];
+	EGLint err;
+
+	snprintf(line, sizeof(line), "image from %s", what);
+	*img = eglCreateImage(dpy, eglGetCurrentContext(), target, (EGLClientBuffer)(uintptr_t)name, NULL);
+	if (*img != EGL_NO_IMAGE) {
+		expect_int(line, 1, 1);
+		return 0;
+	}
+	err = eglGetError();
+	if (err == EGL_BAD_PARAMETER) {
+		pr_info("gl_test: case 286 imgtiled: SKIP (eglCreateImage refused the %s)\n", what);
+		return -3;
+	}
+	pr_err("gl_test: imgtiled: eglCreateImage of the %s failed (0x%x)\n", what, err);
+	expect_int(line, 0, 1);
+	return -1;
+}
+
+static int case_imgtiled(void)
+{
+	/* RGBA8888 by size: the pattern is compared within 1, and with no size
+	 * asked for the RGB565 config sorts first */
+	static const EGLint cfg_attribs[] = { EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8,
+					     EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_NONE };
+	static const EGLint pb_attribs[] = { EGL_WIDTH, TW, EGL_HEIGHT, TH, EGL_NONE };
+	static const EGLint ctx_attribs[] = { EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE };
+	/* +X -X +Y -Y +Z -Z, red and blue apart in each */
+	static const uint8_t face_rgb[6][3] = { { 250, 10, 60 }, { 200, 40, 80 }, { 90, 90, 10 },
+						 { 40, 160, 230 }, { 10, 200, 150 }, { 160, 20, 250 } };
+	static uint8_t texels[IMT_FACE * IMT_FACE * 4];
+	EGLDisplay dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+	EGLConfig cfg;
+	EGLint n = 0;
+	EGLImage img_rb = EGL_NO_IMAGE, img_face = EGL_NO_IMAGE;
+	GLuint dprog, tprog, rb = 0, cube = 0, fbo = 0;
+	const char *ext;
+	bool ok = true;
+	int rc = 0;
+
+	release_harness_context();
+	if (!eglInitialize(dpy, NULL, NULL) || !eglChooseConfig(dpy, cfg_attribs, &cfg, 1, &n) || n != 1)
+		return -1;
+	if (!strstr(eglQueryString(dpy, EGL_EXTENSIONS), "EGL_KHR_image_base")) {
+		pr_info("gl_test: case 286 imgtiled: SKIP (no EGL_KHR_image_base)\n");
+		eglTerminate(dpy);
+		return -3;
+	}
+	EGLSurface pb = eglCreatePbufferSurface(dpy, cfg, pb_attribs);
+	EGLContext ctx = eglCreateContext(dpy, cfg, EGL_NO_CONTEXT, ctx_attribs);
+	if (pb == EGL_NO_SURFACE || ctx == EGL_NO_CONTEXT || !eglMakeCurrent(dpy, pb, pb, ctx)) {
+		pr_err("gl_test: imgtiled: surface/context failed (0x%x)\n", eglGetError());
+		eglTerminate(dpy);
+		return -1;
+	}
+	ext = (const char *)glGetString(GL_EXTENSIONS);
+	if (!ext || !strstr(ext, "GL_OES_EGL_image")) {
+		pr_info("gl_test: case 286 imgtiled: SKIP (no GL_OES_EGL_image)\n");
+		rc = -3;
+		goto out;
+	}
+	dprog = link_program(gl_test_vs_src, gl_test_fs_src);
+	tprog = link_program(gl_test_uv_vs_src, gl_test_texture_fs_src);
+	if (!dprog || !tprog) {
+		rc = -1;
+		goto out;
+	}
+	glGenFramebuffers(1, &fbo);
+
+	/* the renderbuffer */
+	glGenRenderbuffers(1, &rb);
+	glBindRenderbuffer(GL_RENDERBUFFER, rb);
+	glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, IMT_W, IMT_H);
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb);
+	ok &= msl_complete("imgtiled renderbuffer", fbo);
+	imt_draw_pattern(dprog, IMT_W, IMT_H);
+	ok &= gl_test_check(check_gl_error("imgtiled renderbuffer draw"), 0, 0);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	rc = imt_image(dpy, EGL_GL_RENDERBUFFER, rb, "renderbuffer", &img_rb);
+	if (rc != 0)
+		goto out;
+	ok &= imt_sample("renderbuffer", tprog, img_rb, IMT_W, IMT_H);
+
+	/* the cube: six colours, then the pattern over +Y */
+	glGenTextures(1, &cube);
+	glBindTexture(GL_TEXTURE_CUBE_MAP, cube);
+	for (int f = 0; f < 6; f++) {
+		fill_texels(texels, IMT_FACE * IMT_FACE, face_rgb[f][0], face_rgb[f][1], face_rgb[f][2], 255);
+		glTexImage2D((GLenum)(GL_TEXTURE_CUBE_MAP_POSITIVE_X + f), 0, GL_RGBA, IMT_FACE, IMT_FACE, 0, GL_RGBA,
+			     GL_UNSIGNED_BYTE, texels);
+	}
+	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_CUBE_MAP_POSITIVE_Y, cube, 0);
+	ok &= msl_complete("imgtiled cube face", fbo);
+	imt_draw_pattern(dprog, IMT_FACE, IMT_FACE);
+	ok &= gl_test_check(check_gl_error("imgtiled cube face draw"), 0, 0);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	rc = imt_image(dpy, EGL_GL_TEXTURE_CUBE_MAP_POSITIVE_X + 2, cube, "cube face", &img_face);
+	if (rc != 0)
+		goto out;
+	ok &= imt_sample("cube face", tprog, img_face, IMT_FACE, IMT_FACE);
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+	for (int f = 1; f <= 3; f += 2) {
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+				       (GLenum)(GL_TEXTURE_CUBE_MAP_POSITIVE_X + f), cube, 0);
+		ok &= imt_face_kept(f == 1 ? "-X" : "-Y",
+				    rgba_u32(face_rgb[f][0], face_rgb[f][1], face_rgb[f][2], 255));
+	}
+	ok &= gl_test_check(check_gl_error("imgtiled neighbour faces"), 0, 0);
+out:
+	/* a refused second source does not hide a failure of the first */
+	if (rc == -3 && !ok)
+		rc = -1;
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
+	glBindRenderbuffer(GL_RENDERBUFFER, 0);
+	glBindBuffer(GL_ARRAY_BUFFER, 0);
+	glUseProgram(0);
+	free_all_objects();
+	glDeleteFramebuffers(1, &fbo);
+	glDeleteRenderbuffers(1, &rb);
+	glDeleteTextures(1, &cube);
+	if (img_rb != EGL_NO_IMAGE)
+		eglDestroyImage(dpy, img_rb);
+	if (img_face != EGL_NO_IMAGE)
+		eglDestroyImage(dpy, img_face);
+	eglMakeCurrent(dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+	eglDestroyContext(dpy, ctx);
+	eglDestroySurface(dpy, pb);
+	eglTerminate(dpy);
+	if (rc != 0)
+		return rc;
+	return ok ? 0 : -1;
+}
+
 /* ---- case 203: transform feedback capture, read back (tfcap) ---------------
  *
  * docs/es3/transform-feedback.md; open: #1226, #1227. The GL
@@ -31778,6 +32051,11 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 	case 220: rc = case_lodtime(); break;
 	case 284: rc = case_lodbound(); break;
 	case 285: rc = case_vidarms(); break;
+	case 286:
+		rc = case_imgtiled();
+		if (rc == -3)
+			return -3; /* skipped by name: no EGLImage, or a source eglCreateImage refuses */
+		break;
 	case 221: rc = case_instmix(); break;
 	case 273:
 		rc = case_vtxorder();
