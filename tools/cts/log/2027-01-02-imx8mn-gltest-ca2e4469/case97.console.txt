@@ -1,0 +1,245 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-imx8mn-gltest-ca2e4469: the i.MX 8M Nano EVK console (UART2) of gl_test case 97, from U-Boot SPL to the jog image's first line after the reset
+06:02:21 U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+06:02:21 DDRINFO: start DRAM init
+06:02:21 DDRINFO: DRAM rate 3200MTS
+06:02:21 DDRINFO:ddrphy calibration done
+06:02:21 DDRINFO: ddrmix config done
+06:02:21 SEC0:  RNG instantiated
+06:02:21 Normal Boot
+06:02:21 Trying to boot from BOOTROM
+06:02:21 Boot Stage: Primary boot
+06:02:21 image offset 0x0, pagesize 0x200, ivt offset 0x0
+06:02:21 Failed to find node!, err: -1!
+06:02:21 Failed to find node!, err: -1!
+06:02:22 jog: full U-Boot
+06:02:22 
+06:02:22 
+06:02:22 U-Boot 2026.04-g35ccdb119a1d-dirty (Dec 28 2026 - 09:30:09 +0900)
+06:02:22 
+06:02:22 Reset cause: POR
+06:02:22 
+06:02:22 CPU:   NXP i.MX8MNano Quad Rev1.0 A53 at 1200 MHz
+06:02:22 CPU:   Consumer temperature grade (0C to 95C) at 44C
+06:02:22 Model: NXP i.MX8MNano EVK board
+06:02:22 DRAM:  2 GiB
+06:02:22 optee optee: OP-TEE api uid mismatch
+06:02:22 Core:  216 devices, 31 uclasses, devicetree: separate
+06:02:22 MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+06:02:22 Loading Environment from MMC... Reading from MMC(2)... OK
+06:02:22 In:    serial
+06:02:22 Out:   serial
+06:02:22 Err:   serial
+06:02:22 SEC0:  RNG instantiated
+06:02:22 switch to partitions #0, OK
+06:02:22 mmc2(part 0) is current device
+06:02:22 flash target is MMC:2
+06:02:22 Fastboot: Normal
+06:02:22 Normal Boot
+06:02:22 Hit any key to stop autoboot: 0
+06:02:22 jog: stopped
+06:02:22 Net:   eth0: ethernet@30be0000
+06:02:22 
+06:02:23 u-boot=> <INTERRUPT>
+06:02:23 u-boot=> fatload mmc 2:1 0x60000000 /yakogl/zephyr.bin
+06:02:23 3414536 bytes read in 41 ms (79.4 MiB/s)
+06:02:23 u-boot=> crc32 0x60000000 0x341a08
+06:02:23 crc32 for 60000000 ... 60341a07 ==> 7cb96c9c
+06:02:23 u-boot=> dcache off
+06:02:24 u-boot=> icache off
+06:02:24 u-boot=> go 0x60000000
+06:02:24 ## Starting application at 0x60000000 ...
+06:02:24 gc_power: imx8mn gpu at 0x38000000, ccm 0x30380000, gpc 0x303a0000, src pulsed
+06:02:24 gc_power: step 1 pll, roots
+06:02:24 gc_power: GPU PLL: 1200000000 Hz (programmed)
+06:02:24 gc_power: step 2 gates
+06:02:24 gc_power: step 3 gpumix
+06:02:24 gc_power: step 4 src reset
+06:02:24 gc_power: step 5 handshake
+06:02:24 gc_power: GPC: gpumix on
+06:02:24 gc_power: step 6 settle
+06:02:24 gc_power: clk 30360064=0xa0000a00 30360068=0x0012c031 30388180=0x11000001 30388200=0x11000001
+06:02:24 gc_power: imx8mn gpu power: roots 0xf gates 0x3 was_down 0x0 adb_no_ack false reset true
+06:02:24 gc_power: imx8mn power-up rc=0
+06:02:24 I: identity 0x14010000: GC7000 rev 0x6203 product 0x70003 customer 0x4 eco 0 (built 20180816 09364500)
+06:02:24 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+06:02:24 I: gc_specs: 048=0xa2210960 09c=0x00008149 streams=8
+06:02:24 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+06:02:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+06:02:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+06:02:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+06:02:24 I: GC7000 bring-up milestone 1 complete (Rust; core clock 600000000 Hz, carveout 0x80000000+128M)
+06:02:24 *** Booting Zephyr OS build af17c0c8aa2a ***
+06:02:24 yk-record: 594b0502 000000a1 00000065 00000002
+06:02:24 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+06:02:24 Secondary CPU core 1 (MPID:0x1) is up
+06:02:24 Secondary CPU core 2 (MPID:0x2) is up
+06:02:24 Secondary CPU core 3 (MPID:0x3) is up
+06:02:24 I: gc_gl_test: case 7 on the GC7000UL, skipping 50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96
+06:02:24 yk-record: 594b0503 00000101 00000089 00000003
+06:02:24 yk-record: 594b0504 00000101 0000008e 00000004
+06:02:24 yk-record: 594b0505 00000102 00000092 00000005
+06:02:24 I: carveout: 0x80000000 (128 MiB) at 0x68000000
+06:02:24 yk-record: 594b0506 00000103 0000009a 00000006
+06:02:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+06:02:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+06:02:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+06:02:24 yk-record: 594b0507 00000104 000000bb 00000007
+06:02:24 I: mmu: MTLB at 0x80000000, carveout 0x80000000+131072K identity-mapped in 32 slave tables
+06:02:24 yk-record: 594b0508 00000105 000000cb 00000008
+06:02:24 I: irq 35 connected
+06:02:24 yk-record: 594b0509 00000106 000000d1 00000009
+06:02:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+06:02:24 yk-record: 594b050a 00000107 000000dc 0000000a
+06:02:24 I: fe: running the idle loop at 0x80044000 (WAIT 18310 cycles)
+06:02:24 yk-record: 594b050b 00000108 000000e6 0000000b
+06:02:24 I: render service up: 30 events, pool 130688 KiB free
+06:02:24 gl_test: start (case=-1 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+06:02:24 yk-record: 594b050c 00000101 000000f5 0000000c
+06:02:24 yk-record: 594b050d 00000101 000000f9 0000000d
+06:02:24 I: osal(gc): ready
+06:02:24 gl_test: case 50 skipped
+06:02:24 yk-record: 594b0701 00000003 00000000 00000000
+06:02:24 gl_test: case 51 skipped
+06:02:24 yk-record: 594b0702 0000000f 00000000 00000000
+06:02:24 gl_test: case 52 skipped
+06:02:24 yk-record: 594b0703 0000003f 00000000 00000000
+06:02:24 gl_test: case 53 skipped
+06:02:24 yk-record: 594b0704 000000ff 00000000 00000000
+06:02:24 gl_test: case 54 skipped
+06:02:24 yk-record: 594b0705 000003ff 00000000 00000000
+06:02:24 gl_test: case 55 skipped
+06:02:24 yk-record: 594b0706 00000fff 00000000 00000000
+06:02:24 gl_test: case 56 skipped
+06:02:24 yk-record: 594b0707 00003fff 00000000 00000000
+06:02:24 gl_test: case 57 skipped
+06:02:24 yk-record: 594b0708 0000ffff 00000000 00000000
+06:02:24 gl_test: case 58 skipped
+06:02:24 yk-record: 594b0709 0003ffff 00000000 00000000
+06:02:24 gl_test: case 59 skipped
+06:02:24 yk-record: 594b070a 000fffff 00000000 00000000
+06:02:24 gl_test: case 60 skipped
+06:02:24 yk-record: 594b070b 003fffff 00000000 00000000
+06:02:24 gl_test: case 61 skipped
+06:02:24 yk-record: 594b070c 00ffffff 00000000 00000000
+06:02:24 gl_test: case 62 skipped
+06:02:24 yk-record: 594b070d 03ffffff 00000000 00000000
+06:02:24 gl_test: case 63 skipped
+06:02:24 yk-record: 594b070e 0fffffff 00000000 00000000
+06:02:24 gl_test: case 64 skipped
+06:02:24 yk-record: 594b070f 3fffffff 00000000 00000000
+06:02:24 gl_test: case 65 skipped
+06:02:24 yk-record: 594b0710 ffffffff 00000000 00000000
+06:02:24 gl_test: case 66 skipped
+06:02:24 yk-record: 594b0711 ffffffff 00000003 00000000
+06:02:24 gl_test: case 67 skipped
+06:02:24 yk-record: 594b0712 ffffffff 0000000f 00000000
+06:02:24 gl_test: case 68 skipped
+06:02:24 yk-record: 594b0713 ffffffff 0000003f 00000000
+06:02:24 gl_test: case 69 skipped
+06:02:24 yk-record: 594b0714 ffffffff 000000ff 00000000
+06:02:24 gl_test: case 70 skipped
+06:02:24 yk-record: 594b0715 ffffffff 000003ff 00000000
+06:02:24 gl_test: case 71 skipped
+06:02:24 yk-record: 594b0716 ffffffff 00000fff 00000000
+06:02:24 gl_test: case 72 skipped
+06:02:24 yk-record: 594b0717 ffffffff 00003fff 00000000
+06:02:24 gl_test: case 73 skipped
+06:02:24 yk-record: 594b0718 ffffffff 0000ffff 00000000
+06:02:24 gl_test: case 74 skipped
+06:02:24 yk-record: 594b0719 ffffffff 0003ffff 00000000
+06:02:24 gl_test: case 75 skipped
+06:02:24 yk-record: 594b071a ffffffff 000fffff 00000000
+06:02:24 gl_test: case 76 skipped
+06:02:24 yk-record: 594b071b ffffffff 003fffff 00000000
+06:02:24 gl_test: case 77 skipped
+06:02:24 yk-record: 594b071c ffffffff 00ffffff 00000000
+06:02:24 gl_test: case 78 skipped
+06:02:24 yk-record: 594b071d ffffffff 03ffffff 00000000
+06:02:24 gl_test: case 79 skipped
+06:02:24 yk-record: 594b071e ffffffff 0fffffff 00000000
+06:02:24 gl_test: case 80 skipped
+06:02:24 yk-record: 594b071f ffffffff 3fffffff 00000000
+06:02:24 gl_test: case 81 skipped
+06:02:24 yk-record: 594b0720 ffffffff ffffffff 00000000
+06:02:24 gl_test: case 82 skipped
+06:02:24 yk-record: 594b0721 ffffffff ffffffff 00000003
+06:02:24 gl_test: case 83 skipped
+06:02:24 yk-record: 594b0722 ffffffff ffffffff 0000000f
+06:02:24 gl_test: case 84 skipped
+06:02:24 yk-record: 594b0723 ffffffff ffffffff 0000003f
+06:02:24 gl_test: case 85 skipped
+06:02:24 yk-record: 594b0724 ffffffff ffffffff 000000ff
+06:02:24 gl_test: case 86 skipped
+06:02:24 yk-record: 594b0725 ffffffff ffffffff 000003ff
+06:02:24 gl_test: case 87 skipped
+06:02:24 yk-record: 594b0726 ffffffff ffffffff 00000fff
+06:02:24 gl_test: case 88 skipped
+06:02:24 yk-record: 594b0727 ffffffff ffffffff 00003fff
+06:02:24 gl_test: case 89 skipped
+06:02:24 yk-record: 594b0728 ffffffff ffffffff 0000ffff
+06:02:24 gl_test: case 90 skipped
+06:02:24 yk-record: 594b0729 ffffffff ffffffff 0003ffff
+06:02:24 gl_test: case 91 skipped
+06:02:24 yk-record: 594b072a ffffffff ffffffff 000fffff
+06:02:24 gl_test: case 92 skipped
+06:02:24 yk-record: 594b072b ffffffff ffffffff 003fffff
+06:02:24 gl_test: case 93 skipped
+06:02:24 yk-record: 594b072c ffffffff ffffffff 00ffffff
+06:02:24 gl_test: case 94 skipped
+06:02:24 yk-record: 594b072d ffffffff ffffffff 03ffffff
+06:02:24 gl_test: case 95 skipped
+06:02:24 yk-record: 594b072e ffffffff ffffffff 0fffffff
+06:02:24 gl_test: case 96 skipped
+06:02:24 yk-record: 594b072f ffffffff ffffffff 3fffffff
+06:02:24 gl_test:   varyings15: all fifteen arrive ( 4, 4) = 0xff00ff00  want 0xff00ff00  ok  [check 1]
+06:02:24 gl_test:   varyings15: all fifteen arrive (59, 4) = 0xff00ff00  want 0xff00ff00  ok  [check 2]
+06:02:24 gl_test:   varyings15: all fifteen arrive (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 3]
+06:02:24 gl_test:   varyings15: all fifteen arrive ( 4,59) = 0xff00ff00  want 0xff00ff00  ok  [check 4]
+06:02:24 gl_test: case 97 varyings15: PASS
+06:02:24 yk-record: 594b0730 ffffffff ffffffff 7fffffff
+06:02:24 gl_test: all: 0 of 1 cases failed (1 passed; 0 timed out; first failure case -1 at index -1; second failure case -1; 47 skipped, first skip case 50); precompiled hits 0, compiler runs 3
+06:02:24 gl_test: done
+06:02:24 I: gc_gl_test: the suite took 0 s
+06:02:24 osal(gc): pending frees: high-water 0/128, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept), held peak 0 KiB
+06:02:24 osal(gc): log: 0 causes logged once, 0 repeats not printed
+06:02:24 I: gc_gl_test: 1 of 1 cases passed; failures: first case -1, second case -1; 47 skipped, the first case 50
+06:02:24 I: gc_gl_test: PASS
+06:02:25 I: resetting the SoC
+06:02:25 U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+06:02:25 DDRINFO: start DRAM init
+06:02:25 DDRINFO: DRAM rate 3200MTS
+06:02:25 DDRINFO:ddrphy calibration done
+06:02:25 DDRINFO: ddrmix config done
+06:02:25 SEC0:  RNG instantiated
+06:02:25 Normal Boot
+06:02:25 Trying to boot from BOOTROM
+06:02:25 Boot Stage: Primary boot
+06:02:25 image offset 0x0, pagesize 0x200, ivt offset 0x0
+06:02:25 Failed to find node!, err: -1!
+06:02:25 Failed to find node!, err: -1!
+06:02:25 gc_power: imx8mn gpu at 0x38000000, ccm 0x30380000, gpc 0x303a0000, src pulsed
+06:02:25 gc_power: step 1 roots
+06:02:25 gc_power: step 2 gates
+06:02:25 gc_power: step 3 gpumix
+06:02:25 gc_power: step 4 src reset
+06:02:25 gc_power: step 5 handshake
+06:02:25 gc_power: GPC: gpumix on
+06:02:25 gc_power: step 6 settle
+06:02:25 gc_power: imx8mn gpu power: roots 0xf gates 0x3 was_down 0x0 adb_no_ack false reset true
+06:02:25 gc_power: imx8mn power-up rc=0
+06:02:26 I: identity 0x14010000: GC7000 rev 0x6203 product 0x70003 customer 0x4 eco 0 (built 20180816 09364500)
+06:02:26 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+06:02:26 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+06:02:26 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+06:02:26 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+06:02:26 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+06:02:26 I: GC7000 bring-up milestone 1 complete (Rust; core clock 600000000 Hz, carveout 0x80000000+128M)
+06:02:26 *** Booting Zephyr OS build v4.4.0-9848-gaf17c0c8aa2a ***
+06:02:26 yk-record: 594b0502 000000a1 00000001 00000002
+06:02:26 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+06:02:26 Secondary CPU core 1 (MPID:0x1) is up
+06:02:26 Secondary CPU core 2 (MPID:0x2) is up
+06:02:26 Secondary CPU core 3 (MPID:0x3) is up
+06:02:26 jog: the Jog Display at 800x800
