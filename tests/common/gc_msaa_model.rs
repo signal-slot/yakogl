@@ -20,8 +20,20 @@
 //! destination (`RS_DEST_STRIDE`), rounding to nearest. What the PE rasterises
 //! is the test's to say (each layer is the coverage the GL draw has at 4x).
 //! How the hardware averages and which sample pattern it uses is a board fact
-//! (docs/notes/es3-msaa-renderbuffers.md (f3)). Single-sampled draws and RS
-//! jobs without the downsample are not modelled.
+//! (docs/notes/es3-msaa-renderbuffers.md (f3)). RS jobs without the downsample
+//! are not modelled.
+//!
+//! **Several colour targets.** `PS_CONTROL` RT_COUNT says how many targets a
+//! draw has; target 0 is read from the `PE_COLOR_*` registers, target k from
+//! entry k - 1 of the 8-target bank ([`colour_targets`]), each with its own
+//! address, stride, layout and format. Each target the draw writes takes one
+//! layer, in target order. With several targets, one whose colour mask is 0
+//! takes none and is left alone (a glClearBuffer of one draw buffer masks the
+//! others); a draw's only target always takes one. Any other mask, blending
+//! and the sRGB encode are the layer's to say: it gives the bytes stored.
+//! `GL_MULTI_SAMPLE_CONFIG` says whether a layer is in samples or in pixels.
+//! A draw with no SUPER_TILED target is skipped unless the test sets
+//! [`Platform::single_sampled`]: such a draw then takes layers like the others.
 //!
 //! A test file takes it with `#[path = "common/gc_msaa_model.rs"] mod
 //! gc_msaa_model;` under a `#![cfg]` of at least `host-test`, `gpu-vivante`
@@ -50,12 +62,12 @@ use yakogl::vivante::regs::*;
 /// takes this lock.
 static STORE: Mutex<()> = Mutex::new(());
 
-/// What the PE writes into the samples of a 4x scratch for one draw, in
-/// sample coordinates (`sx`, `sy` in `[0, 2 * SIZE)`; pixel `(x, y)` holds
-/// samples `(2x..2x+1, 2y..2y+1)`).
+/// What the PE writes into one target of one draw, in sample coordinates
+/// (`sx`, `sy` in `[0, 2 * SIZE)`; pixel `(x, y)` holds samples
+/// `(2x..2x+1, 2y..2y+1)`); in pixels for a single-sampled draw.
 pub enum Layer {
     /// The draw's colour where its coverage is, as GL R,G,B,A (the PE stores
-    /// an RGBA8888 target as B,G,R,A, `rt_rgba8888_is_bgra`).
+    /// an RGBA8888 target as B,G,R,A, `rt_rgba8888_is_bgra`; [`texel`]).
     Paint(Box<dyn Fn(u32, u32) -> Option<[u8; 4]> + Send>),
     /// The reload draw: each pixel's texel of the storage at `src` (rows of
     /// `SIZE` pixels) written into its four samples, bytes as they lie.
@@ -74,8 +86,12 @@ pub struct Platform {
     pub kicks: Vec<Vec<u32>>,
     /// The layers the next draws into a 4x scratch take, in order.
     pub layers: VecDeque<Layer>,
-    /// The scratch address of every draw into a 4x scratch, in order.
+    /// Target 0's address of every draw into a 4x scratch, in order.
     pub ms_draws: Vec<u64>,
+    /// The enabled targets of every draw the model made, in order.
+    pub target_draws: Vec<Vec<Target>>,
+    /// Also model the draws that have no SUPER_TILED target (module doc).
+    pub single_sampled: bool,
     /// Every 2x2 RS resolve: (source, destination).
     pub resolves: Vec<(u64, u64)>,
     /// What the model could not do (a panic inside the OSAL's `submit`
@@ -186,8 +202,125 @@ pub fn bytes(p: &mut Platform, gpu: u64, len: usize) -> &mut [u8] {
     &mut all[off..off + len]
 }
 
+/// `RT_CONFIG_SUPER_TILED` and `RT_CONFIG_SUPER_TILED_NEW` of a target past the
+/// first (Mesa 26.2.1 src/etnaviv/hw/state_3d.xml.h:147-149; etnaviv_state.c
+/// sets both for a super-tiled target on this part). Target 0 has the same
+/// two in `PE_COLOR_FORMAT`.
+pub const RT_SUPER_TILED: u32 = 0x1000_0000;
+pub const RT_SUPER_TILED_NEW: u32 = 0x0400_0000;
+
+/// One enabled colour target of a draw, as the registers describe it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Target {
+    pub addr: u64,
+    /// Bytes of one padded row of samples.
+    pub stride: u32,
+    pub layout: Layout,
+    /// `GC_PE_FORMAT_*`.
+    pub format: u32,
+    /// The colour mask, R in bit 0.
+    pub mask: u32,
+}
+
+/// The colour targets a draw under the registers `m` has, target 0 first.
+/// Panics on words no driver should write.
+pub fn colour_targets(m: &BTreeMap<u32, u32>) -> Vec<Target> {
+    let r = |reg: u32| m.get(&reg).copied().unwrap_or(0);
+    /* the config words say super-tiled or not; PE_LOGIC_OP's SINGLE_BUFFER, one
+     * value for the draw, tells linear (1) from tiled (2, or 3 with a target
+     * of 16 bits a pixel or fewer) */
+    let layout = |rt: u32, tiled: bool, new: bool| {
+        assert_eq!(tiled, new, "target {rt}: SUPER_TILED and SUPER_TILED_NEW go together");
+        match (tiled, (r(GC_PE_LOGIC_OP) >> 8) & 3) {
+            (true, _) => Layout::SuperTiled,
+            (false, 2 | 3) => Layout::Tiled,
+            (false, _) => Layout::Linear,
+        }
+    };
+    let c = r(GC_PE_COLOR_FORMAT);
+    let mut out = vec![Target {
+        addr: u64::from(r(pe_pipe_color_addr(0))),
+        stride: r(GC_PE_COLOR_STRIDE),
+        layout: layout(0, c & GC_PE_COLOR_FORMAT_SUPER_TILED != 0, c & GC_PE_COLOR_FORMAT_SUPER_TILED_NEW != 0),
+        format: if c & GC_PE_COLOR_FORMAT_FORMAT_MASK != 0 { (c >> 24) & 0x7f } else { c & 0xf },
+        mask: (c >> 8) & 0xf,
+    }];
+    for rt in 1..=(r(GC_PS_CONTROL) >> 8) & 7 {
+        let must = |reg: u32| *m.get(&reg).unwrap_or_else(|| panic!("target {rt}: register {reg:#x} was not written"));
+        let c = must(pe_rt_config_8(rt));
+        out.push(Target {
+            addr: u64::from(must(pe_rt_addr_8_pipe(rt, 0))),
+            stride: c & 0xffff,
+            layout: layout(rt, c & RT_SUPER_TILED != 0, c & RT_SUPER_TILED_NEW != 0),
+            format: (c >> 20) & 0x3f,
+            mask: (must(pe_halti5_rt_colormask(rt)) >> 4) & 0xf,
+        });
+    }
+    out
+}
+
+/// Bytes a sample of a `GC_PE_FORMAT_*` takes; only the formats [`texel`] knows.
+fn bytes_per_sample(format: u32) -> u32 {
+    match format {
+        GC_PE_FORMAT_R5G6B5 => 2,
+        GC_PE_FORMAT_X8R8G8B8 | GC_PE_FORMAT_A8R8G8B8 | GC_PE_FORMAT_A8B8G8R8I => 4,
+        f => panic!("the model has no texel of PE format {f:#x}"),
+    }
+}
+
+/// The bytes the PE stores for GL R,G,B,A in `format`; the first
+/// [`bytes_per_sample`] count.
+fn texel(format: u32, [r, g, b, a]: [u8; 4]) -> [u8; 4] {
+    match format {
+        GC_PE_FORMAT_R5G6B5 => {
+            let [lo, hi] = ((u16::from(r >> 3) << 11) | (u16::from(g >> 2) << 5) | u16::from(b >> 3)).to_le_bytes();
+            [lo, hi, 0, 0]
+        }
+        GC_PE_FORMAT_A8B8G8R8I => [r, g, b, a],
+        _ => [b, g, r, a],
+    }
+}
+
+/// Write `layer` into target `t` of a draw with `scale` x `scale` samples a
+/// pixel, and the test's garbage into the padding of a super-tiled one.
+fn draw_target(p: &mut Platform, t: Target, scale: u32, layer: &Layer) {
+    let bpp = bytes_per_sample(t.format);
+    let n = bpp as usize;
+    let (tw, th) = p.extent.unwrap_or((SIZE, SIZE));
+    let (nx, ny) = (scale * tw, scale * th);
+    /* the storage's row in pixels: whole pixel pairs (gl/context.rs `tex_pitch`) */
+    let storage_px = (tw + 1) & !1;
+    let garbage = p.pad_garbage.filter(|_| t.layout == Layout::SuperTiled);
+    let (gx, gy) = match garbage {
+        Some(_) => (t.stride / bpp, layout::aligned_height(t.layout, ny, true)),
+        None => (nx, ny),
+    };
+    for sy in 0..gy {
+        for sx in 0..gx {
+            let px: [u8; 4] = if sx >= nx || sy >= ny {
+                garbage.unwrap()
+            } else {
+                match layer {
+                    Layer::Paint(f) => match f(sx, sy) {
+                        Some(rgba) => texel(t.format, rgba),
+                        None => continue,
+                    },
+                    Layer::Broadcast { src } => {
+                        let at = *src + u64::from(((sy / scale) * storage_px + sx / scale) * bpp);
+                        let mut px = [0; 4];
+                        px[..n].copy_from_slice(bytes(p, at, n));
+                        px
+                    }
+                }
+            };
+            let off = layout::offset(t.layout, sx, sy, bpp, t.stride) as u64;
+            bytes(p, t.addr + off, n).copy_from_slice(&px[..n]);
+        }
+    }
+}
+
 /// The GPU model of the module doc, over one submitted stream.
-fn run_model(words: &[u32], p: &mut Platform) {
+pub fn run_model(words: &[u32], p: &mut Platform) {
     let regs: std::cell::RefCell<BTreeMap<u32, u32>> = Default::default();
     let jobs: std::cell::RefCell<Vec<Job>> = Default::default();
     enum Job {
@@ -208,41 +341,26 @@ fn run_model(words: &[u32], p: &mut Platform) {
     for job in jobs.into_inner() {
         match job {
             Job::Draw(m) => {
-                if r(&m, GC_PE_COLOR_FORMAT) & GC_PE_COLOR_FORMAT_SUPER_TILED == 0 {
-                    continue; /* a single-sampled draw: not modelled */
+                let targets = colour_targets(&m);
+                let super_tiled = targets.iter().any(|t| t.layout == Layout::SuperTiled);
+                if !super_tiled && !p.single_sampled {
+                    continue; /* a single-sampled draw the test did not ask for */
                 }
-                let (addr, pitch) = (u64::from(r(&m, pe_pipe_color_addr(0))), r(&m, GC_PE_COLOR_STRIDE));
-                p.ms_draws.push(addr);
-                let layer = p.layers.pop_front().expect("a 4x draw the test did not expect");
-                let (tw, th) = p.extent.unwrap_or((SIZE, SIZE));
-                let (nx, ny) = (2 * tw, 2 * th);
-                /* the storage's row in pixels: whole pixel pairs (gl/context.rs `tex_pitch`) */
-                let storage_px = (tw + 1) & !1;
-                let garbage = p.pad_garbage;
-                let (gx, gy) = match garbage {
-                    Some(_) => (pitch / 4, yakogl::msaa_hw::gc::scratch_rows(th)),
-                    None => (nx, ny),
+                let scale = match r(&m, GC_GL_MULTI_SAMPLE_CONFIG) & 3 {
+                    GC_MSAA_SAMPLES_NONE => 1,
+                    GC_MSAA_SAMPLES_4X => 2,
+                    s => panic!("MSAA_SAMPLES {s}: neither one sample nor four"),
                 };
-                for sy in 0..gy {
-                    for sx in 0..gx {
-                        if sx >= nx || sy >= ny {
-                            let off = layout::offset(Layout::SuperTiled, sx, sy, 4, pitch) as u64;
-                            bytes(p, addr + off, 4).copy_from_slice(&garbage.unwrap());
-                            continue;
-                        }
-                        let px = match &layer {
-                            Layer::Paint(f) => match f(sx, sy) {
-                                Some([r, g, b, a]) => [b, g, r, a],
-                                None => continue,
-                            },
-                            Layer::Broadcast { src } => {
-                                let at = *src + u64::from((sy / 2) * storage_px * 4 + (sx / 2) * 4);
-                                bytes(p, at, 4).try_into().unwrap()
-                            }
-                        };
-                        let off = layout::offset(Layout::SuperTiled, sx, sy, 4, pitch) as u64;
-                        bytes(p, addr + off, 4).copy_from_slice(&px);
+                if targets[0].layout == Layout::SuperTiled {
+                    p.ms_draws.push(targets[0].addr);
+                }
+                p.target_draws.push(targets.clone());
+                for t in &targets {
+                    if targets.len() > 1 && t.mask == 0 {
+                        continue; /* not written: no layer */
                     }
+                    let layer = p.layers.pop_front().expect("a 4x draw the test did not expect");
+                    draw_target(p, *t, scale, &layer);
                 }
             }
             Job::Rs(m) => {
@@ -460,6 +578,8 @@ pub fn on_gc7000(case: impl FnOnce()) {
         p.free.clear();
         p.layers.clear();
         p.ms_draws.clear();
+        p.target_draws.clear();
+        p.single_sampled = false;
         p.resolves.clear();
         p.extent = None;
         p.pad_garbage = None;
