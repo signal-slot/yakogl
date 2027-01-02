@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+Console of gl_test on the STM32MP257F-DK at 731a0265, boot 3, as tools/board-stm32mp2.sh wrote it.
