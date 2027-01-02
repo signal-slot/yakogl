@@ -106,12 +106,31 @@ fn attach_external_c_entry_point() {
 }
 
 #[test]
-fn generate_mipmap_on_an_external_image_is_a_no_op() {
+fn generate_mipmap_takes_the_texture_off_an_external_image() {
     let gl = TestGl::new(4, 4);
     let name = new_tex();
     let mut backing = vec![0x11u8; 64];
     let mem = external_mem(&mut backing);
     assert_eq!(texture_attach_external(gl.ctx(), &mem, 4, 4, backend::GLES_SURF_RGBA8888), 0);
+    gl.mem_events();
+    // SAFETY: plain GL call.
+    unsafe { glGenerateMipmap(GL_TEXTURE_2D) };
+    assert_eq!(gl.error(), GL_NO_ERROR);
+    let t = &gl.ctx().objs_ref().textures[name as usize];
+    assert!(!t.external && t.mem.gpu != mem.gpu, "storage of its own");
+    assert_eq!((t.levels, t.level_defined), (3, 0b111));
+    assert!(!gl.mem_events().iter().any(|e| matches!(e, MemEvent::Free { .. })), "the image is the caller's");
+    assert_eq!(backing, vec![0x11u8; 64]);
+}
+
+/// No filter takes RGB565 texels: the texture stays on the image.
+#[test]
+fn generate_mipmap_on_an_external_rgb565_image_is_a_no_op() {
+    let gl = TestGl::new(4, 4);
+    let name = new_tex();
+    let mut backing = vec![0x11u8; 64];
+    let mem = external_mem(&mut backing);
+    assert_eq!(texture_attach_external(gl.ctx(), &mem, 4, 4, GLES_SURF_RGB565), 0);
     // SAFETY: plain GL call.
     unsafe { glGenerateMipmap(GL_TEXTURE_2D) };
     assert_eq!(gl.error(), GL_NO_ERROR);

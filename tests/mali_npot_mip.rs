@@ -517,32 +517,42 @@ fn described_inside(what: &str) -> (GlesTextureBind, SampledTexture) {
 }
 
 /// The bound texture's storage imported, as glEGLImageTargetTexture2DOES
-/// does.
-fn import(w: u32, h: u32) {
+/// does; `mapped`: the CPU has a view of it.
+fn import(w: u32, h: u32, mapped: bool) {
     let c = context::current().expect("a current context");
-    let mem = guarded((w.next_multiple_of(2) * h * 4) as usize);
+    let mut mem = guarded((w.next_multiple_of(2) * h * 4) as usize);
+    if !mapped {
+        mem.cpu = core::ptr::null_mut();
+    }
     assert_eq!(texture_attach_external(c, &mem, w, h, GLES_SURF_RGBA8888), 0);
 }
 
-/// An imported image has one level. GL's chain exists after glGenerateMipmap,
-/// or a level of it after glTexImage2D, and may be the base level: the
-/// storage has the image alone, which is what the draw reads.
+/// An imported image has one level. GL's chain exists after glGenerateMipmap
+/// of an image the CPU has no view of, or a level of it after glTexImage2D,
+/// and may be the base level: the storage has the image alone, which is what
+/// the draw reads. With a view, glGenerateMipmap moves the texture to storage
+/// with the whole chain, and the draw reads the base level GL names.
 #[test]
 fn a_base_level_the_storage_does_not_hold_reads_the_image() {
     let _g = context();
     let _arch7 = Arch7::set();
     program_of("sampler2D", "v.xy");
     /* 64: rows of 64-byte multiples, read in place; the others copied */
-    for (w, h) in [(64, 64), (60, 37), (2, 2)] {
+    for (w, h, mapped) in [(64, 64, false), (64, 64, true), (60, 37, true), (2, 2, true)] {
         for base in [1, 3, 5] {
-            let what = format!("{w}x{h} imported, glGenerateMipmap, base level {base}");
+            let what = format!("{w}x{h} imported, CPU view {mapped}, glGenerateMipmap, base level {base}");
             unmipped(GL_TEXTURE_2D, base);
-            import(w, h);
+            import(w, h, mapped);
             generate_from_level_0(GL_TEXTURE_2D, base);
             assert_eq!(err(), GL_NO_ERROR, "{what}");
             let (bind, t) = described_inside(&what);
             if base < 32 - w.max(h).leading_zeros() as i32 {
-                assert_eq!((bind.incomplete, t.width, t.height, t.levels), (0, w, h, 1), "{what}");
+                if mapped {
+                    let (bw, bh) = ((w >> base).max(1), (h >> base).max(1));
+                    assert_eq!((bind.incomplete, t.width, t.height), (0, bw, bh), "{what}");
+                } else {
+                    assert_eq!((bind.incomplete, t.width, t.height, t.levels), (0, w, h, 1), "{what}");
+                }
             } else {
                 assert_eq!((bind.incomplete, t.width, t.height), (1, 1, 1), "{what}: no such level");
             }
@@ -550,7 +560,7 @@ fn a_base_level_the_storage_does_not_hold_reads_the_image() {
     }
     let texels = [0x40u8; 30 * 18 * 4];
     unmipped(GL_TEXTURE_2D, 1);
-    import(60, 37);
+    import(60, 37, true);
     let bytes = texels.as_ptr().cast();
     // SAFETY: the texels cover the level.
     unsafe { glTexImage2D(GL_TEXTURE_2D, 1, GL_RGBA as GLint, 30, 18, 0, GL_RGBA, GL_UNSIGNED_BYTE, bytes) };
@@ -569,7 +579,7 @@ fn a_1x1_texture_s_base_level_above_0_is_no_level() {
         let what = format!("1x1, imported {imported}, base level {base}");
         unmipped(GL_TEXTURE_2D, base);
         if imported {
-            import(1, 1);
+            import(1, 1, true);
         } else {
             let t = [0x40u8; 4].as_ptr().cast();
             // SAFETY: one texel.

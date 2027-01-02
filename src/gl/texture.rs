@@ -2288,8 +2288,10 @@ const BOUNCE_ROWS: u32 = 4;
 /// false when it could not) and copy the texels of its levels `keeps` (bit
 /// `l` is level `l`, the same size in both layouts) into it, through a heap
 /// buffer of [`BOUNCE_ROWS`] rows of the widest. The texels' bytes stay as
-/// they were, in the pixel engine's order if the texture was; the caller
-/// keeps the levels' record. `t` holds no storage while `new_storage` runs, so
+/// they were, in the pixel engine's order if the texture was, but an XRGB8888
+/// image's (`bgra`) become opaque R,G,B,A: the new storage is an ordinary
+/// RGBA8 texture's, whose later uploads keep their alpha. The caller keeps
+/// the levels' record. `t` holds no storage while `new_storage` runs, so
 /// that always allocates and the old storage is there to copy from.
 ///
 /// False when the buffer or the storage was refused or a level could not be
@@ -2337,8 +2339,13 @@ fn move_levels(t: &mut GlTexture, keeps: u16, new_storage: impl FnOnce(&mut GlTe
         return false;
     }
     if keeps != 0 {
-        t.pe_order = old.pe_order;
+        t.pe_order = old.pe_order && !old.bgra;
         t.cpu_wrote = true;
+        if old.bgra {
+            // SAFETY: the whole CPU mapping of the new allocation, RGBA8
+            // texels (4 bytes each, the padding included); no kick uses it yet.
+            opaque_rgba(unsafe { core::slice::from_raw_parts_mut(t.mem.cpu as *mut u8, t.mem.size & !3) });
+        }
         // SAFETY: the whole CPU mapping of the new allocation.
         unsafe { osal::cache_flush(t.mem.cpu, t.mem.size) };
     }
@@ -2417,15 +2424,59 @@ fn cube_leaves_image(c: &mut GlContext, ti: usize) -> bool {
         return false;
     }
     let t = &mut c.objs().textures[ti];
+    laid_out_now(t).is_some_and(|layout| leave_image(t, layout))
+}
+
+/// glGenerateMipmap is about to make levels of texture `ti`, whose storage is
+/// an EGLImage's: the texture gets storage of its own with room for its whole
+/// chain, every level's texels and record copied. GL_OES_EGL_image, issue 1:
+/// the implementation should "allocate space for" the arrays the call
+/// specifies and "copy the existing data". The image is one level, and its
+/// siblings must not see the new ones.
+///
+/// From here on the texture no longer follows the image: a write to either
+/// side is not seen on the other. The old storage goes back to the image's
+/// count of users. The caller has checked that the storage has a CPU view and
+/// a format the filter takes.
+///
+/// True with nothing changed where the back end holds no chain of such a
+/// texture: there is no level to make. False as [`cube_leaves_image`], with
+/// the texture still on the image.
+fn chain_leaves_image(c: &mut GlContext, ti: usize) -> bool {
+    let t = &c.objs_ref().textures[ti];
+    let (w, h, layers) = (t.width, t.height, u32::from(t.layers));
+    /* an image's source may have its chain laid out; a sibling has one level */
+    let layout = if t.chain_levels > 1 {
+        laid_out_now(t)
+    } else {
+        storage_layout(t.target, t.format, w, h, layers, t.texfmt, false, NpotChain::whole(t.target, w, h, layers))
+    };
+    let Some(layout) = layout else { return false };
+    if layout.1 < 2 {
+        return true;
+    }
+    /* a pending clear goes out first, and every kick is waited for */
+    settle_for_read(c, ti) && leave_image(&mut c.objs().textures[ti], layout)
+}
+
+/// The layout texture `t`'s storage has; `None` for one past 4 GiB.
+fn laid_out_now(t: &GlTexture) -> Option<Layout> {
+    Some((t.level_off, t.chain_levels, u32::try_from(t.mem.size).ok()?, t.chain_pitch))
+}
+
+/// Move texture `t` from an EGLImage's storage into its own, laid out as
+/// `layout` (its level 0 is the size it has), with every level's texels and
+/// record. The caller has settled the texture. False, `t` as it was, when the
+/// storage or the copy buffer could not be had.
+fn leave_image(t: &mut GlTexture, layout: Layout) -> bool {
     let (w, h, layers, texfmt) = (t.width, t.height, u32::from(t.layers), t.texfmt);
-    let Ok(bytes) = u32::try_from(t.mem.size) else { return false };
-    let layout: Layout = (t.level_off, t.chain_levels, bytes, t.chain_pitch);
     /* a level of another format (`level_bad`) has its texels in the chain
      * too; one past the chain has only its record */
-    let held = u32::from(t.chain_levels).min(CAP_MIP_LEVELS as u32);
+    let held = u32::from(t.chain_levels.min(layout.1)).min(CAP_MIP_LEVELS as u32);
     let keeps = (0..held).filter(|&l| t.level_defined >> l & 1 != 0).fold(0u16, |m, l| m | 1 << l);
     let (faces_set, level_faces, max_level) = (t.faces_set, t.level_faces, t.max_level);
     let (defined, bad, levels, written) = (t.level_defined, t.level_bad, t.levels, t.levels_written);
+    let immutable = t.immutable;
     let new_storage =
         |t: &mut GlTexture| texture_alloc_laid_out_ex(t, w, h, layers, texfmt, layout, NewStorage::Alloc) == 0;
     if !move_levels(t, keeps, new_storage) {
@@ -2433,6 +2484,7 @@ fn cube_leaves_image(c: &mut GlContext, ti: usize) -> bool {
     }
     (t.faces_set, t.level_faces, t.max_level) = (faces_set, level_faces, max_level);
     (t.level_defined, t.level_bad, t.levels, t.levels_written) = (defined, bad, levels, written);
+    t.immutable = immutable;
     true
 }
 
@@ -3812,6 +3864,13 @@ unsafe fn texture_write_rect_owned(
 fn swap_red_blue(texels: &mut [u8]) {
     for px in texels.as_chunks_mut::<4>().0 {
         px.swap(0, 2);
+    }
+}
+
+/// B,G,R,X texels (an XRGB8888 image's) made R,G,B,A with alpha 1.
+fn opaque_rgba(texels: &mut [u8]) {
+    for px in texels.as_chunks_mut::<4>().0 {
+        *px = [px[2], px[1], px[0], 0xff];
     }
 }
 
@@ -6682,6 +6741,13 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
          * held nowhere: the texture stays incomplete, as it is */
         return;
     }
+    /* an EGLImage's storage has no place for the levels: the texture leaves
+     * it, or stays as it is when there is no memory */
+    if t.external && !t.mem.cpu.is_null() && box_filtered(t.texfmt) && !chain_leaves_image(c, ti) {
+        c.set_error(GL_OUT_OF_MEMORY, FUNC);
+        return;
+    }
+    let t = &c.objs_ref().textures[ti];
     /* the levels made here have the base level's format (ES 3.0.6 3.8.9) */
     generated_level_formats(c.group, ti, t.serial, range.base as usize, range.last as usize);
     let filtered = !t.mem.cpu.is_null() && box_filtered(t.texfmt) && !t.external;
