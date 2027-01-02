@@ -138,7 +138,7 @@ fn mesa_multiplier(d: u32) -> u32 {
         return 0;
     }
     let shift = 32 - (d - 1).leading_zeros();
-    (((1u64 << (shift + 31)) + u64::from(d) - 1) / u64::from(d)) as u32
+    (1u64 << (shift + 31)).div_ceil(u64::from(d)) as u32
 }
 
 struct Case {
