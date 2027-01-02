@@ -3667,13 +3667,13 @@ fn resolve_target(c: &mut GlContext, d: &mut GlesDraw) -> Result<(), DrawError> 
             d.target_pitch = if c.bound_framebuffer == 0 { c.default_pitch } else { pitch };
             /* linear rows beside an owned depth or stencil image: drawn in
              * the image's render resource, which the back end copies from
-             * and to the rows (framebuffer::external_render_image) */
+             * and to the rows (framebuffer::external_render_image);
+             * target_cpu stays the view of the rows */
             (d.target_resolve_gpu, d.target_resolve_pitch) = (0, 0);
             match framebuffer::external_render_n(c, framebuffer::frame_attachment(c)) {
                 Some(Ok((resource, resource_pitch))) => {
                     (d.target_resolve_gpu, d.target_resolve_pitch) = (d.target_gpu, crate::backend::draw_pitch(d));
                     (d.target_gpu, d.target_pitch) = (resource, resource_pitch);
-                    d.target_cpu = core::ptr::null_mut();
                 }
                 Some(Err(())) => return Err((GL_OUT_OF_MEMORY, "resolve_target")),
                 None => {}

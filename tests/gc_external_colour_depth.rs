@@ -24,8 +24,13 @@
 //! - a draw that does not open with a whole clear comes after a copy of the
 //!   image's rows into the resource; one that does has none;
 //! - an image whose size the resolve engine cannot copy (a width that is
-//!   not a multiple of 16, a height not of 4) is
-//!   GL_FRAMEBUFFER_UNSUPPORTED, and a draw into it is refused;
+//!   not a multiple of 16, a height not of 4) is drawn the same way, with
+//!   both copies through a linear temporary. A model of the two engines runs
+//!   those streams when the library waits for them, not before: the image's
+//!   pixels are right after a clear, without one, after a render into the
+//!   rows, when a stream fills up, and as soon as another target is drawn,
+//!   glFlush or eglSwapBuffers returns; no byte outside the image's
+//!   rectangle changes, and the resolve engine never touches the rows;
 //! - an EGLImage without depth or stencil keeps SINGLE_BUFFER 1 and its own
 //!   address, with no copy.
 //!
@@ -70,6 +75,15 @@ struct Platform {
     kicks: Vec<Vec<u32>>,
     /// The GPU address each physical address was mapped at (`p_map_phys`).
     mapped: BTreeMap<u64, u64>,
+    /// Every allocation's CPU address and bytes, mapped ones included.
+    mem: BTreeMap<u64, (usize, usize)>,
+    /// The engines' model ([`Model`]), and the kicks it has not run yet.
+    model: Option<Model>,
+    queue: Vec<(i64, Vec<u32>)>,
+    done: i64,
+    /// The cache calls since the model was set: invalidate or flush, the CPU
+    /// address and the bytes.
+    cache: Vec<(bool, usize, usize)>,
 }
 
 static PLATFORM: Mutex<Option<Platform>> = Mutex::new(None);
@@ -90,6 +104,7 @@ unsafe extern "C" fn p_gpu_alloc(heap_base: u64, size: usize, _flags: u32, out: 
         let gpu = heap_base + 0x1000 + *at;
         *at += (size as u64).div_ceil(4096) * 4096;
         let cpu = mem.as_mut_ptr() as *mut c_void;
+        p.mem.insert(gpu, (cpu as usize, mem.len() * 8));
         // SAFETY: the caller passes a writable descriptor.
         unsafe { *out = OsalGpuMem { cpu, gpu, phys: gpu, size, impl_: cpu } };
         p.allocs.insert(gpu, mem);
@@ -101,20 +116,27 @@ unsafe extern "C" fn p_gpu_free(mem: *mut OsalGpuMem) -> i32 {
     // SAFETY: the caller passes a live descriptor; it is cleared (the OSAL contract).
     unsafe {
         let m = *mem;
-        with_platform(|p| p.allocs.remove(&m.gpu).map(core::mem::forget));
+        with_platform(|p| {
+            p.mem.remove(&m.gpu);
+            p.allocs.remove(&m.gpu).map(core::mem::forget)
+        });
         *mem = OsalGpuMem::ZERO;
     }
     0
 }
 
+/// Bytes behind a mapped buffer that are not its own ([`image_is`]).
+const GUARD: usize = 4096;
+
 /// The window's pages: host memory of their own, never freed by the library.
 unsafe extern "C" fn p_map_phys(heap: u64, phys: u64, size: usize, flags: u32, out: *mut OsalGpuMem) -> i32 {
     // SAFETY: the caller's descriptor.
-    let rc = unsafe { p_gpu_alloc(heap, size, flags, out) };
+    let rc = unsafe { p_gpu_alloc(heap, size + GUARD, flags, out) };
     if rc == 0 {
         // SAFETY: filled just above.
         let gpu = unsafe {
             (*out).phys = phys;
+            (*out).size = size;
             (*out).gpu
         };
         with_platform(|p| {
@@ -131,7 +153,13 @@ unsafe extern "C" fn p_init(_platform: *mut c_void) -> i32 {
     0
 }
 
-unsafe extern "C" fn p_cache(_cpu: *mut c_void, _n: usize) {}
+unsafe extern "C" fn p_flush(cpu: *mut c_void, n: usize) {
+    with_platform(|p| p.model.is_some().then(|| p.cache.push((false, cpu as usize, n))));
+}
+
+unsafe extern "C" fn p_invd(cpu: *mut c_void, n: usize) {
+    with_platform(|p| p.model.is_some().then(|| p.cache.push((true, cpu as usize, n))));
+}
 
 unsafe extern "C" fn p_submit(kick: *const c_void, len: usize) -> i64 {
     if len != core::mem::size_of::<GcKick>() {
@@ -147,18 +175,31 @@ unsafe extern "C" fn p_submit(kick: *const c_void, len: usize) -> i64 {
         // SAFETY: the allocation holds at least `stream_bytes` bytes.
         let words: &[u32] =
             unsafe { core::slice::from_raw_parts(a.as_ptr() as *const u32, k.stream_bytes as usize / 4) };
-        p.kicks.push(words.to_vec());
+        let words = words.to_vec();
         p.fence += 1;
+        if p.model.is_some() {
+            p.queue.push((p.fence, words.clone()));
+        }
+        p.kicks.push(words);
         p.fence
     })
 }
 
-unsafe extern "C" fn p_wait(_fence: i64, _timeout_us: i64) -> i32 {
+/// With a model, the GPU is as late as it can be: a kick runs when it is
+/// waited for.
+unsafe extern "C" fn p_wait(fence: i64, _timeout_us: i64) -> i32 {
+    with_platform(|p| {
+        while p.queue.first().is_some_and(|q| q.0 <= fence) {
+            let (f, words) = p.queue.remove(0);
+            p.run(&words);
+            p.done = f;
+        }
+    });
     0
 }
 
 unsafe extern "C" fn p_completed() -> i64 {
-    with_platform(|p| p.fence)
+    with_platform(|p| if p.model.is_some() { p.done } else { p.fence })
 }
 
 unsafe extern "C" fn p_query(what: u32, out: *mut c_void, out_sz: usize) -> i32 {
@@ -178,8 +219,8 @@ static OSAL: OsalOps = OsalOps {
     map_phys: Some(p_map_phys),
     gpu_write: None,
     gpu_read: None,
-    cache_flush: Some(p_cache),
-    cache_invd: Some(p_cache),
+    cache_flush: Some(p_flush),
+    cache_invd: Some(p_invd),
     submit: Some(p_submit),
     wait: Some(p_wait),
     completed: Some(p_completed),
@@ -215,10 +256,14 @@ enum Ev {
 
 /// The draws and copies of the streams submitted since `kicks0`, in order.
 fn events_since(kicks0: usize) -> Vec<Ev> {
+    with_platform(|p| events(&p.kicks[kicks0..]))
+}
+
+fn events(kicks: &[Vec<u32>]) -> Vec<Ev> {
     let mut reg: BTreeMap<u32, u32> = BTreeMap::new();
     let mut out = Vec::new();
-    with_platform(|p| {
-        for words in &p.kicks[kicks0..] {
+    {
+        for words in kicks {
             let mut i = 0usize;
             while i < words.len() {
                 let w = words[i];
@@ -257,8 +302,107 @@ fn events_since(kicks0: usize) -> Vec<Ev> {
                 i = i.next_multiple_of(2);
             }
         }
-    });
+    }
     out
+}
+
+/* ---- the engines' model --------------------------------------------------- */
+
+/// What the engines do to one image of `w` x `h` pixels whose rows are at
+/// `rows`: a draw into its tiled resource (SINGLE_BUFFER 2) paints the left
+/// half, or with number `clear` the whole padded surface; a draw into its
+/// rows (SINGLE_BUFFER 1) paints the right half; the resolve engine's copies
+/// are run as they are. Draws into other memory paint nothing.
+#[derive(Default)]
+struct Model {
+    rows: u32,
+    w: u32,
+    h: u32,
+    clear: Option<u32>,
+    /// The draws into the image so far.
+    draws: u32,
+    /// What no engine may do.
+    faults: Vec<String>,
+}
+
+/// The pixel draw `n` paints, the one an application wrote at (x, y), and
+/// the byte around the image. The application's has equal red and blue: the
+/// GL core exchanges the two before the first render into a texture
+/// (`texture::take_pe_order`), which is not this file's subject.
+fn painted(n: u32) -> u32 {
+    0x4000_0000 + n
+}
+fn seed(x: u32, y: u32) -> u32 {
+    0x8000_0000 | x << 16 | y << 8 | x
+}
+const AROUND: u8 = 0xee;
+
+/// The byte offset of texel (x, y) in rows, or in 4x4 tiles, of `stride`
+/// bytes a row of texels.
+fn at(tiled: bool, x: u32, y: u32, stride: u32) -> u32 {
+    if tiled {
+        (y & !3) * stride + ((x & !3) * 4 + (y & 3) * 4 + (x & 3)) * 4
+    } else {
+        y * stride + x * 4
+    }
+}
+
+impl Platform {
+    /// The CPU address of the 32-bit texel at `gpu`, inside one allocation.
+    fn texel(&self, gpu: u32) -> Option<*mut u32> {
+        let (&base, &(cpu, bytes)) = self.mem.range(..=u64::from(gpu)).next_back()?;
+        let off = (u64::from(gpu) - base) as usize;
+        (off + 4 <= bytes).then(|| (cpu + off) as *mut u32)
+    }
+
+    fn run(&mut self, words: &[u32]) {
+        let Some(mut m) = self.model.take() else { return };
+        for e in events(&[words.to_vec()]) {
+            match e {
+                Ev::Draw { single_buffer, colour, stride, .. } => {
+                    let tiled = single_buffer == 2;
+                    if !tiled && colour != m.rows {
+                        continue;
+                    }
+                    let whole = m.clear == Some(m.draws);
+                    let (w, h) = if whole { (m.w.next_multiple_of(16), m.h.next_multiple_of(4)) } else { (m.w, m.h) };
+                    for (x, y) in (0..h).flat_map(|y| (0..w).map(move |x| (x, y))) {
+                        if !whole && (x < m.w / 2) != tiled {
+                            continue;
+                        }
+                        match self.texel(colour + at(tiled, x, y, stride)) {
+                            // SAFETY: inside a live allocation, no other access now.
+                            Some(t) => unsafe { *t = painted(m.draws) },
+                            None => m.faults.push(format!("a draw outside memory: {e:x?}")),
+                        }
+                    }
+                    m.draws += 1;
+                }
+                Ev::Copy { config, src, src_stride, dst, dst_stride, window } => {
+                    let rows = m.rows..m.rows + self.mem[&u64::from(m.rows)].1 as u32;
+                    if rows.contains(&src) || rows.contains(&dst) {
+                        m.faults.push(format!("the resolve engine in the image's rows: {e:x?}"));
+                    }
+                    let (from, to) = (config & GC_RS_SOURCE_TILED != 0, config & GC_RS_DEST_TILED != 0);
+                    let stride = |tiled, s: u32| if tiled { s >> 2 } else { s };
+                    let (w, h) = (window & 0xffff, window >> 16);
+                    if w % 16 != 0 || h % 4 != 0 {
+                        m.faults.push(format!("no window of the resolve engine: {e:x?}"));
+                    }
+                    for (x, y) in (0..h).flat_map(|y| (0..w).map(move |x| (x, y))) {
+                        let s = self.texel(src + at(from, x, y, stride(from, src_stride)));
+                        let d = self.texel(dst + at(to, x, y, stride(to, dst_stride)));
+                        match (s, d) {
+                            // SAFETY: both inside live allocations, no other access now.
+                            (Some(s), Some(d)) => unsafe { *d = *s },
+                            _ => m.faults.push(format!("a copy outside memory: {e:x?}")),
+                        }
+                    }
+                }
+            }
+        }
+        self.model = Some(m);
+    }
 }
 
 fn kicks() -> usize {
@@ -306,6 +450,10 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::vivante::backend::gc_shutdown();
     }
     with_platform(|p| {
+        p.model = None;
+        p.queue.clear();
+        p.cache.clear();
+        p.mem.clear();
         /* leaked, not freed: an address a static still names stays memory */
         for (_, m) in core::mem::take(&mut p.allocs) {
             core::mem::forget(m);
@@ -626,30 +774,205 @@ fn the_resource_is_resolved_before_a_draw_into_another_target() {
     });
 }
 
-/// (d): the resolve engine copies windows of 16 x 4 pixels and the image's
-/// rows have no padding, so an image of another size beside depth is
-/// GL_FRAMEBUFFER_UNSUPPORTED and a draw into it is refused by that name.
-#[test]
-fn an_image_of_a_size_the_resolve_engine_cannot_copy_is_unsupported() {
-    on_gc7000(|| {
-        for (i, (w, h)) in [(60, 32), (64, 30), (50, 50)].into_iter().enumerate() {
-            for colour in KINDS {
-                let (img, _) = native_image(0xa800_0000 + 0x10_0000 * i as u64, w, h);
-                let (fb, status) = framebuffer(img, colour, Some(Kind::Renderbuffer), w, h);
-                assert_eq!(status, GL_FRAMEBUFFER_UNSUPPORTED, "{colour:?} {w}x{h} with depth");
-                let kicks0 = kicks();
-                draw(fb);
-                // SAFETY: plain GL calls.
-                unsafe {
-                    assert_eq!(glGetError(), GL_INVALID_FRAMEBUFFER_OPERATION, "{colour:?} {w}x{h}");
-                    glFinish();
-                }
-                assert!(!events_since(kicks0).iter().any(is_draw), "{colour:?} {w}x{h}: nothing drawn");
-                /* without depth the same image is drawn in its rows */
-                let (_, status) = framebuffer(img, colour, None, w, h);
-                assert_eq!(status, GL_FRAMEBUFFER_COMPLETE, "{colour:?} {w}x{h} without depth");
+/// Sizes the resolve engine cannot copy; the last has a column of padding.
+const UNALIGNED: [(u32, u32); 4] = [(60, 32), (64, 30), (50, 50), (61, 33)];
+
+/// An application's image of an unaligned size under the engines' model.
+struct Unaligned {
+    w: u32,
+    h: u32,
+    pitch: u32,
+    /// The rows' CPU address.
+    cpu: usize,
+    img: EGLImage,
+    /// The image beside depth.
+    fb: GLuint,
+}
+
+/// The image with its own texels ([`seed`]) in its rows and [`AROUND`] in every other byte, in a complete framebuffer with depth, and
+/// the model of the engines on. `clear` is [`Model::clear`].
+fn unaligned(phys: u64, (w, h): (u32, u32), colour: Kind, clear: Option<u32>) -> Unaligned {
+    let (img, rows) = native_image(phys, w, h);
+    let pitch = w.next_multiple_of(2);
+    let (fb, status) = framebuffer(img, colour, Some(Kind::Renderbuffer), w, h);
+    assert_eq!(status, GL_FRAMEBUFFER_COMPLETE, "{colour:?} {w}x{h} with depth");
+    // SAFETY: a plain GL call.
+    unsafe { glFinish() };
+    let cpu = with_platform(|p| {
+        let (cpu, bytes) = p.mem[&u64::from(rows)];
+        // SAFETY: the mapping's own bytes; nothing else uses them now.
+        unsafe {
+            core::ptr::write_bytes(cpu as *mut u8, AROUND, bytes);
+            for (x, y) in (0..h).flat_map(|y| (0..w).map(move |x| (x, y))) {
+                *((cpu + (y * pitch + x) as usize * 4) as *mut u32) = seed(x, y);
             }
         }
+        p.done = p.fence;
+        p.cache.clear();
+        p.model = Some(Model { rows, w, h, clear, ..Model::default() });
+        cpu
+    });
+    Unaligned { w, h, pitch, cpu, img, fb }
+}
+
+/// The image's memory: `want(x, y)` in its rectangle, [`AROUND`] in every
+/// other byte of the mapping and behind it, and nothing the engines may not
+/// do.
+fn image_is(u: &Unaligned, want: impl Fn(u32, u32) -> u32, what: &str) {
+    let what = format!("{what}, {}x{} at {}", u.w, u.h, u.pitch);
+    with_platform(|p| {
+        let m = p.model.as_ref().expect("a model");
+        assert!(m.faults.is_empty(), "{what}: {}", m.faults[0]);
+    });
+    let words = (u.pitch * u.h) as usize + GUARD / 4;
+    // SAFETY: the mapping and its guard (`p_map_phys`).
+    let mem = unsafe { core::slice::from_raw_parts(u.cpu as *const u32, words) };
+    for (i, &got) in mem.iter().enumerate() {
+        let (x, y) = (i as u32 % u.pitch, i as u32 / u.pitch);
+        let inside = x < u.w && y < u.h;
+        let want = if inside { want(x, y) } else { u32::from_ne_bytes([AROUND; 4]) };
+        assert_eq!(got, want, "{what}: ({x}, {y}), inside {inside}: {got:#x}, not {want:#x}");
+    }
+}
+
+/// No GL error and no refused draw while `f` runs.
+fn clean(f: impl FnOnce()) {
+    let refused = gc_refused_draws();
+    f();
+    // SAFETY: a plain GL call.
+    assert_eq!(unsafe { glGetError() }, GL_NO_ERROR);
+    assert_eq!(gc_refused_draws(), refused, "refused");
+}
+
+/// (d): the resolve engine copies windows of 16 x 4 pixels and the image's
+/// rows have no padding, so an image of another size takes both copies
+/// through a temporary. After a whole clear: the clear and the draw arrive,
+/// in one stream with no copy in, and nothing beside the image changes.
+#[test]
+fn an_unaligned_image_gets_its_pixels_and_nothing_beside_them() {
+    on_gc7000(|| {
+        for (i, size) in UNALIGNED.into_iter().enumerate() {
+            for (k, colour) in KINDS.into_iter().enumerate() {
+                let u = unaligned(0xa800_0000 + 0x10_0000 * (2 * i + k) as u64, size, colour, Some(0));
+                let ev = recorded(|| clear_and_draw(u.fb));
+                assert_eq!(ev.iter().filter(|e| !is_draw(e)).count(), 1, "{colour:?}: only the copy out: {ev:x?}");
+                let want = |x, _| if x < u.w / 2 { painted(1) } else { painted(0) };
+                image_is(&u, want, &format!("{colour:?}, cleared"));
+                /* without depth the same image is drawn in its rows */
+                let (_, status) = framebuffer(u.img, colour, None, u.w, u.h);
+                assert_eq!(status, GL_FRAMEBUFFER_COMPLETE, "{colour:?} without depth");
+            }
+        }
+    });
+}
+
+/// (d) without a clear: the draw keeps the image's own texels where it does
+/// not write, and both CPU copies go through the cache.
+#[test]
+fn an_unaligned_image_is_loaded_before_a_draw_without_a_clear() {
+    on_gc7000(|| {
+        for (i, size) in UNALIGNED.into_iter().enumerate() {
+            for (k, colour) in KINDS.into_iter().enumerate() {
+                let u = unaligned(0xa900_0000 + 0x10_0000 * (2 * i + k) as u64, size, colour, None);
+                let ev = recorded(|| {
+                    draw(u.fb);
+                    draw(u.fb);
+                });
+                assert_eq!(ev.len(), 4, "{colour:?}: one copy in, two draws, one copy out: {ev:x?}");
+                image_is(&u, |x, y| if x < u.w / 2 { painted(1) } else { seed(x, y) }, &format!("{colour:?}, loaded"));
+                let Some(&Ev::Copy { src: pad, .. }) = ev.first() else { panic!("no copy in: {ev:x?}") };
+                with_platform(|p| {
+                    let (pad, _) = p.mem[&u64::from(pad)];
+                    let pad_bytes = (u.w.next_multiple_of(16) * u.h.next_multiple_of(4) * 4) as usize;
+                    let rows_bytes = (((u.h - 1) * u.pitch + u.w) * 4) as usize;
+                    let pos = |invd, cpu, n| {
+                        let hit = |c: &(bool, usize, usize)| c.0 == invd && c.1 <= cpu && c.1 + c.2 >= cpu + n;
+                        (p.cache.iter().position(hit), p.cache.iter().rposition(hit))
+                    };
+                    let (rows_in, _) = pos(true, u.cpu, rows_bytes);
+                    let (pad_out, _) = pos(false, pad, pad_bytes);
+                    let (_, pad_in) = pos(true, pad, pad_bytes);
+                    let (_, rows_out) = pos(false, u.cpu, rows_bytes);
+                    let order = [rows_in, pad_out, pad_in, rows_out];
+                    assert!(order.iter().all(Option::is_some), "a cache call is missing: {order:?}");
+                    assert!(order.is_sorted(), "the cache calls' order: {order:?}");
+                });
+            }
+        }
+    });
+}
+
+/// (d): a render into the rows themselves (the image without depth) that is
+/// still in the open stream is in the image before the CPU reads it.
+#[test]
+fn an_unaligned_image_is_loaded_after_a_render_into_its_rows() {
+    on_gc7000(|| {
+        let u = unaligned(0xaa00_0000, (50, 50), Kind::Texture, None);
+        let (plain, status) = framebuffer(u.img, Kind::Texture, None, u.w, u.h);
+        assert_eq!(status, GL_FRAMEBUFFER_COMPLETE);
+        // SAFETY: a plain GL call.
+        let finish = || unsafe { glFinish() };
+        clean(|| {
+            draw(plain);
+            draw(u.fb);
+            finish();
+        });
+        image_is(&u, |x, _| if x < u.w / 2 { painted(1) } else { painted(0) }, "rows, resource");
+        clean(|| {
+            draw(u.fb);
+            draw(plain);
+            finish();
+        });
+        image_is(&u, |x, _| if x < u.w / 2 { painted(2) } else { painted(3) }, "resource, rows");
+    });
+}
+
+/// (d): the rows are current as soon as the image is left: when a draw into
+/// another target, which may sample them, glFlush or eglSwapBuffers returns.
+#[test]
+fn an_unaligned_image_is_current_once_it_is_left() {
+    on_gc7000(|| {
+        type Leave = fn();
+        let ways: [(&str, Leave); 3] = [
+            ("a draw into the window", || draw(0)),
+            // SAFETY: plain GL and EGL calls with a current surface.
+            ("glFlush", || unsafe { glFlush() }),
+            ("eglSwapBuffers", || unsafe {
+                assert_eq!(eglSwapBuffers(eglGetCurrentDisplay(), eglGetCurrentSurface(EGL_DRAW)), 1);
+            }),
+        ];
+        for (i, (what, leave)) in ways.into_iter().enumerate() {
+            let u = unaligned(0xab00_0000 + 0x10_0000 * i as u64, (50, 50), Kind::Texture, None);
+            clean(|| {
+                draw(u.fb);
+                leave();
+            });
+            image_is(&u, |x, y| if x < u.w / 2 { painted(0) } else { seed(x, y) }, what);
+            // SAFETY: a plain GL call: the next image starts with no stream open.
+            unsafe { glFinish() };
+        }
+    });
+}
+
+/// (d): a stream that fills up in the middle of the image's draws goes on in
+/// the next one from the pixels drawn so far.
+#[test]
+fn an_unaligned_image_keeps_its_pixels_when_a_stream_fills_up() {
+    on_gc7000(|| {
+        let u = unaligned(0xac00_0000, (50, 50), Kind::Renderbuffer, None);
+        let (kicks0, mut draws) = (kicks(), 0);
+        clean(|| {
+            while kicks() < kicks0 + 2 {
+                // SAFETY: a plain GL call; new state every draw.
+                unsafe { glViewport(0, 0, 64 + (draws % 2) as GLsizei, SIDE as GLsizei) };
+                draw(u.fb);
+                draws += 1;
+                assert!(draws < 100_000, "the stream never fills up");
+            }
+            // SAFETY: a plain GL call.
+            unsafe { glFinish() };
+        });
+        image_is(&u, |x, y| if x < u.w / 2 { painted(draws - 1) } else { seed(x, y) }, "a full stream");
     });
 }
 

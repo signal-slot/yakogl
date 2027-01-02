@@ -1966,10 +1966,8 @@ fn pvr_output_budget_ok(c: &GlContext, fb: &GlFramebuffer) -> bool {
 /// 3. A linear external image beside an owned depth or stencil image
 ///    ([`external_render_image`]) that its render resource cannot serve:
 ///    more than one colour target in the list (the draw names one resource),
-///    a size the resolve engine does not copy (a width that is not a
-///    multiple of 16 or a height not of 4: the image's rows have no padding
-///    for the widened window), or storage that is no EGLImage's, which has
-///    nowhere to hold the resource ([`ExternalRender::copies`]).
+///    or storage that is no EGLImage's, which has nowhere to hold the
+///    resource ([`ExternalRender::copies`]).
 ///
 /// GL_FRAMEBUFFER_UNSUPPORTED is the answer for a combination of images the
 /// implementation does not draw (ES 3.0.6 4.4.4.2); the combinations 4.4.4
@@ -2048,12 +2046,13 @@ impl ExternalRender {
     /// Can the back end copy the image into its render resource and back?
     /// The GC7000's resolve engine copies windows of 16 x 4 pixels
     /// (`msaa_hw::gc::rs_resolvable`), and the image's rows have no padding
-    /// to widen one into; the resource is held by the image's EGLImage
-    /// record (`egl::image_render_resource`), so storage without one has
-    /// none.
+    /// to widen one into: an image of another size goes through a temporary
+    /// the CPU copies, which needs a CPU view of the rows. The resource is
+    /// held by the image's EGLImage record (`egl::image_render_resource`),
+    /// so storage without one has none.
     #[cfg(feature = "gpu-vivante")]
     pub(super) fn copies(&self) -> bool {
-        yakogl_core::msaa_hw::gc::rs_resolvable(self.w, self.h)
+        (yakogl_core::msaa_hw::gc::rs_resolvable(self.w, self.h) || !self.mem.cpu.is_null())
             && self.layout().is_some()
             && super::egl::image_storage_linear(&self.mem)
     }
