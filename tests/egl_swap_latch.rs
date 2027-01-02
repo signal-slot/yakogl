@@ -88,7 +88,7 @@ struct Fake {
     end_waits: u32,
     /// The first `busy_all` calls of `display_busy` report every buffer busy.
     busy_all: u32,
-    /// `gpu_alloc` number `fail_alloc` (1-based) fails.
+    /// `gpu_alloc` number `fail_alloc` (1-based) and every later one fail.
     fail_alloc: Option<u32>,
     /// The swap in progress (for the violation messages).
     swap: u32,
@@ -183,7 +183,7 @@ unsafe extern "C" fn m_gpu_alloc(_heap: u64, size: usize, _flags: u32, out: *mut
     }
     let fail = with_fake(|f| {
         f.allocs += 1;
-        f.fail_alloc == Some(f.allocs)
+        f.fail_alloc.is_some_and(|n| f.allocs >= n)
     });
     if fail {
         return -12;
@@ -589,8 +589,8 @@ fn no_memory_for_the_fourth_buffer_renders_the_window_in_place() {
     let mut setup = Setup::new(&OSAL_BUSY, 6, 1.0, 1);
     setup.fail_alloc = Some(3);
     let r = run(setup);
-    assert_eq!(r.fake.allocs, 3);
+    assert_eq!(r.fake.allocs, 4, "the refused buffer is asked for once more, after the running kick");
     assert!(r.targets.iter().all(|t| *t == r.window_phys), "{:x?}", r.targets);
     assert_eq!(r.fake.shadow, None, "nothing presented");
-    assert_eq!(r.fake.end_waits, 6, "every swap completes its frame");
+    assert_eq!(r.fake.end_waits, 6 + 1, "every swap completes its frame, and the first waits before it asks again");
 }
