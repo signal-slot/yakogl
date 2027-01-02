@@ -7,8 +7,7 @@ uniform float k;
 out vec4 o;
 struct S { float a; float b; };
 S G;
-float f(S x, float y) { return x.a * y + x.b; }
 float h() { G.a = k; return d.z; }
 void main() {
-    G = S(d.x, d.y); o = vec4(f(G, h()));
+    G = S(d.x, d.y); S t = G; float y = h(); o = vec4(t.a * y + t.b);
 }

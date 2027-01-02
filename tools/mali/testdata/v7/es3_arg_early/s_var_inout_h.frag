@@ -8,10 +8,8 @@ struct S { float a; float b; };
 S G;
 float k2;
 int n;
-float wi(inout S x) { x.a = k; return d.z; }
-float use(S p, float y) { return p.a * y + p.b; }
 void main() {
     float r = 0.0;
-    S l = S(d.x, d.y); r = use(l, wi(l));
+    S l = S(d.x, d.y); S t = l; l.a = k; r = t.a * d.z + t.b;
     o = vec4(r);
 }

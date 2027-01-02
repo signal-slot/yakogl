@@ -6,9 +6,8 @@ struct S { float a; float b; };
 S G;
 float k2;
 int n;
-float use(S p, float y) { return p.a * y + p.b; }
 void main() {
     float r = 0.0;
-    G = S(d.x, d.y); r = use(G, G.a = k) + G.a;
+    G = S(d.x, d.y); S t = G; G.a = k; r = t.a * k + t.b + G.a;
     gl_FragColor = vec4(r);
 }

@@ -10,5 +10,5 @@ float f(mat2 m, float y) { return m[0].x * y + m[1].y; }
 mat2 g() { return G; }
 float h() { G[0] = vec2(k); return d.z; }
 void main() {
-    G = mat2(d.x, 0., 0., d.y); o = vec4(f(G, h()));
+    G = mat2(d.x, 0., 0., d.y); mat2 t = G; o = vec4(f(t, h()));
 }

@@ -8,6 +8,6 @@ float h() { A = vec3(k); B = vec3(k + 1.0); return d.z; }
 float use(vec3 a, vec3 b, float c) { return dot(a, b) * c; }
 void main() {
     float r = 0.0;
-    A = d.xyz; B = d.yzw; r = use(A, B, h());
+    A = d.xyz; B = d.yzw; vec3 t = A; vec3 t2 = B; r = use(t, t2, h());
     gl_FragColor = vec4(r);
 }

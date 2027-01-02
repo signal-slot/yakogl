@@ -5,10 +5,8 @@ uniform float q;
 float G;
 float k2;
 int n;
-float h() { G = k; return d.z; }
-float use(float p, float y) { return p * y + p; }
 void main() {
     float r = 0.0;
-    G = d.x; r = use(G, h());
+    G = d.x; float t = G; G = k; r = t * d.z + t;
     gl_FragColor = vec4(r);
 }
