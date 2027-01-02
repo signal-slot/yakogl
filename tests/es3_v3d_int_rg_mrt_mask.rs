@@ -521,6 +521,10 @@ fn the_texture_at_attachment_0_beside_rgba8_takes_its_own_mask() {
 /// every target is integer, blending is ignored (ES 3.0 4.1.8), and the
 /// draw is taken with a mask per target.
 #[test]
+#[cfg_attr(
+    feature = "gpu-v3d71",
+    ignore = "V3D 4.2 only: 7.1 has no per-RT blend enable and refuses blending beside an integer target"
+)]
 fn blending_beside_a_non_integer_target_is_drawn_with_a_blend_enable_per_rt() {
     let _g = context();
     for r in ROWS {
@@ -584,6 +588,10 @@ fn blending_beside_a_non_integer_target_is_drawn_with_a_blend_enable_per_rt() {
 /// glEnable(GL_BLEND): before the blend enable per RT the draw's one enable
 /// was target 0's and the RGBA8 target was drawn unblended; now RT 1 blends.
 #[test]
+#[cfg_attr(
+    feature = "gpu-v3d71",
+    ignore = "V3D 4.2 only: 7.1 has no per-RT blend enable and refuses blending beside an integer target"
+)]
 fn an_integer_target_0_does_not_keep_target_1_from_blending() {
     let _g = context();
     let _f = fbo(&[Att::Renderbuffer(GL_RGBA32UI), Att::Renderbuffer(GL_RGBA8)]);

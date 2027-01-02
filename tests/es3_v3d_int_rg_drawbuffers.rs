@@ -695,6 +695,10 @@ fn case4_partial_mask_beside_rgba8_is_anded_per_target() {
 /// blended. A later blend change may move these answers: then update this
 /// test.
 #[test]
+#[cfg_attr(
+    feature = "gpu-v3d71",
+    ignore = "V3D 4.2 only: 7.1 has no per-RT blend enable and refuses blending beside an integer target"
+)]
 fn blend_beside_rgba8_blends_rt0_only_and_alone_is_drawn_unblended() {
     let _g = context();
     for r in SUBSET {

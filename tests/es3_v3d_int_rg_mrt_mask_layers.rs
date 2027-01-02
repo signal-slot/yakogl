@@ -607,6 +607,10 @@ fn a_colour_mask_subset_with_a_none_slot_limits_the_written_targets() {
 /// taken with one mask, the same enables; beside RGBA32UI (all integer)
 /// taken, no blending.
 #[test]
+#[cfg_attr(
+    feature = "gpu-v3d71",
+    ignore = "V3D 4.2 only: 7.1 has no per-RT blend enable and refuses blending beside an integer target"
+)]
 fn blending_beside_a_non_integer_target_is_drawn_for_a_layer_and_a_level() {
     let _g = context();
     for r in ROWS {

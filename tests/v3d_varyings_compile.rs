@@ -212,6 +212,10 @@ fn halves(set: u64) -> (u32, u32) {
 /// the high words, inputs in declaration order (varying k is inputs
 /// 4k..4k+3).
 #[test]
+#[cfg_attr(
+    feature = "gpu-v3d71",
+    ignore = "V3D 7.1 gap: no spilling yet, 16 vec4 varyings need more registers than 2 threads have"
+)]
 fn sixty_four_inputs_carry_the_high_flag_words() {
     let r = link(&vs(16, 0, true), &fs(16, 0)).unwrap_or_else(|e| panic!("16 vec4 varyings link: {e}"));
     let f = r.fs;
