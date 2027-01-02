@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# pvr-tf-fragment-varyings: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail at compile, open defect. PowerVR: the fragment shader of a
+# transform_feedback.array_element case with a mat3 or mat4 type (every
+# mat3*/mat4* shape, separate and interleaved) reads 21 or 28 varying vectors,
+# above the 16 the PowerVR can iterate. build_fragment_with
+# (src/shaderc/online/powervr/chain.rs) refuses it at compile with
+# TooManyFragmentVaryings, where dEQP expects a link failure, which it would
+# report as NotSupported. The mat2* shapes read 14 vectors and are not matched.
+# Design of the fix: docs/notes/pvr-tf-mat-varyings.md section 3.
+# The cases are outside tools/cts/gles3-mustpass.txt.
+# Issue: #20597 (ROADMAP stage 4, the AM62P half).
+dEQP-GLES3.functional.transform_feedback.array_element.*.*_mat[34]*	^Compile failed: 
