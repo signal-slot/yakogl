@@ -303,8 +303,9 @@ with a zero `frag_pr`. Newer images, knob on unless said:
 - tools/cts/log/2027-01-01-am62p-gltest-bbe9c628-pr-regress/: the regression
   set has the same outcomes with the knob off and on, and glmark2's common set
   completes with one kick in flight. No leg ran out of parameter memory, so this says nothing
-  about a partial render. The knob-on logs name a mipmap level the GPU makes
-  as a frame without state; such a frame completed, and none ran out of memory.
+  about a partial render. That record's knob-on logs name a mipmap level the
+  GPU makes as a frame without state; such a frame completed, and none ran out
+  of memory.
 - tools/cts/log/2027-01-01-am62p-gltest-936bf8a2-pr-reuse/: a forced partial
   render from a reused scratch slot gives right pixels (arm g, leg `270-g-on`).
   The slot's constants buffer and DMA data were rewritten in place; its scratch
@@ -325,6 +326,15 @@ with a zero `frag_pr`. Newer images, knob on unless said:
     on the back end holding the same amount before and after the kick, and on
     the reuse rule; no address of the sweep's kick was read;
   - case 217 passes.
+- tools/cts/log/2027-01-02-am62p-gltest-42982242-pr-regress/: the regression
+  set again, knob off and on and one kick in flight, after the early-stop
+  change. Every leg ends as in the `bbe9c628` regression record, with no stop,
+  no partial render and no GPU recovery. Since `1a17843cc` the AM62P makes
+  glGenerateMipmap's levels on the transfer queue by default, so those levels
+  are no render kicks, and no knob-on log names a kick without state. The set
+  therefore does not reach the early stop's decision; the evidence for the
+  early stop is
+  tools/cts/log/2027-01-01-am62p-gltest-a7be37c6-pr-nostate/ (`270-f-on.log`).
 
 What these runs do not show, from their READMEs and the code:
 

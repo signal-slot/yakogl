@@ -3084,7 +3084,16 @@ PR frame side, read (Mesa 26.2.1)" below.
   off and on, and every glmark2 scene completes with one kick in flight, with
   no stop and no GPU recovery. No run had a partial render, so this does not
   show that one works. glmark2's pictures were not compared. Each knob-on run
-  logged a kick without state, at a mipmap level the GPU makes.
+  of that record logged a kick without state, at a mipmap level the GPU makes.
+- **The regression set after the early-stop change**
+  (`tools/cts/log/2027-01-02-am62p-gltest-42982242-pr-regress/`): every leg
+  ends as in the `bbe9c628` regression record, with no stop, no partial render
+  and no GPU recovery. Since `1a17843cc` the AM62P makes glGenerateMipmap's
+  levels on the transfer queue by default, so those levels are no render
+  kicks, and no knob-on log names a kick without state. The set therefore does
+  not reach the early stop's decision; the evidence for the early stop is
+  `tools/cts/log/2027-01-01-am62p-gltest-a7be37c6-pr-nostate/`
+  (`270-f-on.log`).
 - **Earlier records:** `tools/cts/log/2026-10-31-pr-neg175/`,
   `tools/cts/log/2026-10-31-pr-negative/`,
   `tools/cts/log/2026-11-02-pr-217probe/` (where the measured crossing is
@@ -3107,8 +3116,8 @@ PR frame side, read (Mesa 26.2.1)" below.
     of the sweep's scratch was not read;
   - whether the firmware reads dwords 64..69 at all, and so where an ordinary
     frame's clear comes from at D, is not shown;
-  - code landed after the newest record's commit has not run a forced
-    partial render on the board.
+  - code landed after the commit of the newest record with a forced partial
+    render has not run one on the board.
 - **Parameter demand per layer, and the crossing for the board sessions**
   (computed from the numbers this note records, not measured for 217):
   - the list: 512 pages of 4 KiB = 2048 KiB, no grow possible (cap 512);
