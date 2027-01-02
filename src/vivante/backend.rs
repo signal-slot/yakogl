@@ -1809,9 +1809,16 @@ fn ms_sample_image(gl: &GlesDraw, slot: u8) -> bool {
 
 /// Why a draw of several colour targets with 4x images that hold their own
 /// samples among them is refused, or `None`. Several are drawn in place
-/// ([`ms_in_place`]) when every target is such an image, all of one size and
-/// each another image. Any other list would fall to the single-sampled TILED
-/// words ([`owned_mrt`]) and write one sample a pixel over the samples.
+/// ([`ms_in_place`]) when every target is such an image and each another
+/// image. Any other list would fall to the single-sampled TILED words
+/// ([`owned_mrt`]) and write one sample a pixel over the samples.
+///
+/// The images may differ in size: each target has its own address and row
+/// of samples ([`owned_mrt`]), and the draw is clipped to the area they
+/// share ([`colour_area`]), as single-sampled targets are. An image beside
+/// one without samples (a half float) is GL_FRAMEBUFFER_UNSUPPORTED before
+/// it gets here (`framebuffer::gc_colour_list_ok`): the core has one sample
+/// count for all targets of a draw (GL_MULTI_SAMPLE_CONFIG).
 fn ms_in_place_refusal(gl: &GlesDraw) -> Option<&'static str> {
     if !fbo_draw(gl) || one_target(gl) {
         return None;
@@ -1821,20 +1828,40 @@ fn ms_in_place_refusal(gl: &GlesDraw) -> Option<&'static str> {
     if list.len() < 2 || !list.iter().any(|t| ms_sample_image(gl, t.slot)) {
         return None;
     }
-    let image = |slot: u8| match usize::from(slot) {
-        0 => (gl.target_gpu, gl.target_w, gl.target_h),
-        s => (gl.targets[s].gpu, gl.targets[s].w, gl.targets[s].h),
-    };
-    let (_, w, h) = image(0);
+    let image = |slot: u8| if slot == 0 { gl.target_gpu } else { gl.targets[usize::from(slot)].gpu };
     if !list.iter().all(|t| ms_sample_image(gl, t.slot)) {
         Some("a 4x colour target that holds its own samples beside one that does not")
-    } else if list.iter().any(|t| (image(t.slot).1, image(t.slot).2) != (w, h)) {
-        Some("4x colour targets that hold their own samples and differ in size")
-    } else if list.iter().enumerate().any(|(i, t)| list[..i].iter().any(|o| image(o.slot).0 == image(t.slot).0)) {
+    } else if list.iter().enumerate().any(|(i, t)| list[..i].iter().any(|o| image(o.slot) == image(t.slot))) {
         Some("one 4x colour image that holds its own samples on two draw buffers")
     } else {
         None
     }
+}
+
+/// A 4x draw that writes no colour, beside a 4x depth or stencil image, whose
+/// colour target has one sample a pixel (a half float): the draw without that
+/// target, so that it is drawn 4x into its depth image ([`ms_depth_only`]).
+/// `None` for every other draw.
+///
+/// With every draw buffer GL_NONE the framebuffer is complete whatever its
+/// colour images are, and the GL core still names attachment 0 as the frame's
+/// target with an empty colour mask (`framebuffer::frame_attachment`). Kept,
+/// that image would make the draw single-sampled beside a depth image of
+/// four samples, which is refused ([`owned_depth`]). The target's size stays:
+/// it limits the area as before.
+fn ms_unwritten_target_out(gl: &GlesDraw) -> Option<GlesDraw> {
+    let writes = gl.do_clear || gl.index_count != 0 && gl.color_mask != 0;
+    if writes || !fbo_draw(gl) || !one_target(gl) || gl.depth_owned_gpu == 0 {
+        return None;
+    }
+    if !slot_owned(gl, 0) || ms_sample_image(gl, 0) {
+        return None;
+    }
+    let mut d = *gl;
+    (d.target_gpu, d.target_id, d.target_gen, d.target_tiled) = (0, 0, 0, 0);
+    d.target_cpu = core::ptr::null_mut();
+    d.targets[0].gpu = 0;
+    Some(d)
 }
 
 /// Has the draw the shape of a 4x surface that owns its samples: more than
@@ -5630,6 +5657,8 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
      * resolve engine's fill both take the value from here */
     let narrowed = super::narrow_rt::clear_value(gl);
     let gl = narrowed.as_ref().unwrap_or(gl);
+    let depth_only = ms_unwritten_target_out(gl);
+    let gl = depth_only.as_ref().unwrap_or(gl);
     /* a level of an owned layout is rendered TILED in place (`owned_rt`,
      * [`owned_takes`]); what that cannot serve is refused by name, never
      * drawn as linear rows over the tiles */

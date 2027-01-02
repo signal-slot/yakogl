@@ -2036,7 +2036,10 @@ fn pvr_output_budget_ok(c: &GlContext, fb: &GlFramebuffer) -> bool {
 /// and 4.4.4.3 require are of the required renderable formats, which the
 /// half floats are not, in storage GL made itself. A multisampled list
 /// without a half-float target, one with the required RGB10_A2 included, is
-/// never refused here.
+/// never refused here. Nor is any for its images' sizes: the back end draws
+/// the area they share. With every draw buffer GL_NONE no colour image
+/// counts, a half float beside depth included: the back end leaves it out
+/// (tests/gc_ms_mixed_targets.rs walks the lists).
 #[cfg(feature = "gpu-vivante")]
 fn gc_colour_list_ok(c: &GlContext, fb: &GlFramebuffer) -> bool {
     let listed = || {

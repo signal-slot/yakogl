@@ -17,9 +17,9 @@
 //! - glClearBufferfv clears the samples of its own target only;
 //! - a draw that differs from the one before in a later target's address, or
 //!   in its targets being single-sampled, writes that target's words again;
-//! - targets of different sizes, one image on two draw buffers, and a
-//!   half-float target beside one of samples are refused, and nothing of the
-//!   draw reaches the GPU.
+//! - one image on two draw buffers, and a half-float target beside one of
+//!   samples are refused, and nothing of the draw reaches the GPU (targets of
+//!   different sizes are drawn: tests/gc_ms_mixed_targets.rs).
 //!
 //! The words are Mesa's (etnaviv_state.c); no board has run a draw with the
 //! bank's SUPER_TILED bits yet, and what the part draws with them is a
@@ -517,12 +517,6 @@ fn lists_that_cannot_be_drawn_in_place_are_still_refused() {
     with_hook(|| {
         with_platform(|p| p.single_sampled = true);
         let (a, ia) = image_rb();
-
-        /* a smaller second image */
-        let small = framebuffer_sized(4, SIZE, SIZE / 2).colour;
-        sample_image(rb_gpu(small), SIZE, SIZE / 2);
-        fbo(&[a, small], &[], None);
-        assert_refused("two sizes");
 
         /* the first target's image again */
         let (e, again) = storage(4, GL_RGBA8);
