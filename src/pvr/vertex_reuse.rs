@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Index reuse for a non-indexed triangle list that repeats vertices
-//! (feature `pvr-vertex-reuse`, off by default; fix 2 of
+//! (feature `pvr-vertex-reuse`, not a default feature; the Kconfig option
+//! that turns it on is on by default for the AM62P; fix 2 of
 //! docs/notes/pvr-terrain-heavy-kick.md).
 //!
 //! The back end draws glDrawArrays with a `u16` list `0..N-1`, so the

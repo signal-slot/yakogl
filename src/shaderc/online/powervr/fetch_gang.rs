@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Texture fetches that do not depend on each other share one wait (the
-//! feature `pvr-fetch-gang`, off by default; issue #1199).
+//! feature `pvr-fetch-gang`, not a default feature; the Kconfig option that
+//! turns it on is on by default for the AM62P; issue #1199).
 //!
 //! The chain gives every fetch (`smp`) a wait of its own (`wdf`), as pco
 //! does. gl_test case 274 ran the other order on the AM62P

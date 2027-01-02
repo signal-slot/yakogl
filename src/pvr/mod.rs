@@ -73,6 +73,7 @@ pub mod texture;
 #[cfg(feature = "pvr-twiddled-maps")]
 pub mod twiddled_copy;
 /// Equal vertices of a non-indexed triangle list under one index (feature
-/// `pvr-vertex-reuse`, off by default).
+/// `pvr-vertex-reuse`; not a default feature, the AM62P's Zephyr images have
+/// it).
 #[cfg(feature = "pvr-vertex-reuse")]
 pub mod vertex_reuse;

@@ -474,8 +474,8 @@ config YAKOGL_DRV_GPU_PVR_HWPERF_BUF_KB
 	  that does not fit is refused at boot ("HWPerf stays off").
 
 config YAKOGL_DRV_GPU_PVR_VERTEX_REUSE
-	bool "Draw a non-indexed triangle list that repeats vertices with reused indices (experiment)"
-	default n
+	bool "Draw a non-indexed triangle list that repeats vertices with reused indices"
+	default y if SOC_AM62P54_A53
 	help
 	  The PowerVR backend draws glDrawArrays with the index list 0..N-1,
 	  so the vertex shader runs for every vertex. With this option a long
@@ -483,12 +483,16 @@ config YAKOGL_DRV_GPU_PVR_VERTEX_REUSE
 	  list that names the first equal vertex instead, and the hardware's
 	  vertex reuse can skip the repeats (the library feature
 	  pvr-vertex-reuse, src/pvr/vertex_reuse.rs; fix 2 of
-	  docs/notes/pvr-terrain-heavy-kick.md). The picture is the same. Off
-	  until a board run has measured the gain.
+	  docs/notes/pvr-terrain-heavy-kick.md). The picture is the same. On
+	  by default on the AM62P (SOC_AM62P54_A53), because in the board
+	  runs tools/cts/log/2027-01-01-am62p-*-68afa407-* glmark2's terrain
+	  was faster with it, no scene was slower because of it and the
+	  pictures held; on other SoCs it is off unless an image selects it.
+	  The default is tests/pvr_reuse_gang_default.rs's contract.
 
 config YAKOGL_DRV_GPU_PVR_FETCH_GANG
-	bool "Wait once for a fragment program's independent texture fetches (experiment)"
-	default n
+	bool "Wait once for a fragment program's independent texture fetches"
+	default y if SOC_AM62P54_A53
 	help
 	  The PowerVR shader compiler waits after every texture fetch. With
 	  this option a fragment program of 150 instruction groups or more
@@ -497,8 +501,12 @@ config YAKOGL_DRV_GPU_PVR_FETCH_GANG
 	  pvr-fetch-gang, src/shaderc/online/powervr/fetch_gang.rs). gl_test
 	  case 274 measured the one wait faster in a long program and slower
 	  in a short one; the length in between where it starts to pay is not
-	  measured. The picture is the same. Off until a board run has
-	  measured glmark2 terrain with it.
+	  measured. The picture is the same. On by default on the AM62P
+	  (SOC_AM62P54_A53), because in the board runs
+	  tools/cts/log/2027-01-01-am62p-*-68afa407-* glmark2's terrain was
+	  faster with it, no scene was slower because of it and the pictures
+	  held; on other SoCs it is off unless an image selects it.
+	  The default is tests/pvr_reuse_gang_default.rs's contract.
 
 config YAKOGL_DRV_GPU_PVR_TWIDDLED_MAPS
 	bool "Sample static mipmapped textures from a twiddled copy (experiment)"

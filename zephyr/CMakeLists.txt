@@ -219,16 +219,16 @@ if(CONFIG_YAKOGL)
     set(YAKOGL_GL_TEST_RUNNER OFF)
   endif()
   # The PowerVR index reuse for non-indexed triangle lists (the crate's
-  # `pvr-vertex-reuse` feature), off unless the image selects the driver's
-  # option; yakogl_add_capi_archive() reads this variable too.
+  # `pvr-vertex-reuse` feature), as the driver's option says (on by default
+  # on the AM62P); yakogl_add_capi_archive() reads this variable too.
   if(CONFIG_YAKOGL_DRV_GPU_PVR_VERTEX_REUSE)
     set(YAKOGL_PVR_VERTEX_REUSE ON)
   else()
     set(YAKOGL_PVR_VERTEX_REUSE OFF)
   endif()
   # The PowerVR compiler's shared wait for independent texture fetches (the
-  # crate's `pvr-fetch-gang` feature), off unless the image selects the
-  # driver's option; yakogl_add_capi_archive() reads this variable too.
+  # crate's `pvr-fetch-gang` feature), as the driver's option says (on by
+  # default on the AM62P); yakogl_add_capi_archive() reads this variable too.
   if(CONFIG_YAKOGL_DRV_GPU_PVR_FETCH_GANG)
     set(YAKOGL_PVR_FETCH_GANG ON)
   else()

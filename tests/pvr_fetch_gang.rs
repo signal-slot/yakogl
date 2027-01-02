@@ -37,8 +37,9 @@
 //!
 //! What this cannot check: the hardware. gl_test case 274 ran five fetches
 //! behind one wait on the AM62P, each with a coordinate block of its own;
-//! terrain's four fetches at one coordinate read one block, which no board
-//! run has done before one wait. HOST-ONLY.
+//! terrain's four fetches at one coordinate read one block, which this file
+//! cannot check (glmark2 terrain ran so on the AM62P,
+//! docs/notes/pvr-terrain-heavy-kick.md). HOST-ONLY.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,pvr-fetch-gang --test pvr_fetch_gang -- --include-ignored --nocapture
