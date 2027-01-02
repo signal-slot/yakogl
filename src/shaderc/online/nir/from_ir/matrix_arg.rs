@@ -57,7 +57,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         /* the attribute's declaration is its column 0's: a mediump or
          * lowp one is converted (lower_precision.cpp:723-735) */
         let half = matches!(m.inputs[k].precision, GlslPrecision::Medium | GlslPrecision::Low);
-        let input = self.matrix_var(x)?;
+        let input = self.matrix_input_var(k)?;
         if self.var_bits(input) != 32 {
             return Ok(false);
         }

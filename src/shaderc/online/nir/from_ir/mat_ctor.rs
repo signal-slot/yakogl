@@ -831,8 +831,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                  * temporary is `f2fmp(m)`, flattened column by column
                  * (precision.rs `convert_matrix`) */
                 let mm = self.ctor_temp("mat_ctor_mat", rows, cols, half)?;
-                let xv = self.matrix_var(x)?;
-                let src = if half && self.var_bits(xv) == 32 { self.convert_matrix(xv, 16)? } else { xv };
+                let xv = self.matrix_place(x)?;
+                let src = if half && self.place_bits(xv) == 32 { self.convert_matrix(xv, 16)?.into() } else { xv };
                 self.copy(mm, src, cols)?;
                 self.end_statement()?;
                 let last = rows.min(r);

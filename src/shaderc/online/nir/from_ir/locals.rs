@@ -42,6 +42,9 @@
 //!   store to the column's local, are an assignment to the column's
 //!   `deref_array`, a write mask of its lanes ([`column_store`],
 //!   [`Tx::column_lhs`]).
+//! - A matrix that is a member of a structure or an element of an array is
+//!   no variable of its own: the same forms read and write it through the
+//!   dereferences of the one variable it is a part of ([`Place`]).
 //! - `v[k]` of a variable's read (the front end's [`Origin::Element`]) is
 //!   GLSL's `vector_extract`, the `ilt`/`bcsel` tree glsl_to_nir makes of
 //!   an index read from its `const_temp` ([`Tx::vector_extract`]); `v.x`
@@ -100,13 +103,24 @@ pub(super) fn assignment_of(m: &Module<'_>, i: usize) -> Option<(usize, u8)> {
     (n > col).then_some((first, n))
 }
 
+/// The matrix the local `l` is a column of: a variable of its own
+/// ([`matrix_local`]), or a member of a structure or an element of an
+/// array, which is a part of that variable and has none of its own
+/// (aggregates.rs `matrix_member`, [`Place`]).
+pub(super) fn matrix_at(m: &Module<'_>, l: usize) -> Option<MatLocal> {
+    match super::aggregates::matrix_member(m, l) {
+        Some((_, x)) => Some(x),
+        None => matrix_local(m, l),
+    }
+}
+
 /// The matrix local `l` is a column of: every store to it is that column
 /// of an assignment to the whole matrix ([`Origin::Column`]), and the
 /// matrix's columns are locals of one declaration, one after another.
 /// `None` for any other local (a struct's or an array's slot, a vector).
 pub(super) fn matrix_local(m: &Module<'_>, l: usize) -> Option<MatLocal> {
     let d = m.locals.get(l)?;
-    if d.name.is_empty() {
+    if d.name.is_empty() || super::aggregates::matrix_member(m, l).is_some() {
         return None;
     }
     /* a matrix has two columns or more: the next column's local, or the
@@ -242,7 +256,13 @@ pub(super) fn step_at(m: &Module<'_>, i: usize) -> Option<MatStep> {
     if d.name.is_empty() || d.array_len != 1 {
         return None;
     }
-    let same = |k: usize| m.locals.get(k).is_some_and(|e| core::ptr::eq(e.name, d.name) && e.ty == d.ty);
+    /* a member's columns are the locals of its slots, beside which another
+     * member of the same type may lie */
+    let member = super::aggregates::matrix_member(m, l).map(|(_, x)| x.base..x.base + usize::from(x.cols));
+    let same = |k: usize| {
+        member.as_ref().is_none_or(|r| r.contains(&k))
+            && m.locals.get(k).is_some_and(|e| core::ptr::eq(e.name, d.name) && e.ty == d.ty)
+    };
     let (mut base, mut at) = (l, i);
     while base > 0 && same(base - 1) {
         at = at.checked_sub(3)?;
@@ -299,7 +319,7 @@ fn post_step_value(m: &Module<'_>, first: usize, n: u8) -> Option<MatStep> {
     for j in 0..usize::from(n) {
         let s = store_src(m, first + j).ok()?;
         let Op::LoadLocal { local, index: None, .. } = *m.def(s.val)? else { return None };
-        let x = matrix_local(m, local.0 as usize)?;
+        let x = matrix_at(m, local.0 as usize)?;
         if s.swizzle != [0, 1, 2, 3] || usize::from(x.col) != j || x.cols != n || base.is_some_and(|b| b != x.base) {
             return None;
         }
@@ -352,7 +372,8 @@ pub(super) fn matrix_io(decls: &[ir::IoDecl<'_>], slot: IoSlot) -> Option<(usize
 /// A matrix variable whose column a load reads.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Matrix {
-    /// The matrix local whose column 0 is this local.
+    /// The matrix local, or the member of a structure or array, whose
+    /// column 0 is this local ([`matrix_at`]).
     Local(usize),
     /// The input whose column 0 is this declaration.
     Input(usize),
@@ -370,7 +391,7 @@ pub(super) fn column_load(m: &Module<'_>, v: ValueId) -> Option<(Matrix, u8, u8)
 fn column_read(m: &Module<'_>, op: Op) -> Option<(Matrix, u8, u8)> {
     match op {
         Op::LoadLocal { local, index: None, .. } => {
-            let x = matrix_local(m, local.0 as usize)?;
+            let x = matrix_at(m, local.0 as usize)?;
             Some((Matrix::Local(x.base), x.col, x.cols))
         }
         Op::LoadInput { slot, comps } => {
@@ -834,7 +855,7 @@ pub(super) fn matrices(
     for i in 0..m.instrs.len() {
         /* `++m`, `--m` (a step's column 0's store): `m = m + 1.0` */
         if let Some(x) = step_at(m, i).filter(|x| x.first + 2 == i) {
-            if !is_matrix_local(m, x.base) {
+            if !is_matrix_local(m, x.base) && super::aggregates::matrix_member(m, x.base).is_none() {
                 return Err(shape("a matrix stepped by one that is no matrix local"));
             }
             let mut roots = [ValueId(0); 4];
@@ -1019,7 +1040,7 @@ fn lhs_of(m: &Module<'_>, first: usize, n: u8) -> Result<Lhs, PassError> {
     for j in 0..n {
         let x = match m.instrs.get(first + usize::from(j)) {
             Some(&Op::StoreLocal { local, index: None, write_mask, .. }) => {
-                let x = matrix_local(m, local.0 as usize).ok_or_else(bad)?;
+                let x = matrix_at(m, local.0 as usize).ok_or_else(bad)?;
                 let full = (1u8 << m.locals[local.0 as usize].ty.comps) - 1;
                 if x.col != j || x.cols != n || write_mask & full != full {
                     return Err(bad());
@@ -1043,10 +1064,28 @@ fn lhs_of(m: &Module<'_>, first: usize, n: u8) -> Result<Lhs, PassError> {
     lhs.ok_or_else(bad)
 }
 
+/// Where a whole matrix is read or written: a variable of its own, or the
+/// member of a structure or the element of an array whose column 0 is a
+/// slot, reached through the dereferences of that one variable (`s.m`,
+/// `a[1]`). Every read and write of a matrix takes its place from here, so
+/// that a member written whole, by column, at a run-time index or with its
+/// structure is one and the same memory.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Place {
+    Var(VarId),
+    Slot(super::aggregates::Slot),
+}
+
+impl From<VarId> for Place {
+    fn from(var: VarId) -> Self {
+        Place::Var(var)
+    }
+}
+
 /// The left-hand side of a matrix assignment.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Lhs {
-    /// The matrix local whose column 0 is this local.
+    /// The matrix ([`matrix_at`]) whose column 0 is this local.
     Local(usize),
     /// The output whose column 0 is this declaration.
     Output(usize),
@@ -1272,14 +1311,56 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(self.outputs[k])
     }
 
-    /// The variable of a matrix.
-    pub(super) fn matrix_var(&mut self, x: Matrix) -> Result<VarId, PassError> {
-        match x {
-            Matrix::Local(base) => {
-                let l = matrix_local(self.m, base).ok_or(shape("a matrix local"))?;
-                self.matrix_local_var(l)
+    /// The dereference of the matrix at `p`.
+    pub(super) fn place_deref(&mut self, p: Place) -> Result<DefId, PassError> {
+        match p {
+            Place::Var(var) => Ok(self.b.deref_var(var)?),
+            Place::Slot(s) => self.matrix_slot_deref(s),
+        }
+    }
+
+    /// The rows and the columns of the matrix at `p`.
+    pub(super) fn place_shape(&self, p: impl Into<Place>) -> (u8, u8) {
+        match p.into() {
+            Place::Var(var) => (self.b.sh.var(var).ty.vec, self.b.sh.var(var).ty.cols),
+            Place::Slot(s) => {
+                let l = self.slot_local(s).map_or(usize::MAX, |l| l.0 as usize);
+                let cols = super::aggregates::matrix_member(self.m, l).map_or(0, |(_, x)| x.cols);
+                (self.m.locals.get(l).map_or(0, |d| d.ty.comps), cols)
             }
-            Matrix::Input(k) => self.matrix_input_var(k),
+        }
+    }
+
+    /// The bits of the matrix at `p` (precision.rs).
+    pub(super) fn place_bits(&self, p: impl Into<Place>) -> u8 {
+        match p.into() {
+            Place::Var(var) => self.var_bits(var),
+            Place::Slot(s) => self.slot_local(s).map_or(32, |l| self.local_bits(l)),
+        }
+    }
+
+    /// The local of the slot `s` of a local structure or array.
+    fn slot_local(&self, s: super::aggregates::Slot) -> Option<ir::LocalId> {
+        let super::aggregates::Holder::Local { first, .. } = s.holder else { return None };
+        Some(ir::LocalId(first + u32::from(s.k)))
+    }
+
+    /// The place of the matrix whose column 0 is local `base`
+    /// ([`matrix_at`]), its variable declared.
+    fn local_place(&mut self, base: usize) -> Result<Place, PassError> {
+        if let Some((s, _)) = super::aggregates::matrix_member(self.m, base) {
+            self.holder_var(s.holder)?;
+            return Ok(Place::Slot(s));
+        }
+        let l = matrix_local(self.m, base).ok_or(shape("a matrix local"))?;
+        Ok(Place::Var(self.matrix_local_var(l)?))
+    }
+
+    /// The place of a matrix.
+    pub(super) fn matrix_place(&mut self, x: Matrix) -> Result<Place, PassError> {
+        Ok(Place::Var(match x {
+            Matrix::Local(base) => return self.local_place(base),
+            Matrix::Input(k) => self.matrix_input_var(k)?,
             Matrix::Uniform(u) => {
                 let d = self.m.uniforms[u];
                 let (_, rows, cols) = float_type(d.gl_type).ok_or(shape("a uniform of a type other than float"))?;
@@ -1293,9 +1374,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 if d.inner > 1 || d.name.contains('.') || d.name.starts_with("gl_") {
                     return Err(shape("a struct or built-in uniform"));
                 }
-                self.uniform_var(u, rows, cols, BaseType::Float)
+                self.uniform_var(u, rows, cols, BaseType::Float)?
             }
-        }
+        }))
     }
 
     /// A read of a matrix column outside a matrix assignment (`m[j]`): the
@@ -1306,7 +1387,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if let Matrix::Uniform(_) = x {
             return Ok(None);
         }
-        let var = self.matrix_var(x)?;
+        let var = self.matrix_place(x)?;
+        /* a member's column is its slot's read (aggregates.rs) */
+        if let Place::Slot(_) = var {
+            return Ok(None);
+        }
         let def = self.column(var, j)?;
         Ok(Some(Val { def, swz: [0, 1, 2, 3] }))
     }
@@ -1316,7 +1401,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// operand lower_precision makes `f2fmp(m)`, which lower_mat_op_to_vec
     /// flattens ahead of the product (alu.rs [`Chain::DotColumn`]). `None`
     /// for a uniform, a 16-bit variable or any other operand.
-    pub(super) fn dot_matrix(&mut self, cols: &[ValueId]) -> Result<Option<VarId>, PassError> {
+    pub(super) fn dot_matrix(&mut self, cols: &[ValueId]) -> Result<Option<Place>, PassError> {
         let mut x0 = None;
         for (j, &c) in cols.iter().enumerate() {
             let Some((x, col, n)) = column_load(self.m, c) else { return Ok(None) };
@@ -1329,14 +1414,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             x0 = Some(x);
         }
         let Some(x) = x0 else { return Ok(None) };
-        let var = self.matrix_var(x)?;
-        Ok((self.var_bits(var) == 32).then_some(var))
+        let var = self.matrix_place(x)?;
+        Ok((self.place_bits(var) == 32).then_some(var))
     }
 
     /// The columns `cols` of the lowered `v * m` whose matrix is the
     /// 32-bit `var` ([`Tx::dot_matrix`]): `flattening_tmp = f2fmp(m)`
     /// column by column, its columns the dot products' operands.
-    pub(super) fn dot_flatten(&mut self, var: VarId, cols: &[ValueId]) -> Result<(), PassError> {
+    pub(super) fn dot_flatten(&mut self, var: Place, cols: &[ValueId]) -> Result<(), PassError> {
         let t = self.convert_matrix(var, 16)?;
         for (j, &c) in cols.iter().enumerate() {
             let at = self.mark(self.b.cursor);
@@ -1347,17 +1432,23 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(())
     }
 
-    /// `m[j]` of the matrix variable `var`: the index's `const_temp` read,
+    /// `m[j]` of the matrix `x`: the index's `const_temp` read,
     /// then `deref_var` and `deref_array` (glsl_to_nir.cpp:2916-2929),
     /// then `load_deref` of the column.
-    pub(super) fn column(&mut self, var: VarId, j: u8) -> Result<DefId, PassError> {
+    pub(super) fn column(&mut self, x: impl Into<Place>, j: u8) -> Result<DefId, PassError> {
+        let x = x.into();
+        let deref = self.matrix_element(x, j)?;
+        self.load_deref(deref, self.place_shape(x).0)
+    }
+
+    /// The deref of column `j` of the matrix `x` (an index's `const_temp`
+    /// read first, glsl_to_nir.cpp:2916-2929).
+    pub(super) fn matrix_element(&mut self, x: impl Into<Place>, j: u8) -> Result<DefId, PassError> {
         let index = self.index(u32::from(j))?;
-        let d = self.b.deref_var(var)?;
+        let d = self.place_deref(x.into())?;
         let i = self.b.sh.deref_array_create(d, index)?;
         self.b.insert(i)?;
-        let rows = self.b.sh.var(var).ty.vec;
-        let deref = self.b.sh.instr(i).def;
-        self.load_deref(deref, rows)
+        Ok(self.b.sh.instr(i).def)
     }
 
     /// The left-hand side of an assignment to the column `x` alone
@@ -1380,7 +1471,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// Column `j` of `x`, read: a uniform's through the uniforms' own read
     /// ([`Tx::load`]), which is the same deref chain.
     fn matrix_column(&mut self, x: Matrix, j: u8) -> Result<DefId, PassError> {
-        let var = self.matrix_var(x)?;
+        let var = self.matrix_place(x)?;
         self.column(var, j)
     }
 
@@ -1401,10 +1492,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// destination's (the call's arguments, which GCC evaluates last to
     /// first: the drm-shim prints have the source's first), the load and
     /// the store. The last store.
-    pub(super) fn copy(&mut self, dst: VarId, src: VarId, cols: u8) -> Result<(), PassError> {
-        let dd = self.b.deref_var(dst)?;
-        let sd = self.b.deref_var(src)?;
-        let rows = self.b.sh.var(dst).ty.vec;
+    pub(super) fn copy(&mut self, dst: impl Into<Place>, src: impl Into<Place>, cols: u8) -> Result<(), PassError> {
+        let dst = dst.into();
+        let dd = self.place_deref(dst)?;
+        let sd = self.place_deref(src.into())?;
+        let rows = self.place_shape(dst).0;
         for j in 0..cols {
             let s = self.array_imm(sd, j)?;
             let d = self.array_imm(dd, j)?;
@@ -1436,13 +1528,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             return self.unread_matrix_init(first, n);
         }
         let dst = match lhs_of(m, first, n)? {
-            Lhs::Local(base) => {
-                let x = matrix_local(m, base).ok_or(shape("a matrix local"))?;
-                self.matrix_local_var(x)?
-            }
-            Lhs::Output(k) => self.matrix_output_var(k)?,
+            Lhs::Local(base) => self.local_place(base)?,
+            Lhs::Output(k) => Place::Var(self.matrix_output_var(k)?),
         };
-        let want = self.var_bits(dst);
+        let want = self.place_bits(dst);
         /* the value of `++m`: its assignment_tmp ([`Tx::matrix_step`]) */
         if let (MatRhs::Expression, Some(x)) = (rhs, step_value(m, first, n)) {
             let tmp = self.flat(x.first + 2);
@@ -1465,8 +1554,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
          * columns read before the step ([`post_step_value`]), lowered as
          * [`Tx::copy`] lowers it */
         if let (MatRhs::Expression, Some(_)) = (rhs, post_step_value(m, first, n)) {
-            let dd = self.b.deref_var(dst)?;
-            let rows = self.b.sh.var(dst).ty.vec;
+            let dd = self.place_deref(dst)?;
+            let rows = self.place_shape(dst).0;
             for j in 0..n {
                 let v = self.vals[store_src(m, first + usize::from(j))?.val.0 as usize];
                 if v.def.is_none() || self.b.sh.def(v.def).bits != want || self.b.sh.def(v.def).comps != rows {
@@ -1494,20 +1583,20 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         match copy_rhs(m, rhs, first, n) {
             MatRhs::Variable => {
                 let (x, _) = variable_of(m, first, n)?;
-                let src = self.matrix_var(x)?;
+                let src = self.matrix_place(x)?;
                 /* a 32-bit matrix stored to a 16-bit one is `f2fmp` of
                  * it, an expression GLSL flattens (precision.rs) */
                 let src =
-                    match (self.var_bits(src), want) {
+                    match (self.place_bits(src), want) {
                         /* a 16-bit argument of a call's matrix `param`
                          * (matrix_params.rs) */
                         (16, 32) if self.roles.get(first_local(m, first)) == Some(&super::user_calls::Role::Param) => {
-                            self.matrix_param_lowerp(src, n)?
+                            self.matrix_param_lowerp(src, n)?.into()
                         }
                         (16, 32) => return Err(shape(
                             "a 16-bit matrix copied to a 32-bit one (lower_precision's lowerp temporary, not built)",
                         )),
-                        (32, 16) => self.convert_matrix(src, 16)?,
+                        (32, 16) => self.convert_matrix(src, 16)?.into(),
                         _ => src,
                     };
                 self.copy(dst, src, n)?;
@@ -1519,10 +1608,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let t = if self.var_bits(t) == want { t } else { self.convert_matrix(t, want)? };
                 self.copy(dst, t, n)?;
             }
-            /* a global's instruction (mat_ctor.rs) */
-            MatRhs::Constructor if super::mat_ctor::global_constant(m, first, n).is_some() => {
-                return self.global_matrix_instruction(dst, first, n)
-            }
+            /* a global's instruction (mat_ctor.rs); a member of a global
+             * structure is set by a statement (the structure's initializer
+             * is no assignment to its member), as a local's is */
+            MatRhs::Constructor if super::mat_ctor::global_constant(m, first, n).is_some() => match dst {
+                Place::Var(var) => return self.global_matrix_instruction(var, first, n),
+                Place::Slot(_) => {
+                    let values = super::mat_ctor::global_constant(m, first, n);
+                    self.constant_store(dst, values.ok_or(shape("a matrix constructor of constants"))?, n)?;
+                }
+            },
             MatRhs::Constructor if super::matrix_params::constant(m, self.roles, first, n).is_some() => {
                 self.matrix_param_constant(dst, first, n)?;
             }
@@ -1563,9 +1658,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         for (j, r) in roots.iter_mut().enumerate().take(usize::from(n)) {
             *r = ValueId((x.first + 3 * j + 1) as u32);
         }
-        let l = matrix_local(m, x.base).ok_or(shape("a matrix local"))?;
-        let dst = self.matrix_local_var(l)?;
-        let want = self.var_bits(dst);
+        let dst = self.local_place(x.base)?;
+        let want = self.place_bits(dst);
         let t = self.flatten(&roots[..usize::from(n)])?;
         let read = (0..m.instrs.len()).any(|i| {
             matches!(m.origin_of(ValueId(i as u32)), Some(Origin::Column { col: 0, rhs: MatRhs::Expression, .. }))
@@ -1607,9 +1701,15 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// by column ([`Tx::copy`]); the `const_temp`'s initializer goes at
     /// the top of the function in the order of the reads (vars.rs
     /// [`Tx::initializers_of`]).
-    fn local_constant_store(&mut self, dst: VarId, first: usize, n: u8) -> Result<(), PassError> {
+    fn local_constant_store(&mut self, dst: impl Into<Place>, first: usize, n: u8) -> Result<(), PassError> {
         let values = local_constant(self.m, first, n).ok_or(shape("a matrix constructor of constants"))?;
-        let rows = self.b.sh.var(dst).ty.vec;
+        self.constant_store(dst.into(), values, n)
+    }
+
+    /// `dst = c` of the constant matrix `values`
+    /// ([`Tx::local_constant_store`]).
+    fn constant_store(&mut self, dst: Place, values: [[u32; 4]; 4], n: u8) -> Result<(), PassError> {
+        let rows = self.place_shape(dst).0;
         let ct = self.var(mode::FUNCTION_TEMP, rows, n, 0, 0, -1, "const_temp")?;
         self.param_mat_consts
             .push(self.arena, (ct, values, self.region))
@@ -1617,7 +1717,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         /* into a 16-bit local, `p = f2fmp(c)` (lower_precision.cpp
          * :1160-1191), flattened column by column as a global's is
          * (mat_ctor.rs `Tx::global_matrix_instruction`) */
-        let src = if self.var_bits(dst) == 16 { self.convert_matrix(ct, 16)? } else { ct };
+        let src = if self.place_bits(dst) == 16 { self.convert_matrix(ct, 16)? } else { ct };
         self.copy(dst, src, n)
     }
 
@@ -1686,8 +1786,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                  * parameters mediump), below */
                 Operand::Matrix(_) if comp_mult(m, roots[0]) => {}
                 Operand::Matrix(x) => {
-                    let var = self.matrix_var(x)?;
-                    match (self.var_bits(var), bits) {
+                    let var = self.matrix_place(x)?;
+                    match (self.place_bits(var), bits) {
                         (from, to) if from != to => temps[k] = self.convert_matrix(var, to)?,
                         _ => {}
                     }

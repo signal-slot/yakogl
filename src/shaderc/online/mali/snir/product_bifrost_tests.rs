@@ -319,6 +319,28 @@ fn copies_of_a_constant_structure_are_mesa_s() {
     programs_are_mesa_s("structure_copy");
 }
 
+/// tools/mali/testdata/v7/matrix_member: a matrix that is a member of a
+/// structure, written whole, by column, by element and at a run-time index,
+/// and read each way: in a product, in a copy of the member or of the
+/// structure, through a parameter or a function's result, in a structure of
+/// a structure.
+///
+/// Revert check: with a variable of its own for the member written whole
+/// (`matrix_place` in nir/from_ir/locals.rs) a column written beside it is
+/// stored where nothing reads it (issue #37628).
+#[test]
+fn a_matrix_member_is_one_memory() {
+    programs_are_mesa_s("matrix_member");
+}
+
+/// The same of an array of structures, an array of matrices and a matrix
+/// that is not square (tools/mali/testdata/v7/matrix_member_es3).
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn a_matrix_element_is_one_memory() {
+    programs_are_mesa_s("matrix_member_es3");
+}
+
 /// A callee's `return` is its call's wherever it stands: under a constant
 /// condition, first or last in the body with no value beside it, all that is
 /// left of the body, or in a callee of a callee; and a caller's `return`

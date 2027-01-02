@@ -249,8 +249,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         };
         /* the matrix: a 16-bit variable as it is, any other `f2fmp` of it
          * flattened (precision.rs) */
-        let mvar = self.matrix_var(p.x)?;
-        let mat = if self.var_bits(mvar) == 16 { mvar } else { self.convert_matrix(mvar, 16)? };
+        let mvar = self.matrix_place(p.x)?;
+        let mat = if self.place_bits(mvar) == 16 { mvar } else { self.convert_matrix(mvar, 16)?.into() };
         /* the vector: a 16-bit variable read again for each column, a
          * 32-bit one's `f2fmp` stored in `mat_op_to_vec` */
         let vop = *m.def(p.vec).ok_or(shape("a vector times a matrix"))?;
@@ -340,8 +340,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
              * variable is made at its first use, and the order of the
              * inputs is the order `gl_nir_lower_packed_varyings` unpacks
              * them in */
-            let mat = self.matrix_var(p.x)?;
-            if self.var_bits(mat) != 32 {
+            let mat = self.matrix_place(p.x)?;
+            if self.place_bits(mat) != 32 {
                 return Err(shape("a 32-bit vector times a matrix of a 16-bit matrix (not built)"));
             }
             let c = self.column(mat, j)?;
