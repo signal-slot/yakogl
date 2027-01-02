@@ -22,11 +22,11 @@
 //! - (c) glCopyTexImage2D with an RGBA32 internal format and its error.
 //!
 //! GC_SAMPLED_TEXFMTS holds the three 128-bit classes (8f019dae), so a
-//! destination the core stores in one of them is read as its two planes. The
-//! core still stores GL_RGBA32F as RGBA16F halves through the original tables
-//! until item gc-w128-flip; `snapshot` compares whatever class a draw binds
-//! (one descriptor, or the G32R32 plane and its companion) and the test says
-//! on stderr which it saw.
+//! destination the core stores in one of them is read as its two planes. That
+//! holds for GL_RGBA32F too: the core stores it in the RGBA32F class here, not
+//! as RGBA16F halves (`rgba32f_own_class`, src/gl/texture.rs). `snapshot`
+//! compares whatever class a draw binds (one descriptor, or the G32R32 plane
+//! and its companion) and the test says on stderr how many it saw.
 //!
 //! Not under `report-es2`: that surface compiles no `#version 300 es` and has
 //! no integer textures.
@@ -328,9 +328,9 @@ const RGB32F: Dest = ("RGB32F", GL_RGB32F, GLES_TEXFMT_RGBA32F, GL_RGB, GL_FLOAT
 const RGB32UI: Dest = ("RGB32UI", GL_RGB32UI, GLES_TEXFMT_RGBA32UI, GL_RGB_INTEGER, GL_UNSIGNED_INT);
 const RGB32I: Dest = ("RGB32I", GL_RGB32I, GLES_TEXFMT_RGBA32I, GL_RGB_INTEGER, GL_INT);
 
-/// Every destination but RGBA32F, whose copy the core answers as no error
-/// (see `rgba32f_copy_from_rgba8_is_invalid_operation`).
-const REFUSING: [Dest; 5] = [RGBA32UI, RGBA32I, RGB32F, RGB32UI, RGB32I];
+/// Every destination: a copy from the RGBA8 framebuffer into any of them is
+/// GL_INVALID_OPERATION (`es3_copy_compatible`, src/gl/texture.rs).
+const REFUSING: [Dest; 6] = [RGBA32F, RGBA32UI, RGBA32I, RGB32F, RGB32UI, RGB32I];
 
 const W: u32 = 8;
 const H: u32 = 8;
@@ -561,17 +561,6 @@ fn copy_from_rgba8_into_the_128_bit_classes_is_invalid_operation_and_changes_not
     for d in REFUSING {
         refused_from_default_fb(&d);
     }
-}
-
-/// RGBA32F as the others: GL_INVALID_OPERATION from every entry point, the
-/// texture unchanged. Today the core stores GL_RGBA32F through the original
-/// tables (`sized_format`, GL_RGBA32F => RGBA16F), which have no row in
-/// `es3_formats` and so skip `es3_copy_compatible`: each copy from the RGBA8
-/// framebuffer answers GL_NO_ERROR and writes the texture. RGB32F, stored
-/// through the ES 3.0 table, is refused (above).
-#[test]
-fn rgba32f_copy_from_rgba8_is_invalid_operation() {
-    refused_from_default_fb(&RGBA32F);
 }
 
 /// glCopyTexImage2D into a texture that was never defined: the refusal does
