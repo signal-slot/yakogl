@@ -7,10 +7,22 @@
         --out DIR [--times times.tsv] [--budget-ms 15000] [--default-ms 100] \
         [--overhead-ms 0] [--max-bytes N]
 
-Each STM32MP257F-DK run is a one-shot from ST's U-Boot that lasts about 20 s
-(the IWDG resets the board after about 32 s; docs/notes/stm32mp257f-dk-uboot-boot.md
-section 9, tools/board-stm32mp2.sh). A dEQP-GLES2 sweep (roadmap P9) therefore
-runs as many shards, one image run each.
+Each shard is one image run, one boot of the STM32MP257F-DK. How long the dEQP
+image may run is CONFIG_YAKOGL_STM32MP2_LIFETIME_S, set to 600 (seconds of
+uptime) in driver/samples/zephyr/deqp/boards/
+stm32mp257f_dk_stm32mp257fxx_a35.conf; the option's own default, 20
+(driver/zephyr/lib/board/stm32mp2/Kconfig), is not this image's. The board
+layer feeds OP-TEE's watchdog until then and resets the board then, whatever
+dEQP is doing, so a case list too long for one run is cut into shards (roadmap
+P9). The runner has to wait that long too (RUN_BOUND; mp2-deqp-sweep.sh sets
+it to the lifetime plus 100 s when the caller has not).
+
+--budget-ms is not that lifetime: it bounds a shard's estimated time, which
+without --times is --default-ms per case. Recorded sweeps pass --budget-ms 12500
+(not the default) and no --times, so a shard holds at most 125 cases; that
+gives the 138-shard plan their slices (tools/cts/log/) share: for the same case
+list, shard N holds the same cases in each. Keep the split reproducible: the
+case list, the time table and the options decide it.
 
 Input: a case list (one dEQP case name per line, '#' comments and blank lines
 ignored; a repeated name is kept once, at its first position) and optionally a
@@ -26,19 +38,21 @@ is stable and deterministic: the same inputs give the same bytes. A shard's
 estimate is --overhead-ms plus the sum of its cases' ms. --max-bytes N (default
 0: no limit) also closes a shard when its comma-joined filter (what the image
 gets, see below) would pass N bytes: the slot's room is CONFIG_DEQP_CASE_SLOT_SIZE
-- 1 (mp2-deqp-slot.py show prints it), and the 2048-byte argument buffer
-bounds a CONFIG_DEQP_CASE_TABLE entry. A case name longer than N is an error. A case that cannot
+- 1 (mp2-deqp-slot.py show prints it; mp2-deqp-sweep.sh passes that as
+--max-bytes). A case name longer than N is an error. A case that cannot
 fit a budget alone is an error (exit 1, nothing written), not an over-budget
 shard.
 
 How the deqp sample takes a case list (driver/samples/zephyr/deqp, read only):
-the image runs `--deqp-case=<filter>` with the filter built in at build time
-(CONFIG_DEQP_CASE), or picked at run time from CONFIG_DEQP_CASE_TABLE
-(';'-separated filters) by the SNVS selector, on boards that have the record.
-main.cpp's argument buffer is 2048 bytes, so one table entry holds
-comma-separated patterns up to that size. The sample has no case-list file
-option, and the DK image has no file system, so a shard reaches it as a
-filter or a table entry.
+the image runs `--deqp-case=<filter>`, by default the filter built in
+(CONFIG_DEQP_CASE). The DK's board layer has no SNVS selector, so its image
+has a patch slot (CONFIG_DEQP_CASE_SLOT) that mp2-deqp-slot.py writes in
+zephyr.bin after the build: a filter of its own (comma-separated patterns, up
+to CONFIG_DEQP_CASE_SLOT_SIZE - 1 bytes) or an index into
+CONFIG_DEQP_CASE_TABLE (';'-separated filters). The sweep writes each shard's
+list as that filter, so no shard needs a rebuild. The sample passes dEQP no
+case-list file option, and the DK image has no file system (the --case-list of
+mp2-deqp-slot.py is a file on the host, joined into the filter).
 
 --deqp-caselist-resource: it exists. Checked in a shallow clone of
 KhronosGroup/VK-GL-CTS (main), framework/common/tcuCommandLine.cpp:231
