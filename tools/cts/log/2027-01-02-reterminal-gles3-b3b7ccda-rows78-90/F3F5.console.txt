@@ -1,0 +1,232 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) dEQP-GLES3 image F3F5 at b3b7ccda: the console of the run (README.md)
+09:45:12 [!p]104[?7h[6n[32766;32766H[6n[   43.268888] ------------[ cut here ]------------
+09:45:12 [   43.274567] WARNING: CPU: 1 PID: 1 at drivers/gpu/drm/vc4/vc4_hvs.c:1064 __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+09:45:12 [   43.286989] Modules linked in: xt_connmark xt_conntrack xt_MASQUERADE xt_tcpudp xt_mark nft_compat nft_chain_nat nf_nat nf_conntrack nf_defrag_ipv6 nf_defrag_ipv4 snd_seq_dummy snd_hrtimer snd_seq snd_seq_device tun nf_tables rfcomm cmac algif_hash aes_arm64 aes_generic algif_skcipher af_alg bnep binfmt_misc brcmfmac_wcc v3d brcmfmac hci_uart gpu_sched btbcm brcmutil drm_shmem_helper cfg80211 bluetooth raspberrypi_hwmon bcm2835_v4l2(C) bcm2835_isp(C) bcm2835_codec(C) ecdh_generic bcm2835_mmal_vchiq(C) ecc rpi_hevc_dec lis331dlh_i2c(O) als_ltr30x(O) rfkill v4l2_mem2mem vc_sm_cma(C) libaes industrialio_triggered_buffer videobuf2_dma_contig videobuf2_vmalloc kfifo_buf i2c_brcmstb videobuf2_memops videobuf2_v4l2 industrialio videodev joydev gpio_keys snd_bcm2835(C) raspberrypi_gpiomem videobuf2_common mc nvmem_rmem sch_fq_codel i2c_dev zram lz4_compress fuse nfnetlink ip_tables x_tables ipv6 vc4 snd_soc_hdmi_codec snd_soc_core snd_compress snd_pcm_dmaengine snd_pcm snd_timer gpio_pca953x snd mipi_dsi(O) rtc_pcf8563
+09:45:12 [   43.287186]  pinctrl_mcp23s08_i2c pinctrl_mcp23s08 regmap_i2c drm_display_helper drm_dma_helper drm_kms_helper drm i2c_bcm2835 drm_panel_orientation_quirks backlight cec uio_pdrv_genirq uio
+09:45:12 [   43.410557] CPU: 1 UID: 0 PID: 1 Comm: systemd-shutdow Tainted: G        WC O       6.12.47+rpt-rpi-v8 #1  Debian 1:6.12.47-1+rpt1
+09:45:12 [   43.424600] Tainted: [W]=WARN, [C]=CRAP, [O]=OOT_MODULE
+09:45:12 [   43.430952] Hardware name: Raspberry Pi Compute Module 4 Rev 1.0 (DT)
+09:45:12 [   43.438539] pstate: 80000005 (Nzcv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+09:45:12 [   43.446666] pc : __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+09:45:12 [   43.453232] lr : __vc4_hvs_stop_channel+0x50/0x180 [vc4]
+09:45:12 [   43.459694] sp : ffffffc08002b8b0
+09:45:12 [   43.464085] x29: ffffffc08002b8c0 x28: 0000000000000004 x27: ffffff8045fd8000
+09:45:12 [   43.472368] x26: ffffffd5bb94bbb8 x25: 0000000a115dcf27 x24: ffffff8041f7a000
+09:45:12 [   43.480631] x23: ffffff8044847d80 x22: 0000000000000001 x21: ffffff8046baa508
+09:45:12 [   43.488899] x20: ffffff80417d8080 x19: 0000000000000001 x18: ffffffffffffffff
+09:45:12 [   43.497152] x17: 656e2f74656e7265 x16: ffffffd5d5f3fff0 x15: 0000000000000000
+09:45:12 [   43.505407] x14: 0000000000000000 x13: 0000000000000000 x12: 0000000000000043
+09:45:12 [   43.513648] x11: 00000000000000c0 x10: 0000000000001a40 x9 : ffffffd5bb6d5124
+09:45:13 [   43.521881] x8 : ffffff8040239aa0 x7 : 7fffffffffffffff x6 : 0000000a12bc4000
+09:45:13 [   43.530110] x5 : 000000000000005d x4 : 0000000000000000 x3 : 0000000040000000
+09:45:13 [   43.538335] x2 : 0000000000000000 x1 : 0000000010000000 x0 : 0000000000000000
+09:45:13 [   43.546552] Call trace:
+09:45:13 [   43.549988]  __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+09:45:13 [   43.556104]  vc4_hvs_stop_channel+0x38/0x50 [vc4]
+09:45:13 [   43.561866]  vc4_crtc_disable+0x13c/0x1e8 [vc4]
+09:45:13 [   43.567442]  vc4_crtc_atomic_disable+0xa4/0xe0 [vc4]
+09:45:13 [   43.573451]  disable_outputs+0x22c/0x350 [drm_kms_helper]
+09:45:13 [   43.579936]  drm_atomic_helper_commit_modeset_disables+0x24/0x60 [drm_kms_helper]
+09:45:13 [   43.588511]  vc4_atomic_commit_tail+0xe4/0x958 [vc4]
+09:45:13 [   43.594517]  commit_tail+0xa8/0x1b0 [drm_kms_helper]
+09:45:13 [   43.600522]  drm_atomic_helper_commit+0x184/0x1c0 [drm_kms_helper]
+09:45:13 [   43.607752]  drm_atomic_commit+0xc0/0x110 [drm]
+09:45:13 [   43.613402]  drm_atomic_helper_disable_all+0x204/0x220 [drm_kms_helper]
+09:45:13 [   43.621070]  drm_atomic_helper_shutdown+0x94/0x158 [drm_kms_helper]
+09:45:13 [   43.628377]  vc4_platform_drm_shutdown+0x1c/0x30 [vc4]
+09:45:13 [   43.634540]  platform_shutdown+0x2c/0x48
+09:45:13 [   43.639425]  device_shutdown+0x150/0x278
+09:45:13 [   43.644302]  kernel_restart+0x48/0xc0
+09:45:13 [   43.648910]  __do_sys_reboot+0x1a8/0x240
+09:45:13 [   43.653776]  __arm64_sys_reboot+0x2c/0x40
+09:45:13 [   43.658723]  invoke_syscall+0x50/0x120
+09:45:13 [   43.663396]  el0_svc_common.constprop.0+0x48/0xf0
+09:45:13 [   43.669023]  do_el0_svc+0x24/0x38
+09:45:13 [   43.673221]  el0_svc+0x30/0xf8
+09:45:13 [   43.677149]  el0t_64_sync_handler+0x120/0x130
+09:45:13 [   43.682386]  el0t_64_sync+0x190/0x198
+09:45:13 [   43.686908] ---[ end trace 0000000000000000 ]---
+09:45:13 [   43.718248] gpio-keys gpio_keys: failed to configure IRQ 42 as wakeup source: -22
+09:45:13 [   43.726684] gpio-keys gpio_keys: failed to shutdown
+09:45:40 [   43.732516] reboot: Restarting system with command '0 tryboot'
+09:45:40  27.95 [sdcard] pieeprom.upd not found
+09:45:40  27.97 [sdcard] recover4.elf not found
+09:45:40  27.00 [sdcard] recovery.elf not found
+09:45:41  27.45 Read start4.elf bytes  2299008 hnd 0x64fb
+09:45:41  27.48 Read fixup4.dat bytes     5496 hnd 0x257
+09:45:41  27.51 0x00c03140 0x00000000 0x00001fff
+09:45:41  27.54 MEM GPU: 76 ARM: 948 TOTAL: 1024
+09:45:41  27.09 Starting start4.elf @ 0xfec00200 partition 0
+09:45:41  27.33 PCI0 reset
+09:45:41  27.83 +
+09:45:41 
+09:45:41 MESS:00:00:28.083626:0: arasan: arasan_emmc_open
+09:45:41 MESS:00:00:28.085288:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+09:45:41 MESS:00:00:28.205532:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+09:45:41 MESS:00:00:28.218403:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+09:45:41 MESS:00:00:28.269227:0: boot-part: 0 fs-type: 0
+09:45:41 MESS:00:00:28.270639:0: boot-part: 0 fs-type: 3
+09:45:41 MESS:00:00:28.275017:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+09:45:41 MESS:00:00:28.441325:0: brfs: File read: /mfs/sd/tryboot.txt
+09:45:41 MESS:00:00:28.444162:0: brfs: File read: 166 bytes
+09:45:41 MESS:00:00:28.529041:0: HDMI1:EDID error reading EDID block 0 attempt 0
+09:45:41 MESS:00:00:28.533548:0: HDMI1:EDID giving up on reading EDID block 0
+09:45:41 MESS:00:00:28.539519:0: brfs: File read: /mfs/sd/tryboot.txt
+09:45:41 MESS:00:00:28.544255:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+09:45:41 MESS:00:00:28.551217:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+09:45:42 MESS:00:00:29.053813:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+09:45:42 MESS:00:00:29.059453:0: *** Restart logging
+09:45:42 MESS:00:00:29.062097:0: brfs: File read: 166 bytes
+09:45:42 MESS:00:00:29.132438:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+09:45:42 MESS:00:00:29.137461:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+09:45:42 MESS:00:00:29.149245:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+09:45:42 MESS:00:00:29.159227:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+09:45:42 MESS:00:00:29.163704:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+09:45:42 MESS:00:00:29.171797:0: HDMI0: hdmi_pixel_encoding: 300000000
+09:45:42 MESS:00:00:29.177269:0: HDMI1: hdmi_pixel_encoding: 300000000
+09:45:42 MESS:00:00:29.194312:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+09:45:42 MESS:00:00:29.208643:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+09:45:42 MESS:00:00:29.211939:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+09:45:42 MESS:00:00:29.252780:0: brfs: File read: 56810 bytes
+09:45:42 MESS:00:00:29.270267:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+09:45:42 MESS:00:00:29.335726:0: brfs: File read: 5887 bytes
+09:45:42 MESS:00:00:29.338320:0: brfs: File read: /mfs/sd/tryboot.txt
+09:45:42 MESS:00:00:29.387998:0: brfs: File read: 166 bytes
+09:45:42 MESS:00:00:29.391698:0: brfs: File read: /mfs/sd/cmdline.txt
+09:45:42 MESS:00:00:29.395174:0: Read command line from file 'cmdline.txt':
+09:45:42 MESS:00:00:29.401008:0: 'console=serial0,115200 console=tty1 root=PARTUUID=b4c81969-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+09:45:42 MESS:00:00:29.550341:0: brfs: File read: 195 bytes
+09:45:45 MESS:00:00:32.408846:0: brfs: File read: /mfs/sd/yakogl-F3F5.bin
+09:45:45 MESS:00:00:32.411747:0: Loaded 'yakogl-F3F5.bin' to 0x200000 size 0x10633a0
+09:45:45 MESS:00:00:32.418446:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+09:45:45 MESS:00:00:32.427226:0: uart: Set PL011 baud rate to 103448.300000 Hz
+09:45:45 MESS:00:00:32.433750:0: uart: Baud rate change done...
+09:45:45 MESS:00:00:32.435772:0:board: watchdog armed
+09:45:45 *** Booting Zephyr OS build af17c0c8aa2a ***
+09:45:45 I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+09:45:45 v3d_deqp: build b3b7ccda6
+09:45:45 board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+09:45:45 v3d_deqp: the record at 210 s after boot at the latest
+09:45:45 V3D clock 250000000 -> 500000000 Hz (0)
+09:45:45 deqp: case filter 'dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_linear_mipmap_linear,dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_linear_mipmap_nearest,dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_nearest,dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_nearest_mipmap_linear,dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_nearest_mipmap_nearest,dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_linear,dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_linear_mipmap_linear,dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_linear_mipmap_nearest,dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_nearest,dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_nearest_mipmap_linear,dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_nearest_mipmap_nearest'
+09:45:45 Writing test log into deqp.qpa
+09:45:45 dEQP Core vulkan-cts-192.0.2.1-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+09:45:45   target implementation = 'YakoGL-Zephyr'
+09:45:45 I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+09:45:45 I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+09:45:45 osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+09:45:45 osal(v3d): UIFCFG 0x00000045
+09:45:45 osal(v3d): ready: carve-out 48 MiB at phys 0x2819000, GPU VA 0x181000..0x3100000
+09:45:45 yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+09:45:45 yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+09:45:45 yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+09:45:45 yakogl/v3d: clear program built: 400 bytes of code
+09:45:45 
+09:45:45 Test case 'dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_linear_mipmap_linear'..
+09:45:45 deqp: NotSupported dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_linear_mipmap_linear
+09:45:46 v3d_deqp: case #0 N 203ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_linear_mipmap_linear
+09:45:46   NotSupported (GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75)
+09:45:46 
+09:45:46 Test case 'dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_linear_mipmap_nearest'..
+09:45:46 deqp: NotSupported dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_linear_mipmap_nearest
+09:45:46 v3d_deqp: case #1 N 37ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_linear_mipmap_nearest
+09:45:46   NotSupported (GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75)
+09:45:46 
+09:45:46 Test case 'dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_nearest'..
+09:45:46 deqp: NotSupported dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_nearest
+09:45:46 v3d_deqp: case #2 N 35ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_nearest
+09:45:46   NotSupported (GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75)
+09:45:46 
+09:45:46 Test case 'dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_nearest_mipmap_linear'..
+09:45:46 deqp: NotSupported dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_nearest_mipmap_linear
+09:45:46 v3d_deqp: case #3 N 36ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_nearest_mipmap_linear
+09:45:46   NotSupported (GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75)
+09:45:46 
+09:45:46 Test case 'dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_nearest_mipmap_nearest'..
+09:45:46 deqp: NotSupported dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_nearest_mipmap_nearest
+09:45:46 v3d_deqp: case #4 N 37ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_nearest_mipmap_nearest
+09:45:46   NotSupported (GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75)
+09:45:46 
+09:45:46 Test case 'dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_linear'..
+09:45:46 deqp: NotSupported dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_linear
+09:45:46 v3d_deqp: case #5 N 35ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_linear
+09:45:46   NotSupported (GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78)
+09:45:46 
+09:45:46 Test case 'dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_linear_mipmap_linear'..
+09:45:46 deqp: NotSupported dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_linear_mipmap_linear
+09:45:46 v3d_deqp: case #6 N 36ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_linear_mipmap_linear
+09:45:46   NotSupported (GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78)
+09:45:46 
+09:45:46 Test case 'dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_linear_mipmap_nearest'..
+09:45:46 deqp: NotSupported dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_linear_mipmap_nearest
+09:45:46 v3d_deqp: case #7 N 37ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_linear_mipmap_nearest
+09:45:46   NotSupported (GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78)
+09:45:46 
+09:45:46 Test case 'dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_nearest'..
+09:45:46 deqp: NotSupported dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_nearest
+09:45:46 v3d_deqp: case #8 N 35ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_nearest
+09:45:46   NotSupported (GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78)
+09:45:46 
+09:45:46 Test case 'dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_nearest_mipmap_linear'..
+09:45:46 deqp: NotSupported dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_nearest_mipmap_linear
+09:45:46 v3d_deqp: case #9 N 36ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_nearest_mipmap_linear
+09:45:46   NotSupported (GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78)
+09:45:46 
+09:45:46 Test case 'dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_nearest_mipmap_nearest'..
+09:45:46 deqp: NotSupported dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_nearest_mipmap_nearest
+09:45:46 v3d_deqp: case #10 N 38ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_nearest_mipmap_nearest
+09:45:46   NotSupported (GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78)
+09:45:46 
+09:45:46 DONE!
+09:45:46 
+09:45:46 Test run totals:
+09:45:46   Passed:        0/11 (0.0%)
+09:45:46   Failed:        0/11 (0.0%)
+09:45:46   Not supported: 11/11 (100.0%)
+09:45:46   Warnings:      0/11 (0.0%)
+09:45:46   Waived:        0/11 (0.0%)
+09:45:46 deqp: done: 0 passed, 0 failed, 11 not supported, 0 warnings, complete=1
+09:45:46 deqp: summary: 11 cases begun, 11 with a result, 0 without
+09:45:46 v3d_deqp DONE, none failed: build b3b7ccda6, filter 'dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_linear_mipmap_linear,dEQP-GLES3.functional.t...
+09:45:46   11 cases in 565 ms, record at 0 s after boot, reset at ~250 s
+09:45:46   totals: N 11  (R: not passed, a draw was refused in it; passed with one refused: 0)
+09:45:46   done: 0 passed, 0 failed, 11 not supported, 0 warnings, complete=1
+09:45:46   summary: 11 cases begun, 11 with a result, 0 without
+09:45:46   keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 6, before #0 (first not passed) 0; slowest #0 203 ms
+09:45:46   carve-out (KiB, of 48636): after #0 19880, last 19880, high-water 19880
+09:45:46   jobs: slow in 0 cases; no job hung or timed out
+09:45:46 BASELINE: none (no job completed)
+09:45:46 FIRST FAILURE: none (no timeout)
+09:45:46 slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+09:45:46 binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+09:45:46 binning by interrupt (IRQ 106): 0 interrupts, 0 overflow blocks fed by the ISR
+09:45:46 carve-out: 20095488 bytes used now, 20357632 at most, of 49803264; 0 frees held
+09:45:46 osal(v3d): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+09:45:46 carve-out find: 17 calls, 4963 map reads (291 a call, at most 1153 in one); free runs 1, longest 29707776 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+09:45:46 packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 0 jobs ended; emitted 0, skipped 0; groups compared 0, mismatches 0
+09:45:46 allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+09:45:46 UIFCFG 0x00000045 (read at init)
+09:45:46 log: 0 causes logged once, 0 repeats not printed
+09:45:46 case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+09:45:46     0 NNNNNNNNNNN
+09:45:46 driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+09:45:46 driver: osal(v3d): UIFCFG 0x00000045
+09:45:46 driver: osal(v3d): ready: carve-out 48 MiB at phys 0x2819000, GPU VA 0x181000..0x3100000
+09:45:46 driver: ... 4 more lines (UART)
+09:45:46 not passed, by group (count, letters; reasons by count, F/R before N):
+09:45:46   formats                                                    11 N11                     6x ~ture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+09:45:46                                                                                         5x ~xture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+09:45:46     0 N srgb_r8_linear_mipmap_linear                     203ms k2/6 c19880/19880         ~texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+09:45:46     1 N srgb_r8_linear_mipmap_nearest                    37ms k2/6 c19880/19880          ~texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+09:45:46     2 N srgb_r8_nearest                                  35ms k2/6 c19880/19880          ~texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+09:45:46     3 N srgb_r8_nearest_mipmap_linear                    36ms k2/6 c19880/19880          ~texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+09:45:46     4 N srgb_r8_nearest_mipmap_nearest                   37ms k2/6 c19880/19880          ~texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+09:45:46     5 N srgb_rg8_linear                                  35ms k2/6 c19880/19880          ~exture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+09:45:46     6 N srgb_rg8_linear_mipmap_linear                    36ms k2/6 c19880/19880          ~exture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+09:45:46     7 N srgb_rg8_linear_mipmap_nearest                   37ms k2/6 c19880/19880          ~exture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+09:45:46     8 N srgb_rg8_nearest                                 35ms k2/6 c19880/19880          ~exture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+09:45:46     9 N srgb_rg8_nearest_mipmap_linear                   36ms k2/6 c19880/19880          ~exture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+09:45:46    10 N srgb_rg8_nearest_mipmap_nearest                  38ms k2/6 c19880/19880          ~exture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+09:45:46 v3d_deqp: build b3b7ccda6 DONE, none failed: 11 cases, P 0 F 0 R 0 N 11 other 0
