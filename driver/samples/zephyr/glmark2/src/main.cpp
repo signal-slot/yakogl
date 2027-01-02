@@ -180,6 +180,9 @@ extern "C" void gc_debug_set_chain_open_kick(int on); /* the Vivante backend's t
 #if defined(CONFIG_GLMARK2_GC_LANE_Z_MODE_AB) || defined(CONFIG_GLMARK2_GC_LANE_Z_START)
 extern "C" int gc_debug_set_lane_z_literals(int mode); /* the Vivante backend's test knob */
 #endif
+#if defined(CONFIG_GLMARK2_GC_RESET)
+extern "C" void gc_debug_gpu_was_reset(void); /* the Vivante backend's test knob */
+#endif
 /* The [loop] hang knob's mode for the whole run (Kconfig GLMARK2_GC_LOOP_HANG) */
 #if defined(CONFIG_GLMARK2_GC_LOOP_HANG_MODE_0)
 #define GLMARK2_LOOP_HANG_MODE 0
@@ -654,6 +657,46 @@ void kicks_print(const char *name)
         }
         printk("%s\n", line);
     }
+}
+#endif
+
+#if defined(CONFIG_GLMARK2_GC_RESET)
+/* ---- the GPU reset before a scene (CONFIG_GLMARK2_GC_RESET_BEFORE_SCENE) -- */
+
+constexpr unsigned int GC_RESET_SCENE = CONFIG_GLMARK2_GC_RESET_BEFORE_SCENE;
+constexpr uint32_t GC_RESET_IDLE_MS = 2000; /* the OSAL's own bound for a kick */
+unsigned int s_gc_reset_scenes;             /* scenes begun in this boot */
+bool s_gc_reset_done;                       /* false at the end fails the run */
+
+/* Before a scene's setup, the scene before it torn down. */
+void gc_reset_scene(const char *name)
+{
+    if (++s_gc_reset_scenes != GC_RESET_SCENE) {
+        return;
+    }
+    glFlush(); /* what is recorded becomes a kick, so that none is open */
+    const int rc = gc_render_reset_when_idle(GC_RESET_IDLE_MS);
+    if (rc != 0) {
+        printk("glmark2: gc reset before scene %u %s: REFUSED: %s (%d)\n", GC_RESET_SCENE, name,
+               gc_render_completed() != gc_render_issued() ? "the GPU was not idle in time"
+                                                           : "the reset or the init failed",
+               rc);
+        return;
+    }
+    gc_debug_gpu_was_reset();
+    s_gc_reset_done = true;
+    printk("glmark2: gc reset before scene %u %s: done (a measurement, not a score)\n",
+           GC_RESET_SCENE, name);
+}
+
+/* After the last scene: was the reset asked for made? */
+bool gc_reset_made()
+{
+    if (s_gc_reset_scenes < GC_RESET_SCENE) {
+        printk("glmark2: gc reset before scene %u: REFUSED: the run had %u scenes\n",
+               GC_RESET_SCENE, s_gc_reset_scenes);
+    }
+    return s_gc_reset_done;
 }
 #endif
 
@@ -1619,6 +1662,9 @@ public:
         /* the GL errors from here to the next entry's setup are this entry's */
         yakogl_gl_error_tag(entry());
         print_mem("before setup");
+#if defined(CONFIG_GLMARK2_GC_RESET)
+        gc_reset_scene(scene_->name().c_str());
+#endif
         ListEntry e;
         e.entry = entry();
         e.info = "[" + scene_->name() + "]";
@@ -2344,7 +2390,13 @@ int run()
 #else
     const bool off_pass = true;
 #endif
-    const bool pass = yd_gm_run_passes(out.ran, out.failed, out.frameless) != 0 && off_pass;
+#if defined(CONFIG_GLMARK2_GC_RESET)
+    const bool reset_pass = gc_reset_made();
+#else
+    const bool reset_pass = true;
+#endif
+    const bool pass =
+        yd_gm_run_passes(out.ran, out.failed, out.frameless) != 0 && off_pass && reset_pass;
     struct yd_gm_end end {};
     end.score = score;
     end.ran = out.ran;
