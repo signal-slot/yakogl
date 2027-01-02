@@ -120,6 +120,17 @@ static inline uint64_t k_cyc_to_ns_floor64(uint64_t c)
 	return c * 1000u;
 }
 
+/* gc_render.c's load barrier after it has seen a fence done (gc_internal.h):
+ * wait_model.c counts it. A program that does not define the function (the
+ * stall dump test) gets no count. */
+__attribute__((weak)) void model_load_barrier(void);
+#define gc_load_barrier()                                                                          \
+	do {                                                                                       \
+		if (model_load_barrier != NULL) {                                                  \
+			model_load_barrier();                                                      \
+		}                                                                                  \
+	} while (0)
+
 /* One thread: a lock is never contended. */
 struct k_mutex {
 	int held;

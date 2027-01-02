@@ -23,6 +23,12 @@
  *            at 20 ms plus the same 15 ms of the dump, fence_timeouts and
  *            resets move by one
  *
+ * Then the load barrier (barrier_cases()): one after the fence_done read on
+ * each successful return, already done, waited (woken and polled) and
+ * gc_render_completed(), and none on a return that is not a success. The
+ * counting barrier moves fence_done back: a read of it that came after the
+ * barrier, not before, would then see the fence unfinished.
+ *
  * Then the fence counter at its wrap (issue #29208), wrap_cases(): the fence
  * after UINT32_MAX is 1, and the one before 1 is UINT32_MAX, not 0.
  *
@@ -194,6 +200,78 @@ static const struct model_case s_cases[] = {
 	{ "timeout", false, false, 20, { 0 }, -ECANCELED, 35000, 20, 1, 1, 20000 },
 };
 
+/* --- the load barrier (gc_internal.h, through the shim) --- */
+static unsigned int s_barriers;
+static bool s_barrier_rewinds;
+
+void model_load_barrier(void)
+{
+	s_barriers++;
+	if (s_barrier_rewinds) {
+		gc_dev_get()->fence_done--;
+	}
+}
+
+static int s_barrier_fail;
+
+/* One fence, done before the wait, or by an interrupt 300 us into it (`lost`:
+ * with no wake, so the 1 ms poll finds it): the wait returns `rc` after
+ * `barriers` barriers. */
+static void barrier_wait(struct gc_dev *g, const char *name, bool done_before, bool lost,
+			 bool abandoned, int rc, unsigned int barriers)
+{
+	const uint32_t fence = 100;
+	int got;
+
+	g->fence_next = fence + 1;
+	g->fence_done = done_before ? fence : fence - 1;
+	g->fence_lost = abandoned ? fence : 0;
+	while (k_sem_take(&g->fence_wake, K_NO_WAIT) == 0) {
+	}
+	s_nirq = 0;
+	s_next_irq = 0;
+	if (!done_before) {
+		s_irq[0] = (struct model_irq){ model_us + 300, fence, false, lost };
+		s_nirq = 1;
+	}
+	s_barriers = 0;
+	s_barrier_rewinds = true;
+	got = gc_render_wait(fence, 20);
+	s_barrier_rewinds = false;
+	if (got == rc && s_barriers == barriers) {
+		printf("ok    barrier: %s: rc=%d, %u\n", name, got, s_barriers);
+	} else {
+		printf("FAIL  barrier: %s: rc=%d and %u barriers, not rc=%d and %u\n", name, got,
+		       s_barriers, rc, barriers);
+		s_barrier_fail = 1;
+	}
+	g->fence_lost = 0;
+}
+
+static int barrier_cases(struct gc_dev *g)
+{
+	uint32_t got;
+
+	barrier_wait(g, "already done", true, false, false, 0, 1);
+	barrier_wait(g, "waited, woken", false, false, false, 0, 1);
+	barrier_wait(g, "waited, polled", false, true, false, 0, 1);
+	barrier_wait(g, "abandoned by a reset", true, false, true, -ECANCELED, 0);
+
+	g->fence_done = 100;
+	s_barriers = 0;
+	s_barrier_rewinds = true;
+	got = gc_render_completed();
+	s_barrier_rewinds = false;
+	if (got == 100 && s_barriers == 1) {
+		printf("ok    barrier: gc_render_completed: %u, 1\n", got);
+	} else {
+		printf("FAIL  barrier: gc_render_completed: %u and %u barriers, not 100 and 1\n",
+		       got, s_barriers);
+		s_barrier_fail = 1;
+	}
+	return s_barrier_fail;
+}
+
 static int s_wrap_fail;
 
 static void expect(const char *what, long long got, long long want)
@@ -335,6 +413,7 @@ int main(int argc, char **argv)
 		}
 	}
 	if (check) {
+		fail |= barrier_cases(g);
 		fail |= wrap_cases(g);
 	}
 	return fail;

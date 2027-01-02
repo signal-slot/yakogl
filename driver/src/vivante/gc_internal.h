@@ -177,6 +177,15 @@ struct gc_dev {
 #define gc_now_ns() k_cyc_to_ns_floor64(k_cycle_get_64())
 #endif
 
+/* Between reading fence_done and telling the caller that the work is done: a
+ * later load (a pixel in the non-cacheable carveout, where the caller's cache
+ * invalidate does nothing) must not be performed before the load that saw the
+ * fence. An acquire fence, "dmb ishld" on arm64. A host test that counts it
+ * defines its own before this header. */
+#ifndef gc_load_barrier
+#define gc_load_barrier() __atomic_thread_fence(__ATOMIC_ACQUIRE)
+#endif
+
 /* The one device. A static instance rather than dev->data: the interrupt
  * table needs its address as a compile-time constant. */
 extern struct gc_dev g_gc;
