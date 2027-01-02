@@ -99,6 +99,10 @@ cd "$ZEPHYR_WS" && PATH="$ZEPHYR_WS/.venv/bin:$PATH" ZEPHYR_BASE="$ZEPHYR_WS/zep
   "-DYAKOGL_DIR=<repository>" -DYAKOGL_WERROR=ON "-DGLMARK2_SRC=<glmark2 sources>"
 ```
 
+The build needs no `hal_stm32` among the modules: the image of
+`tools/cts/log/2027-01-02-mp2-glmark2-f75fe425-clear-display/` was built without
+it.
+
 Add `'-DCONFIG_GLMARK2_ARGS="-b build"'` (the double quotes are part of the
 value) for a one-scene image; without them Kconfig refuses the string. A
 window of the HDMI mode's size takes
@@ -214,6 +218,10 @@ image's default lane-z profile and the flop reset on, at 800x600.
 The NanoKVM capture shows limited-range BT.709 values decoded as full-range
 BT.601 (black reads as 16); ST's own Linux desktop reads the same way on that
 output. Put a dump through the same conversion before calling a colour wrong.
+
+The NanoKVM answers a screenshot request with the frame of the request before
+it: take two screenshots and use the second
+(`tools/cts/log/2027-01-01-mp2-glmark2-ad981bff-terrain-list/`).
 
 The `mp2` column of `tools/cts/glmark2-pictures.txt` holds the looked-at lines
 of `tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7/`. The tally against another
@@ -362,43 +370,60 @@ their symptoms is in the slices of 6.1.
   (`tools/cts/log/2026-12-30-mp2-glmark2-f597842b-slow-lanez2/`), and with only
   the two `mul`/`mad` splits it is faster than with the four the profile then
   had (`-slow-lanez11/`), which is what the profile keeps (1a28d2f91).
-- **P2, terrain's slow frames.** A frame has a fast or a slow cost. Where the
-  slow ones come depends on the scene's options, the lane-z mode and the boot:
+- **P2, terrain's slow frames: the cause is open.** A frame has a fast or a
+  slow cost. In a slow frame the first kick, the terrain's own pass, draws and
+  writes what a fast one does, with the same quads, and reads far more memory;
+  the reads account for the extra time
+  (`tools/cts/log/2027-01-01-mp2-glmark2-4bacbf3c-terrain-kicks/`). Where the
+  slow frames come depends on the scene list, the scene's options, the lane-z
+  mode and the boot:
   - `tools/cts/log/2026-12-30-mp2-glmark2-75c96f25-terrain-series/`, at the
     profile's compile (mode 0): none with the default options or without
     bloom; at a regular interval without tilt-shift (in some boots, not in
     others) and without both passes (in every boot). At mode 2, with no
     lowering, they come in every variant, at irregular places.
-  - `tools/cts/log/2027-01-01-mp2-glmark2-4bacbf3c-terrain-kicks/`, at mode 0
-    with the per-kick log: the default scene, which is row 22 of the table, is
-    not free of them. It had none in some boots, and in one boot every frame of
-    it was slow. The slow kick is the frame's first, the terrain's own pass,
-    which draws and writes what a fast one does, with the same quads, and
-    reads far more memory. The reads account for the extra time. In that
-    slice's scene list the slow frames follow a phase: the work done before
-    sets it, each frame of a scene moves it by a fixed step, and the default
-    scene, whose step is nothing, is slow in every frame or in none. Ruled out
-    there: a bad stream slot; a conflict of the stream, arena, shader or target
-    addresses (vertex-buffer and texture addresses are not logged); leftover
-    bytes behind the stream, for the default scene and the one without
-    tilt-shift; a lock to the CPU or the display.
+  - The per-kick slice above, at mode 0: the default scene, which is row 22 of
+    the table, is not free of them. In its scene list the slow frames come at
+    an interval that follows the work done. Ruled out there: a bad stream slot;
+    a conflict of the stream, arena, shader or target addresses
+    (vertex-buffer and texture addresses are not logged); leftover bytes behind
+    the stream, for the default scene and the one without tilt-shift; a lock to
+    the CPU or the display.
   - `tools/cts/log/2027-01-01-mp2-glmark2-fa7426f5-terrain-phase/`, with
     another scene list, other scene options and a later commit: no frame's
-    first kick was slow. So a phase that the work alone sets and moves is refuted. Something
-    else has to hold for slow frames to come at all, and this run does not say
-    which of its differences removed it.
+    first kick was slow. So the work done does not alone decide that slow
+    frames come.
+    `tools/cts/log/2027-01-01-mp2-glmark2-ad981bff-terrain-list/` ran the first
+    list again on a still later commit, and the slow frames were there. So the
+    code between those two commits did not remove them: the other scene list
+    with its memory layout, or its options, did. A first kick with the same
+    logged addresses was slow in the first list and fast in the other. The
+    commit of the run without them was not built again.
   - `tools/cts/log/2027-01-01-mp2-glmark2-68afa407-terrain-knobs/`, the first
-    list again on a later commit: the slow frames are there. Another number of
-    stream slots changes none of them, and neither does emptying, at the start
-    of every kick, each cache that the invalidate mask names, the MMU's
-    translations included. Shown: the phase is not a state kept per slot, and
-    not old contents of those caches; its period follows the work done. Not
-    ruled out: a cache that misses all through the kick, a state that an
-    invalidation keeps, and the front end's vertex cache. The cause is open,
-    and so is which client does the extra reads: the log's module counters
-    read nothing on this part in these runs.
-  - So compare two terrain runs only when the scenes, their options and their
-    frame counts before terrain are the same.
+    list with experiment options: refuted are the number of stream slots, the
+    first kick's logged addresses (within one scene of one boot, slow and fast
+    kicks have the same ones), and old contents, at a kick's start, of each
+    cache that the invalidate mask names, the MMU's translations included. The
+    interval follows the work done, whatever the slot count. Not ruled out: a
+    cache that misses all through the kick, a state that an invalidation
+    keeps, and the front end's vertex cache.
+  - `tools/cts/log/2027-01-02-mp2-glmark2-bf98472c-program-align/`: with the
+    programs on a 256-byte boundary (P3) the slow frames stay. The programs'
+    place is not the cause.
+  - `tools/cts/log/2027-01-02-mp2-glmark2-6c04d9ea-terrain-usc/`, whether
+    `GL_USC_CONTROL` removes them: undecided. One boot runs the scenes without
+    the word and then with it. No first kick was slow with the word, and none
+    in the second arm of the control image, which does not set it. The word
+    does change what a first kick reads and costs, but this run neither credits
+    nor refutes it as a cure. So do not judge a cure from the second arm of
+    such a boot.
+  - Which GPU client does the extra reads is not known. The per-kick log's
+    module counters (`mc`, `sh`, `tx`) do not count on this part as the image
+    reads them. Clock gating is refuted as the reason for the signal set that
+    was run without it
+    (`tools/cts/log/2027-01-02-mp2-glmark2-0cc782ee-counters/`).
+  - So compare two terrain runs only when their scene lists and options are the
+    same, and compare a slow kick with a slow one.
 - **P3, refract is GPU time that shows up in `swap`, not a present stall**: the
   GPU is almost never idle in the frame. `chain_open_kick` mostly moves the
   wait from `gl` to `swap` and gains a little
@@ -409,35 +434,53 @@ their symptoms is in the slices of 6.1.
   (`tools/cts/log/2027-01-01-mp2-glmark2-63870f77-refract-models/`). A frame is
   three kicks: the clears and the model into the 1600x1200 texture, that
   texture's mipmap levels, and the model into the window. The part that follows
-  neither vertices nor pixels is mostly in the first
-  (`tools/cts/log/2027-01-01-mp2-glmark2-b691634a-refract-kicks/`). The clears
-  are a large share of that kick by estimate, not by measurement: the one more
-  clear of a scene's first frame, scaled by area. That slice's log counts
-  bytes at about half the real number, so only its ratios hold (07f451816
-  counts 16 bytes a step).
+  neither vertices nor pixels was mostly in the first
+  (`tools/cts/log/2027-01-01-mp2-glmark2-b691634a-refract-kicks/`; that
+  slice's log counts bytes at about half the real number, so only its ratios
+  hold: 07f451816 counts 16 bytes a step).
+- **P3, refract's clears were dear because of the layout: fixed.** The resolve
+  engine was told that an owned target, tiled colour or super-tiled depth, is
+  linear. 416ccb401 names the real layout (`rs_clear_of`,
+  `src/vivante/backend.rs`), and the first kick is cheaper for it
+  (`tools/cts/log/2027-01-02-mp2-glmark2-d42f164f-clear-form/`, which also
+  shows that the other difference from Mesa, the mask of a depth-only clear,
+  does not matter to the cost;
+  `tools/cts/log/2027-01-02-mp2-glmark2-f75fe425-clear-display/`, the default
+  build). What one clear of the depth target still costs is only an estimate:
+  it is not timed alone.
+- **P3, refract's two speeds followed the place of its programs: fixed.** In
+  one scene list refract run after shadow was slower, with the loss in the pass
+  into the window at the same number of quads
+  (`tools/cts/log/2027-01-01-mp2-glmark2-a74637cb-refract-levels/`), and its
+  place in the list did not matter by itself.
+  `tools/cts/log/2027-01-01-mp2-glmark2-7ea663fb-refract-place/` narrowed it to
+  the programs of that pass. The cause is a vertex program that does not start
+  on a 256-byte boundary: since 067b7815e every program the draw path uploads
+  does, and the slow speed is gone, also where the vertex and fragment programs
+  still lie apart, which refutes their distance
+  (`tools/cts/log/2027-01-02-mp2-glmark2-bf98472c-program-align/`). Why the
+  long vertex program off the boundary reads more, when a short one does not,
+  is not explained.
 - **P3, the vertex split on refract.** The split alone costs GPU time with both
-  models it was run on, and makes the interleaved bunny read much more memory;
-  the two-buffer bunny and the cat have little or none of that
-  (`tools/cts/log/2027-01-01-mp2-glmark2-46cebc48-refract-split/`). At 400x300
-  the extra reads are all in the pass into the window. The interleaved cat
-  there has more pixels per vertex than the bunny has at 800x600 and still has
-  none, so few pixels behind each vertex is not the reason
-  (`tools/cts/log/2027-01-01-mp2-glmark2-c3d1894e-refract-streams/`). Two
-  vertex streams over the one buffer are not the cause: since df5214965 the
-  interleaved arrays share one stream, and the extra reads are as before
-  (`tools/cts/log/2027-01-02-mp2-glmark2-c5ed0118-stream-merge/`). The same
-  arrays from client memory, copied for each draw, have none. Those runs
-  suggest that the extra reads need the interleaved layout, the bunny's long
-  draw or large buffer (the two are not separated) and the long vertex program
-  that the split makes. `tools/cts/log/2027-01-01-mp2-glmark2-7ea663fb-refract-place/`
-  gives an untested lead that the vertex program's place in memory may matter
-  instead of the layout. The cause is open.
-- **P3, refract's two speeds and its buffers' addresses**
-  (`tools/cts/log/2027-01-01-mp2-glmark2-a74637cb-refract-levels/`). In one
-  scene list, which supports placement as the cause, refract run after shadow has its render targets and scene
-  programs at other addresses and is slower, with the loss in the pass into the
-  window at the same number of quads. Its place in the list does not matter by
-  itself. Which of the moved addresses does it is open, and the slice does not
-  exclude something else that shadow leaves behind.
+  models it was run on
+  (`tools/cts/log/2027-01-01-mp2-glmark2-46cebc48-refract-split/`), and the
+  alignment leaves that cost
+  (`tools/cts/log/2027-01-02-mp2-glmark2-bf98472c-program-align/`). In the
+  slice of the split and in
+  `tools/cts/log/2027-01-01-mp2-glmark2-c3d1894e-refract-streams/` the
+  interleaved bunny alone also read much more memory with it. Two vertex
+  streams over the one buffer do not cause those reads: since df5214965 the
+  interleaved arrays share one stream, and the extra reads were the same
+  (`tools/cts/log/2027-01-02-mp2-glmark2-c5ed0118-stream-merge/`). They are
+  gone with the programs on the boundary (the align slice). In that scene both
+  programs had been off it, so this scene alone does not say which of the two
+  mattered.
+- **The first scene of a boot**: two things that were timed in it are fixed.
+  The frame buffer check printed over the serial console inside the first shows
+  (4749427a8 keeps a passing check quiet;
+  `tools/cts/log/2027-01-01-mp2-glmark2-8bdea41b-first-show/`), and the display
+  chain came up inside the first scene (c4aad3f79 brings it up in
+  `board_window()`;
+  `tools/cts/log/2027-01-02-mp2-glmark2-f75fe425-clear-display/`).
 - **R1, `GL_RENDERER` named the GC7000UL on the DK.** Done: it comes from the
   active `ChipProfile` (77c45021f).
