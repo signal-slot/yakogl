@@ -104,7 +104,11 @@ reads it from the file, for example
 
 ## What it prints
 
-This is the expected output. No board run has happened yet.
+The default build (`LIFETIME_S=120`) has run on the board, as a one-shot and
+as a counted default of 1: the slice
+`tools/cts/log/2027-01-02-mp2-standalone-debb1a2c-wdt/` (runs B and C of
+`console.txt`). The lines below are those runs', with `...` for the ones
+left out.
 
 ```
 MP2:A EL2
@@ -118,11 +122,11 @@ mp2_product: PSCI version 0x10001, lifetime 120 s (PSCI SYSTEM_RESET), layer's a
 mp2_product: fid 0xbc000000, timeout 32 s, PET every 5 s while the heartbeat (1000 ms) advances
 mp2_wdtr: product refresh armed: bounds 0..131 s, timeout 32 s
 mp2_product: alive t=60 heartbeat=60 pets=12 left=32
-mp2: mp2_product lifetime over: PSCI SYSTEM_RESET at 12xxxx ms
+mp2: mp2_product lifetime over: PSCI SYSTEM_RESET at 120000 ms
 (TF-A, OP-TEE, U-Boot: the next boot of the default, or ST's Linux)
 ```
 
-With `LIFETIME_S=0` the layer's line reads `mp2: yakogl-lifetime-s=0: no
+The `LIFETIME_S=0` build has not been run. With it the layer's line reads `mp2: yakogl-lifetime-s=0: no
 lifetime reset; the image arms and refreshes OP-TEE's watchdog itself`, the
 `PSCI version` line reads `no lifetime of its own (product build), none of the
 layer's`, and the `alive` lines continue. A
@@ -153,4 +157,6 @@ becomes 0 with it.
 Its runs go through the standalone runner (`tools/board-stm32mp2-standalone.sh`,
 plan #362): `default <image> N` with the 120 s build, or `forever` with
 `BOARD_PERSON_PRESENT=1`. It does not print the one-shot runner's
-`gc_wdog_arm: armed` marker.
+`gc_wdog_arm: armed` marker, so a one-shot of it by
+`tools/board-stm32mp2.sh run` needs `MP2_NO_WATCHDOG=1`, as the recorded
+one-shot had. `forever` has not been run.
