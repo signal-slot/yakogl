@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-03-pi4-glmark2-debb1a2c: tryboot route, tools/board.sh pi4 run, one boot, console from the RAM ring; what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=pi4
+set=glmark2
+commit=debb1a2cf366bfb8074933de108aedc20da87f99
+date=2027-01-03
+result=none
+variant=ramlog
+scope=glmark2-es2 800x600, the sample's 33 default scenes, one boot, console in a RAM ring; no cases.tsv because the ring has no FrameTime line

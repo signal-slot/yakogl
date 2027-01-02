@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-03-pi4-gltest-debb1a2c: tryboot route, tools/board.sh pi4 run, one boot, console from the RAM ring; what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=pi4
+set=gltest
+commit=debb1a2cf366bfb8074933de108aedc20da87f99
+date=2027-01-03
+result=cases
+variant=ramlog
+scope=gl_test's default 13-case list, console in a RAM ring
