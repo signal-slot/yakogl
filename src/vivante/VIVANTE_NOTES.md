@@ -140,9 +140,10 @@ Files:
 - **MSAA in the product, and the tile status.** Fast clear and framebuffer
   compression live in the tile-status buffers, which this backend does not
   use: `TS_MEM_CONFIG`/`PE_MEM_CONFIG` are written as zero. A 4x target
-  needs a resolve as well; it exists behind the `gc_debug_msaa` test knob (and
-  the `msaa-fbo` build for framebuffer objects), so `GL_MULTI_SAMPLE_CONFIG`
-  is single-sampled in a product build (see "4x MSAA, gl_test case 16").
+  needs a resolve as well. Every draw of more than one sample makes one, but a
+  product build offers neither the 4x EGL config (the `gc_debug_msaa` test
+  knob does) nor 4x framebuffer objects (the `msaa-fbo` build does), so only a
+  lent 4x surface is drawn 4x there (see "4x MSAA, gl_test case 16").
 - **Tiled and supertiled render targets.** Every colour texture level and
   renderbuffer YakoGL renders to is an owned 4x4-tiled level, drawn in
   place (`owned.rs`, docs/notes/gc-tiled-storage.md; "The fix: 64-bit
@@ -261,15 +262,14 @@ Zephyr image's features) and requires that it defines none.
 
 **Test knobs**, only with the crate's `test-knobs` feature
 (`CONFIG_YAKOGL_TEST_KNOBS`, which the gl_test, gc_gl_test and deqp samples
-select): `gc_debug_msaa` with `gc_debug_set_msaa` and the scratch probes
-`gc_debug_msaa_scratch`, `gc_debug_msaa_scratch_map` and
-`gc_debug_msaa_scratch_zero` (case 16, issue #4);
+select): `gc_debug_msaa` with `gc_debug_set_msaa` (the 4x EGL config and
+nothing else; case 16, issue #4);
 `gc_debug_flip_experiment` with its setter (case 88, the flip study);
 `gc_debug_narrow_la` with its setter (case 132's RGBA8 arm);
 `gc_debug_ts_probe` (`ts_probe.rs`); and the
 `gc_kick_diff_*` recorder (`kick.rs`, `docs/notes/gc-kick-diff.md`). Without
-the feature each reads as its default (MSAA, the flip study and the tiled
-targets off, the narrow store on) and none of the symbols is in the archive;
+the feature each reads as its default (the 4x EGL config, the flip
+study and the tiled targets off, the narrow store on) and none of the symbols is in the archive;
 the gate pins the exact set, `KNOB_VIVANTE_SYMBOLS`
 (`tools/gate/artefact.sh`); `gc_debug_chain_open_kick` and
 `gc_debug_set_chain_open_kick` (`backend.rs`, read by `mipmap.rs`: the
@@ -1323,66 +1323,27 @@ walker counts that skip as skipped, out of the cases run (until the CASE_SET
 record it counted every non-zero return, so the set still named case 16 as
 its first failure, 47 / 49 on `c4ccc966`).
 
-**What the 4x path does today, with the knob on** (`gc_debug_msaa`, bit 0 =
-1): the scratch is twice the target per axis, 64-padded, supertiled; PE colour
-format SUPER_TILED(+_NEW), no OVERWRITE; `GL_MULTI_SAMPLE_CONFIG` = 4X with
-enables 0xf; etnaviv's sample-position (`RA_MULTISAMPLE_UNK00E10`) and
-centroid (`RA_CENTROID_TABLE`) words; the resolve is an RS copy with
-DOWNSAMPLE_X/Y, a tiled source (stride << 2 | TILING | SUPER_TILED_NEW), a
-window in source samples, no tile status (`TS_MEM_CONFIG` 0, `PE_MEM_CONFIG`
-0). Bit 1 adds PE_LOGIC_OP UNK24 = 5 and PS_INPUT_COUNT / TEMP + 1; bit 2
-writes PS_MSAA_CONFIG per draw. (Mesa's etnaviv driver is not in third_party:
-this comparison is against the records of those four differences and from
-memory of etnaviv_state.c / etnaviv_rs.c, not against a copy.)
+**What a 4x draw writes.** The samples' image is twice the target per axis,
+64-padded, supertiled; PE colour format SUPER_TILED(+_NEW), no OVERWRITE;
+`GL_MULTI_SAMPLE_CONFIG` = 4X with the sample mask; etnaviv's sample-position
+(`RA_MULTISAMPLE_UNK00E10`) and centroid (`RA_CENTROID_TABLE`) words; the
+resolve is an RS copy with DOWNSAMPLE_X/Y, a tiled source (stride << 2 |
+TILING | SUPER_TILED_NEW), a window in source samples, no tile status
+(`TS_MEM_CONFIG` 0, `PE_MEM_CONFIG` 0). PE_LOGIC_OP has UNK24 = 5 and
+SINGLE_BUFFER 2 (3 for a 16-bit target), and PS_INPUT_COUNT and the fragment
+temporaries are one more than a single-sampled draw's. The viewport, scissor
+and clip stay in target pixels, and PS_MSAA_CONFIG holds the alpha-to-coverage
+bits only, as Mesa writes them. Host test:
+`every_4x_draw_carries_etnaviv_s_multisample_words` (backend_tests.rs).
 
-**A difference nobody had listed, found on the host: window-space state is
-not scaled.** `emit_raster_state` writes PA_VIEWPORT_SCALE/OFFSET and
-SE_SCISSOR/SE_CLIP in target pixels while the draw rasterises into a scratch
-twice as large. Unless the core scales these itself, the clear quad and the
-triangle land in the scratch's top-left quarter and the resolve (which
-averages the whole scratch) shows the clear colour at "x4 inside" (40,20 of
-64x64): exactly "the resolve still writes nothing: 16 reads the target's
-previous contents where the triangle is", the symptom RESULTS recorded for
-the first attempt, and the scratch probes' "samples in the scratch, a blank
-target" reading. etnaviv's etna_set_framebuffer_state carries an
-msaa_xscale / msaa_yscale for this (from memory). It is behind
-`gc_debug_msaa` bit 3 (8): `vp_scale` in backend.rs, host test
-`msaa_bit_three_scales_the_viewport_and_clip_to_the_scratch_samples`
-(command-stream fields). Off by default: nothing proves yet that the core
-wants it from the driver.
-
-**Board recipe** (one session; i.MX8MP, `BOARD_BOOT=uboot-mmc`; image with
-CONFIG_GC_GL_TEST_MSAA=y, which calls `gc_debug_set_msaa(
-CONFIG_GC_GL_TEST_MSAA_BITS)`; the arms are that value: 1, 9 = bit 0 +
-bit 3, 11 = +bit 1, 13 = +bit 2). Single case: `tools/board.sh imx8mp run`
-with CONFIG_GC_GL_TEST_CASE=16 (the CASE record then names the first bad
-check, got and want). The log's "x4: inside / outside / edge", "x4 scratch",
-"x4 clear only" and "x4 draw only" lines say which half failed:
-
-| arm (gc_debug_msaa) | expected if hypothesis true | otherwise |
-|---|---|---|
-| 1 (today) | x4 inside 0xff000000 (clear colour), scratch non-zero, "clear only" map '#' in the top-left quarter only | inside 0xffff00ff and the case passes: the knob was never the problem, only the config |
-| 9 (viewport/clip scaled) | case 16 PASSES: inside 0xffff00ff, outside 0xff000000, edge 0xff800080 (+-2); clear map covers the whole scratch | still blank target with a full scratch map: the resolve (RS source, tiling) is wrong; scratch empty: the draw (PE supertiling) |
-| 9, scrambled in 64x64 blocks or 4x4 tiles | | supertile bits in PE or RS wrong |
-| 9, triangle at half/double scale | | window size / stride mismatch |
-| 11, 13 | only if 9 passes: they must not regress it | |
-
-A fence timeout or fault: dmesg, then tile status and RS_EXTRA_CONFIG are the
-next suspects. If arm 9 passes, make bit 3 the design (drop the knob bit),
-turn `GC_MSAA_ENABLE` on, and run dEQP multisample with the 4x config image.
-
-**Update 2026-10-12 (round 2 and the Mesa comparison).** Arms 1 and 9 both
-failed with an empty scratch (the round-2 board record, summarised in `docs/notes/gc-msaa-record.md`).
-On the host, every PE colour address of the 4x frame is the scratch the probe
-reads, and the resolve matches Mesa 26.2.1 register by register. The
-recipe above was written from memory; read against the source
-(`docs/notes/gc-msaa-addresses.md`), Mesa never scales the
-viewport or scissor for 4x (bit 3 is not Mesa's) and writes only the
-alpha-to-coverage bits of PS_MSAA_CONFIG (bit 2 is not Mesa's), while it
-always writes what bit 1 holds (PS input and temporary + 1, PE_LOGIC_OP
-UNK24 = 5) and SINGLE_BUFFER 2 for the supertiled target (bit 4, new). The
-next board arms are 1, 3, 17 and 19; that record has the commands and the
-reading of each outcome.
+**How it was found.** `gc_debug_msaa` was a bit mask whose bits were
+experiments: 1 (UNK24, PS input and temporary + 1), 2 (a whole PS_MSAA_CONFIG
+per draw), 3 (viewport and clip scaled by two) and 4 (SINGLE_BUFFER 2). Three
+probes read the scratch surface to tell the draw's failure from the resolve's.
+The board passed case 16 with bits 1 and 4 only (arm 19,
+`docs/notes/gc-msaa-addresses.md`). Those two are now every 4x draw's state;
+bits 2 and 3 and the probes are deleted, and the knob only offers the 4x EGL
+config.
 
 ## RGBA16F targets, gl_test case 44 `es3hdr` (#6, 2026-10-10)
 

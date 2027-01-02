@@ -333,7 +333,8 @@ mod tests {
     }
 
     /// The GL core's question for the 4x EGL config is the GC7000's MSAA
-    /// switch: off, and on while the test knob says so.
+    /// switch: off, and on while the test knob says so, which is all the
+    /// knob does.
     #[test]
     fn the_window_msaa_answer_is_the_gc7000_s_switch() {
         let _gl = TestGl::new(4, 4);

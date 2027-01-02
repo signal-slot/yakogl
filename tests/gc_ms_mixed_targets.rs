@@ -338,7 +338,7 @@ fn walk_list(prog: GLuint, formats: [GLenum; 2], sizes: [Size; 2], depth: bool) 
         return Err(format!("{what}: complete, then refused: {errors:?}"));
     }
 
-    /* the words are in pixels for a 4x target too (`vp_scale`) */
+    /* the words are in pixels for a 4x target too */
     let w = kicks_since(mark);
     let written = |reg: u32| w.iter().filter(|(r, _)| *r == reg).map(|(_, v)| *v).collect::<Vec<_>>();
     for (reg, edge, margin) in [

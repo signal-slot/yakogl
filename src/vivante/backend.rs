@@ -423,19 +423,16 @@ pub const GC_INT_RT_64BPP: u32 = int_rt_bit(GLES_SURF_RGBA16I)
     | int_rt_bit(GLES_SURF_RG32I)
     | int_rt_bit(GLES_SURF_RG32UI);
 
-/// Multisampling, and whether the rasteriser is told about it.
-///
-/// This switch is the window's: a multisampled framebuffer object in a
-/// `msaa-fbo` build ([`fbo_draw`]) and a surface that owns its samples
-/// ([`ms_surface`]) do not ask it. With it, 4x rasterises into a scratch
-/// surface twice the size on each axis and the resolve engine averages it
-/// back. OFF unless `gc_debug_msaa` asks, until the board has measured it: the
-/// first attempt never wrote the target, and set up the surface and the
-/// resolve unlike etnaviv in four ways (Mesa, MIT), which is what the switch
-/// now carries --
+/// Whether the EGL 4x config is offered without the [`gc_debug_msaa`] knob
+/// ([`msaa_on`]). Off until the board has shown a 4x surface's picture. It
+/// decides nothing about a draw: one with more than one sample is drawn 4x
+/// whatever it says.
+const GC_MSAA_ENABLE: bool = false;
+/// Whether the rasteriser is told about 4x. A 4x target is set up and
+/// resolved as etnaviv does (Mesa, MIT):
 ///
 /// 1. a multisampled render target is SUPERTILED (etnaviv_resource.c: the
-///    "MSAA render target" layout), padded to 64x64; ours was linear;
+///    "MSAA render target" layout), padded to 64x64;
 /// 2. the PE is told so: PE_COLOR_FORMAT_SUPER_TILED and, on a core with
 ///    CACHE128B256BPERLINE (this one), _SUPER_TILED_NEW; and never OVERWRITE
 ///    on a multisampled target (etnaviv_state.c: only when nr_samples <= 1);
@@ -444,20 +441,13 @@ pub const GC_INT_RT_64BPP: u32 = int_rt_bit(GLES_SURF_RGBA16I)
 ///    _SUPER_TILED_NEW (etnaviv_rs.c, etna_compile_rs_state);
 /// 4. RS_WINDOW_SIZE is in SOURCE samples, twice the target on each axis
 ///    (etna_try_rs_blit: "the RS width/height are converted to source
-///    samples"); ours was the target's size.
-const GC_MSAA_ENABLE: bool = false;
+///    samples").
 const GC_MSAA_RASTERISE: bool = true;
 
-/// Turns 4x multisampling on for measurement (gl_test case 16,
-/// CONFIG_GC_GL_TEST_MSAA), and with it the EGL 4x config (gl/egl.rs
-/// `offered_configs`). Bit 1 adds etnaviv's SMALL_MSAA settings
-/// ([`msaa_extras`]), bit 2 a per-draw PS_MSAA_CONFIG, bit 3 the window-space
-/// scaling (`vp_scale`), bit 4 etnaviv's SINGLE_BUFFER value for the
-/// supertiled scratch (`single_buffer`). Bits 1 and 4 are what Mesa 26.2.1
-/// writes for every 4x target on this core; bits 2 and 3 are not
-/// (docs/notes/gc-msaa-addresses.md). A test knob: it and
-/// its setter exist only with the `test-knobs` feature, and without it 4x is
-/// `GC_MSAA_ENABLE`'s, off, until the board has run it (issue #4).
+/// Any value but 0 offers the EGL 4x config (gl/egl.rs `offered_configs`),
+/// for measurement (CONFIG_GC_GL_TEST_MSAA), and does nothing else. A test
+/// knob: it and its setter exist only with the `test-knobs` feature, and
+/// without it the config is `GC_MSAA_ENABLE`'s, off (issues #4, #24).
 #[cfg(feature = "test-knobs")]
 #[no_mangle]
 pub static mut gc_debug_msaa: i32 = 0;
@@ -470,18 +460,17 @@ pub extern "C" fn gc_debug_set_msaa(on: i32) {
     unsafe { core::ptr::addr_of_mut!(gc_debug_msaa).write(on) }
 }
 
-/// `gc_debug_msaa`'s value; 0 in a build without `test-knobs`.
-fn msaa_bits() -> i32 {
+/// Does this build/process offer the EGL 4x config (hooks.rs `window_msaa`)?
+pub fn msaa_on() -> bool {
     #[cfg(feature = "test-knobs")]
     {
         // SAFETY: single-threaded by contract; a plain read of an int only
         // the setter writes.
-        unsafe { core::ptr::addr_of!(gc_debug_msaa).read() }
+        if unsafe { core::ptr::addr_of!(gc_debug_msaa).read() } != 0 {
+            return true;
+        }
     }
-    #[cfg(not(feature = "test-knobs"))]
-    {
-        0
-    }
+    GC_MSAA_ENABLE
 }
 
 /// Does a draw into `target` render tiled, in place: a level of an owned
@@ -868,14 +857,14 @@ fn flat_shade_model(fs: &ShcShader) -> bool {
     fs.viv.in_[..(fs.viv.num_in as usize).min(fs.viv.in_.len())].iter().any(|io| u32::from(io.interp) == GC_INTERP_FLAT)
 }
 
-/// With `gc_debug_msaa` bit 1 (a value of 3) as well: the three things
-/// etnaviv's 4x setup does that this backend did not, for a board run to
-/// try as one arm -- PE_LOGIC_OP UNK24 = 5 on a SMALL_MSAA core
-/// (etnaviv_state.c), and one more fragment input and temporary
-/// (PS_INPUT_COUNT_MSAA, PS_TEMP_REGISTER_CONTROL_MSAA: "MSAA adds another
-/// input", etnaviv_shader.c). Mesa, MIT; read and transcribed.
+/// Does this draw take the two things etnaviv's 4x setup adds to a draw's
+/// state: PE_LOGIC_OP UNK24 = 5 on a SMALL_MSAA core (etnaviv_state.c), and
+/// one more fragment input and temporary (PS_INPUT_COUNT_MSAA,
+/// PS_TEMP_REGISTER_CONTROL_MSAA: "MSAA adds another input",
+/// etnaviv_shader.c; Mesa, MIT)? Every 4x draw does, as in the one arm that
+/// passed on the board (19, docs/notes/gc-msaa-addresses.md).
 pub fn msaa_extras(gl: &GlesDraw) -> bool {
-    ms_scale(gl) > 1 && (msaa_bits() & 2 != 0 || fbo_draw(gl) || ms_surface(gl))
+    ms_scale(gl) > 1
 }
 
 /// Hardware target `rt`'s place from the draw's attachments (`bound`, one
@@ -1450,8 +1439,6 @@ fn ms_depth_refusal(gl: &GlesDraw) -> &'static str {
             Some(_) => "it is multisampled and the colour target cannot be drawn 4x",
             None => "it is multisampled and the draw is not",
         }
-    } else if !msaa_on() {
-        "it is multisampled and 4x drawing is off"
     } else if !ms_resolvable(gl) {
         "it is multisampled and the target is not a resolve size (width a multiple of 16, height of 4)"
     } else {
@@ -1545,14 +1532,11 @@ fn fs_discards(fs: &ShcShader) -> bool {
 /// (etnaviv_state.c:397-407): under 1 the PE writes depth row-linear whatever
 /// PE_DEPTH_CONFIG says (`owned::window_depth_offset`, measured on the
 /// Armadillo-X2), and every reader of the surface takes it as super-tiled.
-/// Else 1, the linear-surface value; with `gc_debug_msaa` bit 4 (a value of 16), a 4x
-/// draw into the supertiled scratch takes the value Mesa's etnaviv gives a
-/// target that is not linear on a SINGLE_BUFFER core: 2, or 3 for a 16-bit
-/// target (etnaviv_state.c:536-539, Mesa 26.2.1, MIT; this core has the
-/// feature: hwdb gc7000 0x6204, `REG_PEEnhancements3` = 1, which
-/// etna_hwdb.c:84 maps to SINGLE_BUFFER). The 4x path wrote 1 with a
-/// SUPER_TILED colour format, a pair Mesa never emits. Issue #4; opt-in
-/// until the board has run it.
+/// A 4x draw's target is super-tiled, so it takes the value Mesa's etnaviv
+/// gives a target that is not linear on a SINGLE_BUFFER core: 2, or 3 for a
+/// 16-bit target (etnaviv_state.c:536-539, Mesa 26.2.1, MIT; this core has
+/// the feature: hwdb gc7000 0x6204, `REG_PEEnhancements3` = 1, which
+/// etna_hwdb.c:84 maps to SINGLE_BUFFER). Else 1, the linear-surface value.
 fn single_buffer(gl: &GlesDraw, wide: bool) -> u32 {
     if depth_only_super(gl) {
         return 2;
@@ -1561,7 +1545,7 @@ fn single_buffer(gl: &GlesDraw, wide: bool) -> u32 {
         3
     } else if wide {
         2
-    } else if ms_scale(gl) > 1 && (msaa_bits() & 16 != 0 || fbo_draw(gl) || ms_surface(gl)) {
+    } else if ms_scale(gl) > 1 {
         if gles_surf_bytes_per_pixel(gl.target_format) <= 2 {
             3
         } else {
@@ -1588,121 +1572,6 @@ fn pe_logic_op_srgb(srgb: bool) -> u32 {
     } else {
         0
     }
-}
-
-/// The factor the window-space state (viewport, scissor, clip) is scaled by
-/// on a 4x draw: 2 with `gc_debug_msaa` bit 3 (a value of 8), else 1. The
-/// hypothesis behind it: the scratch surface is twice the target on each axis and the rasteriser works
-/// in its samples, so a viewport, scissor and clip left in target pixels
-/// cover only the scratch's top-left quarter: a clear fills that quarter and
-/// the triangle lands in it, which the resolve then shows as a picture a
-/// quarter of its size in the corner (gl_test 16's "x4 inside" reads the
-/// clear colour). Not Mesa's: etnaviv 26.2.1 writes the viewport
-/// (etnaviv_state.c:585-590) and the scissor and clip (etnaviv_emit.c:440-457)
-/// in target pixels for a 4x target too; its msaa_xscale / msaa_yscale only
-/// size the surface (etnaviv_resource.c:327-328) and the resolve window
-/// (etnaviv_rs.c:809-810). Board arms 1 and 9 read the same
-/// (ab43a20c5:tools/cts/log/board-sessions/imx8mp-gltest-r2.md).
-fn vp_scale(gl: &GlesDraw) -> u32 {
-    if ms_scale(gl) > 1 && msaa_bits() & 8 != 0 {
-        ms_scale(gl)
-    } else {
-        1
-    }
-}
-
-/// `vp_scale` applied to the viewport's half sizes and centre.
-fn vp_scaled(gl: &GlesDraw, half_w: f32, half_h: f32, cx: f32, cy: f32) -> (f32, f32, f32, f32) {
-    let k = vp_scale(gl) as f32;
-    (half_w * k, half_h * k, cx * k, cy * k)
-}
-
-/// `vp_scale` applied to a clip rectangle [x0, y0, x1, y1].
-fn clip_scaled(gl: &GlesDraw, clip: [i32; 4]) -> [i32; 4] {
-    let k = vp_scale(gl) as i32;
-    clip.map(|v| v * k)
-}
-
-/// What the multisampled scratch surface holds, for the board: `out[0..4]`
-/// = its bytes, how many of its dwords are non-zero, the index of the first
-/// that is and its value. Read after the frame has finished (the resolve
-/// leaves the samples in place), it says which half of a failed 4x frame
-/// failed: a scratch with data and a blank target is the resolve's, an
-/// empty scratch the draw's. -1 when there is no scratch surface. Reads
-/// through the CPU view, which the harnesses map non-cacheable. A test
-/// probe, like the two after it: only with the `test-knobs` feature.
-///
-/// # Safety
-/// `out` is null or points at four writable `u32`s.
-#[cfg(feature = "test-knobs")]
-#[no_mangle]
-pub unsafe extern "C" fn gc_debug_msaa_scratch(out: *mut u32) -> i32 {
-    let g = g();
-    if g.msaa.cpu.is_null() || g.msaa_bytes == 0 || out.is_null() {
-        return -1;
-    }
-    // SAFETY: the scratch surface is `msaa_bytes` long and alive while the
-    // backend is; the caller hands four u32s.
-    let words = unsafe { core::slice::from_raw_parts(g.msaa.cpu as *const u32, g.msaa_bytes as usize / 4) };
-    let first = words.iter().position(|w| *w != 0);
-    let res = [
-        g.msaa_bytes,
-        words.iter().filter(|w| **w != 0).count() as u32,
-        first.map_or(u32::MAX, |i| i as u32),
-        first.map_or(0, |i| words[i]),
-    ];
-    // SAFETY: the caller's contract: four writable u32s at `out`.
-    unsafe { core::slice::from_raw_parts_mut(out, 4) }.copy_from_slice(&res);
-    0
-}
-
-/// Which 256-byte chunks of the multisampled scratch surface hold any
-/// non-zero byte, one flag per chunk into `out` (at most `n`); returns how
-/// many chunks the surface has, or -1 when there is none. A count of
-/// written dwords cannot tell a half the PE never reached in y from one in
-/// x or from a stride that skips lines; where in the supertiled surface the
-/// writes landed can.
-///
-/// # Safety
-/// `out` is null or points at `n` writable bytes.
-#[cfg(feature = "test-knobs")]
-#[no_mangle]
-pub unsafe extern "C" fn gc_debug_msaa_scratch_map(out: *mut u8, n: u32) -> i32 {
-    let g = g();
-    if g.msaa.cpu.is_null() || g.msaa_bytes == 0 || out.is_null() {
-        return -1;
-    }
-    // SAFETY: the scratch surface is `msaa_bytes` long and alive while the
-    // backend is.
-    let bytes = unsafe { core::slice::from_raw_parts(g.msaa.cpu as *const u8, g.msaa_bytes as usize) };
-    let chunks = bytes.chunks(256);
-    let total = chunks.len();
-    // SAFETY: the caller's contract: `n` writable bytes at `out`.
-    let dst = unsafe { core::slice::from_raw_parts_mut(out, n as usize) };
-    for (d, c) in dst.iter_mut().zip(chunks) {
-        *d = c.iter().any(|b| *b != 0) as u8;
-    }
-    total as i32
-}
-
-/// Zero the multisampled scratch surface, so a probe can tell what one frame
-/// wrote from what an earlier one left. -1 when there is none.
-#[cfg(feature = "test-knobs")]
-#[no_mangle]
-pub extern "C" fn gc_debug_msaa_scratch_zero() -> i32 {
-    let g = g();
-    if g.msaa.cpu.is_null() || g.msaa_bytes == 0 {
-        return -1;
-    }
-    // SAFETY: the scratch surface is `msaa_bytes` long and alive while the
-    // backend is; no frame is in flight when a test calls this after glFinish.
-    unsafe { core::ptr::write_bytes(g.msaa.cpu as *mut u8, 0, g.msaa_bytes as usize) };
-    0
-}
-
-/// Is 4x multisampling on in this build/process?
-pub fn msaa_on() -> bool {
-    GC_MSAA_ENABLE || msaa_bits() != 0
 }
 
 /// Whether a 4x target of this size can be resolved: the resolve engine
@@ -1751,8 +1620,8 @@ fn ms_depth_only(gl: &GlesDraw) -> bool {
 }
 
 /// Whether this draw renders into the scratch surface instead of the target:
-/// a 4x framebuffer object the store keeps ([`fbo_draw`], [`fbo_4x`]), or,
-/// with the knob, the window (and any other draw of more than one sample).
+/// a 4x framebuffer object the store keeps ([`fbo_draw`], [`fbo_4x`]), or any
+/// other draw of more than one sample into a target of a resolve size.
 ///
 /// Never a target drawn in its own samples ([`ms_in_place`]): that draw has
 /// no scratch, no slot in the store and no resolve.
@@ -1761,8 +1630,8 @@ fn ms_via_scratch(gl: &GlesDraw) -> bool {
         return !ms_in_place(gl) && fbo_4x(gl);
     }
     /* a 4x surface drawn in its own samples has no scratch either, top-down
-     * (a window, which the knob's rule would take) or not ([`ms_surface`]) */
-    !ms_surface(gl) && msaa_on() && gl.samples > 1 && ms_resolvable(gl)
+     * or not ([`ms_surface`]) */
+    !ms_surface(gl) && gl.samples > 1 && ms_resolvable(gl)
 }
 
 /// "Drawn in place": is every colour target of this draw a 4x image that
@@ -2102,15 +1971,13 @@ fn ms_no_scratch(gl: &GlesDraw) -> bool {
 
 /// A draw into a multisampled framebuffer object in a `msaa-fbo` build: more
 /// than one sample and not mirrored (`flip_y` is the window's, never an
-/// FBO's; gl/framebuffer.rs `fb_flip_y`). Such a draw renders 4x with the
-/// whole of arm 19's state (bits 1 and 4 of `gc_debug_msaa`:
-/// [`msaa_extras`], [`single_buffer`];
-/// docs/notes/es3-msaa-renderbuffers.md (c3) "Gate", the one measured arm),
-/// whatever the knob says: into its targets' own samples ([`ms_in_place`],
+/// FBO's; gl/framebuffer.rs `fb_flip_y`). Such a draw renders 4x with every
+/// 4x draw's state ([`msaa_extras`], [`single_buffer`]): into its targets'
+/// own samples ([`ms_in_place`],
 /// every 4x colour renderbuffer with a sample layout), or into a scratch of
 /// the sample store (msaa_fbo.rs: a 4x pbuffer or lent surface, whose
 /// storage is linear rows); or single-sampled when [`fbo_4x`] says it can do
-/// neither. The window keeps the knob's rule.
+/// neither.
 fn fbo_draw(gl: &GlesDraw) -> bool {
     super::msaa_fbo::ON && gl.samples > 1 && !gl.flip_y
 }
@@ -2213,38 +2080,12 @@ fn ensure_ms_pad(bytes: u32) -> i32 {
     0
 }
 
-/// A per-draw PS_MSAA_CONFIG for a multisampled draw: sample coverage on at
-/// 16/16, the sample mask enabled and all four samples in it -- written,
-/// where the context word leaves every one of these fields at the hardware's
-/// default. Only with gc_debug_msaa bit 2. Not Mesa's: etnaviv 26.2.1 writes
-/// only the alpha-to-coverage bits of this register ([`ps_msaa_config`]).
-fn ps_msaa_config_written() -> u32 {
-    let written = GC_PS_MSAA_SAMPLE_COVERAGE_MASK
-        | GC_PS_MSAA_SAMPLE_COVERAGE_VALUE_MASK
-        | GC_PS_MSAA_SAMPLE_COVERAGE_VALUE_FIELD
-        | GC_PS_MSAA_SAMPLE_COVERAGE_INVERT
-        | GC_PS_MSAA_SAMPLE_COVERAGE_INVERT_MASK
-        | GC_PS_MSAA_SAMPLE_MASK_MASK
-        | GC_PS_MSAA_SAMPLE_MASK_ENABLE_MASK
-        | GC_PS_MSAA_SAMPLE_MASK_FIELD;
-    (!(GC_PS_MSAA_ALPHA_TO_COVERAGE | GC_PS_MSAA_ALPHA_TO_COVERAGE_MASK) & !written)
-        | GC_PS_MSAA_SAMPLE_COVERAGE
-        | (16 << 20)
-        | GC_PS_MSAA_SAMPLE_MASK_ENABLE
-        | 0xf
-}
-
 /// The PS_MSAA_CONFIG word of a 4x draw: Mesa's (etnaviv_blend.c
 /// `etna_blend_state_create`: every write mask set but alpha to coverage's,
-/// and its bit when it is on), or the knob's fields
-/// ([`ps_msaa_config_written`]) with the same bit.
+/// and its bit when it is on).
 fn ps_msaa_config(alpha_to_coverage: bool) -> u32 {
-    let base = if msaa_bits() & 4 != 0 {
-        ps_msaa_config_written()
-    } else {
-        !(GC_PS_MSAA_ALPHA_TO_COVERAGE | GC_PS_MSAA_ALPHA_TO_COVERAGE_MASK)
-    };
-    base | if alpha_to_coverage { GC_PS_MSAA_ALPHA_TO_COVERAGE } else { 0 }
+    !(GC_PS_MSAA_ALPHA_TO_COVERAGE | GC_PS_MSAA_ALPHA_TO_COVERAGE_MASK)
+        | if alpha_to_coverage { GC_PS_MSAA_ALPHA_TO_COVERAGE } else { 0 }
 }
 
 /// The sample mask and alpha to coverage of a 4x draw. A clear quad shares
@@ -2480,7 +2321,7 @@ pub(super) struct PadCopy {
 }
 
 /// Average the supertiled scratch surface back into the linear target, 2x2
-/// samples to a pixel (see GC_MSAA_ENABLE for how this follows etnaviv).
+/// samples to a pixel (see GC_MSAA_RASTERISE for how this follows etnaviv).
 ///
 /// A target whose size is not the RS's alignment (only a 4x framebuffer
 /// object: the window's 4x needs one, `ms_resolvable`) is resolved over the
@@ -2920,7 +2761,6 @@ fn emit_raster_state(c: &mut GcCmd, d: &GcDraw) {
         cy = gl.target_h as f32 - cy;
         half_h = -half_h;
     }
-    let (half_w, half_h, cx, cy) = vp_scaled(gl, half_w, half_h, cx, cy);
     c.state_fixp(GC_PA_VIEWPORT_SCALE_X, f2fixp(half_w));
     c.state_fixp(GC_PA_VIEWPORT_SCALE_Y, f2fixp(half_h));
     /* The GPU maps clip z 0..1 to the depth range, GL maps -1..1: fold the
@@ -3010,7 +2850,6 @@ fn emit_raster_state(c: &mut GcCmd, d: &GcDraw) {
         clip[2] = clip[2].min(gl.ds_w as i32).max(clip[0]);
         clip[3] = clip[3].min(gl.ds_h as i32).max(clip[1]);
     }
-    let clip = clip_scaled(gl, clip);
     c.state_fixp(GC_SE_SCISSOR_LEFT, (clip[0] as u32) << 16);
     c.state_fixp(GC_SE_SCISSOR_TOP, (clip[1] as u32) << 16);
     c.state_fixp(GC_SE_SCISSOR_RIGHT, ((clip[2] as u32) << 16) + GC_SE_SCISSOR_MARGIN_RIGHT);
@@ -3837,7 +3676,6 @@ fn raster_key(k: &mut dedup::Key, d: &GcDraw) -> bool {
         area_h,
         gl.depth_range[0].to_bits(),
         gl.depth_range[1].to_bits(),
-        vp_scale(gl),
         gl.line_width.to_bits(),
         gl.cull,
         gl.polygon_offset_factor.to_bits(),
@@ -5765,7 +5603,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         if let Some(why) = super::msaa_fbo::unsupported(gl, n) {
             glog_once!("yakogl/vivante: a 4x framebuffer object drawn single-sampled: {}", why);
         }
-    } else if msaa_on() && gl.samples > 1 && ms == 1 {
+    } else if gl.samples > 1 && ms == 1 {
         glog_once!(
             "yakogl/vivante: a {}x{} target is not a resolve size (width a multiple of 16, height of 4); drawing single-sampled",
             gl.target_w,
