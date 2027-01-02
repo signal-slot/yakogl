@@ -13,11 +13,12 @@
 //! same stand-in OSAL and back end, no GPU):
 //!
 //! - a GL_RGB10_A2 renderbuffer, cleared, as the read buffer of
-//!   glCopyTexImage2D into a GL_RGBA texture: the texture reads back the
-//!   RGBA8 bytes the buffer held;
+//!   glCopyTexImage2D into a GL_RGB texture: the texture reads back the
+//!   RGBA8 bytes the buffer held, alpha 255 (GL_RGBA takes no copy of a
+//!   10/10/10/2 buffer, ES 3.0.6 3.8.5: tests/es3_copy_rules.rs);
 //! - the same with a GL_RGB10_A2 texture attachment (uploaded as words, then
 //!   cleared) as the source;
-//! - glCopyTexSubImage2D into a region of an existing RGBA8 texture, the
+//! - glCopyTexSubImage2D into a region of an existing GL_RGB texture, the
 //!   rest untouched;
 //! - `report-es2` only: GL_RGB10_A2 cannot be allocated there, so the
 //!   source cases are compiled out; glCopyTexImage2D with internalformat
@@ -300,15 +301,21 @@ fn read(w: GLsizei, h: GLsizei, ty: GLenum) -> Vec<u8> {
 const CLEAR: [f32; 4] = [0.2, 0.6, 1.5, 0.4];
 const CLEAR_BYTES: [u8; 4] = [51, 153, 255, 102];
 
+/// RGBA bytes as a GL_RGB texture gives them back: alpha 255.
+fn opaque(mut px: Vec<u8>) -> Vec<u8> {
+    px.as_chunks_mut::<4>().0.iter_mut().for_each(|p| p[3] = 255);
+    px
+}
+
 /// A 10/10/10/2 word (R in bits 0..9, G 10..19, B 20..29, A 30..31).
 const fn word(r: u32, g: u32, b: u32, a: u32) -> u32 {
     r | g << 10 | b << 20 | a << 30
 }
 
-/// A fresh RGBA8 texture of `w` x `h`, bound to GL_TEXTURE_2D, level 0 zeroed.
-fn rgba8_texture(w: GLsizei, h: GLsizei) -> GLuint {
+/// A fresh GL_RGB texture of `w` x `h`, bound to GL_TEXTURE_2D, level 0 zeroed.
+fn rgb_texture(w: GLsizei, h: GLsizei) -> GLuint {
     let zero = vec![0u8; (w * h * 4) as usize];
-    texture(GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, w, h, zero.as_ptr() as *const c_void)
+    texture(GL_RGB, GL_RGB, GL_UNSIGNED_BYTE, w, h, zero.as_ptr() as *const c_void)
 }
 
 /// A fresh texture name bound to GL_TEXTURE_2D, no level defined.
@@ -379,7 +386,7 @@ mod es2 {
 mod es3 {
     use super::*;
 
-    /// A cleared GL_RGB10_A2 renderbuffer copied into a GL_RGBA texture:
+    /// A cleared GL_RGB10_A2 renderbuffer copied into a GL_RGB texture:
     /// the texture holds the RGBA8 bytes of the buffer, not a decode.
     #[test]
     fn copytex_fallback_renderbuffer_copies_the_rgba8_bytes() {
@@ -391,13 +398,13 @@ mod es3 {
         clear();
         let dst = empty_texture();
         // SAFETY: plain GL call.
-        unsafe { glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 0, 0, 4, 2, 0) };
+        unsafe { glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 0, 0, 4, 2, 0) };
         assert_eq!(err(), GL_NO_ERROR, "glCopyTexImage2D");
         let draws = DRAWS.lock().unwrap().clone();
         assert!(draws.iter().all(|d| d.0 != backend::GLES_SURF_RGB10_A2), "no 10/10/10/2 surface: {draws:?}");
         let (fb2, px) = read_texture(dst, 4, 2);
         for (i, p) in px.as_chunks::<4>().0.iter().enumerate() {
-            assert_eq!(*p, CLEAR_BYTES, "pixel {i}");
+            assert_eq!(p[..], opaque(CLEAR_BYTES.to_vec()), "pixel {i}");
         }
         release(&[fb, fb2], &[rb], &[dst]);
     }
@@ -416,25 +423,25 @@ mod es3 {
         assert_eq!(read(w, h, GL_UNSIGNED_BYTE), want, "the source holds the RGBA8 bytes");
         let dst = empty_texture();
         // SAFETY: plain GL call; the source framebuffer is the read one.
-        unsafe { glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 0, 0, w, h, 0) };
+        unsafe { glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 0, 0, w, h, 0) };
         assert_eq!(err(), GL_NO_ERROR, "glCopyTexImage2D");
         let (d_fb, px) = read_texture(dst, w, h);
-        assert_eq!(px, want, "the copy holds the source bytes");
+        assert_eq!(px, opaque(want), "the copy holds the source bytes");
         // a cleared texture attachment too
         // SAFETY: plain GL call on a framebuffer this test made.
         unsafe { glBindFramebuffer(GL_FRAMEBUFFER, s_fb) };
         clear();
         // SAFETY: the destination texture is still bound to GL_TEXTURE_2D.
-        unsafe { glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 0, 0, w, h, 0) };
+        unsafe { glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 0, 0, w, h, 0) };
         assert_eq!(err(), GL_NO_ERROR, "glCopyTexImage2D after the clear");
         let (d_fb2, px) = read_texture(dst, w, h);
         for (i, p) in px.as_chunks::<4>().0.iter().enumerate() {
-            assert_eq!(*p, CLEAR_BYTES, "cleared pixel {i}");
+            assert_eq!(p[..], opaque(CLEAR_BYTES.to_vec()), "cleared pixel {i}");
         }
         release(&[s_fb, d_fb, d_fb2], &[], &[src, dst]);
     }
 
-    /// glCopyTexSubImage2D of a 2x1 region into an existing RGBA8 texture
+    /// glCopyTexSubImage2D of a 2x1 region into an existing GL_RGB texture
     /// from a GL_RGB10_A2 renderbuffer and then from a GL_RGB10_A2 texture:
     /// the region holds the RGBA8 bytes, the rest of the texture is untouched.
     #[test]
@@ -446,7 +453,7 @@ mod es3 {
         let rb_fb = rb_framebuffer(rb);
         assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE);
         clear();
-        let dst = rgba8_texture(w, h);
+        let dst = rgb_texture(w, h);
         assert_eq!(err(), GL_NO_ERROR);
         // SAFETY: the destination is bound and 4 x 2; the region fits.
         unsafe { glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 1, 1, 0, 0, 2, 1) };
@@ -454,7 +461,7 @@ mod es3 {
         let (d_fb, px) = read_texture(dst, w, h);
         for (i, p) in px.as_chunks::<4>().0.iter().enumerate() {
             let inside = i == 5 || i == 6;
-            assert_eq!(*p, if inside { CLEAR_BYTES } else { [0; 4] }, "pixel {i}");
+            assert_eq!(p[..], opaque(if inside { CLEAR_BYTES } else { [0; 4] }.to_vec()), "pixel {i}");
         }
         let (words, bytes) = varied(w, h);
         let src = rgb10a2_texture(w, h, Some(&words));
@@ -468,10 +475,10 @@ mod es3 {
         }
         assert_eq!(err(), GL_NO_ERROR, "glCopyTexSubImage2D from the texture");
         let (d_fb2, px) = read_texture(dst, w, h);
-        assert_eq!(px[0..8], bytes[20..28], "the region holds the source bytes of row 1, x 1..3");
+        assert_eq!(px[0..8], opaque(bytes[20..28].to_vec()), "the region holds the source bytes of row 1, x 1..3");
         for (i, p) in px.as_chunks::<4>().0.iter().enumerate().skip(2) {
             let inside = i == 5 || i == 6;
-            assert_eq!(*p, if inside { CLEAR_BYTES } else { [0; 4] }, "pixel {i} untouched");
+            assert_eq!(p[..], opaque(if inside { CLEAR_BYTES } else { [0; 4] }.to_vec()), "pixel {i} untouched");
         }
         release(&[rb_fb, d_fb, s_fb, d_fb2], &[rb], &[src, dst]);
     }
