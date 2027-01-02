@@ -313,6 +313,7 @@ fn a_split_variable_s_elements_are_its_rows_in_order() {
         binding,
         inner: 1,
         statically_used: true,
+        is_array: array_len > 1,
     };
     let rows = [
         row("u[0].a", 0, 1),

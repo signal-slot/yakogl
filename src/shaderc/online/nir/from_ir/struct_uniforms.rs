@@ -219,13 +219,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             let ty = super::tex::sampler_type(first.gl_type)
                 .ok_or(shape("a structure uniform's sampler of a type that is no sampler of GLSL ES"))?;
             let ty = BaseType::Sampler(ty);
-            let array = if first.array_len > 1 { u32::from(first.array_len) } else { 0 };
+            let array = if first.is_array { u32::from(first.array_len) } else { 0 };
             return Ok(Type { array, ..Type::vec(ty, 1) });
         }
         if first.name.len() == p.len() {
             let (_, vec, cols, base) = uniform_type(first.gl_type)
                 .ok_or(shape("a structure uniform's member of a type other than float, int or bool"))?;
-            let array = if first.array_len > 1 { u32::from(first.array_len) } else { 0 };
+            let array = if first.is_array { u32::from(first.array_len) } else { 0 };
             return Ok(Type { base, vec, cols, unsized_array: false, array });
         }
         let next = first.name.as_bytes()[p.len()];
@@ -382,7 +382,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if at.lane + comps > rows {
             return Err(shape("a uniform read across columns"));
         }
-        let elem = (d.array_len > 1).then_some(ElemIndex::Const(at.elem));
+        let elem = d.is_array.then_some(ElemIndex::Const(at.elem));
         let col = (cols > 1).then_some(at.col);
         let deref = self.member_deref(u, elem, col)?;
         let def = self.load_deref(deref, rows)?;

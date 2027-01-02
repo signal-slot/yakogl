@@ -417,7 +417,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             None
         } else {
             let mvar = self.uniform_var(u, rows, mcols, BaseType::Float)?;
-            match (self.var_bits(mvar), m.uniforms[u].array_len > 1) {
+            match (self.var_bits(mvar), m.uniforms[u].is_array) {
                 (16, true) => Some(self.convert_element(&cols[..n as usize], rows, 32)?),
                 (16, false) => Some(self.convert_matrix(mvar, 32)?),
                 _ => None,
@@ -584,7 +584,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     None
                 } else {
                     let v = self.uniform_var(u, rows, mcols, BaseType::Float)?;
-                    if d.array_len > 1 {
+                    if d.is_array {
                         element_bits = self.var_bits(v);
                         None
                     } else {
