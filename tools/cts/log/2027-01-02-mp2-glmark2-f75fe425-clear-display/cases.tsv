@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-mp2-glmark2-f75fe425-clear-display: one line per scene, image and boot, ms a frame (the glmark2-frame line, frame us / 1000), read from console-kick-boot<n>.txt, console-series-boot<n>.txt and console-plain.txt
+case	status	value	detail
+glmark2 build:nframes=600 entry=1 image=series boot=1	Pass	16.627	600 frames, 61 fps; gl 56 us, swap 16569 us; crc16 e95e, crc16q 7871; mean 12 12 12; frame series on, list entry 1
+glmark2 build:nframes=600 entry=1 image=series boot=2	Pass	16.627	600 frames, 61 fps; gl 56 us, swap 16569 us; crc16 e95e, crc16q 7871; mean 12 12 12; frame series on, list entry 1
+glmark2 build:nframes=600 entry=3 image=series boot=1	Pass	16.640	600 frames, 61 fps; gl 56 us, swap 16583 us; crc16 6d32, crc16q de4c; mean 12 12 12; frame series on, list entry 3
+glmark2 build:nframes=600 entry=3 image=series boot=2	Pass	16.638	600 frames, 61 fps; gl 56 us, swap 16582 us; crc16 e203, crc16q de4c; mean 12 12 12; frame series on, list entry 3
+glmark2 desktop:blur-radius=5:effect=blur:passes=1:separable=true:windows=4 image=plain boot=1	Pass	16.686	601 frames, 60 fps; gl 959 us, swap 15726 us; crc16 d712, crc16q 0f44; mean 206 211 191; KVM by eye: right (README.md)
+glmark2 desktop:effect=shadow:windows=4 image=plain boot=1	Pass	16.651	602 frames, 61 fps; gl 1290 us, swap 15360 us; crc16 5323, crc16q decd; mean 198 203 183; KVM by eye: right (README.md)
+glmark2 ideas:speed=duration image=plain boot=1	Pass	16.685	601 frames, 60 fps; gl 6857 us, swap 9827 us; crc16 f38a, crc16q e1db; mean 4 3 6; KVM by eye: right (README.md)
+glmark2 refract image=plain boot=1	Pass	34.830	288 frames, 29 fps; gl 8476 us, swap 26353 us; crc16 2553, crc16q 5081; mean 25 20 33; KVM by eye: right (README.md)
+glmark2 refract:model=cube:nframes=96 image=kick boot=1	Pass	23.027	96 frames, 43 fps; gl 5466 us, swap 17532 us; crc16 85d0, crc16q 9316; mean 54 43 66; kick log on
+glmark2 refract:model=cube:nframes=96 image=kick boot=2	Pass	23.026	96 frames, 43 fps; gl 5499 us, swap 17499 us; crc16 85d0, crc16q 9316; mean 54 43 66; kick log on
+glmark2 refract:nframes=96 image=kick boot=1	Pass	36.258	96 frames, 28 fps; gl 9139 us, swap 27118 us; crc16 eada, crc16q d58d; mean 21 15 23; kick log on
+glmark2 refract:nframes=96 image=kick boot=2	Pass	36.225	96 frames, 28 fps; gl 8690 us, swap 27534 us; crc16 142c, crc16q e27e; mean 21 15 23; kick log on
+glmark2 shadow image=plain boot=1	Pass	16.644	602 frames, 61 fps; gl 189 us, swap 16454 us; crc16 56cb, crc16q afab; mean 34 34 34; KVM by eye: right (README.md)
+glmark2 terrain image=plain boot=1	Pass	163.143	62 frames, 7 fps; gl 154820 us, swap 8319 us; crc16 beef, crc16q 9465; mean 119 129 45; KVM by eye: right (README.md)
+glmark2 texture:nframes=300 entry=2 image=series boot=1	Pass	16.627	300 frames, 61 fps; gl 72 us, swap 16554 us; crc16 3efe, crc16q 157f; mean 14 14 14; frame series on, list entry 2
+glmark2 texture:nframes=300 entry=2 image=series boot=2	Pass	16.623	300 frames, 61 fps; gl 72 us, swap 16550 us; crc16 3fe3, crc16q 65b7; mean 14 14 14; frame series on, list entry 2
