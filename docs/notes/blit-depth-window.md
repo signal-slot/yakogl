@@ -1,99 +1,124 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
-# glBlitFramebuffer depth: what is open (the window, cube and array sources)
-
-> GC7000UL, now: `src/vivante/ds_cache.rs` and the knob `gc_tiled_rt`
-> (`gc_debug_set_tiled_rt`) are deleted (issue #24), and the back end's table
-> has no `depth_resolve`, `stencil_resolve` or `ds_write`. The window's depth
-> and stencil are storage the GL core owns, and `src/gl/blit.rs` copies them
-> through `read_texels` / `write_texels` (`gc-tiled-storage.md` section 6,
-> row 13; `tests/es3_blit_ds_window_gc.rs`). A single-sampled window's surface
-> is still row-linear, and its row order is still not measured. Where the text
-> below describes the GC7000UL's window through those entries or `ds_cache`,
-> it is history.
+# glBlitFramebuffer depth: the window, and what is open
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
-`src/gl/blit.rs` copies depth and stencil on the CPU. It reads and writes a
-renderbuffer's plane through `backend::depth_resolve`, `stencil_resolve` and
-`ds_write` (the PowerVR implements all three: `pvr_backend_ds_write`,
-`pvr_backend_stencil_resolve`), and it reads and writes a 2D depth texture's
-R32F texels. Three source cases still answer `GL_INVALID_OPERATION`
-(`REFUSED_DEPTH_SRC`):
+`src/gl/blit.rs` copies depth and stencil on the CPU, in one of two ways:
 
-1. depth read from the window;
-2. depth read from a cube depth texture;
-3. depth read from an array depth texture.
+- **Planes the back end keeps** (PowerVR, V3D, Mali): a renderbuffer's or the
+  window's plane is read through `backend::depth_resolve` and
+  `stencil_resolve` and written through `ds_write`. The tables of the PowerVR,
+  of the V3D 4.2 (`yakogl_backend_v3d`, Pi 4) and of the Mali (arch 10, and
+  the arch 7 table `jm_table` makes of it) have all three entries
+  (`pvr_backend_ds_write`, `v3d_ds_write`, `mali_ds_write` and the resolves
+  beside them). There the stencil of level 0 of a 2D depth-stencil texture
+  goes the same way (`texture_plane_id`).
+- **The V3D 7.1** (`yakogl_backend_v3d71`, Pi 5, a `gpu-v3d71` build) keeps
+  its planes too, but has `depth_resolve` only (`v3d71_depth_resolve`):
+  `ds_write` and `stencil_resolve` are `None`.
+- **Storage the library owns** (GC7000UL): every depth and stencil image,
+  the window's included, is read and written through the texel hooks
+  (`OwnedDepth`; `framebuffer::owned_read` / `owned_write`). The window's is
+  the storage its EGL surface holds (`framebuffer::window_depth_place`), or
+  storage the context made for a surface of its own or a lent one. The
+  GC7000UL's table has no `depth_resolve`, `stencil_resolve` or `ds_write`.
 
-Writing into the window is refused for the same reason as (1) (`REFUSED_DEPTH_DST`).
+The depth of a 2D, cube map or 2D array depth texture that is not in owned
+storage is the R32F or Z24X8 texels the GL core holds (`depth_texels`).
 
-**Status (item gl-ds-window):** the window path of the design below is
-implemented in `src/gl/blit.rs` (`DepthSource::Window`, `PlaneDst::Window`,
-the rows mirrored when `!default_y_up`; host tests
-`tests/es3_blit_ds_window.rs`, none ignored; over the real tables
-`tests/es3_blit_ds_window_pvr.rs` and `_v3d.rs`, none ignored, and then in
-`_gc.rs` and `_mali.rs` depth from the window into a depth texture, the one
-blit those tables' `depth_resolve` alone allows), so (1) and the window
-destination are lifted on a back end with the entries. Still refused: the
-window to the window (4.3.3), a multisampled window as a source, window depth
-without `depth_resolve` or into the window without `ds_write`, window stencil
-without `stencil_resolve` (the PowerVR and, since `582b201c`, the V3D have all
-three; the Mali has `depth_resolve` only; the GC7000UL needs none of them, see
-the head of this note), and (2), (3) and
-stencil into or out of a texture (gl-ds-layers). The row order is still read
-from the code, not measured (the board checks below).
+**Status:** the window path of the design below is implemented in
+`src/gl/blit.rs` (`DepthSource::Window` and `PlaneDst::Window` for a plane the
+back end keeps, `DepthSource::Owned` and `PlaneDst::Owned` for owned storage;
+the rows mirrored unless `GlContext::default_y_up`; host tests
+`tests/es3_blit_ds_window.rs` and over the real tables
+`tests/es3_blit_ds_window_pvr.rs`, `_v3d.rs` (the 4.2 table), `_gc.rs` and
+`_mali.rs`). So on the PowerVR, V3D 4.2, GC7000UL and Mali the window is a
+source and a destination of depth and stencil. Depth from a cube face or
+array layer is read too.
+
+On the V3D 7.1, as the code says, depth can be read from the window or a
+renderbuffer into a depth texture. Refused there:
+
+- depth into the window or a renderbuffer (no `ds_write`:
+  `REFUSED_DEPTH_DST`);
+- stencil from or into the window, a renderbuffer or a texture (no
+  `stencil_resolve`: `REFUSED_STENCIL`). A call whose mask asks for a refused
+  plane copies nothing, colour included.
+
+Refused by `blit_framebuffer` itself, with `GL_INVALID_OPERATION`: the window
+to the window (one image read and written, 4.3.3).
+
+Also refused (`refuse_ds`):
+
+- a multisampled window as the source where the back end keeps the plane
+  (`window_ds_id` answers None for it). On the GC7000UL, as the code says,
+  the owned storage is read one sample a pixel (`framebuffer::owned_read`);
+- stencil into or out of a cube face, an array layer or another level than 0
+  of a texture that is not in owned storage
+  (`docs/notes/blit-depth-layers.md`);
+- a destination plane the back end still holds no buffer for after the GL core
+  tried to clear it (`clear_undrawn_dst`, `REFUSED_DS_UNHELD`).
+
+The window's row order is still read from the code, not measured (the board
+checks below).
 
 ## What the code says: window orientation per back end (read from the code, not measured)
 
-Every line below was read from the source at `b5f882ea`. Nothing was run, on a
-board or on the host; no back end has read a window's depth plane back yet.
-Each finding is a hypothesis for the board checks under "Open".
+Nothing here was measured as a window's depth row order, on a board or on the
+host. Each finding is a hypothesis for the board checks under "Open".
 
 **The GL core's side.** A window draw carries `GlesDraw::flip_y`
 (`framebuffer::fb_flip_y`: the default framebuffer, unless it is a pbuffer,
-`GlContext::default_y_up`: `src/gl/framebuffer.rs:1360-1362`; set at
-`src/gl/draw.rs:2839` and `:4566`; asserted by the tests at `:7021` "the window
-surface is stored top-down" and `:7212` "FBO textures are in texel order"). Its
-depth/stencil is `GlesDraw::ds_id = depth_id = stencil_id =
-context::ds_window_id(target_gpu)`, an id made from the address of the colour
-buffer the context is bound to (`resolve_ds_identity`, `src/gl/draw.rs`;
-`context::ds_id_is_window` recognises such an id). The page number of the
-address alone was not enough, because two small surfaces can lie in one 4 KiB
-page and then had one id. It is one D24S8 object for both planes, and the id
-changes with every back buffer a swap rebinds (three or four of them,
-`docs/notes/gc-tiled-window.md`). The colour blit already mirrors on the same
-fact: `Image::flip = !c.default_y_up`
-(`src/gl/blit.rs:154`). `ds_format(fb 0)` gives the window's depth image
-`target_w` x `target_h` (`blit.rs:339-349`).
+`GlContext::default_y_up`). Its depth/stencil is `GlesDraw::ds_id = depth_id =
+stencil_id = context::ds_window_id(target_gpu)`, an id made from the address
+of the colour buffer the context is bound to (`resolve_ds_identity`,
+`src/gl/draw.rs`; `context::ds_id_is_window` recognises such an id). The page
+number of the address alone was not enough, because two small surfaces can lie
+in one 4 KiB page and then had one id. It is one D24S8 object for both planes.
+Where the back end keeps the plane, the id changes with every back buffer a
+swap rebinds (three or four of them, `docs/notes/gc-tiled-window.md`). Where
+the library owns the storage, the draw also carries it
+(`GlesDraw::depth_owned_gpu`, from `framebuffer::window_depth_place`) and the
+blit reads that storage, not an id. The colour blit mirrors on the same fact:
+`default_image` sets `Image::flip = !c.default_y_up`
+(`the_default_framebuffer_is_flipped_in_memory` in `src/gl/blit.rs`).
+`ds_format(fb 0)` gives the window's depth image `target_w` x `target_h`.
 
 | Back end | The window's depth/stencil | Row 0 in memory | Evidence (read from the code, not measured) |
 | --- | --- | --- | --- |
-| PowerVR (AM62P) | a `Backend::ds` slot keyed `DS_PACKED`, `id = ds_id`; packed D24S8 words, row-linear at the ZLS-tile-aligned width (`pvr_backend_depth_resolve`, `src/pvr/backend.rs:4910-4965`; `owners[DEPTH] = d.depth_id`, `:4510`) | the top of the window | the frame's target is top-down for `flip_y` (`target_flip_y`, `:5235`; the pixel box is "top-down in the target", `:7204-7232`; the winding swap uses `!flip_y`, `:7861`); the ZLS buffer is addressed with the frame's own pixel order, so it follows the target. The read layout was measured for an FBO only (2026-10-01, gl_test 169, comment at `:4896-4900`). |
-| V3D (Pi 4) | a `ZsBuf` of the target (`zs_record(target)`, `owners = [depth_id, stencil_id]`, `src/v3d/backend.rs:6309`, `:2793-2794`), UIF D24S8 read back with `v3d_load_tiled_image` (`v3d_depth_resolve`, `:4960-5010`) | the top of the window | the window's viewport carries the flip: `scale[1] = -scale[1]`, `translate[1] = target_h - translate[1]` (`src/v3d/state.rs:242-247`), gl_FragCoord uses `(-1, target_h)` (`:253-259`; the test at `:733-750`: "memory row 0 of a window is the top one"). The doc of `v3d_depth_resolve` says "Row 0 is GL's y 0: an FBO is drawn without flip_y" (`backend.rs:4943`): the FBO half only. |
-| GC7000UL (i.MX8MP), history (`ds_cache.rs` is deleted; see the head of the note) | a `ds_cache` entry keyed by both objects (the window's id, bit 31); a window is never PE-private (`pe_private`, `src/vivante/ds_cache.rs:260-270`), so its layout stays `Linear`, the layout `resolve_depth` reads (`:690-740`) | the top of the window | `mirrors(flip_y)` (`src/vivante/backend.rs:1171-1175`) puts the flip in the viewport (`shader.rs:543-559` for gl_FragCoord and the point sprite); only the colour surface can run upwards (`negative_stride`, `:1177-1180`, a `test-knobs` study, `FLIP_STUDY_NEGATIVE_STRIDE`, off by default: `flip_mode()` is 0 without `test-knobs`, `:1158-1169`). The depth surface is addressed in the same pixel order. The `resolve_depth` doc says row 0 is GL's y 0 for an FBO (measured 2026-09-30, `ds_cache.rs:644-650`); the window is not measured. The W13 tiled window (`gc-tiled-window.md`) is a design and leaves depth alone. |
-| Mali (NanoPC-T6) | a `ZsBuf` keyed by `ds_id` (the window's id) and a `PlaneEntry` per object (`src/mali/backend.rs:498-524`, `:2625-2711`); linear D24S8 at `4 * w` bytes a row (`mali_depth_resolve`, `:3505-3574`) | the top of the window | the frame builder draws a window (top-down) target "with the flipped viewport" (`frame::DrawCall::flip_y`, `:1449-1450`, set from `d.flip_y` at `:1820`); `mali_depth_resolve` documents "The frame renders a texture target unflipped, so buffer row y is texel row y" (`:3516-3518`), the FBO half only. `frame_flip_tests.rs` compares the colour box only. |
+| PowerVR (AM62P) | a `Backend::ds` slot keyed `DS_PACKED`, `id = ds_id`; packed D24S8 words, row-linear at the ZLS-tile-aligned width (`pvr_backend_depth_resolve`) | the top of the window | the frame's target is top-down for `flip_y` (`Backend::target_flip_y`); the ZLS buffer is addressed in the frame's own pixel order, so it follows the target. The read layout was measured for an FBO only (gl_test 169, the doc of `pvr_backend_depth_resolve`). |
+| V3D 4.2 (Pi 4) | a `ZsBuf` whose `owners` are `[depth_id, stencil_id]`, UIF D24S8 read back with `v3d_tex_load_box` (`v3d_depth_resolve`) | the top of the window | the window's viewport carries the flip (`viewport` in `src/v3d/state.rs`: `scale[1]` negated, `translate[1] = target_h - translate[1]`), and gl_FragCoord's transform follows it. The doc of `v3d_depth_resolve` says "Row 0 is GL's y 0: an FBO is drawn without `flip_y`": the FBO half only. |
+| V3D 7.1 (Pi 5) | a `ZsBuf71` kept per object id (the window's id), D24S8 UIF without XOR, read back with `v3d_load_tiled_image` (`rec::depth_resolve`, `src/v3d/table71.rs`) | the top of the window | the window's viewport carries the flip (`viewport_xform` in `src/v3d/draw71.rs`), and gl_FragCoord's transform follows it (`uniform71::Wpos::gl`). The doc of `rec::depth_resolve` says "row 0 at GL's y 0": true of an FBO, which is drawn without `flip_y`. |
+| GC7000UL (i.MX8MP) | the owned storage of the surface, D24S8 words row-linear (`vivante::owned::window_depth_offset`) | the top of the window | `mirrors(flip_y)` (`src/vivante/backend.rs`) puts the flip in the viewport; the depth surface is addressed in the same pixel order. That it is row-linear was measured on the Armadillo-X2 (the doc of `window_depth_offset`); its row order was not. |
+| Mali (NanoPC-T6; arch 7 shares the planes) | a `ZsBuf` keyed by `ds_id` (the window's id) and a `PlaneEntry` per object; linear D24S8 (`mali_depth_resolve`) | the top of the window | the frame builder draws a window (top-down) target with the flipped viewport (`frame::DrawCall::flip_y`, set from `d.flip_y`; on arch 7, `src/mali/jm/draw.rs`); the doc of `mali_depth_resolve` says "The frame renders a texture target unflipped, so buffer row `y` is texel row `y`", the FBO half only. `frame_flip_tests.rs` compares no depth. |
 
-All four read the same way: the window is stored top-down, so memory row `r`
+All of them read the same way: the window is stored top-down, so memory row `r`
 of its plane is GL row `target_h - 1 - r`. Two caveats, also from the code:
 
 - A pbuffer (`default_y_up`) is drawn y-up; its depth is in GL order and needs
   no mirror. The mirror follows `!c.default_y_up`, as the colour blit's does.
-- `eglSwapBuffers` leaves the ancillary buffers undefined: the V3D drops the
-  window's depth to `Untouched` (`v3d_surface_swapped`, `src/v3d/backend.rs:5025-5050`)
-  and the PowerVR drops its buffer (`pvr_backend_surface_swapped`,
-  `src/pvr/backend.rs:9173-9200`); the GC7000UL and the Mali have no
-  `surface_swapped` hook (`src/vivante/backend.rs:4001`, `src/mali/backend.rs:3692`).
-  A window depth blit reads what the frame drew since the swap, under the id
-  of the buffer the context is bound to now. A plane held for no id answers 1
-  ("holds nothing").
+- `eglSwapBuffers` leaves the ancillary buffers undefined. The V3D 4.2 drops
+  the window's depth to `Untouched` (`v3d_surface_swapped`). The V3D 7.1 does
+  too (`v3d71_surface_swapped`, `rec::surface_swapped`): at once, or, with
+  draws of that surface still queued, after their jobs. The PowerVR, when the
+  swap finds the frame of that surface still open, does not store its depth and
+  stencil (`pvr_backend_surface_swapped`). The GC7000UL and the Mali have no
+  `surface_swapped` entry. On the back ends that keep the plane, a window depth
+  blit reads what is held under the id of the buffer the context is bound to
+  now; a plane held for no id answers 1 ("holds nothing").
 
 ### Which id and entry the window needs
 
-| Need | Window | Today |
+This table is for the back ends that keep the plane. The GC7000UL needs no id
+and none of these entries: its window goes through the texel hooks
+(`owned_depth`).
+
+| Need | Window | The back ends |
 | --- | --- | --- |
-| read depth | `backend::depth_resolve(id, ..)` with `id = context::ds_window_id(default_surface.gpu)`, `w = target_w`, `h = target_h` | all four accept an id of that form: PowerVR (`b.ds` by `owners[DEPTH] == id`), V3D (`owners[0] == id`, but only while the buffer is `Stored` and not 4x: `ZsKnown::Stored if !b.msaa`), Mali (`planes` by id), GC7000UL (`mine(key.plane(DEPTH))`, scale 1). A multisampled window (`default_samples > 1`) answers 1 on the PowerVR and V3D, so its blit stays refused until #339's resolve covers it. |
-| read stencil | `backend::stencil_resolve(id, ..)`, same id (one object for both planes) | the PowerVR and the V3D (`v3d_stencil_resolve`, `582b201c`) |
-| write depth or stencil | `backend::ds_write(id, plane, src, x, y, w, h, pitch)`, same id | the PowerVR and the V3D; `pvr_backend_ds_write` finds the window's buffer by the same `owners` lookup, `v3d_ds_write` by `zs_plane_buf` (the same `owners`; -ENOTSUP for a 4x buffer, so a multisampled window stays refused as unheld) |
+| read depth | `backend::depth_resolve(id, ..)` with `id = context::ds_window_id(default_surface.gpu)` (`window_ds_id`), `w = target_w`, `h = target_h` | PowerVR (`b.ds` by `owners[DEPTH] == id`), V3D 4.2 (`owners[0] == id`: a `Cleared` buffer gives its value, a `Stored` one is read), V3D 7.1 (the kept buffer of `id`, the same two histories; it keeps no 4x buffer, `max_samples` 0), Mali (`planes` by id). The PowerVR's and the V3D 4.2's resolves also read a 4x buffer, one sample a pixel (`ds_sample0`, `zs_msaa_sample0`), which multisampled renderbuffers use; the GL core does not ask them for a multisampled window. |
+| read stencil | `backend::stencil_resolve(id, ..)`, same id (one object for both planes) | `pvr_backend_stencil_resolve`, `v3d_stencil_resolve` (4.2), `mali_stencil_resolve`; the V3D 7.1 has none |
+| write depth or stencil | `backend::ds_write(id, plane, src, x, y, w, h, pitch)`, same id | `pvr_backend_ds_write` finds the window's buffer by the same `owners` lookup, `v3d_ds_write` by `zs_plane_buf` (the same `owners`), `mali_ds_write` by the plane's id. The PowerVR and V3D 4.2 answer -ENOTSUP for a 4x buffer. The V3D 7.1 has no `ds_write`. |
 
 No new handle is needed: the GL core builds the id itself. The draw path and
 the blit both call `context::ds_window_id` (`src/gl/context.rs`), which keeps
@@ -101,57 +126,44 @@ the two from drifting.
 
 ## Design: the window in `depth_source` and `copy_depth`
 
-1. `DepthSource::Window { id }` and `PlaneDst::Window { id, w, h }` beside the
-   renderbuffer variants (`src/gl/blit.rs:828-890`). `depth_source` returns the
-   window variant for `r.att.type_ == GL_NONE` (the window's own `DsImage`), and
-   the destination match at `:1244-1260` does the same for `d`, gated like a
-   renderbuffer by `backend::can_ds_write()`.
-2. The source plane is read as for a renderbuffer (`read_plane` into a zeroed
-   scratch of `w * h` elements, pitch `w`), then, when `!c.default_y_up`, the
-   rows of the scratch are reversed so that it is in GL order. The copy loop of
-   `copy_depth` (`:1001-1080`) then stays as it is: it indexes GL rows on both
-   sides.
+This is how the code does it for a plane the back end keeps. Steps 3 to 5
+need `ds_write` or `stencil_resolve`, which the V3D 7.1 has not: there only
+the read of the window's depth (steps 1 and 2) runs.
+
+1. `DepthSource::Window { id }` and `PlaneDst::Window { id, w, h }` stand beside
+   the renderbuffer variants. `depth_source` and `blit_framebuffer` choose them
+   for the window (`r.att.type_ == GL_NONE`) when `owned_depth` finds no owned
+   storage and `window_ds_id` gives an id; a destination is gated by
+   `backend::can_ds_write()`.
+2. `copy_depth` reads the source plane as for a renderbuffer (`read_plane` into
+   a zeroed scratch) and, when `!c.default_y_up`, reverses the rows of the
+   scratch (`mirror_rows`), so the copy loop indexes GL rows on both sides.
 3. A window destination is read whole into its scratch, mirrored to GL order,
    written by the loop, mirrored back, and the cut rectangle written with
-   `ds_write` at the memory rows `target_h - (y + h) .. target_h - y`
-   (`dst_cut` is cut to `0..target_w` x `0..target_h`, so the rectangle is
-   inside the buffer).
+   `ds_write` at the memory rows `target_h - (y + h) .. target_h - y`.
 4. `dst_writable` probes the window as it does a renderbuffer (`ds_write` of an
-   empty rectangle answering 0). A back end without `ds_write` keeps
-   `REFUSED_DEPTH_DST`; a source whose back end has no `depth_resolve` keeps
-   `REFUSED_DEPTH_SRC`; a plane that answers 1 ("holds nothing") is today's
-   `rc == 1`: no error, the destination stays.
-5. Stencil through the window follows the same rules: the `rb_src`/`rb_dst`
-   helpers (`:1244-1258`) gain the window id, using `stencil_resolve` (the
-   PowerVR today; the V3D and GC7000UL entries are the `v3d-ds-write` item and
-   its GC7000UL counterpart). The depth-format match at `:1229-1236` already
-   treats the window as D24S8.
-6. The mirror is the GL core's decision, not the back end's: all four back
-   ends draw the window with `flip_y` and, as far as the code says, store it
-   top-down.
+   empty rectangle answering 0). A destination that fails the probe is first
+   cleared (`clear_undrawn_dst`); one that still fails is
+   `REFUSED_DS_UNHELD`. A source that answers 1 ("holds nothing") is no error,
+   and the destination stays.
+5. Stencil through the window follows the same rules with `stencil_resolve`.
+   The depth-format match treats the window as D24S8 (`ds_format`).
+6. The mirror is the GL core's decision, not the back end's: all back ends draw
+   the window with `flip_y` and, as far as the code says, store it top-down.
+
+Owned storage takes the same mirror through `OwnedDepth::flip`
+(`owned_depth_read`, `copy_depth`).
 
 ### Is a `YakoglBackend` flag needed?
 
-Not if the four board checks answer "top-down". The mirror is a function of
-`default_y_up`, like the colour blit's. A flag is needed only if a check finds a
-back end that keeps the window bottom-up (or depth and stencil in different
-orders). Then it is a field of `YakoglBackend` in `src/core/backend.rs` (plan #368's
-file, so only described here), for example `window_ds_top_down: bool` (true:
-reverse the rows; false: do not), read through a `backend::` accessor like
-`can_ds_write` (`src/core/backend.rs:2134`). The default `false` keeps the refusal.
-
-Every struct literal to update (`grep -rn 'YakoglBackend {' tests src`, 163
-lines at `b5f882ea`; re-run both greps on the latest main when the field is
-added, CLAUDE.md "Two green pull requests, red main"):
-
-- the four back ends' tables: `src/pvr/backend.rs:9478` (`yakogl_backend_pvr`),
-  `src/v3d/backend.rs:6697` (`yakogl_backend_v3d`), `src/mali/backend.rs:3665`
-  (`yakogl_backend_mali`), `src/vivante/backend.rs:3957` (`yakogl_backend_vivante`);
-- `src/testutil.rs`: `:1429`, `:1473`, `:1515`, `:1557`, `:1613` spell every
-  field; `:1598`, `:1602`, `:1607` use `..MOCK_BACKEND` and need nothing;
-- `tests/`: every literal that spells every field. `grep -rl 'stencil_resolve:'
-  tests src` finds them (138 files, 142 literals counting `src`); a literal
-  with a `..` base needs nothing.
+There is none. Not needed if the board checks answer "top-down": the mirror is
+a function of `default_y_up`, like the colour blit's. A flag is needed only if
+a check finds a back end that keeps the window bottom-up (or depth and stencil
+in different orders). Then it is a field of `YakoglBackend`, for example
+`window_ds_top_down: bool` (true: reverse the rows; false: do not), read
+through a `backend::` accessor like `can_ds_write`; find every struct literal
+of `YakoglBackend` on the latest main when it is added (CLAUDE.md, "Two green
+pull requests, red main").
 
 ## Open: four single-case board checks (issue texts)
 
@@ -179,8 +191,8 @@ belongs in the issue.
 
 > glBlitFramebuffer depth from or into the window (docs/notes/blit-depth-window.md)
 > needs to know which way up the PowerVR keeps the window's depth. Read from the
-> code, not measured: top-down (`flip_y`, `src/pvr/backend.rs:5235`), row 0 =
-> the top of the window.
+> code, not measured: top-down (`Backend::target_flip_y`), row 0 = the top of
+> the window.
 >
 > Case: the depth-ramp case above on `target:am62p`, built with
 > `tools/cts/common-images.sh --cases <n> am62p ...`. It draws the ramp into the
@@ -189,71 +201,65 @@ belongs in the issue.
 > `WINDOWDEPTH powervr fbo_row0=<f> win_row0=<f> order=<...>`.
 > Expected: `order=top-down`, `fbo_row0` about 0.5/H, `win_row0` about
 > 1 - 0.5/H, both planes monotonic. Also read the window plane after
-> `eglSwapBuffers`: expected answer 1 (the PowerVR drops the buffer).
+> `eglSwapBuffers` of a newly drawn ramp that was not read first (the swap must
+> find the frame open): expected answer 1.
 > Result: the verdict line and the image's commit, in this issue and in
 > docs/notes/blit-depth-window.md. If `bottom-up`, the PowerVR needs the
 > `window_ds_top_down = false` flag.
 
 **Issue 2: Pi 4 V3D: single-case check of the window's depth row order**
 
-> The same question for the V3D. Read from the code, not measured: top-down
-> (the viewport carries the flip, `src/v3d/state.rs:242-247`).
-> `v3d_depth_resolve` reads the window's `ZsBuf` (`owners[0] == id`) only when it
-> is `Stored` (a submitted job stored its depth, single-sampled) and answers 1
-> otherwise; a swap drops it to `Untouched`.
+> The same question for the V3D 4.2. Read from the code, not measured: top-down
+> (the viewport carries the flip, `viewport` in `src/v3d/state.rs`).
+> `v3d_depth_resolve` reads the window's `ZsBuf` (`owners[0] == id`): the level
+> when it is `Stored` (a submitted job stored its depth), the clear value when
+> it is `Cleared`, and answers 1 otherwise; a swap drops it to `Untouched`.
 >
 > Case: the depth-ramp case on `target:pi4`, read before the swap (the GL core
 > submits and waits first), `WINDOWDEPTH v3d fbo_row0=<f> win_row0=<f>
 > order=<...>`. Expected: `order=top-down`. A `none` on a window that was drawn
 > means the job did not store the window's depth: say so in the issue and name
 > what made it store (the stored plane is the input of the blit design). The
-> FBO half equals the ramp gl_test 169 expects on this board (the V3D
-> depth readback is unmeasured until 169 runs there).
+> FBO half equals the ramp gl_test 169 expects on this board (the doc of
+> `v3d_depth_resolve` says the readback is unmeasured until 169 runs there).
 
 **Issue 3: i.MX8MP GC7000UL: single-case check of the window's depth row order**
 
-History: this text cannot be filed as written. `ds_cache`, `gc_depth_resolve`
-and `gc_debug_set_tiled_rt` are deleted; the row-order question is still open,
-and a case for it would read the window's owned storage.
-
-> The same question for the GC7000UL. Read from the code, not measured:
-> top-down (`mirrors(flip_y)` mirrors in the viewport, the depth surface is not
-> reversed: `src/vivante/backend.rs:1171-1180`); the window's depth surface is
-> `Linear` (never PE-private, `ds_cache::pe_private`), so `gc_depth_resolve`
-> reads it row-linear like the FBO's (measured 2026-09-30 for the FBO).
+> The same question for the GC7000UL, whose window depth is storage the library
+> owns (`framebuffer::window_depth_place`) and has no `depth_resolve`. Read from
+> the code, not measured: top-down (`mirrors(flip_y)` mirrors in the viewport,
+> the depth surface is not reversed); the words are row-linear
+> (`vivante::owned::window_depth_offset`, measured on the Armadillo-X2).
 >
-> Case: the depth-ramp case on `target:imx8mp`, default configuration (no
-> flip study), `WINDOWDEPTH vivante fbo_row0=<f> win_row0=<f> order=<...>`.
-> Expected: `order=top-down`. Run it once more with the tiled-target knob on
-> (`gc_debug_set_tiled_rt(1)`): the window must stay `Linear` and the line the
-> same.
+> Case: the depth ramp drawn into the window, on the Armadillo-X2
+> (`target:x2`, the same GC7000UL), and the window's depth storage read
+> row-linear before any swap, after the GPU is idle; print
+> `WINDOWDEPTH vivante fbo_row0=<f> win_row0=<f> order=<...>`, with the FBO's
+> value read through the texel hooks. Expected: `order=top-down`.
 
 **Issue 4: NanoPC-T6 Mali: single-case check of the window's depth row order**
 
 > The same question for the Mali (Valhall). Read from the code, not measured:
 > top-down (the frame builder's flipped viewport for a window,
-> `src/mali/backend.rs:1449-1450`); `mali_depth_resolve` reads the window's
-> linear D24S8 `ZsBuf` by `ds_id` at `4 * w` bytes a row (`PlaneEntry`).
+> `frame::DrawCall::flip_y`); `mali_depth_resolve` reads the window's linear
+> D24S8 `ZsBuf` through its `PlaneEntry`.
 >
 > Case: the depth-ramp case on `target:nanopc-t6`, `WINDOWDEPTH mali
 > fbo_row0=<f> win_row0=<f> order=<...>`. Expected: `order=top-down`, with
 > `fbo_row0` about 0.5/H (Mesa's case-169 reference has "row 0 holding GL's
-> bottom row" for the FBO). A window whose `ZsBuf` is smaller than the target
-> (`ds_w < target_w`, `:1467`) is refused before this: say so if the case
-> hits it.
+> bottom row" for the FBO).
 
 ## Why this is not finished here
 
-The window row order above is read from the code and no board has run the
-four checks (the work had no board and the plan owns none). What remains: the
-four checks, `DepthSource` from a cube face or an array layer and stencil
-to or from a texture (gl-ds-layers, behind gl-ds-layers-core), the
-`ds_write` and `stencil_resolve` entries of the Mali (the GC7000UL's were
-removed again with `ds_cache.rs`: its blits go through owned storage), and a
-`YakoglBackend` flag only if a check disagrees with the design. The window
-path (`DepthSource::Window`, `PlaneDst::Window`) and the V3D's `ds_write` and
-`stencil_resolve` are in the tree. How many dEQP-GLES3 cases reach each
-refusal is measured in the next section.
+The window row order above is read from the code and no board has run the four
+checks (the work had no board and the plan owns none). None of the four is for
+the V3D 7.1. What remains: the four checks and the same question on the Pi 5,
+the `ds_write` and `stencil_resolve` entries of the V3D 7.1, stencil into or
+out of a cube face, an array layer or another level of a texture that is not
+in owned storage (`docs/notes/blit-depth-layers.md`), a multisampled window as
+a source on the back ends that keep the plane, and a `YakoglBackend` flag only
+if a check disagrees with the design. How many dEQP-GLES3 cases reached each
+refusal was measured, before the later lifts, in the next section.
 
 ## Which mustpass cases reach each refusal (HOST-ONLY, measured at `984a35e3`)
 
@@ -263,15 +269,19 @@ refusal line (an API verdict). It says nothing about a picture, a case's
 Pass or Fail, or whether a lifted blit would then match; a render verdict from
 this run must never be quoted (`tools/cts/README.md` 2b).
 
+This section is a record of the commit it names. Its causes, line of reasoning
+and table describe the code then, not today's; what is refused today is listed
+under "Status" above. It was not run again.
+
 **How.** `tools/cts/host-deqp-run.sh` (not edited), `MODULE=gles3 CHUNK=1`, so
 every chunk is one case and the refusal line in its own `c_NNN.out` belongs to
 that case, once per GPU (`GPU=powervr`, `GPU=v3d`, `GPU=vivante`). The CTS
 tree is VK-GL-CTS `93bca01` with `cts-yakogl-target.patch`'s three files and
 `external/fetch_sources.py`. Commit measured: `984a35e3`. The causes are the
-four log lines of `refuse_ds` (`src/gl/blit.rs:911-938`, said once per
+four log lines of `refuse_ds` (`src/gl/blit.rs`, said once per
 process), matched by their text: `REFUSED_STENCIL`, `REFUSED_DEPTH_DST`,
-`REFUSED_DEPTH_SRC`, `REFUSED_DS_UNHELD` (`:896-899`); the file defines no
-other `REFUSED_*`.
+`REFUSED_DEPTH_SRC`, `REFUSED_DS_UNHELD`; the file then defined no other
+`REFUSED_*` (it has `REFUSED_INT_COLOUR` too today).
 
 **Case set run: 2,366 of the 42,810 mustpass cases**, every one began on every
 GPU. They are the groups the mustpass names reach `glBlitFramebuffer` in
@@ -297,11 +307,13 @@ Before (earlier agents' reports, not in the tree): GPU=vivante at `a1257a1d`:
 `REFUSED_DS_UNHELD` 0, 22 distinct cases. GPU=powervr: only the six
 `fbo.invalidate.*.unbind_blit_*` cases, refused as window destinations. GPU=v3d
 after `v3d-ds-write`: 0 in `fbo.blit.*`, 6 in the invalidate window cases.
+The V3D of this section is the 4.2 table (`GPU=v3d`); the 7.1 table was not
+run.
 
 **The difference, explained.** The GC7000UL is unchanged: 16, 12, 0, 0, the
 same 22 cases. The PowerVR and V3D went from 6 to 0: `gl-ds-window` lifted
 the window destination (`PlaneDst::Window`), and those six cases were exactly
-the window-destination ones, so no mustpass case reaches a refusal there now.
+the window-destination ones, so no mustpass case reached a refusal there then.
 Whether they pass the image compare is not known here (a host read-back is
 black).
 
@@ -314,19 +326,18 @@ black).
 | the same, `depth24_stencil8_stencil_only`, `depth32f_stencil8_stencil_only`, `stencil_index8_{basic,scale}` | 4 | STENCIL |
 | `fbo.invalidate.{sub,whole}.unbind_blit_{color,depth,stencil}`, into the window | 6 | `_color`: DEPTH_DST and STENCIL; `_depth`: STENCIL; `_stencil`: DEPTH_DST |
 
-The first three rows are 16 renderbuffer-to-renderbuffer cases that lift with
-the GC7000UL's `ds_write` and `stencil_resolve` entries (both in the tree since
-gc-ds-write; host-tested, not yet run on a board); the six window cases need
-them and the window path, which is in the tree. Of the 16 `REFUSED_DEPTH_DST` cases 4
-are window blits and 12 renderbuffer blits; of the 12 `REFUSED_STENCIL` cases
-4 are window blits and 8 renderbuffer blits.
+The first three rows are 16 renderbuffer-to-renderbuffer cases; the other six
+blit into the window. Of the 16 `REFUSED_DEPTH_DST` cases 4 are window blits
+and 12 renderbuffer blits; of the 12 `REFUSED_STENCIL` cases 4 are window
+blits and 8 renderbuffer blits. Since then the GC7000UL copies all of them
+through its owned storage (`OwnedDepth`), not through `ds_write` and
+`stencil_resolve` entries.
 
-**What the counts say about the three source cases.** `REFUSED_DEPTH_SRC` is
+**What the counts say about the three source cases.** `REFUSED_DEPTH_SRC` was
 0 on all three back ends, and no case that ran blits depth out of a cube face,
 an array layer or a stencil into or out of a texture (no `REFUSED_*` line names
-them; the six `fbo.api` cube-face depth attachments only attach). The
-gl-ds-layers lift (depth from a cube face or array layer, stencil through a
-texture) is GL-completeness work the mustpass does not reach. The Mali has no
-host dEQP back end (`GPU=` takes vivante, powervr and v3d), so it has no
-count; its table has `depth_resolve` only, like the GC7000UL's, so the same
-blits would be refused there.
+them; the six `fbo.api` cube-face depth attachments only attach). So the lifts
+for a cube face or array layer depth and for stencil through a texture are
+GL-completeness work the mustpass does not reach by these names. The Mali has
+no host dEQP back end (`GPU=` takes vivante, powervr, v3d and v3d71), so it has
+no count.
