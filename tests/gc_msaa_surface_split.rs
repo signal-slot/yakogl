@@ -491,8 +491,8 @@ impl Egl {
         }
     }
 
-    /// Two small 4x pbuffers in one page.
-    fn two_in_a_page(&self) -> (EGLSurface, EGLSurface) {
+    /// Two small 4x pbuffers in one page, the first at the page's start or not.
+    fn two_in_a_page(&self, at_start: bool) -> (EGLSurface, EGLSurface) {
         /* a page of freed small blocks in the surfaces' heap, as a pool in
          * use has: the depth planes are larger, so only the two colour
          * buffers go there */
@@ -504,6 +504,10 @@ impl Egl {
             *at = page + 4096;
             p.free.clear();
             p.free.extend((0..4096 / bytes).map(|k| (heap, heap + 0x1000 + page + k * bytes, bytes as usize)));
+            /* the last one goes first */
+            if at_start {
+                p.free.reverse();
+            }
         });
         (self.pbuffer(), self.pbuffer())
     }
@@ -618,14 +622,14 @@ fn a_4x_pbuffer_keeps_its_samples_between_two_kicks() {
     egl.down();
 }
 
-/// Two live pbuffers of one size and format in one 4 KiB page have one key
+/// Two live pbuffers of one size and format in one 4 KiB page have one slot key
 /// (`0x8000_0000 | page`): a draw into one must not begin from the samples of
 /// the other, which would show one surface's pixels in the other.
 #[test]
 fn two_pbuffers_in_one_page_do_not_share_samples() {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let egl = Egl::up(SMALL);
-    let (a, b) = egl.two_in_a_page();
+    let (a, b) = egl.two_in_a_page(false);
 
     egl.current(b);
     let refused = gc_refused_draws();
@@ -657,14 +661,22 @@ fn two_pbuffers_in_one_page_do_not_share_samples() {
     egl.down();
 }
 
-/// eglDestroySurface of `a`, in the page of the current `b`, names `b`'s slot
-/// while the open frame draws into it. What that frame drew must reach `b`
-/// before the slot goes.
+/// eglDestroySurface of `a`, in the page of the current `b`, while the open
+/// frame draws into `b`'s slot. At the page's start `a`'s id
+/// (`context::ds_window_id`) is the slot's key: what the frame drew must reach
+/// `b` before the slot goes. Elsewhere in the page the id is `a`'s alone, and
+/// the frame goes on.
 #[test]
 fn destroying_a_page_neighbour_keeps_what_the_open_frame_drew() {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    for at_start in [true, false] {
+        destroy_a_page_neighbour(at_start);
+    }
+}
+
+fn destroy_a_page_neighbour(at_start: bool) {
     let egl = Egl::up(SMALL);
-    let (a, b) = egl.two_in_a_page();
+    let (a, b) = egl.two_in_a_page(at_start);
     egl.current(a);
     let refused = gc_refused_draws();
     draw_state();
@@ -690,12 +702,14 @@ fn destroying_a_page_neighbour_keeps_what_the_open_frame_drew() {
     }
     with_platform(|p| {
         assert!(p.model_errors.is_empty(), "the GPU model: {:?}", p.model_errors);
-        let at = &p.resolved[p.resolved.len() - 3..];
+        /* a's kick, then b's: two when the destroy submitted its frame */
+        let at = &p.resolved[p.resolved.len() - if at_start { 3 } else { 2 }..];
         assert_ne!(at[0], at[1], "two pbuffers");
         assert_eq!(at[0] >> 12, at[1] >> 12, "in one page: {at:x?}");
-        assert_eq!(at[1], at[2], "both kicks resolve into b");
+        assert_eq!(at[0] & 4095 == 0, at_start, "a's place: {at:x?}");
+        assert!(at[1..].iter().all(|&t| t == at[1]), "every later kick resolves into b");
     });
-    assert!(!open, "the destroy submitted b's frame");
+    assert_eq!(open, !at_start, "the destroy submits b's frame only when a's id names b's slot");
     assert_eq!(gc_refused_draws(), refused, "nothing refused");
 
     egl.release_current();

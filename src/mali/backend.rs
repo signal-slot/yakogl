@@ -4954,7 +4954,7 @@ pub extern "C" fn mali_attachment_gone(id: u32) {
     } else if open_surface {
         end_open_for(g, "its surface went");
     }
-    /* a surface going names its own depth/stencil, `0x8000_0000 | page`
+    /* a surface going names its own depth/stencil, `ds_window_id`
      * of its colour buffer (`backend::attachment_gone`): its samples go too
      * (a surface's memory EGL frees without `texture_released`) */
     drop_samples(g, true, surface);

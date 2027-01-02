@@ -6,8 +6,8 @@
 //! fbo.blit.depth_stencil and the default-framebuffer cases).
 //!
 //! The window is the default framebuffer (id 0). Its depth and stencil are
-//! one object a back end keeps under the id `0x8000_0000 |
-//! (default_surface.gpu >> 12)` (the formula of gl/draw.rs), read with
+//! one object a back end keeps under an id made of the colour buffer's
+//! address (`context::ds_window_id`), read with
 //! `depth_resolve` / `stencil_resolve` and written with `ds_write`. The
 //! window is stored top-down unless `GlContext::default_y_up`, so the GL core
 //! reverses the rows of a plane it reads, and writes a cut rectangle
@@ -303,11 +303,11 @@ fn window_y_up(up: bool) {
 }
 
 /// The id the back ends keep the window's depth and stencil under
-/// (the formula of gl/draw.rs: 0x8000_0000 | (default_surface.gpu >> 12)).
+/// (`context::ds_window_id` of its colour buffer).
 fn window_id() -> u32 {
     let c = context::current().expect("a current context");
     assert!(c.default_surface_valid);
-    0x8000_0000 | (c.default_surface.gpu >> 12) as u32
+    context::ds_window_id(c.default_surface.gpu)
 }
 
 /// The memory row of the window's GL row `g` (the mirror is an involution).
