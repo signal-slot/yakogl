@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-am62p-glmark2-68afa407-off: one line per case, read from GM.console.txt by tools/cts/slices.py cases
+case	status	value	detail
+glmark2 [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map	Pass	5.969	
+glmark2 [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata	Pass	5.975	
+glmark2 [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map	Pass	3.862	
+glmark2 [build] use-vbo=false	Pass	1.328	
+glmark2 [build] use-vbo=true	Pass	0.916	
+glmark2 [bump] bump-render=height	Pass	1.138	
+glmark2 [bump] bump-render=high-poly	Pass	2.221	
+glmark2 [bump] bump-render=normals	Pass	0.957	
+glmark2 [conditionals] fragment-steps=0:vertex-steps=0	Pass	0.809	
+glmark2 [conditionals] fragment-steps=0:vertex-steps=5	Pass	0.821	
+glmark2 [conditionals] fragment-steps=5:vertex-steps=0	Pass	1.735	
+glmark2 [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4	Pass	11.695	
+glmark2 [desktop] effect=shadow:windows=4	Pass	5.128	
+glmark2 [effect2d] kernel=0,1,0;1,-4,1;0,1,0;	Pass	2.846	
+glmark2 [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;	Pass	4.47	
+glmark2 [function] fragment-complexity=low:fragment-steps=5	Pass	1.151	
+glmark2 [function] fragment-complexity=medium:fragment-steps=5	Pass	1.696	
+glmark2 [ideas] speed=duration	Pass	4.547	
+glmark2 [jellyfish] <default>	Pass	4.042	
+glmark2 [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5	Pass	1.217	
+glmark2 [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5	Pass	1.22	
+glmark2 [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5	Pass	4.459	
+glmark2 [pulsar] light=false:quads=5:texture=false	Pass	1.02	
+glmark2 [refract] <default>	Pass	24.322	
+glmark2 [shading] shading=blinn-phong-inf	Pass	1.392	
+glmark2 [shading] shading=cel	Pass	2.093	
+glmark2 [shading] shading=gouraud	Pass	1.035	
+glmark2 [shading] shading=phong	Pass	1.683	
+glmark2 [shadow] <default>	Pass	3.709	
+glmark2 [terrain] <default>	Pass	46.656	
+glmark2 [texture] texture-filter=linear	Pass	0.892	
+glmark2 [texture] texture-filter=mipmap	Pass	0.93	
+glmark2 [texture] texture-filter=nearest	Pass	0.881	
+glmark2 score	Pass	602	glmark2 Score
