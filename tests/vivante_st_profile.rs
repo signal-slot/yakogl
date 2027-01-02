@@ -31,12 +31,13 @@ use yakogl::vivante::backend::{
 use yakogl::vivante::profile::{self, GC7000UL_IMX8MP, GCNANOULTRA31_VIP2_ST, PROFILES};
 use yakogl::vivante::{regs, state};
 
-/// The lane-z literal fault (docs/notes/stm32mp257f-dk-p9.md, "Cause of the
-/// DK-only failures", not yet board-confirmed): the i.MX8MP's row reads f20
-/// float literals right, the ST row does not, and the built part's flag is
-/// ACTIVE's (false with `vivante-st`, so the online compile puts every float
-/// literal in the constant file; src/shaderc/online/select.rs
-/// `lane_z_literal_tests`).
+/// The lane-z literal flag: true on the i.MX8MP's row, false on the ST row,
+/// and the built part's flag is ACTIVE's (false with `vivante-st`, so the
+/// online compile puts every float literal in the constant file;
+/// src/shaderc/online/select.rs `lane_z_literal_tests`). The ST value comes
+/// from a proposed f20 lane-z misread that the board refuted as the cause of
+/// the DK's failures (docs/notes/stm32mp257f-dk-p9.md, "Cause of the DK-only
+/// failures"), so it does not record a fault seen on the ST core.
 #[test]
 fn the_lane_z_literal_flag_is_each_rows_and_actives() {
     assert!(std::hint::black_box(GC7000UL_IMX8MP.reads_lane_z_literals));

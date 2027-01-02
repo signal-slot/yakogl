@@ -672,7 +672,7 @@ verdict comes from the A35 console, read through the farm's serial tools, with
   - 182 `fsat`, check 2: `folded clamps, vertex (48,16) = 0x73fa7340 want 0x73bf7340`.
   - 189 `mulone`, checks 2 and 3: `0xff5a3050` (want `0xff303050`) and `0xff782040` (want `0xff402040`).
 
-A source study traces these to an f20 literal read wrong in lane z; it is not yet board-confirmed, and `docs/notes/stm32mp257f-dk-p9.md` section 6, "Cause of the DK-only failures", has the case-by-case match.
+A source study traced these to an f20 literal read wrong in lane z, and the board refuted that cause: reading the literals from the constant file changed nothing, and what makes lanes z and w right is the flop-reset job at the ring init. `docs/notes/stm32mp257f-dk-p9.md` section 6, "Cause of the DK-only failures", says so above the study's case-by-case match.
 
 Verdict per case, in `SET_ORDER` order (names from `case_names` in `driver/tools/pvrlab/gl_test.c`):
 
