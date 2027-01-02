@@ -2,23 +2,16 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: tiled render targets, tile status, fast clear and early depth (study)
 
-> Removed code: the derived tiled twin (`src/vivante/tiled_copy.rs`) and the
-> knobs `gc_tiled_sample` (W10) and `gc_tiled_chain` (W11) are deleted
-> (issue #24). Each uncompressed texture and single-sampled renderbuffer is
-> one owned TILED resource, depth ones SUPER_TILED, with no linear copy
-> ([`gc-tiled-storage.md`](gc-tiled-storage.md) section 6).
-> What this note says of the deleted parts and their tests is history: the
-> study's "today" is that of its day. A texture it describes as copied is
-> owned now. The twin's frame-reuse test is deleted (its checks for owned
-> storage are `tests/gc_tiled_storage_reuse.rs`), and so is W10's test
-> (no successor).
->
-> Deleted too (issue #24): `src/vivante/tiled_rt.rs` with its knob
-> `gc_tiled_rt` (`gc_debug_set_tiled_rt`), `src/vivante/wide_target.rs` (the
-> 64-bit shadow) and `src/vivante/ds_cache.rs` (the depth/stencil surfaces),
-> with their tests. "State at `45cc999e7`", "What the back end does today" and
-> the change list say of them what was true then; the items that change them
-> are not work to do as written.
+> A study, brought up to date (issue #24). Each uncompressed texture and
+> single-sampled colour renderbuffer is now one owned TILED resource, depth
+> ones SUPER_TILED, with no linear copy; the design and the code are in
+> [`gc-tiled-storage.md`](gc-tiled-storage.md), and it holds where the two
+> differ. The modules the study built on are deleted: the tiled twin
+> (`src/vivante/tiled_copy.rs`), the colour shadows
+> (`src/vivante/wide_target.rs`, `src/vivante/tiled_rt.rs`) and the
+> depth/stencil surface table (`src/vivante/ds_cache.rs`), with their knobs
+> and tests. "What Mesa does" and "The part" are the study's findings;
+> "Where the tree stands" is the code today.
 
 Plan #328, item tiled-target-study (issue #1204). Host study only. No code
 was changed and no board was run. It answers F4 of
@@ -46,43 +39,27 @@ Sources:
 - **Pass list and GPU model for terrain**: `docs/notes/gc-slow-terrain.md`
   (bd-terrain).
 
-## State at `45cc999e7` (2026-12-03), plan #355
+## Where the tree stands
 
-The study below is as written (main `a53b96b0`); its line numbers are those
-of that commit. What of its design is implemented, checked with `git grep`
-at the tip. Every knob is a `test-knobs` switch, **default off**; with all
-off the streams are the study's "today". `gc-tiled-wire.md` holds the work
-list (W1-W13), the host counts and the per-item tests; this paragraph names
-only the knob, module and test of each part.
+Names, not line numbers; `gc-tiled-storage.md` section 6 has each path and
+its tests.
 
-- **Tiled colour target, RS tile-in and copy back, early depth** (the
-  shadow of the study's F1 and F3; W1-W5): knob `gc_tiled_rt`
-  (`gc_debug_set_tiled_rt`). Modules `src/vivante/tiled_rt.rs` (`spec_of`,
-  `tile_in`, `untile`, `shadow_of`), `ts.rs` and `layout.rs` (registers and
-  layouts), `early_z.rs`, `pe_zs.rs`, `pe_overwrite.rs`, `wide_target.rs`
-  (the 64-bit shadow generalised by bytes per pixel), `ds_cache.rs` (a
-  depth surface with a layout) and `backend.rs` (`tiled_rt_spec`,
-  `tiled_rt_enter`, `tiled_ez`, `emit_pe_state`, `emit_ra_state`). Tests:
-  `src/vivante/backend_tests_tiled_rt.rs`, `tests/gc_tiled_rt.rs`,
-  `tests/gc_tiled_ez_golden.rs` (Mesa's words, cs_golden mode 30),
-  `tests/gc_tiled_regs_ts.rs`, `tests/gc_scene_kicks_tiled.rs` and
-  `gc_scene_kicks_tiled_rt.rs` (terrain, shadow, refract counts).
-- **A depth-only pass tiled** (W12a): the same knob, `backend.rs`,
-  `ds_cache.rs`, `depth_format.rs` (both deleted since, issue #24);
-  `tests/gc_tiled_rt.rs` and
-  `gc_scene_kicks_tiled.rs` (shadow's depth-only draw).
-- **A single-level shadow sampled in place** (W10): landed behind the knob
-  `gc_tiled_sample`, since deleted with its words and its test.
-- **A tiled mip chain** (the study's terrain "render to a tiled texture
-  directly"; W11): landed behind the knob `gc_tiled_chain`, since deleted
-  with its tests. Owned textures are rendered and mipmapped in place.
-- **Not implemented:** tile status and fast clear (W7-W9; only the pure word
-  builders exist, in `rs_clear.rs` and `ts.rs`), the TS-aware depth read in
-  use (W12b was in `depth_format.rs`, never wired, deleted since), the tiled window (W13),
-  and any default change (W6). The study's figures are predictions; no board
-  figure is recorded here; X2 results are slices under `tools/cts/log/`.
-- Test feature sets are in each file's header (`--no-default-features
-  --features host-test,gpu-vivante,shaderc-online,test-knobs`).
+- **Tiled storage, rendered and sampled in place.** `src/vivante/owned.rs`
+  (the layouts), `tiled_texels.rs` (tile and untile), `owned_desc.rs` (the
+  descriptor words), `storage.rs` (`gc_read_texels`, the CPU's reads),
+  `hooks.rs` and `backend.rs` (`owned_takes`, `owned_mrt`, `owned_depth`,
+  `single_buffer`).
+- **Early depth**: on for draws into owned targets (`backend::tiled_ez`,
+  `early_z.rs`).
+- **Clears**: a resolve-engine (RS) fill where `backend::rs_clear_of` takes
+  the clear (`rs_clear.rs`), else the quad (`backend::emit_clear`).
+- **Not implemented**: tile status (TS) and fast clear, and a tiled window.
+  `ts.rs` has the TS sizes and words as pure functions, wired to no draw;
+  `ts_probe.rs` is the board probe's `test-knobs` hook (`gc_debug_ts_probe`,
+  [`gc-ts-probe.md`](gc-ts-probe.md)).
+- The work list that followed the study (W1-W13) is `gc-tiled-wire.md`. The
+  study's gains are predictions; X2 results are slices under
+  `tools/cts/log/`.
 
 ## Answer in short
 
@@ -102,14 +79,11 @@ only the knob, module and test of each part.
   - A linear render target exists only under the `linear_pe` debug flag
     (`etnaviv_screen.c:1094-1095`). There Mesa turns early depth off
     (`etnaviv_state.c:1018-1019`).
-- **What the back end does.**
-  - Every colour target is linear under SINGLE_BUFFER(1). The depth surface
-    is row-linear (measured, `src/vivante/backend.rs:1496-1511`).
-  - There is no TS (`:1750-1751`, `src/vivante/texture.rs:597`), and every
-    glClear is a quad (`backend.rs:2345-2395`).
-  - Early depth is never on (`backend.rs:1754-1783`).
-  - A rendered texture that the vertex stage samples is tiled again on the
-    CPU after a `finish()`, every frame (`src/vivante/tiled_copy.rs:357-434`).
+- **What the back end did** at the study's commit (`a53b96b0`): every colour
+  target linear under SINGLE_BUFFER(1), depth row-linear, no TS, every
+  glClear a quad, early depth never on, and a rendered texture that the
+  vertex stage sampled tiled again on the CPU every frame, after a
+  `finish()`. What it does now is in "Where the tree stands".
 - **What the changes save is a small part of these frames.**
 
   | change (host-model estimates) | terrain | shadow | refract |
@@ -121,22 +95,26 @@ only the knob, module and test of each part.
   | 5. early depth | 0.75-1.6 ms | 0-1 ms | 0-2 ms |
   | 6. tiled window | ≈2 ms | 0-1 ms | 0-1 ms |
 
-  - Rows 4 and 5 carry the current tip's figures. A clear of this tree is
-    already an RS fill (`rs_clear.rs`, 11fb5f88), so a TS fast clear removes
+  - Rows 1 and 5 are built (owned storage, early depth). The CPU depth
+    resolve of row 3 no longer exists: the texture unit samples the owned
+    D24S8 resource.
+  - Rows 4 and 5 carry later estimates than the study's. A clear of this tree can
+    already be an RS fill (`rs_clear.rs`, 11fb5f88), so a TS fast clear removes
     bytes, not a job: row 4 is `gc-slow-host-counts.md`'s "Predicted effect
     of W7 to W9" (2 to 8 GB/s, unmeasured), row 5 is `gc-terrain-overdraw.md`'s
     model. Row 3's 7.5 ms is superseded the same way in that source: 0 ms as
-    wired, 0.96 to 3.84 ms only with W12 (its TS-aware CPU depth resolve stays).
-  - The largest single item is the TS-aware CPU depth resolve, which reads
-    only tiles the depth pass wrote. If the texture unit learns to sample the
-    D24S8 surface (item gt-depth-tpu, `docs/notes/gc-depth-sample.md`), the
-    resolve goes away and so does that gain.
+    its tile-status code then stood, 0.96 to 3.84 ms only with its item W12.
+  - The study's largest single item was the TS-aware CPU depth resolve, which
+    would read only tiles the depth pass wrote. With the texture unit on the
+    D24S8 surface there is no resolve, and no such gain
+    ([`gc-depth-sample.md`](gc-depth-sample.md)).
   - Terrain's GPU time is estimated in `gc-slow-terrain.md`. The noise
-    shader and the terrain pass are the largest parts. Shadow's and refract's time is mostly the CPU depth
-    resolve (`docs/notes/imx8mp-glmark2-gap.md`, rank 1).
+    shader and the terrain pass are the largest parts. Shadow's and
+    refract's time was mostly the CPU depth resolve
+    (`docs/notes/imx8mp-glmark2-gap.md`, rank 1).
   - So these changes are worth doing, but they are a small part of these
     frames and do not fix the slow scenes on their own.
-- **Order.**
+- **The order the study proposed.**
   - 0. A board probe of the layouts and of the RS rates.
   - 1. Tile terrain's two vertex-stage maps on the GPU.
   - 2. Tiled depth under SINGLE_BUFFER(2).
@@ -146,8 +124,7 @@ only the knob, module and test of each part.
   - 5. Early depth.
   - 6. Optionally, the window tiled and resolved to linear at the swap.
 
-  Each step depends on the board answers of step 0. The list, with sizes,
-  tests and board checks, is in "The change list".
+  What became of each is in "The change list".
 
 ## The part
 
@@ -331,19 +308,19 @@ Mesa derives from it:
 
 ## What the back end does today
 
-| | the back end | file:line |
-|---|---|---|
-| colour layout | linear at the GL core's pitch, SINGLE_BUFFER(1); the exceptions are below | `src/vivante/backend.rs:1646-1682`, `:1733-1744`, `single_buffer` `:556-579` |
-| 64-bit targets | a TILED shadow (no SUPER bit), padded 16x4, SINGLE_BUFFER(2). The CPU tiles it in before the first draw and untiles it when the kick retires. **Proven on the board**: gl_test 44 passes on the i.MX8MP (see the `tools/cts/log/` slices) | `src/vivante/wide_target.rs:1-52`, `src/vivante/VIVANTE_NOTES.md:1494-1517` |
-| 4x MSAA scratch | SUPER_TILED and SUPER_TILED_NEW, RS downsample into the linear target (`emit_resolve`). Opt-in; **the board found the scratch empty** after clear and after draw (#8, `docs/notes/gc-msaa-addresses.md:9-13`) | `backend.rs:1653-1660`, `:997-1034` |
-| depth | always D24S8, no SUPER_TILED bit, **written row-linear by the PE under SINGLE_BUFFER(1)** (gl_test 169's dump, 2026-09-30), 64-aligned both ways | `backend.rs:1496-1524`, `src/vivante/ds_cache.rs:231` |
-| CPU readers of depth | `copy_plane` (`ds_cache.rs:435`), `seed_depth` (`:497`), `resolve_depth` (`:562`, called from `backend.rs:3002` for `src/gl/texture.rs:698-738` and `src/gl/blit.rs:874`); all assume row-linear words and no TS (`ds_cache.rs:20-25`) | |
-| tile status | none: PE_MEM_CONFIG 0, TS_MEM_CONFIG 0, sampler TX_CTRL 0; TS_FLUSH_CACHE sent with every draw's flushes | `backend.rs:1750-1751`, `texture.rs:597`, `backend.rs:1789-1794`, `src/vivante/regs.rs:634-638` |
-| glClear | a full-target quad with the clear's colour, depth and stencil, fused in front of the draw | `backend.rs:2345-2395`, `:3096` |
-| early depth | never: no RA TEST_ENABLE, WRITE_DISABLE always, no PE EARLY_Z, the rule Mesa applies to a linear target | `backend.rs:1754-1783` |
-| sampling | the GL core's linear storage, ADDRESSING LINEAR, HALIGN FOUR (0). Some textures get a 4x4-tiled CPU copy instead: layered mipmapped or padded ones, 64-bit and 128-bit texels, and **every plain 2D texture the vertex stage samples**. The copy is rebuilt when a render or CPU write changes the key, after a `finish()` if the render is pending | `texture.rs:271-298`, `src/vivante/tiled_copy.rs:118-125`, `:174-180`, `:357-434` |
-| GPU mipmap chain | one quad a level into the GL core's linear storage, one kick a level | `src/vivante/mipmap.rs:1-45`, `:270-279` |
-| the RS | used only by the MSAA resolve (opt-in) and the flip study | `backend.rs:905-964`, `:997-1034` |
+| | the back end | code | board findings |
+|---|---|---|---|
+| colour layout | owned textures and renderbuffers TILED, SINGLE_BUFFER 2, or 3 for 16 bits or fewer; the window's colour and other linear storage under SINGLE_BUFFER(1), except a 4x draw's | `backend.rs` `single_buffer`, `owned_mrt`; `pe_target.rs` | |
+| 64-bit targets | owned, drawn TILED in place; 128-bit ones as two 64-bit planes | `backend.rs` `hw_target_list`, `owned.rs` | gl_test 44 passed on the i.MX8MP with the 64-bit TILED shadow of that day (see the `tools/cts/log/` slices) |
+| 4x colour | 32 bits a pixel or fewer (`msaa-fbo`): a super-tiled scratch, resolved into linear storage; the rest: `gc-tiled-storage.md` section 6 | `msaa_fbo.rs`, `backend.rs` `emit_resolve`, `ms_colour.rs` | at the study's time the board found the scratch empty after clear and after draw (#8, `docs/notes/gc-msaa-addresses.md`) |
+| depth and stencil | D24S8; SUPER_TILED, except a single-sampled window's or pbuffer's, which is row-linear | `backend.rs` `owned_depth`, `emit_pe_state`; `owned.rs` `window_depth_offset` | under SINGLE_BUFFER(1) the PE **writes depth row-linear** (gl_test 169's dump, 2026-09-30) |
+| CPU readers of depth | the `read_texels` hook, by the layout | `storage.rs` `gc_read_texels`; `owned.rs` `read_depth_rect`, `read_window_depth_rect` | |
+| tile status | none: PE_MEM_CONFIG 0, TS_MEM_CONFIG 0; TS_FLUSH_CACHE sent with every draw's flushes | `backend.rs` `emit_pe_state`, `emit_flushes` | |
+| glClear | an RS fill where `rs_clear_of` takes it, else a quad with the clear's colour, depth and stencil | `backend.rs` `emit_rs_clear`, `emit_clear`; `rs_clear.rs` | |
+| early depth | Mesa's rule for a draw into an owned target; never for a linear target, no colour target, a clear quad or a stencil test | `backend.rs` `tiled_ez`, `draw_ez`, `emit_ra_state`; `early_z.rs` | |
+| sampling | owned storage with ADDRESSING TILED; linear storage with LINEAR. No copy of either | `texture.rs` `fill_descriptor`, `owned_desc.rs` | |
+| GPU mipmap chain | one quad a level, drawn in place | `mipmap.rs` `gc_generate_mipmap`, `chain_owned` | |
+| the RS | clear fills, the 4x resolves and averaged reads, the copies of a linear EGLImage beside depth, the flip study | `backend.rs` `emit_rs` | |
 
 ## Per-scene passes and the pixel model
 
@@ -354,7 +331,8 @@ calibration"):
 - 0.6 ns an instruction a pixel for shading, 0.8 ns as the upper case;
 - no term for texture-cache misses, which nothing on this part isolates.
 
-A clear quad costs 3.9 ns a pixel of its target:
+A clear quad costs 3.9 ns a pixel of its target (an RS fill replaces it
+where `rs_clear_of` takes the clear):
 
 - 800x600: 1.87 ms;
 - 1600x1200: 7.5 ms;
@@ -373,7 +351,8 @@ A clear quad costs 3.9 ns a pixel of its target:
   42.6 ms at full cover. Its cover times overdraw is 0.8 to 1.2.
 - The height and normal maps (256x256, one level, not mipmapped:
   `scene-terrain.cpp:68-71`) are sampled by the vertex stage. That is what
-  makes `tiled_copy` copy them every frame (`gc-terrain-tiled-copy.md`).
+  made the deleted `tiled_copy.rs` copy them every frame
+  (`gc-terrain-tiled-copy.md`).
 
 **shadow** (`scene-shadow.cpp`):
 
@@ -381,8 +360,9 @@ A clear quad costs 3.9 ns a pixel of its target:
 - The depth pass into a 1600x1200 `GL_DEPTH_COMPONENT` texture
   (`:85-86`, `:106-113`): colour mask off, `glClear(GL_DEPTH_BUFFER_BIT)`
   (`:145-151`), then the horse (`:420-431`). The clear quad is 7.5 ms.
-- The CPU depth resolve of all 1.92 M texels for the ground's sampling
-  (`imx8mp-glmark2-gap.md` rank 1, from the non-cacheable reads).
+- At the study's time, the CPU depth resolve of all 1.92 M texels for the
+  ground's sampling (`imx8mp-glmark2-gap.md` rank 1, from the non-cacheable
+  reads).
 - The ground, then the horse, at 800x600 (`:434-459`).
 
 **refract** (`scene-refract.cpp`):
@@ -393,7 +373,7 @@ A clear quad costs 3.9 ns a pixel of its target:
   the horse with front faces culled (`:255`, `:414-425`).
 - The colour chain on the GPU: 10 levels, about 0.64 M pixels, 2.5 ms
   (`:429-430`).
-- The CPU depth resolve of 1.92 M texels.
+- At the study's time, the CPU depth resolve of 1.92 M texels.
 - The refraction pass at 800x600, sampling the depth, the colour chain and
   the image (`:432-471`).
 
@@ -401,46 +381,24 @@ A clear quad costs 3.9 ns a pixel of its target:
 
 ### (a) Tiled colour targets the texture unit samples directly
 
-What is needed, and what Mesa would do:
+Built, as owned storage (`gc-tiled-storage.md`):
 
-- **A tiled surface per rendered 2D texture.** It is TILED with 16x4 padding
-  and HALIGN SIXTEEN (`etnaviv_resource.c:384-388`), or super-tiled like
-  Mesa (`:577-581`, 64x64, HALIGN SUPER_TILED).
-  - The back end keeps it beside the GL core's linear storage, as
-    `wide_target.rs` keeps its shadow.
-  - The descriptor then points at it, with ADDRESSING TILED
-    (`texture.rs:271-273`), the surface's HALIGN instead of 0 (`:298`), and
-    each level's address.
-  - The GL core's storage stays the CPU's copy, written back only on demand.
-  - Recommendation: TILED first. The board has drawn a TILED 64-bit shadow
-    right (case 44), but never a super-tiled surface right (#8).
-- **SINGLE_BUFFER(2) for a draw into it** (`etnaviv_state.c:538-539`), as
-  `single_buffer` already gives the 64-bit shadow (`backend.rs:567-579`).
-  That changes the depth surface's layout for the same draw. That is change
-  2, so (a) for a target with depth depends on it.
-- **The mipmap chain written tiled.** Each level in `mipmap.rs` becomes a
-  draw into that level's tiled storage. A level is padded to 16x4, so a
-  level under 16 wide is padded the same way.
-- **CPU readers and writers.** Each one must get the linear copy back first.
-  - Readers: `glReadPixels` and `glCopyTexImage2D` (through `finish`), the
-    CPU mipmap filter and `gc_return_mipmap_chain` (`src/gl/texture.rs:878-885`),
-    the layered tiled copy, and the depth readers (change 2).
-  - Writer: `glTexSubImage2D` into a rendered texture, which must re-tile
-    the surface or mark it stale.
-  - Mesa does both directions with the RS (`etnaviv_transfer.c:225-232`,
-    `:400-403`). The RS needs widths in 16s and heights in 4s
-    (`etnaviv_rs.c:87-92` aborts otherwise) and a HALIGN that is not FOUR
-    (`etnaviv_transfer.c:357-361`). Smaller levels are untiled on the CPU,
-    as Mesa does.
-  - `wide_target.rs` untiles at every retire (`wide_target.rs:36-42`). For
-    32-bit targets rendered every frame that would cost a full CPU pass per
-    frame. The write-back must happen only when a reader asks.
-- **What it removes.** The `tiled_copy` path for rendered textures, which
-  today copies every plain 2D vertex-stage texture after a `finish()`
-  (`tiled_copy.rs:174-180`, `:369-374`). Layered and 64-bit textures that
-  are only uploaded keep the copy.
+- A rendered texture is one TILED resource, 16x4 padded with HALIGN SIXTEEN
+  (`etnaviv_resource.c:384-388`). Mesa makes it super-tiled (`:577-581`).
+  The study recommended TILED first: the board had then drawn a TILED 64-bit
+  shadow right (case 44), but never a super-tiled surface right (#8).
+- A draw into it takes SINGLE_BUFFER(2) or 3 (`etnaviv_state.c:538-539`),
+  which also sets the depth surface's layout for the draw.
+- The CPU reads and writes it by the layout (`read_texels`, `write_texels`),
+  after the kicks that write it. Mesa uses the RS for both
+  (`etnaviv_transfer.c:225-232`, `:400-403`), which needs widths in 16s and
+  heights in 4s (`etnaviv_rs.c:87-92` aborts otherwise) and a HALIGN that is
+  not FOUR (`etnaviv_transfer.c:357-361`), and detiles smaller levels in
+  software.
 
 ### (b) Tile status and fast clear
+
+Not built. What is needed, and what Mesa would do:
 
 - **A TS buffer per tiled colour surface and per depth surface**: 4 bits a
   128-byte tile, aligned to `0x100` (`etnaviv_resource.c:223-227`), in the
@@ -451,289 +409,165 @@ What is needed, and what Mesa would do:
   - the status, surface and clear-value registers (`etnaviv_emit.c:586-597`);
   - the AUTO_DISABLE counts (`etnaviv_rs.c:382-387`).
   - TS_FLUSH_CACHE stays where it is: every draw already sends it
-    (`backend.rs:1793`).
-- **A fast-clear path in `emit_clear`.** For a full, unscissored, unmasked
-  clear of a surface that has TS, it records the RS TS-buffer fill
-  (`etnaviv_rs.c:337-360`) instead of the quad. It keeps the quad for
-  scissored or masked clears, as Mesa's state tracker does
+    (`backend::emit_flushes`).
+- **A fast-clear path.** For a full, unscissored, unmasked clear of a surface
+  that has TS, record the RS TS-buffer fill (`etnaviv_rs.c:337-360`) instead
+  of today's RS fill of the surface (`backend::emit_rs_clear`) or the quad.
+  Scissored or masked clears stay quads, as with Mesa's state tracker
   (`etnaviv_screen.c:242`).
   - A depth clear may write the whole word when the draw has no stencil
     object. This is Mesa's X8Z24 case (`etnaviv_rs.c:449-451`); glmark2's
     depth buffers have no stencil.
   - A fused colour and depth clear becomes two TS fills.
 - **Validity tracking per surface.** Valid after a fast clear. Invalid after
-  a CPU write, an RS copy into it, or a seed or copy of a depth plane
-  (`ds_cache.rs`).
+  a CPU write or an RS copy into it.
 - **A resolve before every reader outside the PE**:
   - in place for a super-tiled surface (`etnaviv_rs.c:164-181`);
   - an RS self-copy for a TILED one (`:852-891`);
   - nothing for a single-level texture sampled through sampler TS
     (`etnaviv_texture.c:121-159`, TX_CTRL `etnaviv_texture_desc.c:302-307`).
-- **The CPU depth readers.** They must either resolve first (an RS pass and
-  a `finish()`), or read the TS: a tile whose entry is the clear code holds
-  the clear value, so the CPU writes the clear's float for it without
-  reading the surface. The second is the large gain for shadow and refract,
-  because their resolve is paced by non-cacheable reads
-  (`imx8mp-glmark2-gap.md` rank 1). It depends on the TS's entry code for a
-  cleared tile (`0x1` in each nibble after a TS clear,
-  `etnaviv_screen.c:884-886`) and on the tile-to-pixel map of the depth
-  layout from change 2. Both are board facts the probe reads.
+- **The CPU readers** (`storage::gc_read_texels`) must resolve first (an RS
+  pass and a `finish()`), or read the TS: a tile whose entry is the clear code
+  holds the clear value (`0x1` in each nibble after a TS clear,
+  `etnaviv_screen.c:884-886`). That and the tile-to-pixel map of the layout
+  are board facts the probe reads. The study counted on this for a large gain
+  in shadow and refract, whose depth resolve was paced by non-cacheable reads
+  (`imx8mp-glmark2-gap.md` rank 1); sampling no longer reads depth on the CPU.
 
 ### (c) Early depth
 
-- **The rule** is Mesa's (`etnaviv_state.c:1005-1063`), applied only when the
-  draw's colour target is tiled (a), or when there is none (shadow's depth
-  pass; with no colour target Mesa allows it, `:1010-1023`).
-  - Early test: the depth test is on, the shader does not write depth, and
-    stencil is unmodified or written early.
-  - Early write: as well as that, no discard.
-- **The encoding**:
-  - `GC_PE_DEPTH_EARLY_Z` (`regs.rs:417`) in `emit_pe_state`;
-  - RA_EARLY_DEPTH TEST_ENABLE, and WRITE_DISABLE only when the write is
-    late (`emit_ra_state`, `backend.rs:1769-1783`).
-  - Both halves from one decision. The comment at `backend.rs:1756-1768`
-    records what disagreeing halves did (gl_test case 3: a kick that never
-    completed).
-  - The decision goes into the dedup key (`src/vivante/dedup.rs:68`).
+Built for draws into owned targets (`backend::tiled_ez`, `early_z.rs`). The
+rule is Mesa's (`etnaviv_state.c:1005-1063`):
+
+- Early test: the depth test is on, the shader does not write depth, and
+  stencil is unmodified or written early. Early write: as well as that, no
+  discard. The back end is narrower: any stencil test keeps the draw late.
+- Mesa also allows it with no colour target (`:1010-1023`, shadow's depth
+  pass); the back end says "never" there.
+- `GC_PE_DEPTH_EARLY_Z` (`emit_pe_state`) and RA_EARLY_DEPTH
+  (`emit_ra_state`) come from one decision. Halves that disagreed hung gl_test
+  case 3: a kick never completed (the comment on `emit_ra_state`).
 - It does nothing for a linear target: Mesa itself refuses
   (`etnaviv_state.c:1018-1019`).
 
 ## The change list, in order
 
-Sizes are estimated lines of non-test code. Gains are per frame, from the
-model above. Board results are slice directories under `tools/cts/log/`;
-no run figure is quoted here.
+The study's list, with what became of each. Sizes are the study's estimates of
+non-test code; gains are per frame, from the model above. Board results are
+slice directories under `tools/cts/log/`; no run figure is quoted here.
 
-Every board check runs on the Armadillo-X2 (target:x2) only, under plan
-#323's rules:
+A board check runs on the Armadillo-X2 (target:x2):
 
 - `tools/board.sh x2 run`, an image built from a commit on origin/main that
   carries `gc_wdog_arm: armed`;
 - results from the SNVS record and the runner's verdict line;
 - ms a frame from the glmark2 F page or PERF page 0 v0
   (`imx8mp-glmark2-gap.md`, "What the record can and cannot show"), per
-  scene through item x2-gm-script;
-- the fallback and wait counts from PERF page 4 (item fb-counters);
-- the picture values in the record compared with the run before the change
-  (by-eye pictures stay plan #317's).
+  scene;
+- the fallback and wait counts from PERF page 4;
+- the picture values in the record compared with the run before the change.
 
-### 0. Board probe: layouts and RS rates (gate for 2 to 6)
+### 0. Board probe: layouts and RS rates
 
-- **What.** A gl_test case, built and not run under this item, that:
+- **What the study asked.** A gl_test case that:
   - (i) draws one known triangle into 64x64 RGBA8 TILED and SUPER_TILED
     colour surfaces under SINGLE_BUFFER(2), and dumps the words;
   - (ii) dumps the D24S8 surface of the same draw under SINGLE_BUFFER(2),
-    with and without PE_DEPTH_CONFIG_SUPER_TILED, the way case 169 dumped
-    it under (1);
-  - (iii) fast-clears a TILED and a super-tiled target and its depth
-    through the TS, draws a corner, resolves (in place and by self-copy)
-    and compares with the CPU's expected image; and dumps the TS words
-    after the clear and after the draw;
+    with and without PE_DEPTH_CONFIG_SUPER_TILED;
+  - (iii) fast-clears a TILED and a super-tiled target and its depth through
+    the TS, draws a corner, resolves (in place and by self-copy), compares
+    with the CPU's expected image, and dumps the TS words;
   - (iv) times a 1600x1200 clear as a quad, as an RS fill and as a TS fill,
     and an 800x600 RS tiled-to-linear copy (GPU busy, PERF page 1 v3).
-- **Size.** About 250 lines of gl_test C and a record page.
-- **Gain.** None by itself. It decides:
-  - TILED or SUPER_TILED for (a);
-  - the tile-to-pixel map that changes 2 and 3 untile with;
-  - whether TS on this part with the MMU off works at all. Mesa never runs
-    it that way: the back end turns the MMU off
-    (`driver/rust/src/gpu/vivante/hw.rs:15-16`), and Mesa's FAST_CLEAR
-    gate counts MC20 (`etnaviv_screen.c:986-992`);
-  - the RS rates the gains of 4 and 6 depend on.
-- **Host test.** The case's expected images and words come from the CPU
-  tiling functions, `wide_target.rs` and `tiled_copy.rs` (unit tests
-  beside them). Its streams are compared with a new `tools/vivante`
-  golden mode (cs_golden vs cs_ours, `tools/vivante/README.md`, "The
-  golden command stream") for a TS-cleared target.
-- **Board check.** The case's verdict and dumps on the X2.
+- **Today.** Case 246 `tsprobe` runs part (iii) with RS-only kicks
+  (`ts_probe.rs`, [`gc-ts-probe.md`](gc-ts-probe.md)).
+- **What it decides for the TS work**: whether TS on this part with the MMU
+  off works at all. Mesa never runs it that way: the back end turns the MMU
+  off (`driver/rust/src/gpu/vivante/hw.rs`), and Mesa's FAST_CLEAR gate counts
+  MC20 (`etnaviv_screen.c:986-992`). Also the RS rates the gains of 4 and 6
+  depend on.
 
-### 1. Terrain's vertex-stage maps tiled on the GPU (small; no layout change)
+### 1. Terrain's vertex-stage maps tiled (done another way)
 
-History: this change was made to the twin, which is deleted; owned maps need no
-copy.
+The study proposed an RS linear-to-TILED copy into the deleted twin's memory
+(about 120 lines), for a gain of 4 to 6 ms in terrain: the mid-frame
+`finish()` (4.5 ms) and 1.5 MB of non-cacheable CPU traffic
+(`gc-slow-terrain.md` (2), (3), rank 3). Owned maps need no copy
+(`tests/gc_tiled_storage_terrain.rs`).
 
-- **What.** This is `gc-slow-terrain.md` rank 3's first form. When
-  `tiled_copy::refresh` needs a new copy of a 2D RGBA8 texture whose newer
-  contents come from a render, record an RS linear-to-TILED copy into the
-  copy's memory, in the stream after the render, instead of `finish()` and
-  the CPU pass.
-  - The RS supports a linear source and a tiled destination (stride times
-    4, `etnaviv_rs.c:76-78`, `:95-102`, `:130-132`). The flush and stall
-    come first (`:845-850`).
-  - Only where the RS fits: width a multiple of 16, height a multiple of 4
-    (`:87-92`). Terrain's 256x256 maps do.
-  - The copy's layout today is 4x4-tiled with HALIGN FOUR
-    (`tiled_copy.rs:207-220`, `texture.rs:298`), which the RS cannot write
-    (`etnaviv_transfer.c:357-361`). At these sizes 4x4 and 16x4 padding are
-    the same bytes, so the RS copy is padded to 16x4 and the descriptor's
-    HALIGN set to SIXTEEN.
-- **Size.** About 120 lines in `tiled_copy.rs` and `backend.rs`. It uses the
-  RS block of `emit_resolve` (`backend.rs:997-1034`) without downsampling.
-- **Gain.**
-  - terrain 4 to 6 ms: the mid-frame `finish()` (4.5 ms) and 1.5 MB of
-    non-cacheable CPU traffic (`gc-slow-terrain.md` (2), (3), rank 3).
-  - shadow 0, refract 0.
-- **Host tests.**
-  - `tests/gc_tiled_copy_reuse.rs` (removed since) changes: a render into the texture gives
-    a new copy with no `finish` (counted), and the stream holds the RS copy
-    after the render's draw.
-  - A mock-stream unit test of the RS words against the tiling function.
-  - The pull request's CI gate.
-- **Board check.**
-  - terrain's ms a frame before and after;
-  - PERF page 4: the `finish` count one a frame lower, and the
-    `tiled_copy` CPU bytes from about 1 536 KiB to 0 a frame
-    (`gc-slow-terrain.md` rank 3);
-  - terrain's picture value unchanged.
+The RS supports a linear source and a tiled destination (stride times 4,
+`etnaviv_rs.c:76-78`, `:95-102`, `:130-132`), with the flush and stall first
+(`:845-850`). It fits only a width that is a multiple of 16 and a height that
+is a multiple of 4 (`:87-92`), and cannot write HALIGN FOUR
+(`etnaviv_transfer.c:357-361`).
 
-### 2. Depth tiled as Mesa lays it out, under SINGLE_BUFFER(2) (medium)
+### 2. Depth tiled as Mesa lays it out, under SINGLE_BUFFER(2) (done)
 
-- **What.** Draws with no colour target, or with a tiled one (the 64-bit
-  shadow today, (a) later), program SINGLE_BUFFER(2) and the depth layout
-  that step 0 measured.
-  - A surface carries its layout (`ds_cache::Surface`). A draw whose mode
-    differs converts it with the RS (32-bit words copy as A8R8G8B8) or the
-    CPU.
-  - The CPU readers (`copy_plane`, `seed_depth`, `resolve_depth`) untile
-    by that layout.
-  - The 64-bit shadow's own unmeasured depth case (`wide_target.rs:46-52`)
-    is settled by the same probe.
-- **Size.** About 200 lines: `ds_cache.rs`, `backend.rs` `emit_pe_state`
-  and `single_buffer`.
-- **Gain.** None by itself. It is the precondition for 3 and 5 on depth.
-- **Host tests.**
-  - `tests/gc_depth_resolve.rs` extended: bit-exact floats from a tiled
-    surface filled through the layout function, at the same (w, h, pitch)
-    cases.
-  - The mock stream carries PE_DEPTH_CONFIG and PE_LOGIC_OP as Mesa's golden
-    mode for a depth-only draw (shadow's shape) has them.
-  - dEQP-GLES2 fbo and depth rows on the host harness unchanged.
-- **Board check.**
-  - gl_test's default set on the X2: case 169's canary, the depth-texture
-    and shadow-compare cases;
-  - shadow's and refract's picture values unchanged.
+Owned depth is super-tiled (`owned::depth_layout`), tested and written in
+place, and the CPU reads it by that layout. It gains nothing by itself; it is
+the precondition for 3 and 5 on depth.
 
-### 3. Depth TS, fast depth clear, TS-aware CPU depth resolve (large)
+### 3. Depth TS and fast depth clear (not done)
 
-- **What.**
-  - (b) for depth surfaces: a TS buffer per `ds_cache` surface, the TS
-    state, the RS TS fill for a full depth clear (the whole word when there
-    is no stencil object, `etnaviv_rs.c:449-451`, `:467`), and validity
-    tracking.
-  - `resolve_depth` reads the TS first. Tiles whose entry is the clear code
-    get the clear value's float without a read of the surface; the others
-    are read and untiled.
-  - `copy_plane` and `seed_depth` resolve first (RS self-copy) or
-    invalidate the TS.
-  - A fused colour and depth clear keeps its quad for the colour until
-    change 4.
-- **Size.** About 350 lines: `ds_cache.rs`, `backend.rs`, `regs.rs` (TS
-  registers from `hw/state_3d.xml.h:1455-1500`).
+- **What.** (b) for depth surfaces: a TS buffer per owned depth image, the TS
+  state, the RS TS fill for a full depth clear (the whole word when there is
+  no stencil object, `etnaviv_rs.c:449-451`, `:467`) and validity tracking.
+  CPU reads and writes (`read_texels`, `write_texels`) resolve first or
+  invalidate the TS.
 - **Gain.**
   - terrain about 0: its depth16 clear is fused with the colour clear.
-  - shadow 7.5 ms (the 1600x1200 depth clear), plus the resolve's skipped
-    reads: 30 to 150 ms. That is the share of tiles the horse does not
-    cover, which is not measured; put at half to three quarters of
-    rank 1's 60 to 200 ms. The float writes stay.
-  - refract 0 on the clear (fused, see change 4), the same 30 to 150 ms on
-    the resolve.
-  - If gt-depth-tpu lets the texture unit sample the D24S8 surface, the
-    resolve goes, and so does its part of this gain. The texture unit can
-    then read the TS through sampler TS, since the depth textures have one
-    level (`etnaviv_texture.c:151-156`), so the fast clear still needs no
-    resolve.
-- **Host tests.**
-  - TS words and the RS TS fill in the mock stream against a golden mode
-    for a depth-only TS clear;
-  - `resolve_depth` with a synthetic TS: cleared tiles give the clear
-    float, written tiles the converted words, bit-exact against the full
-    read;
-  - every `ds_retention` case on the host unchanged.
-- **Board check.**
-  - shadow's and refract's ms a frame before and after (PERF page 0 v0);
-  - PERF page 4's CPU bytes read for the resolve: falls by the cleared
-    share;
-  - the picture values unchanged;
-  - gl_test's depth cases on the X2.
+  - shadow: the study put 7.5 ms on the 1600x1200 depth clear, priced as a
+    quad; "Answer in short" has the later figure.
+  - The texture unit can read the TS through sampler TS, since the depth
+    textures have one level (`etnaviv_texture.c:151-156`), so the fast clear
+    needs no resolve for them.
+- **Tests and checks.** TS words and the RS TS fill in the mock stream against
+  a golden mode for a depth-only TS clear; on the X2, shadow's and refract's
+  ms a frame before and after, unchanged picture values and gl_test's depth
+  cases.
 
-### 4. Colour targets tiled and sampled directly, with colour TS and fast clear (large)
+### 4. Colour targets tiled and sampled directly (done), with colour TS and fast clear (not done)
 
-- **What.**
-  - (a) for every rendered 2D texture: a tiled surface, SINGLE_BUFFER(2),
-    a tiled descriptor, a tiled GPU mipmap chain, write-back on demand.
-    This subsumes change 1.
-  - (b) for those surfaces: fast colour clear; sampler TS for single-level
-    views; a resolve before a chain is sampled and before the CPU reads.
-- **Size.** About 600 lines:
-  - generalise `wide_target.rs` to 32-bit pixels with lazy write-back;
-  - `texture.rs`, `mipmap.rs` and `backend.rs`;
-  - a GL core hook so a CPU reader asks for the linear copy. The GL core's
-    `finish` and `kick_pending` calls are what `wide_target.rs` relies on
-    today (`wide_target.rs:36-42`). Keep the shared GL change small: plan
-    #310 is changing the GL core's texture classes.
-- **Gain.**
-  - **terrain -1.3 to +3.4 ms** (`gc-slow-host-counts.md`, "Predicted effect of
-    W7 to W9": it replaces this study's "1 to 5 ms", whose top, 4.8 ms, is
-    quad pricing. A clear of this tree is an RS fill today (`rs_clear.rs`,
-    11fb5f88), so a fast clear removes bytes, not a job). Height and normal
-    are single-level, so sampler TS applies and they need no resolve. The
-    mipmapped targets need a resolve before their chain is sampled: about 0
-    (in place, super-tiled, fully drawn) to a full-surface TILED copy,
-    0 to 0.55-2.2 ms. Cache locality of tiled sampling is unmodelled.
+- **Done.** Owned colour storage is rendered, mipmapped and sampled in place.
+- **Left.** (b) for those surfaces: fast colour clear; sampler TS for
+  single-level views; a resolve before a chain is sampled and before the CPU
+  reads.
+- **Gain** of the whole step as the study's later source estimated it, against
+  linear targets (`gc-slow-host-counts.md`, "Predicted effect of W7 to W9"). A
+  clear of this tree can be an RS fill already (`rs_clear.rs`), so a fast
+  clear removes bytes, not a job.
+  - **terrain -1.3 to +3.4 ms.** Height and normal are single-level, so
+    sampler TS applies and they need no resolve. The mipmapped targets need a
+    resolve before their chain is sampled: about 0 (in place, super-tiled,
+    fully drawn) to a full-surface TILED copy, 0 to 0.55-2.2 ms. Cache
+    locality of tiled sampling is unmodelled.
   - **shadow 0.** It has no colour FBO.
-  - **refract -1.9 to +7.7 ms** (same source; it replaces "2.5 to 7.5 ms",
-    the same sum priced as a quad). The fused 1600x1200 colour and depth
-    clear's 15.36 MB of fills go, minus 0 to 0.96-3.8 ms for the level-0
-    resolve the chain and the refraction pass sample need before sampling it.
-- **Host tests.**
-  - `tests/gc_tiled_copy_reuse.rs` (removed since): a rendered 2D texture is sampled from
-    its tiled surface with no copy;
-  - `tests/gc_mipmap_gpu.rs` with tiled levels;
-  - `glReadPixels` and `glCopyTexImage2D` after a render return the
-    rendered pixels (resolve plus write-back);
-  - `glTexSubImage2D` after a render re-tiles;
-  - mock streams against golden modes for render-to-texture and sample;
-  - the glmark2 host harness's 33 entries unchanged in their GL errors and
-    fallback counts.
-- **Board check.**
-  - the gl_test default set and the dEQP-GLES2 fbo rows on the X2;
-  - terrain's and refract's ms a frame and picture values;
-  - PERF page 4 shows no tiled copies.
+  - **refract -1.9 to +7.7 ms.** The fused 1600x1200 colour and depth clear's
+    15.36 MB of fills go, minus 0 to 0.96-3.8 ms for the level-0 resolve the
+    chain and the refraction pass need before sampling it.
 
-### 5. Early depth (small, after 2 and 4)
+### 5. Early depth (done)
 
-- **What.** Mesa's rule and encoding ("The gap", (c)), for draws whose
-  colour target is tiled or absent.
-- **Size.** About 60 lines in `backend.rs` and `dedup.rs`.
-- **Gain.**
-  - **terrain 0.75 to 1.6 ms a frame** (`gc-terrain-overdraw.md`, 5637ecd2,
-    host model): 1.9 to 3.0 % of the terrain pass's fragments are rejected
-    in `make_grid`'s order (`terrain-renderer.cpp:243`), at 148 instructions
-    each, cover 0.88 to 0.90, overdraw 1.02 to 1.03. The study's "0 to 14 ms"
-    (19 at its top at 0.8 ns, a third hidden of 480 000 fragments, cover
-    times overdraw 0.8 to 1.2) is superseded: that order already reaches
-    the per-pixel floor. tilt_v's depth-tested full-screen quad gains nothing.
-  - **shadow 0 to 1 ms.** The depth pass shader is trivial, and the horse
-    is drawn after the ground it covers.
-  - **refract 0 to 2 ms.** The horse's own overdraw with culling is small.
-- **Host tests.**
-  - mock stream: PE_DEPTH_CONFIG EARLY_Z and RA_EARLY_DEPTH set together,
-    and neither for a discarding shader, a depth-writing shader or a linear
-    target;
-  - the same words as Mesa's golden mode for a depth-tested draw into a
-    tiled target.
-- **Board check.**
-  - gl_test case 3 (the case that hung when the two halves disagreed) and
-    the default set;
-  - terrain's ms a frame. One image with `no_early_z` behaviour and one
-    without measures it against the model's 0.75 to 1.6 ms (`gc-terrain-overdraw.md`).
+`backend::tiled_ez`; "(c) Early depth" above. The study's model
+(`gc-terrain-overdraw.md`, host model):
 
-### 6. The window tiled, resolved to linear at the swap (optional, last)
+- **terrain 0.75 to 1.6 ms a frame**: 1.9 to 3.0 % of the terrain pass's
+  fragments are rejected in `make_grid`'s order (`terrain-renderer.cpp:243`),
+  at 148 instructions each, cover 0.88 to 0.90, overdraw 1.02 to 1.03. That
+  order already reaches the per-pixel floor. tilt_v's depth-tested
+  full-screen quad gains nothing.
+- **shadow 0 to 1 ms.** The depth pass shader is trivial, and the horse is
+  drawn after the ground it covers.
+- **refract 0 to 2 ms.** The horse's own overdraw with culling is small.
 
-- **What.** The EGL window's draws go to a tiled shadow with TS. At the
-  swap, an RS resolve into the linear buffer the present copies or scans
-  (`etna_flush_resource`, `etnaviv_clear_blit.c:274-301`), ordered before
-  the present.
+The words are compared with Mesa's in `tests/gc_tiled_ez_golden.rs`.
+
+### 6. The window tiled, resolved to linear at the swap (not done, optional)
+
+- **What.** The EGL window's draws go to a tiled shadow with TS. At the swap,
+  an RS resolve into the linear buffer the present copies or scans
+  (`etna_flush_resource`, `etnaviv_clear_blit.c:274-301`), ordered before the
+  present.
 - **Size.** About 150 lines: `backend.rs`, plus the EGL swap and the board
   present.
 - **Gain.**
@@ -755,35 +589,30 @@ copy.
 ## Risks
 
 - **The PE's output for the display.** The window stays linear until
-  change 6. Changes 1 to 5 touch only FBO surfaces, so the present path
-  (`board_show`, the LCDIF) is unchanged by them.
+  change 6. Changes 1 to 5 leave the present path (`board_show`, the LCDIF)
+  unchanged.
 - **One SINGLE_BUFFER switch for all surfaces** (`etnaviv_state.c:532-535`).
-  - A depth surface used with a linear colour target and with a tiled one
-    has two layouts and must be converted between them (change 2).
+  - A depth surface has one layout, so a linear colour target beside it
+    cannot be drawn in its rows (`gc-tiled-storage.md` section 6, the linear
+    EGLImage).
   - A draw with several colour targets mixing linear and tiled cannot be
     programmed: `RT_CONFIG` has SUPER_TILED bits (`src/vivante/regs.rs`),
     which a 4x draw of several targets in place sets (`emit_pe_state`; no
     board has run them yet), but no bit that tells TILED from LINEAR. The
     back end refuses such a draw (`owned_target_refusal`).
-- **Super-tiled PE writes have not worked on this board yet** (#8's empty 4x
-  scratch). A TILED surface has: gl_test 44 passes with the 64-bit TILED
-  shadow. That is why (a) starts TILED and why the probe comes first.
-  TILED has no in-place resolve (`etnaviv_rs.c:171`). Its resolves are
-  full self-copies, which reduces the gains of change 4.
-- **CPU readers of rendered textures.** Each must get resolved, linear
-  contents, or it reads stale or tiled bytes:
-  - `ds_cache`'s three depth readers (`copy_plane`, `seed_depth`,
-    `resolve_depth`) and `src/gl/blit.rs:874`;
-  - `glReadPixels` and `glCopyTexImage2D`;
-  - the CPU mipmap fallback and `gc_return_mipmap_chain`;
-  - the layered `tiled_copy`;
-  - `glTexSubImage2D`, the writer.
-
-  Each needs a host test that fails without the resolve.
+- **Super-tiled PE writes had not worked on this board** when the study was
+  written (#8's empty 4x scratch), while a TILED surface had (gl_test 44 with
+  the 64-bit TILED shadow of that day). That is why owned colour is TILED.
+  TILED has no in-place resolve (`etnaviv_rs.c:171`). Its resolves are full
+  self-copies, which reduces the gains of change 4.
+- **CPU readers of rendered textures** must not see stale or tiled bytes.
+  They go through `read_texels`, which waits for the kicks that write the
+  texture and untiles (`gc-tiled-storage.md` section 6, "Path by path", with
+  the tests). With TS they also need a resolve.
 - **RS limits.** Widths in 16s and heights in 4s, or the RS hangs or
   scribbles (`etnaviv_rs.c:87-92`), and no HALIGN_FOUR
-  (`etnaviv_transfer.c:357-361`). Small mipmap levels and odd sizes fall
-  back to the CPU or keep the linear path.
+  (`etnaviv_transfer.c:357-361`). Small mipmap levels and odd sizes need
+  another path.
 - **TS cache coherence.**
   - Flush COLOR and DEPTH and stall RA on PE before an RS clear or resolve
     (`etnaviv_rs.c:515-519`, `:845-850`).
@@ -793,18 +622,13 @@ copy.
 - **TS with the MMU off.** This is not a configuration Mesa runs on this
   part. The probe (step 0, (iii)) must show a TS clear and resolve landing
   at the addresses the back end gives.
-- **Carve-out.** The TS buffers are small (30 KB at 1600x1200). The tiled
-  colour surfaces double the memory of every rendered texture while both
-  copies exist: terrain's targets are about 4.5 MB, refract's 1600x1200
-  chain about 10 MB.
+- **Carve-out.** The TS buffers are small (30 KB at 1600x1200).
 
 ## What this note does not settle
 
-- Every gain is a model figure. Steps 0 to 6 replace each with an X2
-  measurement.
+- Every gain is a model figure until an X2 measurement replaces it.
 - Shadow's and refract's per-pass instruction counts, and the horse's cover
-  in the 1600x1200 depth targets, are item bd-shadow-refract's. The 30 to
-  150 ms of change 3 depends on that cover.
+  in the 1600x1200 depth targets, are item bd-shadow-refract's.
 - Whether the noise shader's 840 instructions are ours or would also be
   Mesa's (`gc-slow-terrain.md` rank 1 (b)) is outside this study, and is
   worth more than any change here.
