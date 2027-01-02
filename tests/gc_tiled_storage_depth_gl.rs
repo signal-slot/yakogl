@@ -925,11 +925,11 @@ fn an_owned_depth_texture_is_its_own_plane() {
             glFinish();
         }
         no_error("the depth clear");
-        let v = [0.75f32];
-        // SAFETY: one float of pixels, a 1x1 sub-image inside level 0.
+        let v = [0xc000_0000u32]; /* 0.75 */
+        // SAFETY: one depth texel of pixels, a 1x1 sub-image inside level 0.
         unsafe {
             glBindTexture(GL_TEXTURE_2D, tex);
-            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, v.as_ptr().cast());
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, v.as_ptr().cast());
         }
         no_error("the settling write");
         let s = held(tex);

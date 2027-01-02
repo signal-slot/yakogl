@@ -18,8 +18,10 @@
 //!   holds it as RGBA16F halves: the draw's descriptor is the A16B16G16R16F
 //!   word, one descriptor, no companion plane in slot 1, and the program is
 //!   the ordinary one-sampler variant.
-//! - the ES 3.0 build: an unsized GL_RGBA/GL_FLOAT upload is the RGBA8 store
-//!   (clamped to unorm8), never a 128-bit class; that does not move either.
+//! - the ES 3.0 build: an unsized GL_RGBA/GL_FLOAT upload is refused with
+//!   GL_INVALID_OPERATION (ES 3.0.6 table 3.3 has no such pair), and an
+//!   unsized half-float one is the RGBA8 store (clamped to unorm8), never a
+//!   128-bit class.
 //!
 //! The ES 2.0 shaders are GLSL ES 1.00 (a report-es2 build refuses 3.00).
 //!
@@ -254,7 +256,6 @@ fn no_error(what: &str) {
     assert_eq!(e, GL_NO_ERROR, "{what}: 0x{e:x}");
 }
 
-#[cfg(feature = "report-es2")]
 fn error() -> GLenum {
     // SAFETY: a plain GL call.
     unsafe { glGetError() }
@@ -407,8 +408,9 @@ fn rgba32f_storage_on_the_es2_surface_is_halves_with_no_companion() {
 }
 
 /// The same on the ES 3.0 build, which is not this item's subject but shares
-/// the pin that does not move: an unsized RGBA/FLOAT upload is RGBA8, with
-/// no 128-bit word and no companion.
+/// the pin that does not move: an unsized float upload is RGBA8, with
+/// no 128-bit word and no companion. The type is GL_OES_texture_half_float's;
+/// GL_FLOAT pairs with no unsized format and is refused.
 #[test]
 #[cfg(not(feature = "report-es2"))]
 fn an_unsized_float_upload_stays_rgba8_with_no_companion() {
@@ -417,7 +419,13 @@ fn an_unsized_float_upload_stays_rgba8_with_no_companion() {
         let texels: Vec<u8> = [0.0f32, 0.5, 1.0, 2.0].iter().cycle().take(16).flat_map(|f| f.to_le_bytes()).collect();
         // SAFETY: a 2x2 image of four floats a texel (64 bytes).
         unsafe { glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA as GLint, 2, 2, 0, GL_RGBA, GL_FLOAT, texels.as_ptr().cast()) };
-        no_error("unsized RGBA/FLOAT");
+        assert_eq!(error(), GL_INVALID_OPERATION, "unsized RGBA/FLOAT");
+        let texels = [0x3800_3c00u32; 8];
+        // SAFETY: a 2x2 image of four halves a texel (32 bytes).
+        unsafe {
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA as GLint, 2, 2, 0, GL_RGBA, 0x8D61, texels.as_ptr().cast());
+        }
+        no_error("unsized RGBA/HALF_FLOAT_OES");
         let s = draw(program());
         let (_, ext, companion) = sampled_word(&s);
         assert_ne!(ext, GC_TEX_FORMAT_EXT_G32R32F, "not the 128-bit float word");

@@ -391,26 +391,13 @@ fn float_internal_formats_store_float_texels() {
     let halves: Vec<u8> = [0x3C00u16, 0x3800, 0xC000, 0x3400].iter().flat_map(|h| h.to_ne_bytes()).collect();
     assert_eq!(storage(&gl, name)[..8], halves[..]);
 
-    /* R32F keeps the red float; R16F its half; bytes normalise to [0, 1] */
-    // SAFETY: one RGBA float texel.
-    unsafe { glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F as GLint, 1, 1, 0, GL_RGBA, GL_FLOAT, ptr(&texel)) };
+    /* R32F keeps the red float; R16F its half, of a float too */
+    // SAFETY: one RED float texel.
+    unsafe { glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F as GLint, 1, 1, 0, GL_RED, GL_FLOAT, ptr(&texel)) };
     assert_eq!(gl.ctx().objs().textures[name as usize].texfmt, GLES_TEXFMT_R32F);
     assert_eq!(storage(&gl, name)[..4], 1.0f32.to_ne_bytes());
-    // SAFETY: plain GL calls; one LUMINANCE_ALPHA byte texel.
-    unsafe {
-        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-        glTexImage2D(
-            GL_TEXTURE_2D,
-            0,
-            GL_R16F as GLint,
-            1,
-            1,
-            0,
-            GL_LUMINANCE_ALPHA,
-            GL_UNSIGNED_BYTE,
-            ptr(&[255u8, 0]),
-        );
-    }
+    // SAFETY: one RED float texel.
+    unsafe { glTexImage2D(GL_TEXTURE_2D, 0, GL_R16F as GLint, 1, 1, 0, GL_RED, GL_FLOAT, ptr(&texel)) };
     assert_eq!(gl.error(), GL_NO_ERROR);
     assert_eq!(storage(&gl, name)[..2], 0x3C00u16.to_ne_bytes());
 }
