@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-mp2-glmark2-bf98472c-program-align: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=bf98472c1c7d055fd921c5fd8bf3ea46619e7e59
+date=2027-01-02
+result=cases
+value=ms
+variant=program-align
+scope=the scene lists of three earlier slices, run again on a build whose shader programs start on a 256-byte boundary, on the STM32MP257F-DK (HDMI connected): refract five times with its programs moved between (800x600, three boots), refract bunny and cat in buffer and client-array forms at lane-z mode 0 and 4 (400x300, two boots, and one viewing boot at full length), terrain with tilt-shift off, both passes off, and default (800x600, two boots); per-kick log on except in the viewing boot; README.md has the builds, the verdict lines and the readings
