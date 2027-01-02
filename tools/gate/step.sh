@@ -95,13 +95,14 @@ step() {
   fi
   if [ -n "${YAKOGL_CHECK_PLAN-}" ]; then queue_line "plan  $label"; oks=$((oks + 1)); return 0; fi
   # YAKOGL_CHECK_INPUT_KEYS=1: print each keyed row's key and run nothing
-  # (tools/check_testcache_selftest.sh).
+  # (tools/check_testcache_selftest.sh). The key is the standard output
+  # alone, as in row_cached: a tool's passing notice is no input.
   if [ -n "${YAKOGL_CHECK_INPUT_KEYS-}" ]; then
     [ -n "$row_key" ] || return 0
-    if h=$(row_key "$row_key" "$@" 2>&1); then
+    if h=$(row_key "$row_key" "$@" 2> "$ROWS/listed-key.err"); then
       queue_line "key   $label $(printf '%s\n' "$h" | sha256sum | cut -c1-64)"
     else
-      queue_line "key   $label (not made: $(printf '%s\n' "$h" | tail -1))"
+      queue_line "key   $label (not made: $(tail -1 "$ROWS/listed-key.err"))"
     fi
     return 0
   fi

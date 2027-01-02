@@ -657,6 +657,14 @@ moved() {
 checks=$((checks + 1))
 diff <(printf '%s\n' "$k0") <(row_keys) > "$work/twice" ||
   { echo "FAIL nothing changed: keys moved"; sed 's/^/    /' "$work/twice"; fails=$((fails + 1)); }
+# Nor does a notice a tool writes to its standard error move one: rustc, here,
+# with a warning before its usual output.
+mkdir -p "$work/notice" &&
+  printf '#!/bin/sh\necho "warning: testcache probe" >&2\nexec "%s" "$@"\n' "$(command -v rustc)" > "$work/notice/rustc" &&
+  chmod +x "$work/notice/rustc" || exit 2
+checks=$((checks + 1))
+diff <(printf '%s\n' "$k0") <(row_keys PATH="$work/notice:$PATH") > "$work/notice/diff" ||
+  { echo "FAIL a notice on standard error: keys moved"; sed 's/^/    /' "$work/notice/diff"; fails=$((fails + 1)); }
 probe() {
   echo probe > "$1"
   moved "$2" "$3" "$4" "$(row_keys)"
