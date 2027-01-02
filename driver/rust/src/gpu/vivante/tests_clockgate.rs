@@ -2,10 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Host tests of the module clock-gating workaround `hw::init_with` applies
 //! on model 0x7000 revisions 0x6202 and 0x6203 as Linux's etnaviv does
-//! (`etnaviv_gpu.c`, v6.12 :645-655), and not on 0x6204; of the default-off
-//! gating diagnostic for 0x6204 (`hw::HwOptions::rev6204_gpipe_cg_off`, the
-//! GPU hang on the i.MX8MP); of the reset, init and MMU enable writes without
-//! it; and of the stall dump's line on where the front end is.
+//! (`etnaviv_gpu.c`, v6.12 :645-655), and not on 0x6204; of the reset, init
+//! and MMU enable writes; and of the stall dump's line on where the front end
+//! is.
 
 use super::c_golden as golden;
 use super::regs::*;
@@ -52,7 +51,6 @@ fn rev_6204_gets_no_workaround() {
 }
 
 const TX_SE_RA: u32 = TX | SE_RA;
-const GPIPE: u32 = 0x0040_0000;
 const NANO: (u32, u32) = (0x7000, 0x6203);
 const PLUS: (u32, u32) = (0x7000, 0x6204);
 const ST: (u32, u32) = (0x8000, 0x6205);
@@ -80,62 +78,20 @@ fn every_part_gets_the_recorded_init_writes() {
     for (part, pmc) in [(NANO, TX), (PLUS, 0), (ST, 0)] {
         let want = recorded_writes(pmc);
         assert!(want.contains(&(VIVS_PM_MODULE_CONTROLS, 0x3_0000 | pmc)), "{want:x?}");
-        assert_eq!(writes_6204(part, false), want, "{part:x?}");
+        assert_eq!(init_writes(part), want, "{part:x?}");
     }
 }
 
-/* ---- the i.MX8MP's GPIPE diagnostic (hw::HwOptions::rev6204_gpipe_cg_off) ---- */
-
-fn init_with_6204(m: &Model, on: bool) {
-    let regs = m.base(GC);
-    let opts =
-        hw::HwOptions { clock_gate_part: Some(hw::part_of(m, regs)), rev6204_gpipe_cg_off: on, ..Default::default() };
-    hw::init_with(m, regs, &TestEnv::default(), opts);
-}
-
-fn writes_6204(part: (u32, u32), on: bool) -> Vec<(u32, u32)> {
+/// Every register write of one init, in order, the pulse eater's reset value
+/// in place first.
+fn init_writes(part: (u32, u32)) -> Vec<(u32, u32)> {
     let m = model_of(part);
     m.poke(GC, VIVS_PM_PULSE_EATER, hw::PULSE_EATER_RESET | VIVS_PM_PULSE_EATER_DISABLE);
     m.clear_log();
-    init_with_6204(&m, on);
-    m.writes().iter().map(|w| (w.1, w.2)).collect()
-}
-
-#[test]
-fn the_6204_diagnostic_sets_gpipe_in_0x104_on_0x6204_only() {
-    // off is the default, and gives the recorded writes
-    const { assert!(GPIPE == hw::VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_GPIPE) };
-    assert!(!hw::HwOptions::default().rev6204_gpipe_cg_off);
-    assert_eq!(writes_6204(PLUS, false), recorded_writes(0));
-    // on: 0x104 alone gains bit 22; module clock gating stays on
-    let want: Vec<(u32, u32)> = recorded_writes(0)
-        .into_iter()
-        .map(|(o, v)| if o == VIVS_PM_MODULE_CONTROLS { (o, v | GPIPE) } else { (o, v) })
-        .collect();
-    assert_ne!(want, recorded_writes(0));
-    assert_eq!(writes_6204(PLUS, true), want);
-    for part in [NANO, ST, (0x7000, 0x6202), (0x8000, 0x6204)] {
-        assert_eq!(writes_6204(part, true), writes_6204(part, false), "{part:x?}");
-    }
-}
-
-/// The reset and init of a recovery and of a power cycle, twice over. The
-/// core reset gives the two registers their reset values back (the model
-/// keeps them, so the test does it), POWER_CONTROLS with bit 0 set as the
-/// worst case.
-#[test]
-fn the_6204_diagnostic_holds_after_a_reset_and_re_init() {
-    let m = model_of(PLUS);
     let regs = m.base(GC);
-    let id = GcIdentity { model: PLUS.0, revision: PLUS.1, ..Default::default() };
-    for round in 0..3 {
-        hw::reset_with(&m, regs, &TestEnv::default(), &id, hw::HwOptions::default()).unwrap();
-        m.poke(GC, VIVS_PM_POWER_CONTROLS, 0x0014_0021);
-        m.poke(GC, VIVS_PM_MODULE_CONTROLS, 0);
-        init_with_6204(&m, true);
-        assert_eq!(m.peek(GC, VIVS_PM_POWER_CONTROLS), 0x0014_0021, "round {round}");
-        assert_eq!(m.peek(GC, VIVS_PM_MODULE_CONTROLS), 0x3_0000 | GPIPE, "round {round}");
-    }
+    let opts = hw::HwOptions { clock_gate_part: Some(hw::part_of(&m, regs)), ..Default::default() };
+    hw::init_with(&m, regs, &TestEnv::default(), opts);
+    m.writes().iter().map(|w| (w.1, w.2)).collect()
 }
 
 /* ---- the reset, init and MMU enable together ---- */
@@ -237,14 +193,12 @@ extern "C" fn nop_gpio(_: *mut c_void, _: u32, _: u32) -> i32 {
     -1
 }
 
-/// The path from C: one `yd_gc_rev6204_gpipe_cg_off` (the board's power-on),
-/// then `yd_gc_hw_init` again and again (bring-up, recovery, power cycle), on a
-/// register block in memory. The only test that calls the setter, whose state is
-/// global.
+/// The path from C: `yd_gc_hw_init` again and again (bring-up, recovery, power
+/// cycle), on a register block in memory. It reads the part itself.
 #[cfg(not(target_arch = "aarch64"))]
 #[test]
-fn one_call_from_the_board_layer_holds_for_every_later_hw_init() {
-    use crate::ffi::{yd_gc_hw_init, yd_gc_rev6204_gpipe_cg_off};
+fn every_later_hw_init_from_c_gives_the_part_the_same_writes() {
+    use crate::ffi::yd_gc_hw_init;
     let env = YdEnv {
         ctx: core::ptr::null_mut(),
         busy_wait_us: nop_us,
@@ -266,18 +220,11 @@ fn one_call_from_the_board_layer_holds_for_every_later_hw_init() {
         let at = |o: u32| unsafe { core::ptr::read_volatile((c.regs + o as usize) as *const u32) };
         (at(VIVS_PM_POWER_CONTROLS), at(VIVS_PM_MODULE_CONTROLS))
     };
-    let before = (0x0014_0021, 0x3_0000 | TX);
     let st = run(ST);
-    assert_eq!(run(NANO), before);
-    assert_eq!(run(PLUS), (0x0014_0021, 0x3_0000), "off until a board calls");
-    // 0x6203 and the ST part are not touched by it
-    for (on, pmc) in [(true, 0x3_0000 | GPIPE), (false, 0x3_0000)] {
-        yd_gc_rev6204_gpipe_cg_off(on);
-        for init in 0..3 {
-            assert_eq!(run(PLUS), (0x0014_0021, pmc), "init {init}");
-            assert_eq!(run(NANO), before, "init {init}");
-            assert_eq!(run(ST), st, "init {init}");
-        }
+    for init in 0..3 {
+        assert_eq!(run(NANO), (0x0014_0021, 0x3_0000 | TX), "init {init}");
+        assert_eq!(run(PLUS), (0x0014_0021, 0x3_0000), "init {init}");
+        assert_eq!(run(ST), st, "init {init}");
     }
 }
 
