@@ -986,7 +986,10 @@ pub struct GlRenderbuffer {
     pub storage_gen: u32,
     /// The colour storage's row pitch in pixels where it is not the
     /// pair-padded `tex_pitch(width)`: the backend's linear row pitch
-    /// (`linear_pitch`), or an image's. Sits in what was padding.
+    /// (`linear_pitch`), or an image's. Where the back end owns a multisampled
+    /// renderbuffer's storage and it holds the samples (a 4x colour one,
+    /// `framebuffer::rb_ms_colour_samples`, or depth and stencil) it is a row
+    /// of samples, not of pixels. Sits in what was padding.
     pub pitch: u32,
 }
 

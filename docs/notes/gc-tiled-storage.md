@@ -619,7 +619,7 @@ OSAL runs no GPU.
 | 13 | glBlitFramebuffer depth and stencil | `blit.rs` `copy_depth` with `owned_depth_read` and `TexelRect::aspect`: textures, renderbuffers and the window | `es3_blit_ds_gc`, `es3_blit_ds_layers_gc`, `es3_blit_ds_window_gc` |
 | 14 | CPU sampling in transform-feedback capture | `tf_capture.rs` `settle_for_read` (with `chain_back`), `owned_scratch` through `read_texels` | `gc_tiled_storage_tfcapture` |
 | 15 | re-layout keeping levels | `relayout_keeping_levels`, `relayout_3d_keeping_levels` through `owned_level_out` / `owned_level_in` | `gc_tiled_storage_relayout`, `_relayout_outchain` |
-| 16 | EGLImage | `egl::image_of_texture` shares an owned 2D texture with its layout (`EglImage::tiled`, `texture_attach_external_laid_out`); a cube face and an owned renderbuffer are refused as sources (`EGL_BAD_PARAMETER`), a tiled image as a renderbuffer (`GL_INVALID_OPERATION`) | `gc_tiled_storage_eglimage`, `gc_owned_rb_eglimage` (the renderbuffer source) |
+| 16 | EGLImage | `egl::image_of_texture` shares an owned 2D texture, or a level-0 face of an owned cube, with its layout (`EglImage::tiled`), and `egl::image_of_renderbuffer` a colour renderbuffer that `framebuffer::rb_is_image_source` takes; a sibling attaches through `texture_attach_external_laid_out` or `framebuffer::renderbuffer_attach_external_laid_out`, the latter for an RGBA8888 image only (else `GL_INVALID_VALUE`). What is not a source is under "Open work" | `gc_tiled_storage_eglimage`, `gc_owned_rb_eglimage` (the renderbuffer source), `egl_image_multisampled` |
 | 17 | `storage_back` / `storage_current` | owned storage has nothing to write back; `gc_storage_current` is empty (the shadows and chains it wrote back, W10 and W11, are deleted) | none of its own |
 | 18 | debug dumps | `dump_cube_atlas`, `dump_bound_texture` through `read_texels` | none |
 | 19 | sampling | `fill_descriptor`, `owned_desc::owned_descriptor`; a float depth compare is the shader's | `gc_owned_desc`, `gc_owned_layout`, `gc_tiled_storage_vs2d`, `_depth_sample`, `_cube_mixed`, `_units`, `_terrain`; `es3_tex3d_lod_addr_gc`, `es3_gc_units_cube`, `es3_shadow_state_gc`, `es3_shadow32f_gc`, `es3_depth_image_switch_gc` |
@@ -644,7 +644,16 @@ and stencil image is `GL_FRAMEBUFFER_UNSUPPORTED`
   single-sampled.
 - **4x framebuffers the in-place draw refuses**: colour targets of
   different sizes.
-- **EGLImage sources.** A cube face and an owned renderbuffer are refused.
+- **EGLImage sources.** Colour renderbuffers of the formats in
+  `framebuffer::rb_is_image_source` (RGBA8, RGB8, RGBA4, RGB5_A1, RGB565 and
+  the RGBA of an image's own renderbuffer), tiled 2D textures and each level-0
+  face of a tiled cube share their tiles with their siblings. A texture is a
+  source when its texels are held as RGBA8 or RGB565 and it is neither
+  compressed nor decoded from a compressed format (`egl::image_of_texture`).
+  Not sources: renderbuffers of other formats, depth and stencil among them,
+  and multisampled ones (`egl::image_of_renderbuffer`); 2D arrays and 3D
+  slices. A level above 0 cannot be named: `eglCreateImage` does not read its
+  attribute list, and the image is of level 0.
 - **A linear external image beside depth or stencil** whose width is not a
   multiple of 16 or whose height is not a multiple of 4 costs a CPU copy and
   a wait for the GPU in every kick that draws it.
