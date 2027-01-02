@@ -319,6 +319,7 @@ fn rendered_depth_reaches_the_texels_when_the_texture_is_next_read() {
             zeros.as_ptr() as *const c_void,
         );
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST as GLint);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST as GLint);
     }
     let colour = texture_rgba(8, 8); /* bound to unit 0 while rendering: no feedback loop */
     let mut fbo: GLuint = 0;
@@ -443,6 +444,7 @@ fn a_fixed_point_depth_texture_is_words_where_the_back_end_samples_them() {
             glBindTexture(GL_TEXTURE_2D, t);
             glTexImage2D(GL_TEXTURE_2D, 0, ifmt as GLint, 8, 8, 0, format, type_, px.as_ptr() as *const c_void);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST as GLint);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST as GLint);
         }
         assert_eq!(gl.error(), GL_NO_ERROR, "0x{ifmt:x}");
         t
@@ -547,6 +549,7 @@ fn colour_depth_fbo() -> (GLuint, GLuint, GLuint) {
             zeros.as_ptr() as *const c_void,
         );
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST as GLint);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST as GLint);
     }
     let colour = texture_rgba(8, 8);
     let mut fbo: GLuint = 0;

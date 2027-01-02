@@ -1127,7 +1127,7 @@ pub fn texture_bind_2d(t: &GlTexture) -> GlesTextureBind {
         wrap_r: map_wrap(t.wrap_r),
         /* B,G,R,A: an XRGB8888 image, or a texture a draw rendered into */
         bgra: (t.bgra || t.pe_order) as u8,
-        incomplete: incomplete_reason(t).is_some() as u8,
+        incomplete: incomplete_reason(t, t.compare_mode).is_some() as u8,
         no_alpha: texture_has_no_alpha(t) as u8,
         depth_luminance: texture_depth_luminance(t) as u8,
         swizzle: bind_swizzle(t),
@@ -5149,7 +5149,30 @@ fn mip_levels_needed(t: &GlTexture) -> Option<(u32, u32)> {
     Some((base, p.min(max.saturating_add(1)).max(base + 1)))
 }
 
-fn incomplete_reason(t: &GlTexture) -> Option<&'static str> {
+/// ES 3.0.6 3.8.13 for the sized formats es3_formats does not hold: does
+/// this sampler state leave `t` incomplete? GL_R32F is not filterable, and
+/// neither is a sized depth format with TEXTURE_COMPARE_MODE NONE: both are
+/// complete only with NEAREST magnification and a NEAREST or
+/// NEAREST_MIPMAP_NEAREST minification. The filters and the compare mode are
+/// the ones the look-up uses (a sampler object's in place of the texture's).
+/// An unsized depth texture (`depth_bits` 0) is not held to it, nor is
+/// anything under `report-es2`.
+pub(super) fn filters_unfilterable(
+    t: &GlTexture,
+    min_filter: GLenum,
+    mag_filter: GLenum,
+    compare_mode: GLenum,
+) -> bool {
+    !crate::REPORT_ES2
+        && (mag_filter != GL_NEAREST || !matches!(min_filter, GL_NEAREST | GL_NEAREST_MIPMAP_NEAREST))
+        && ((t.format == GL_RED && t.texfmt == GLES_TEXFMT_R32F)
+            || (t.depth_bits != 0 && compare_mode != GL_COMPARE_REF_TO_TEXTURE))
+}
+
+/// `compare_mode` is the one in effect ([`filters_unfilterable`]); the
+/// filters are the ones `t` holds, which a draw replaces with a bound
+/// sampler object's for the call.
+fn incomplete_reason(t: &GlTexture, compare_mode: GLenum) -> Option<&'static str> {
     let mips = min_filter_uses_mipmaps(t.min_filter);
     let Some((base, end)) = mip_levels_needed(t) else {
         return Some("the base level (GL_TEXTURE_BASE_LEVEL) has no image");
@@ -5178,6 +5201,11 @@ fn incomplete_reason(t: &GlTexture) -> Option<&'static str> {
         if e.incomplete_with(t.min_filter, t.mag_filter) {
             return Some("an integer or 32-bit float texture filtered by anything but NEAREST (ES 3.0 3.8.13)");
         }
+    }
+    if filters_unfilterable(t, t.min_filter, t.mag_filter, compare_mode) {
+        return Some(
+            "GL_R32F, or a sized depth format without compare, filtered by anything but NEAREST (ES 3.0 3.8.13)",
+        );
     }
     if mips && end <= base {
         return Some("a mipmap min filter, but GL_TEXTURE_MAX_LEVEL is below GL_TEXTURE_BASE_LEVEL");
@@ -6148,7 +6176,7 @@ fn bind_sampler(
      * them samples as before (the PowerVR does: pvr::texture). */
     let (min_lod, max_lod) = super::es3::sampler_lod(c, unit).unwrap_or((t.min_lod, t.max_lod));
     tb.set_lod_range(min_lod, max_lod);
-    let incomplete = incomplete_reason(t);
+    let incomplete = incomplete_reason(t, mode);
     (t.min_filter, t.mag_filter, t.wrap_s, t.wrap_t, t.wrap_r) = own;
     if let Some(why) = incomplete {
         tb.incomplete = 1;
