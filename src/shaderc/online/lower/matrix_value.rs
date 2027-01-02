@@ -9,7 +9,11 @@
 //! so its indices are evaluated once. A destination below a run-time index is
 //! resolved once ([`Lower::indexed_place`]), its indices first (GLSL ES 3.00,
 //! section 5.8), then read and written through that.
+//!
+//! An operand of a matrix operation that writes a variable is evaluated once,
+//! the left operand first ([`Lower::evaluated_once`]).
 
+use super::self_read::any_expr;
 use super::struct_value::Element;
 use super::*;
 
@@ -136,37 +140,118 @@ impl<'a> Lower<'_, 'a> {
         }
     }
 
-    /// Whether evaluating `e` assigns or steps a whole matrix, or evaluates a
-    /// sequence whose value is a matrix, outside the functions it calls. A
-    /// product evaluates the columns of such an operand first and once: it
-    /// reads the columns of any other once for each column of the result, and
-    /// those of a matrix after the vector.
-    pub(super) fn writes_matrix(&self, mut e: ExprId) -> bool {
-        let matrix = |x: ExprId| matches!(self.types.of(x).base, BaseType::Mat(..));
+    /// Whether an operand of a matrix operation is evaluated at its place and
+    /// once because of what evaluating `e` does: it writes a variable, itself
+    /// or in a function it calls, or is a sequence whose value is a matrix. A
+    /// product reads the columns of any other left operand once for each
+    /// column of the result, and those of a matrix after the vector.
+    ///
+    /// A called function writes when it assigns a global or a built-in
+    /// output, or one it calls does; its own variables are not seen here. A
+    /// `discard` is the same made twice.
+    pub(super) fn evaluated_once(&self, e: ExprId) -> R<'a, bool> {
+        let mut bodies: AVec<'a, StmtId> = AVec::new();
+        let mut found = self.operand_writes(e, &mut bodies)?;
+        let mut k = 0;
+        while let (false, Some(&body)) = (found, bodies.as_slice().get(k)) {
+            k += 1;
+            let mut r = Ok(());
+            found = any_expr(self.ast, body, &mut |x| {
+                self.node_writes(x, true, &mut bodies).unwrap_or_else(|e| {
+                    r = Err(e);
+                    true
+                })
+            });
+            r?;
+        }
+        bodies.release(self.a);
+        Ok(found)
+    }
+
+    /// Evaluate the indices of the uniform matrix `m` (`us[i++]`) and keep
+    /// their values, if one of them writes a variable: each column is read
+    /// through them. The caller truncates [`Lower::kept_indices`].
+    #[inline(never)]
+    pub(super) fn keep_column_indices(&mut self, m: ExprId, out: &mut AVec<'a, Node>) -> R<'a, ()> {
+        let mut dyns: AVec<'a, ExprId> = AVec::new();
+        self.run_time_indices(m, &mut dyns)?;
+        let mut writes = false;
+        for &idx in dyns.as_slice() {
+            writes = writes || self.evaluated_once(idx)?;
+        }
+        if writes {
+            for &idx in dyns.as_slice() {
+                let v = self.index_value(idx, out)?;
+                self.kept_indices.push(self.a, (idx, v))?;
+            }
+        }
+        dyns.release(self.a);
+        Ok(())
+    }
+
+    /// [`Lower::evaluated_once`] outside the functions `e` calls, whose
+    /// bodies are added to `bodies`.
+    fn operand_writes(&self, mut e: ExprId, bodies: &mut AVec<'a, StmtId>) -> R<'a, bool> {
+        let any = |ids: &[ExprId], bodies: &mut AVec<'a, StmtId>| -> R<'a, bool> {
+            for &x in ids {
+                if self.operand_writes(x, bodies)? {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        };
         /* a chain of operators nests to the left without a limit; the
          * parser bounds the rest */
         while let Expr::Binary(_, l, r) = *self.ast.expr(e) {
-            if self.writes_matrix(r) {
-                return true;
+            if self.operand_writes(r, bodies)? {
+                return Ok(true);
             }
             e = l;
         }
-        match *self.ast.expr(e) {
-            Expr::Assign(_, x, _)
-            | Expr::Comma(_, x)
-            | Expr::Unary(UnOp::PreInc | UnOp::PreDec | UnOp::PostInc | UnOp::PostDec, x)
-                if matrix(x) =>
-            {
-                return true
-            }
-            Expr::Call { args, .. } | Expr::ArrayCtor { args, .. } => {
-                return args.indices().any(|i| self.writes_matrix(self.ast.expr_ids[i]));
-            }
-            _ => {}
+        if self.node_writes(e, false, bodies)? {
+            return Ok(true);
         }
-        let mut c = [ExprId(0); 3];
-        let n = self.expr_children(e, &mut c);
-        c[..n].iter().any(|&x| self.writes_matrix(x))
+        match *self.ast.expr(e) {
+            Expr::Comma(_, x) if matches!(self.types.of(x).base, BaseType::Mat(..)) => Ok(true),
+            Expr::Call { args, .. } | Expr::ArrayCtor { args, .. } => any(&self.ast.expr_ids[args.indices()], bodies),
+            _ => {
+                let mut c = [ExprId(0); 3];
+                let n = self.expr_children(e, &mut c);
+                any(&c[..n], bodies)
+            }
+        }
+    }
+
+    /// Whether the node `e` itself writes a variable: any in the statement
+    /// being lowered, a global in a function called (`callee`). The body of
+    /// the function it calls is added to `bodies`, each once.
+    fn node_writes(&self, e: ExprId, callee: bool, bodies: &mut AVec<'a, StmtId>) -> R<'a, bool> {
+        /* a local that hides a global counts as the global */
+        let seen = |x: ExprId| {
+            !callee
+                || self.root_name(x).is_none_or(|n| {
+                    let global = |d: &DeclId| matches!(*self.ast.decl(*d), Decl::Var { name, .. } if name == n);
+                    n.starts_with("gl_") || self.ast.top.iter().any(global)
+                })
+        };
+        let Expr::Call { name, args } = *self.ast.expr(e) else {
+            return Ok(match *self.ast.expr(e) {
+                Expr::Assign(_, x, _) | Expr::Unary(UnOp::PreInc | UnOp::PreDec | UnOp::PostInc | UnOp::PostDec, x) => {
+                    seen(x)
+                }
+                _ => false,
+            });
+        };
+        let ids: &[ExprId] = &self.ast.expr_ids[args.indices()];
+        let Some((params, body, ..)) = self.user_function(name, args) else {
+            /* the one built-in that writes an argument */
+            return Ok(self.ast.es3 && name == "modf" && ids.get(1).is_some_and(|&x| seen(x)));
+        };
+        if !bodies.as_slice().contains(&body) {
+            bodies.push(self.a, body)?;
+        }
+        let written = |(p, &x): (usize, &ExprId)| self.ast.params[p].direction != ParamDirection::In && seen(x);
+        Ok(params.indices().zip(ids).any(written))
     }
 }
 

@@ -82,7 +82,7 @@ impl<'a> Lower<'_, 'a> {
 
     /// The indices of the destination `e` that are not known here and have no
     /// value kept, in the order they are evaluated.
-    fn run_time_indices(&self, e: ExprId, acc: &mut AVec<'a, ExprId>) -> R<'a, ()> {
+    pub(super) fn run_time_indices(&self, e: ExprId, acc: &mut AVec<'a, ExprId>) -> R<'a, ()> {
         match *self.ast.expr(e) {
             Expr::Field(b, _) => self.run_time_indices(b, acc),
             Expr::Index(b, idx) => {
@@ -280,7 +280,7 @@ impl<'a> Lower<'_, 'a> {
     }
 
     /// The variable the l-value `e` is, or is a part of.
-    fn root_name(&self, mut e: ExprId) -> Option<&'a str> {
+    pub(super) fn root_name(&self, mut e: ExprId) -> Option<&'a str> {
         loop {
             match *self.ast.expr(e) {
                 Expr::Ident(n) => return Some(n),
