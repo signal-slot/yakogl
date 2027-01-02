@@ -28,10 +28,6 @@
 //! (one descriptor, or the G32R32 plane and its companion) and the test says
 //! on stderr which it saw.
 //!
-//! One defect is pinned with `#[ignore]`: a copy from the RGBA8 framebuffer
-//! into GL_RGBA32F is accepted (the original tables skip the ES 3.0
-//! compatibility check), where ES 3.0 wants GL_INVALID_OPERATION.
-//!
 //! Not under `report-es2`: that surface compiles no `#version 300 es` and has
 //! no integer textures.
 //!
@@ -574,7 +570,6 @@ fn copy_from_rgba8_into_the_128_bit_classes_is_invalid_operation_and_changes_not
 /// framebuffer answers GL_NO_ERROR and writes the texture. RGB32F, stored
 /// through the ES 3.0 table, is refused (above).
 #[test]
-#[ignore = "defect: glCopyTex* from an RGBA8 framebuffer into GL_RGBA32F answers GL_NO_ERROR (ES 3.0 3.8.5: GL_INVALID_OPERATION); GL_RGBA32F has no es3_formats row, so es3_copy_compatible never runs"]
 fn rgba32f_copy_from_rgba8_is_invalid_operation() {
     refused_from_default_fb(&RGBA32F);
 }
