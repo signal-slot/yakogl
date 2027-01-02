@@ -25,8 +25,7 @@
 //! - a draw with no colour target is drawn 4x into the samples in place
 //!   (tests/gc_ms_depth_only.rs has its state words), and so is one with
 //!   several 4x colour renderbuffers, each of which holds its samples in
-//!   its own storage; one that cannot be drawn 4x (4x colour targets of
-//!   different sizes) is refused: the samples are never drawn
+//!   its own storage, of one size or of two: the samples are never drawn
 //!   single-sampled;
 //! - respecified and deleted storage is freed;
 //! - with `test-knobs` (the 4x window is offered only with `gc_debug_msaa`
@@ -698,8 +697,8 @@ fn a_blit_into_a_4x_renderbuffer_or_of_another_rectangle_changes_nothing() {
 /// multisampled surface multisampled, always). A framebuffer with no colour
 /// target has no colour side to decide: it is drawn 4x, its depth surface
 /// the samples in place. So is one with two 4x colour renderbuffers, each
-/// drawn in its own samples. One whose two colour targets differ in size
-/// cannot be drawn 4x in place and is refused.
+/// drawn in its own samples, also when the two differ in size
+/// (tests/gc_ms_mixed_targets.rs has the area they share).
 #[cfg(feature = "msaa-fbo")]
 #[test]
 fn a_4x_depth_image_is_never_drawn_single_sampled() {
@@ -745,24 +744,16 @@ fn a_4x_depth_image_is_never_drawn_single_sampled() {
                 assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE, "{what}");
             }
             assert_eq!(err(), GL_NO_ERROR, "{what}");
-            if colours == Colours::TwoSizes {
-                let refused = gc_refused_draws();
-                let (e, w) = draw_quad(f, program(), W, H);
-                assert_eq!(e, GL_INVALID_OPERATION, "{what}: the draw is refused");
-                assert!(gc_refused_draws() > refused, "{what}: the back end refused it");
-                assert!(all(&w, pe_pipe_depth_addr(0)).is_empty(), "{what}: no depth surface was named");
-            } else {
-                let w = draw(f, program(), W, H);
-                assert_in_place(&w, &m, layout(W, H, 2).level[0].pitch, what);
-                let config = last(&w, GC_GL_MULTI_SAMPLE_CONFIG).expect("GL_MULTI_SAMPLE_CONFIG");
-                assert_eq!(config & 3, GC_MSAA_SAMPLES_4X, "{what}: the draw is 4x");
-                if colours == Colours::Two {
-                    /* each colour target is its renderbuffer's own samples */
-                    assert_eq!(last(&w, pe_pipe_color_addr(0)), Some(colour_at[0] as u32), "{what}: target 0");
-                    assert_eq!(last(&w, pe_rt_addr_8_pipe(1, 0)), Some(colour_at[1] as u32), "{what}: target 1");
-                    let tiling = last(&w, GC_PE_COLOR_FORMAT).unwrap() & GC_PE_COLOR_FORMAT_SUPER_TILED;
-                    assert_ne!(tiling, 0, "{what}: the colour samples are super-tiled");
-                }
+            let w = draw(f, program(), W, H);
+            assert_in_place(&w, &m, layout(W, H, 2).level[0].pitch, what);
+            let config = last(&w, GC_GL_MULTI_SAMPLE_CONFIG).expect("GL_MULTI_SAMPLE_CONFIG");
+            assert_eq!(config & 3, GC_MSAA_SAMPLES_4X, "{what}: the draw is 4x");
+            if colours != Colours::None {
+                /* each colour target is its renderbuffer's own samples */
+                assert_eq!(last(&w, pe_pipe_color_addr(0)), Some(colour_at[0] as u32), "{what}: target 0");
+                assert_eq!(last(&w, pe_rt_addr_8_pipe(1, 0)), Some(colour_at[1] as u32), "{what}: target 1");
+                let tiling = last(&w, GC_PE_COLOR_FORMAT).unwrap() & GC_PE_COLOR_FORMAT_SUPER_TILED;
+                assert_ne!(tiling, 0, "{what}: the colour samples are super-tiled");
             }
             assert_words(&words(&m, W, H, 2), &px, 2 * W, what);
         });
