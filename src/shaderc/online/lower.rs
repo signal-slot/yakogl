@@ -4844,7 +4844,7 @@ impl<'a> Lower<'_, 'a> {
         if let BaseType::Mat(n, r) = self.types.of(base).base {
             let Some(j) = reflect::const_int_expr(self.ast, idx) else {
                 /* A column chosen at run time: every column, and a select. */
-                let first = if self.writes_matrix(base) { Some(self.matrix_value(base, n, out)?) } else { None };
+                let first = if self.evaluated_once(base)? { Some(self.matrix_value(base, n, out)?) } else { None };
                 let i = self.index_value(idx, out)?;
                 let cols = match first {
                     Some(cols) => cols,
@@ -8272,7 +8272,7 @@ impl<'a> Lower<'_, 'a> {
             let cols = self.columns_of(l, n, out)?;
             return self.columns_times_vec(&cols, vec, n, out);
         }
-        if self.writes_matrix(m) || self.writes_matrix(v) {
+        if self.evaluated_once(m)? || self.evaluated_once(v)? {
             let cols = self.matrix_value(m, n, out)?;
             let vec = self.value(v, n, out)?;
             return self.columns_times_vec(&cols, vec, n, out);
@@ -8702,9 +8702,12 @@ impl<'a> Lower<'_, 'a> {
         if self.chain_read_slots(m, r, Some(0), &mut cols[..usize::from(n)], out)? {
             return Ok(cols);
         }
+        let kept = self.kept_indices.len();
+        self.keep_column_indices(m, out)?;
         for (j, c) in cols.iter_mut().enumerate().take(n as usize) {
             *c = self.matrix_column(m, j as u8, n, out)?;
         }
+        self.kept_indices.truncate(kept);
         Ok(cols)
     }
 
@@ -9014,7 +9017,7 @@ impl<'a> Lower<'_, 'a> {
                  * (a matCxR times a matPxC: P columns, each a sum over C). */
                 /* a built-in's matrix is made once, each column of the
                  * product reading it */
-                let once = self.writes_matrix(lhs) || self.writes_matrix(rhs);
+                let once = self.evaluated_once(lhs)? || self.evaluated_once(rhs)?;
                 let first = if once { Some(self.matrix_value(lhs, c1, out)?) } else { None };
                 let left = if once { None } else { self.matrix_builtin(lhs, out)? };
                 let right = match self.matrix_builtin(rhs, out)? {
