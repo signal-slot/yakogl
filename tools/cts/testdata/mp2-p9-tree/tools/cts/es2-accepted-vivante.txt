@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# A frozen excerpt of tools/cts/es2-accepted-vivante.txt: the second accepted
+# list mp2-p9-diff.py reads for the STM32MP257F-DK by default.
+
+dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb565_depth_component16_stencil_index8  # separate depth and stencil unsupported on the GC7000 (52bd0815b)
