@@ -3733,10 +3733,14 @@ impl<'a> Lower<'_, 'a> {
                         }
                         return Err(self.err("=", "this matrix assignment is not lowered yet"));
                     }
-                    let w = self.width(lhs)?;
-                    let v = value_of(self, w, out)?;
-                    if self.chain_write(lhs, v, out)? {
-                        return Ok(());
+                    /* one lane (`s.m[i][0]`) is for the arms below: nothing
+                     * is evaluated here for a destination not written here */
+                    if self.chain_names_slot(lhs, dyns.as_slice())? {
+                        let w = self.width(lhs)?;
+                        let v = value_of(self, w, out)?;
+                        if self.chain_write(lhs, v, out)? {
+                            return Ok(());
+                        }
                     }
                 }
             }
