@@ -36,6 +36,12 @@
  * draw of this case reads far less than the 4 GiB that rd holds. PASS when no
  * GL error is raised; the numbers are a log only. GC7000UL (Zephyr) only, SKIP
  * elsewhere. Not in the set; by number.
+ *
+ * VSFSCOST_NXP_WINDOW (off by default) runs each arm under today's
+ * vertex-window words and then under NXP's; how it is selected and how its
+ * lines read is in gl_test.c's description of case 262.
+ * tests/gc_vsfscost_window.rs checks on the host what the two runs write; it
+ * reads this file's table vfc_words and its shader text.
  * ------------------------------------------------------------------------- */
 #if defined(GL_TEST_VIVANTE) && defined(__ZEPHYR__)
 #include <gc_render.h>
@@ -47,6 +53,31 @@
 #define VFC_BIG  64u    /* big quad side */
 #define VFC_REPS 3u
 #define VFC_SRC  6144u  /* the longest source */
+
+#ifndef VSFSCOST_NXP_WINDOW
+#define VSFSCOST_NXP_WINDOW 0
+#endif
+#if VSFSCOST_NXP_WINDOW
+#if !defined(GL_TEST_KNOBS) || defined(CONFIG_YAKOGL_STM32MP2)
+#error "VSFSCOST_NXP_WINDOW needs the library's test knobs and the GC7000UL"
+#endif
+extern int gc_debug_set_loop_hang(int mode); /* src/core/gpu/vivante/knob_loop_hang.rs */
+/* the words an arm is run under, in this order: the hang knob's mode and name */
+static const struct {
+	int mode;
+	const char *name;
+} vfc_words[] = {
+	{ 0, "ours" },
+	{ 4, "nxp" },
+};
+#define VFC_NWORDS (sizeof(vfc_words) / sizeof(vfc_words[0]))
+#define VFC_LINE   "gl_test: vsfscost words=%s "
+#define VFC_WORDS  vfc_words[run % VFC_NWORDS].name,
+#else
+#define VFC_NWORDS 1u
+#define VFC_LINE   "gl_test: vsfscost "
+#define VFC_WORDS
+#endif
 
 enum vfc_vs { VFC_VS_T, VFC_VS_L, VFC_VS_C10, VFC_VS_C20, VFC_VS_C40, VFC_VS_COUNT };
 enum vfc_sz { VFC_ZERO, VFC_THIN0, VFC_THIN1, VFC_WIDE2, VFC_BIGQ, VFC_SZ_COUNT };
@@ -256,6 +287,10 @@ static int case_vsfscost(void)
 	uint32_t nq[VFC_SZ_COUNT], px[VFC_SZ_COUNT];
 	unsigned narms = 0;
 	bool ok = true;
+#if VSFSCOST_NXP_WINDOW
+	/* the knob's mode as found, put back at the end */
+	const int mode_was = gc_debug_set_loop_hang(0);
+#endif
 
 	free_all_objects();
 	memset(prog, 0, sizeof(prog));
@@ -347,7 +382,9 @@ static int case_vsfscost(void)
 	pr_info("gl_test: vsfscost: %u arms, %u quads a draw, target %ux%u RGBA8 texture\n", narms, VFC_NQ, VFC_W,
 		VFC_W);
 
-	for (unsigned ai = 0; ai < narms; ai++) {
+	/* with VSFSCOST_NXP_WINDOW each arm comes twice in a row, once a word set */
+	for (unsigned run = 0; run < narms * VFC_NWORDS; run++) {
+		const unsigned ai = run / VFC_NWORDS;
 		const struct vfc_arm *a = &arms[ai];
 		const unsigned ri = a->rows == 7u ? 3u : a->rows == 3u ? 2u : a->rows;
 		GLuint *pp = &prog[a->vs][ri][a->k];
@@ -391,6 +428,9 @@ static int case_vsfscost(void)
 		glBindBuffer(GL_ARRAY_BUFFER, 0);
 		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ib);
 
+#if VSFSCOST_NXP_WINDOW
+		gc_debug_set_loop_hang(vfc_words[run % VFC_NWORDS].mode);
+#endif
 		glDrawElements(GL_TRIANGLES, (GLsizei)(nq[a->sz] * 6u), GL_UNSIGNED_SHORT, NULL); /* warm-up */
 		glFinish();
 		for (unsigned r = 0; r < VFC_REPS; r++) {
@@ -423,16 +463,16 @@ static int case_vsfscost(void)
 			/* hundredths of a ns a triangle */
 			const uint32_t ns_c = (uint32_t)(busy_min * 100u / tris);
 
-			pr_info("gl_test: vsfscost %s r%u k%u %s: %u tris, %u px, busy %u us min, %u.%02u ns/tri, "
+			pr_info(VFC_LINE "%s r%u k%u %s: %u tris, %u px, busy %u us min, %u.%02u ns/tri, "
 				"%u cyc, wall %u ms, rd %u B\n",
-				vfc_vs_name[a->vs], a->rows, vfc_ks[a->k], vfc_sz_name[a->sz], tris, px[a->sz],
+				VFC_WORDS vfc_vs_name[a->vs], a->rows, vfc_ks[a->k], vfc_sz_name[a->sz], tris, px[a->sz],
 				(uint32_t)(busy_min / 1000u), ns_c / 100u, ns_c % 100u, cyc_min, wall_min, rd_at_min);
 			/* the counters depend on the quad kind alone: printed with
 			 * the first arm of each */
 			if (ai < VFC_SZ_COUNT)
-				pr_info("gl_test: vsfscost %s r%u k%u %s: %s %u %s %u %s %u | %s %u %s %u %s %u | "
+				pr_info(VFC_LINE "%s r%u k%u %s: %s %u %s %u %s %u | %s %u %s %u %s %u | "
 					"%s %u %s %u %s %u\n",
-					vfc_vs_name[a->vs], a->rows, vfc_ks[a->k], vfc_sz_name[a->sz], vfc_sig[0].pe,
+					VFC_WORDS vfc_vs_name[a->vs], a->rows, vfc_ks[a->k], vfc_sz_name[a->sz], vfc_sig[0].pe,
 					pe[0], vfc_sig[0].sh, sh[0], vfc_sig[0].ra, ra[0], vfc_sig[1].pe, pe[1],
 					vfc_sig[1].sh, sh[1], vfc_sig[1].ra, ra[1], vfc_sig[2].pe, pe[2], vfc_sig[2].sh,
 					sh[2], vfc_sig[2].ra, ra[2]);
@@ -443,6 +483,9 @@ static int case_vsfscost(void)
 	gc_render_perf_select(0, 0);
 
 out:
+#if VSFSCOST_NXP_WINDOW
+	gc_debug_set_loop_hang(mode_was);
+#endif
 	for (unsigned j = 0; j < 8u; j++)
 		glDisableVertexAttribArray(j);
 	glBindBuffer(GL_ARRAY_BUFFER, 0);
