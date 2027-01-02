@@ -191,22 +191,74 @@ impl<'a> Lower<'_, 'a> {
         Ok(l.is_some_and(|l| l.run == Run::Single && l.value.is_none()))
     }
 
+    /// Whether the chain `e` goes through a structure, or on from an element
+    /// of an array of matrices to its columns (`ms[i][1]`, `ms[i][1].x`): what
+    /// it denotes is no element or column of the variable itself.
+    pub(super) fn chain_nests(&self, mut e: ExprId) -> bool {
+        if self.chain_has_struct(e) {
+            return true;
+        }
+        while let Expr::Field(b, _) | Expr::Index(b, _) = *self.ast.expr(e) {
+            let ty = self.types.of(b);
+            if matches!(ty.base, BaseType::Mat(..)) && !ty.is_array() && matches!(*self.ast.expr(b), Expr::Index(..)) {
+                return true;
+            }
+            e = b;
+        }
+        false
+    }
+
     /// The destination `lhs` of an assignment that is lanes of a vector
-    /// (`.yx`, `.x`, `[k]`) of a structure below a run-time index that
-    /// [`Lower::resolve_lref`] does not take (`x[i].w[j].yx`, `x[i].v[k]`).
+    /// (`.yx`, `.x`, `[k]`) below a run-time index that [`Lower::resolve_lref`]
+    /// does not take: of a structure (`x[i].w[j].yx`, `x[i].v[k]`), of an
+    /// element of a matrix array (`ms[i][1].x`) or of a swizzle (`a[i].yx[0]`).
     /// `None`, and nothing emitted, for anything else.
     #[inline(never)]
     pub(super) fn indexed_lanes(&mut self, lhs: ExprId, out: &mut AVec<'a, Node>) -> R<'a, Option<LRef<'a>>> {
         let (Expr::Field(b, _) | Expr::Index(b, _)) = *self.ast.expr(lhs) else { return Ok(None) };
         let ty = self.types.of(b);
         let vector = matches!(ty.base, BaseType::Vec(_) | BaseType::IVec(_) | BaseType::UVec(_) | BaseType::BVec(_));
-        if ty.is_array() || !vector || !self.chain_has_struct(b) {
+        if ty.is_array() || !vector || !(self.chain_nests(b) || self.chosen_swizzle(b)?) {
             return Ok(None);
         }
         if self.slot_of_known_array(b)? {
             return Ok(None);
         }
         self.resolve_lref_through(lhs, true, out)
+    }
+
+    /// Whether the vector `b` is a swizzle below a run-time index (`a[i].yx`).
+    fn chosen_swizzle(&self, b: ExprId) -> R<'a, bool> {
+        let swizzle =
+            matches!(*self.ast.expr(b), Expr::Field(v, _) if !matches!(self.types.of(v).base, BaseType::Struct(_)));
+        let mut dyns: AVec<(ExprId, u8)> = AVec::new();
+        let chosen = swizzle && self.chain_dyn_indices(b, &mut dyns)? && !dyns.is_empty();
+        dyns.release(self.a);
+        Ok(chosen)
+    }
+
+    /// The lane `[idx]` of a swizzle of `n` lanes, which writes the lanes
+    /// `lanes` of a slot ([`LaneSel::Swz`]).
+    #[inline(never)]
+    pub(super) fn lane_of_swizzle(
+        &mut self,
+        lanes: [Option<u8>; 4],
+        idx: ExprId,
+        n: u8,
+        out: &mut AVec<'a, Node>,
+    ) -> R<'a, LaneSel> {
+        /* the slot's lane that is the swizzle's lane j */
+        let at = |j: u8| lanes.iter().position(|&l| l == Some(j)).unwrap_or(0) as u8;
+        match self.pure_index(idx) {
+            Some(k) if (0..i64::from(n)).contains(&k) => return Ok(LaneSel::At(at(k as u8))),
+            Some(_) => return Err(self.err("[]", "index out of range")),
+            None => {}
+        }
+        let i = self.index_value(idx, out)?;
+        let of = self.int_const(core::array::from_fn(|j| i32::from(at(j as u8))), out)?;
+        let els: [Src; 4] = core::array::from_fn(|j| lane_of(of, j as u8));
+        let lane = self.select_among(&els[..usize::from(n)], i, 1, out)?;
+        Ok(LaneSel::Dyn(Src { val: lane.val, swizzle: [lane.swizzle[0]; 4] }))
     }
 
     /// Whether the vector `b` is a slot known here, or an element of an array
@@ -223,9 +275,9 @@ impl<'a> Lower<'_, 'a> {
     /// The [`LRef`] of the destination of a step or a compound assignment: a
     /// slot, or lanes of one, of a local, also below a run-time index that is
     /// not the last one when the chain goes through a structure (`s[i].n`,
-    /// `s[i].p.yx`).
+    /// `s[i].p.yx`) or an element of a matrix array (`ms[i][1]`).
     pub(super) fn resolve_place(&mut self, e: ExprId, out: &mut AVec<'a, Node>) -> R<'a, Option<LRef<'a>>> {
-        self.resolve_lref_through(e, self.chain_has_struct(e), out)
+        self.resolve_lref_through(e, self.chain_nests(e), out)
     }
 
     /// The compound assignment `e`, `lhs op= rhs`, with `lhs` resolved once,

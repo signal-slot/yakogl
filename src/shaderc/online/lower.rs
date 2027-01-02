@@ -410,6 +410,18 @@ enum LaneSel {
     },
 }
 
+impl LaneSel {
+    /// The swizzle `lanes` of a swizzle that writes the lanes `of`.
+    fn swizzle_of(of: [Option<u8>; 4], lanes: [Option<u8>; 4]) -> Self {
+        let lanes = of.map(|l| l.and_then(|j| lanes[usize::from(j)]));
+        let mask = (0..4).filter(|&i| lanes[i].is_some()).fold(0u8, |m, i| m | 1 << i);
+        match mask.count_ones() {
+            1 => LaneSel::At(mask.trailing_zeros() as u8),
+            _ => LaneSel::Swz { mask, lanes },
+        }
+    }
+}
+
 /// One bound parameter of an inlined call.
 #[derive(Clone, Copy)]
 struct Bound<'a> {
@@ -3674,9 +3686,10 @@ impl<'a> Lower<'_, 'a> {
          * an element of a struct array, an element of an array member
          * (`s[1].b[0].a = x`, `s[i].c = k`, `s.v[j] = x`). A chain of
          * constants names one slot or run; a run-time index writes every
-         * slot it can name, guarded by the index. Anything this does not
+         * slot it can name, guarded by the index. So does a column of an
+         * element of a matrix array (`ms[i][1] = v`). Anything this does not
          * take (a swizzle below the chain) falls through to the arms below. */
-        if self.chain_has_struct(lhs) {
+        if self.chain_nests(lhs) {
             if let Some(l) = self.local_chain(lhs, &[])? {
                 match l.run {
                     Run::Struct(_) => {
@@ -10974,10 +10987,10 @@ impl<'a> Lower<'_, 'a> {
                     return Ok(None);
                 }
                 let Some(inner) = self.resolve_lref_through(b, indexed, out)? else { return Ok(None) };
-                if !matches!(inner.lane, LaneSel::All) {
-                    return Ok(None);
-                }
                 let (mask, lanes) = swizzle_mask(self.line, f, bt.base.components())?;
+                if let LaneSel::Swz { lanes: of, .. } = inner.lane {
+                    return Ok(Some(LRef { lane: LaneSel::swizzle_of(of, lanes), ..inner }));
+                }
                 if f.len() == 1 {
                     let k = lanes.iter().position(|x| x.is_some()).unwrap_or(0) as u8;
                     return Ok(Some(LRef { lane: LaneSel::At(k), ..inner }));
@@ -10991,8 +11004,9 @@ impl<'a> Lower<'_, 'a> {
                     && matches!(bt.base, BaseType::Vec(_) | BaseType::IVec(_) | BaseType::UVec(_) | BaseType::BVec(_))
                 {
                     let Some(inner) = self.resolve_lref_through(b, indexed, out)? else { return Ok(None) };
-                    if !matches!(inner.lane, LaneSel::All) {
-                        return Ok(None);
+                    if let LaneSel::Swz { lanes, .. } = inner.lane {
+                        let lane = self.lane_of_swizzle(lanes, idx, bt.base.components(), out)?;
+                        return Ok(Some(LRef { lane, ..inner }));
                     }
                     let lane = match self.pure_index(idx) {
                         Some(k) if (0..i64::from(bt.base.components())).contains(&k) => LaneSel::At(k as u8),
@@ -13496,7 +13510,7 @@ mod tests {
             /* A gap on line 6, by a token: `v * m` stood here until it was
              * lowered (2026-09-23). */
             (
-                "precision mediump float;\nuniform int i;\nvarying vec4 v;\nvoid main() {\n\n  mat2 a[2]; a[i][1] = v.xy; gl_FragColor = v;\n}",
+                "precision mediump float;\nuniform int i;\nvarying vec4 v;\nvoid main() {\n\n  vec4 a = v; a.yx[0] = v.x; gl_FragColor = v;\n}",
                 Stage::Fragment,
             ),
         ] {
@@ -14198,18 +14212,17 @@ mod frag_data_tests {
 
     /// An index assignment that is NOT gl_FragData still says what it is,
     /// rather than being swallowed by the branch above. `v[0] = 1.0` lowers
-    /// and so does a lane or an element chosen at run time; the case is the
-    /// gap that remains: a column of an element, chosen at run time, of an
-    /// array of matrices.
+    /// and so does a lane or an element chosen at run time; the case is a gap
+    /// that remains: a lane of a swizzle of a variable.
     #[test]
     fn another_indexed_destination_still_reports_itself() {
         let mut buf = [0u8; 1 << 18];
         let msg = err(
             &mut buf,
-            "precision mediump float;\nuniform int i;\nvoid main() { mat2 a[2]; a[i][1] = vec2(1.0); gl_FragColor = vec4(a[0][0][0]); }",
+            "precision mediump float;\nvoid main() { vec4 a = vec4(0.0); a.yx[0] = 1.0; gl_FragColor = a; }",
             Stage::Fragment,
         );
-        assert_eq!(msg, "assignment to this is not lowered yet");
+        assert_eq!(msg, "a component of this as a destination is not lowered yet");
     }
 }
 
