@@ -2004,6 +2004,46 @@ unsafe fn owned_level_in(t: &GlTexture, l: u32, rows: usize, row: usize, src: *c
     }
 }
 
+/// [`storage_layout`]'s answer: level offsets, levels, bytes, chain pitch.
+type Layout = ([u32; CAP_MIP_LEVELS], u8, u32, u32);
+
+/// What [`relayout_keeping_levels`] does with these arguments: the new
+/// layout, and the levels it keeps (bit `l` is level `l`). `None` when the
+/// texture is too large. Nothing changes: a caller asks first, to wait for
+/// the GPU before a relayout that reads levels on the CPU.
+fn relayout_choice(
+    t: &GlTexture,
+    w: u32,
+    h: u32,
+    layers: u32,
+    texfmt: u8,
+    npot_chain: NpotChain,
+) -> Option<(Layout, u16)> {
+    let keep = !t.mem.cpu.is_null() && t.texfmt == texfmt && t.layers as u32 == layers && t.block_bytes == 0;
+    /* a level the old chain holds at its size in the new chain: GL keeps it */
+    let fits = |l: u32| {
+        let bit = 1u16 << l;
+        t.level_defined & bit != 0 && t.level_bad & bit == 0 && level_size(t, l) == ((w >> l).max(1), (h >> l).max(1))
+    };
+    /* A kept level above 0 under a non-power-of-two level 0, whose own
+     * layout is one level until a level above it comes (grow_npot_chain):
+     * the chain is laid out whole, so the level has its place. A cube with
+     * a 2x2 level 1 (a 4x4 chain) and then a 5x5 level 0 kept level 1 in a
+     * one-level layout: the linear chain wrote it at level_off[1] and told
+     * the back end two levels, an owned layout had no level 1 to tile it
+     * into, and the next level's grow dropped it on both (issue #24,
+     * tests/gc_tiled_storage_relayout_outchain.rs). */
+    let gl_levels = u32::from(context::gl_mip_levels(w, h)).min(t.chain_levels as u32).min(CAP_MIP_LEVELS as u32);
+    let npot_chain =
+        if keep && (1..gl_levels).any(fits) { NpotChain::from(true, npot_chain.stacked) } else { npot_chain };
+    let layout = storage_layout(t.target, t.format, w, h, layers, texfmt, false, npot_chain)?;
+    /* only the levels the new layout holds (a back end without
+     * non-power-of-two chains lays one out): one past it has no place */
+    let held = (t.chain_levels as u32).min(layout.1 as u32).min(CAP_MIP_LEVELS as u32);
+    let keeps = (0..held).filter(|&l| keep && fits(l)).fold(0u16, |m, l| m | 1 << l);
+    Some((layout, keeps))
+}
+
 /// Lay a chain out again for a level 0 of `w x h` while level 0 itself has
 /// not been specified yet, keeping the levels already uploaded that have the
 /// same size in the new chain (their texels copied across, their record
@@ -2022,28 +2062,11 @@ unsafe fn owned_level_in(t: &GlTexture, l: u32, rows: usize, row: usize, src: *c
 /// is specified out again this way).
 fn relayout_keeping_levels(t: &mut GlTexture, w: u32, h: u32, layers: u32, texfmt: u8, npot_chain: NpotChain) -> bool {
     let bpp = gles_texfmt_bytes(t.texfmt) as usize;
-    let keep = !t.mem.cpu.is_null() && t.texfmt == texfmt && t.layers as u32 == layers && t.block_bytes == 0;
-    /* a level the old chain holds at its size in the new chain: GL keeps it */
-    let fits = |t: &GlTexture, l: u32| {
-        let bit = 1u16 << l;
-        t.level_defined & bit != 0 && t.level_bad & bit == 0 && level_size(t, l) == ((w >> l).max(1), (h >> l).max(1))
-    };
-    /* A kept level above 0 under a non-power-of-two level 0, whose own
-     * layout is one level until a level above it comes (grow_npot_chain):
-     * the chain is laid out whole, so the level has its place. A cube with
-     * a 2x2 level 1 (a 4x4 chain) and then a 5x5 level 0 kept level 1 in a
-     * one-level layout: the linear chain wrote it at level_off[1] and told
-     * the back end two levels, an owned layout had no level 1 to tile it
-     * into, and the next level's grow dropped it on both (issue #24,
-     * tests/gc_tiled_storage_relayout_outchain.rs). */
-    let gl_levels = u32::from(context::gl_mip_levels(w, h)).min(t.chain_levels as u32).min(CAP_MIP_LEVELS as u32);
-    let npot_chain =
-        if keep && (1..gl_levels).any(|l| fits(t, l)) { NpotChain::from(true, npot_chain.stacked) } else { npot_chain };
     /* the new storage before the texture changes at all: with the old one
      * released first, a refused glGenerateMipmap left the texture without
      * level 0 and every later frame reported
      * GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT (refract at a 64 MiB carve-out) */
-    let Some(layout) = storage_layout(t.target, t.format, w, h, layers, texfmt, false, npot_chain) else {
+    let Some((layout, keeps)) = relayout_choice(t, w, h, layers, texfmt, npot_chain) else {
         return false;
     };
     let (_, levels, bytes, _) = layout;
@@ -2059,20 +2082,13 @@ fn relayout_keeping_levels(t: &mut GlTexture, w: u32, h: u32, layers: u32, texfm
     let mut kept: [(u32, usize, usize, usize, usize); CAP_MIP_LEVELS] = [(0, 0, 0, 0, 0); CAP_MIP_LEVELS];
     let mut n = 0;
     let mut total = 0usize;
-    if keep {
-        /* only the levels the new layout holds (a back end without
-         * non-power-of-two chains lays one out): one past it has no place */
-        for l in 0..(t.chain_levels as u32).min(levels as u32).min(CAP_MIP_LEVELS as u32) {
-            if !fits(t, l) {
-                continue;
-            }
-            let (ow, oh) = level_size(t, l);
-            let pitch = t.level_pitch_at(l) as usize * bpp;
-            let rows = oh as usize * layers as usize;
-            kept[n] = (l, t.level_off[l as usize] as usize, pitch, ow as usize * bpp, rows);
-            total += ow as usize * bpp * rows;
-            n += 1;
-        }
+    for l in (0..CAP_MIP_LEVELS as u32).filter(|l| keeps >> l & 1 != 0) {
+        let (ow, oh) = level_size(t, l);
+        let pitch = t.level_pitch_at(l) as usize * bpp;
+        let rows = oh as usize * layers as usize;
+        kept[n] = (l, t.level_off[l as usize] as usize, pitch, ow as usize * bpp, rows);
+        total += ow as usize * bpp * rows;
+        n += 1;
     }
     // SAFETY: the host heap; freed below on every path.
     let buf = if total > 0 { (unsafe { util::malloc(total) }) as *mut u8 } else { core::ptr::null_mut() };
@@ -2283,6 +2299,23 @@ fn texture_alloc_storage_3d(t: &mut GlTexture, w: u32, h: u32, depth: u32, texfm
     0
 }
 
+/// The levels [`relayout_3d_keeping_levels`] keeps (bit `l` is level `l`):
+/// those whose size is the same in the chain of a level 0 of `w x h x d`.
+fn relayout_3d_keeps(t: &GlTexture, w: u32, h: u32, d: u32, texfmt: u8) -> u16 {
+    if t.mem.cpu.is_null() || t.texfmt != texfmt || t.block_bytes != 0 || t.external {
+        return 0;
+    }
+    let fits = |&l: &u32| {
+        let bit = 1u16 << l;
+        t.level_defined & bit != 0
+            && t.level_bad & bit == 0
+            && level_held(t, l)
+            && level_size(t, l) == (pot_level_side(w, l), pot_level_side(h, l))
+            && depth_at(t, l) == pot_level_side(d, l)
+    };
+    (0..chain_levels_3d(w, h, d).min(CAP_MIP_LEVELS as u32)).filter(fits).fold(0, |m, l| m | 1 << l)
+}
+
 /// [`relayout_keeping_levels`] for a 3D texture whose level 0 has not been
 /// specified yet: lay its chain out again for a level 0 of `w x h x d`,
 /// keeping the levels already uploaded that have the same size in the new
@@ -2293,27 +2326,17 @@ fn texture_alloc_storage_3d(t: &mut GlTexture, w: u32, h: u32, depth: u32, texfm
 /// had.
 fn relayout_3d_keeping_levels(t: &mut GlTexture, w: u32, h: u32, d: u32, texfmt: u8) -> bool {
     let bpp = t.bpp.max(1) as usize;
-    let keep = !t.mem.cpu.is_null() && t.texfmt == texfmt && t.block_bytes == 0 && !t.external;
-    let new_levels = chain_levels_3d(w, h, d).min(CAP_MIP_LEVELS as u32);
+    let keeps = relayout_3d_keeps(t, w, h, d, texfmt);
     /* (level, row bytes, rows) of each level that fits the new chain */
     let mut kept: [(u32, usize, u32, u32); CAP_MIP_LEVELS] = [(0, 0, 0, 0); CAP_MIP_LEVELS];
     let mut n = 0;
     let mut total = 0usize;
-    if keep {
-        for l in 0..new_levels {
-            let bit = 1u16 << l;
-            if t.level_defined & bit == 0 || t.level_bad & bit != 0 || !level_held(t, l) {
-                continue;
-            }
-            let (lw, lh) = level_size(t, l);
-            let ld = depth_at(t, l);
-            if (lw, lh, ld) != (pot_level_side(w, l), pot_level_side(h, l), pot_level_side(d, l)) {
-                continue;
-            }
-            kept[n] = (l, lw as usize * bpp, lh, ld);
-            total += lw as usize * bpp * (lh * ld) as usize;
-            n += 1;
-        }
+    for l in (0..CAP_MIP_LEVELS as u32).filter(|l| keeps >> l & 1 != 0) {
+        let (lw, lh) = level_size(t, l);
+        let ld = depth_at(t, l);
+        kept[n] = (l, lw as usize * bpp, lh, ld);
+        total += lw as usize * bpp * (lh * ld) as usize;
+        n += 1;
     }
     // SAFETY: the host heap; freed below on every path.
     let buf = if total > 0 { (unsafe { util::malloc(total) }) as *mut u8 } else { core::ptr::null_mut() };
@@ -3932,6 +3955,19 @@ unsafe fn tex_image_2d(
          * image (ES 3.0 3.8.14), and what a busy texture keeps must not
          * depend on GPU timing. */
         if differs || (!is_face_target(target) && t.level_defined & !1 == 0 && backend::kick_pending(t.last_use)) {
+            /* levels uploaded before any level 0 survive a level 0 that
+             * shows the chain is another shape (relayout_keeping_levels) */
+            let relayout = t.level_defined & 1 == 0 && !t.mem.impl_.is_null() && t.format == format;
+            let (rw, rh, chain) = (width as u32, height as u32, NpotChain::from(false, false));
+            /* the kept levels are read on the CPU: after the renders into them */
+            if relayout
+                && relayout_choice(t, rw, rh, layers, texfmt, chain).is_some_and(|(_, keeps)| keeps != 0)
+                && !settle_texture(c, ti)
+            {
+                c.set_error(GL_OUT_OF_MEMORY, FUNC);
+                return false;
+            }
+            let t = &mut c.objs().textures[ti];
             let before = t.mem;
             /* When the storage survives a re-layout, so do the OTHER faces'
              * texels, and their record must survive with them: an
@@ -3947,10 +3983,8 @@ unsafe fn tex_image_2d(
              * when a reused allocation kept the record, and an RGB face over
              * RGBA storage was no difference at all). */
             let had_faces = t.faces_set;
-            /* levels uploaded before any level 0 survive a level 0 that
-             * shows the chain is another shape (relayout_keeping_levels) */
-            let ok = if t.level_defined & 1 == 0 && !t.mem.impl_.is_null() && t.format == format {
-                relayout_keeping_levels(t, width as u32, height as u32, layers, texfmt, NpotChain::from(false, false))
+            let ok = if relayout {
+                relayout_keeping_levels(t, rw, rh, layers, texfmt, chain)
             } else if defers_storage(target, format, texfmt, width as u32, height as u32, pixels) {
                 /* a shadow map: laid out, its storage left to ensure_storage */
                 t.format = format; /* the layout asks whether it is depth (owned_or) */
@@ -3966,6 +4000,7 @@ unsafe fn tex_image_2d(
             fresh = t.mem.gpu != before.gpu || t.mem.impl_ != before.impl_;
             t.faces_set = if fresh || differs { 0 } else { had_faces };
         }
+        let t = &mut c.objs().textures[ti];
         t.format = format;
         t.type_ = type_;
         t.decoded_from = 0;
@@ -4046,19 +4081,21 @@ unsafe fn tex_image_2d(
             && w0 <= MAX_TEXTURE_SIZE as u32
             && h0 <= MAX_TEXTURE_SIZE as u32
         {
-            if !relayout_keeping_levels(
-                t,
-                w0,
-                h0,
-                layers,
-                texfmt_of(internalformat, t.render_wide),
-                NpotChain::from(false, false),
-            ) {
+            let (texfmt, chain) = (texfmt_of(internalformat, t.render_wide), NpotChain::from(false, false));
+            if relayout_choice(t, w0, h0, layers, texfmt, chain).is_some_and(|(_, keeps)| keeps != 0)
+                && !settle_texture(c, ti)
+            {
+                c.set_error(GL_OUT_OF_MEMORY, FUNC);
+                return false;
+            }
+            let t = &mut c.objs().textures[ti];
+            if !relayout_keeping_levels(t, w0, h0, layers, texfmt, chain) {
                 c.set_error(GL_OUT_OF_MEMORY, FUNC);
                 return false;
             }
             fresh = true;
         }
+        let t = &mut c.objs().textures[ti];
         /* A level of a non-power-of-two image's chain, at that level's size
          * (GL_OES_texture_npot; ES 3.0): the store has one level of such an
          * image and lays the chain out now where the backend holds one
@@ -7222,13 +7259,15 @@ fn free_texture_in(group: u8, h: GLuint, release_external: &mut dyn FnMut(&OsalG
 /// in random order), and a later level 0 of that chain keeps the levels
 /// already there. False when the storage could not be had.
 fn tex_image_3d_level(
-    t: &mut GlTexture,
+    c: &mut GlContext,
+    ti: usize,
     level: u32,
     internalformat: GLint,
     (w, h, d): (u32, u32, u32),
     format: GLenum,
     type_: GLenum,
 ) -> bool {
+    let t = &mut c.objs().textures[ti];
     let texfmt = texfmt_of(internalformat, t.render_wide);
     let es3 = es3_index(internalformat as GLenum);
     let bit = 1u16 << level.min(15);
@@ -7252,6 +7291,11 @@ fn tex_image_3d_level(
             && t.level_defined != 0
             && !t.immutable
             && same_format(t);
+        /* the kept levels are read on the CPU: after the renders into them */
+        if !laid_out_for_it && before_it && relayout_3d_keeps(t, w, h, d, texfmt) != 0 && !settle_texture(c, ti) {
+            return false;
+        }
+        let t = &mut c.objs().textures[ti];
         if !laid_out_for_it {
             let ok = if before_it {
                 relayout_3d_keeping_levels(t, w, h, d, texfmt)
@@ -7299,10 +7343,14 @@ fn tex_image_3d_level(
         /* a later level before level 0 that does not fit the chain the first
          * one implied: the chain is the one THIS level implies, keeping the
          * levels that fit it too */
-        if !relayout_3d_keeping_levels(t, w0, h0, d0, texfmt) {
+        if relayout_3d_keeps(t, w0, h0, d0, texfmt) != 0 && !settle_texture(c, ti) {
+            return false;
+        }
+        if !relayout_3d_keeping_levels(&mut c.objs().textures[ti], w0, h0, d0, texfmt) {
             return false;
         }
     }
+    let t = &mut c.objs().textures[ti];
     let (lw, lh) = level_size(t, level);
     let ld = depth_at(t, level);
     if !t.mem.impl_.is_null()
@@ -7440,7 +7488,8 @@ unsafe fn tex_image_3d(
     let t = &mut c.objs().textures[ti];
     if target == GL_TEXTURE_3D {
         if !tex_image_3d_level(
-            t,
+            c,
+            ti,
             level as u32,
             internalformat,
             (width as u32, height as u32, depth as u32),
