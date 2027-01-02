@@ -5,8 +5,9 @@
  * helpers and is built wherever gl_test.c is, with no build-file change).
  *
  * The i.MX 8M Nano's GPU reports 8 vertex streams while the back end programs
- * up to 16, and no board run had drawn with more than 8
- * (docs/notes/imx8mn-gc-differences.md, 4.2). This case draws with 16.
+ * up to 16, and this case was written because no board run had then drawn with
+ * more than 8. It draws with 16. The i.MX 8M Nano EVK has since passed it
+ * (docs/notes/imx8mn-gc-differences.md, 4.2).
  *
  * A 4x4 grid of 16x16 cells on the 64x64 target, six vertices a cell, cell 0
  * at the bottom left. The vertex shader reads the 16 attributes a_pos and a1
