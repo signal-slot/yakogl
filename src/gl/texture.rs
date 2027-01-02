@@ -6546,13 +6546,15 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
     /* ES 3.0.6 3.8.10.5: the base level has an unsized format, or a sized
      * one that is both colour-renderable and texture-filterable. Of the
      * original tables' formats SRGB8 is not renderable (table 3.13; its
-     * class is SRGB8_ALPHA8's, told apart by the base format) and R32F is
-     * not filterable. Of es3_formats' the rule takes RGB10_A2, in its own
+     * class is SRGB8_ALPHA8's, told apart by the base format), and R32F and
+     * RGBA32F are not filterable (RGBA32F held as halves shows only in
+     * `rgba32f`). Of es3_formats' the rule takes RGB10_A2, in its own
      * class (the 10/10/10/2 word, which the box filter below averages field
      * by field, `box_average_rgb10a2`) or stored as RGBA8 (the fallback),
      * and RGB16F where GL_EXT_color_buffer_half_float makes it renderable.
      * The ES 2.0 report has no such formats by name and keeps its answers. */
-    if !crate::REPORT_ES2 && ((t.texfmt == GLES_TEXFMT_SRGB8_A8 && t.format == GL_RGB) || t.texfmt == GLES_TEXFMT_R32F)
+    if !crate::REPORT_ES2
+        && ((t.texfmt == GLES_TEXFMT_SRGB8_A8 && t.format == GL_RGB) || t.texfmt == GLES_TEXFMT_R32F || t.rgba32f)
     {
         c.set_error(GL_INVALID_OPERATION, FUNC);
         return;
