@@ -5712,8 +5712,10 @@ impl<'a> Lower<'_, 'a> {
             let aliasable = p.direction == ParamDirection::In
                 && run == Run::Single
                 && !assigns_to(self.ast, body, pname, &|_| false);
+            let early = p.direction == ParamDirection::In && self.argument_is_early(arg, &arg_ids[k + 1..])?;
             let param = if aliasable {
                 let v = self.operand_at(arg, comps, out)?;
+                let v = if early { self.early_value(arg, p.ty.base, v, out)? } else { v };
                 let v = self.own_constant(v, out)?;
                 Local::alias(pname, v, comps)
             } else {
@@ -5742,10 +5744,11 @@ impl<'a> Lower<'_, 'a> {
                 }
                 self.slot_prec = None;
                 let param = Local { name: pname, id, comps, run, value: None };
-                if self.origins
-                    && p.direction == ParamDirection::In
-                    && matches!(run, Run::Matrix(_) | Run::Struct(_) | Run::Array(_))
-                    && self.in_temporary(arg, &arg_ids[k + 1..])
+                if early
+                    || (self.origins
+                        && p.direction == ParamDirection::In
+                        && matches!(run, Run::Matrix(_) | Run::Struct(_) | Run::Array(_))
+                        && self.in_temporary(arg, &arg_ids[k + 1..]))
                 {
                     self.argument_through_temporary(arg, param, p.ty.base, out)?;
                 } else if p.direction != ParamDirection::Out {

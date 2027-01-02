@@ -726,12 +726,38 @@ fn es3_structure_and_array_parameters_are_mesa_s() {
 /// writes the variable it was made from: an array (`arr`, `two`, `nest`,
 /// `loop`), a structure (`str`, `asg`, `ctor`, `ctorret`) and a matrix
 /// (`mat`), in ES 3.00 and ES 1.00 (`es1_*`). `late_*` pass the variable
-/// itself, which GLSL reads after every argument.
+/// itself, read before the later argument too: their words are Mesa's for
+/// `T t = G; f(t, h());`, as for `f(G, h())` it reads the written value.
 /// The words of arch 10 are in tests/mali_snir/plain_programs.rs.
 #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 #[test]
 fn an_argument_is_read_before_a_later_one_writes_it() {
     programs_are_mesa_s("argtemp");
+}
+
+/// tools/mali/testdata/v7/arg_early: an argument that reads a variable which
+/// a later argument writes, `f(a, g())` with a `g` that writes `a`: directly,
+/// in a function `g` calls, through an `inout` parameter, or in an
+/// assignment; and of an index. It is the value from before the write (GLSL
+/// ES 1.00, section 6.1.1). Mesa reads the variable after it, so the words
+/// are the ones it has for `T t = a; f(t, g());`.
+///
+/// Revert check: without `argument_is_early` (lower/index_order.rs) the
+/// structures, arrays, matrices and the indexed element have the written
+/// value. A float or a vector by name had the right one.
+/// `a_var_h_m` and `m2_var_h_m` are refused on arch 7 when the temporary
+/// (`variable_of`) takes the precision around the call instead of the
+/// argument's.
+#[test]
+fn an_argument_a_later_one_writes_is_read_first() {
+    programs_are_mesa_s("arg_early");
+}
+
+/// The same in GLSL ES 3.00 (tools/mali/testdata/v7/es3_arg_early).
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn an_es3_argument_a_later_one_writes_is_read_first() {
+    programs_are_mesa_s("es3_arg_early");
 }
 
 /// tools/mali/testdata/v7/matarg:

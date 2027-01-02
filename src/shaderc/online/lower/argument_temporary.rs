@@ -8,7 +8,12 @@
 //! `array_ctor`), of `?:` and of an assignment in a temporary where the
 //! argument is evaluated, before the arguments after it. An argument that
 //! is a variable's dereference (`f(m, h())`, `f(s.a[1], h())`) has none and
-//! is read when the call is made, after every argument.
+//! Mesa reads it when the call is made, after every argument. Where a later
+//! argument writes that variable this is the wrong value, as the arguments
+//! are evaluated "in order, from left to right" (GLSL ES 1.00 and 3.00,
+//! section 6.1.1), so it has a temporary here
+//! ([`Lower::argument_is_early`]): the program is the one Mesa has for
+//! `T t = m; f(t, h());`.
 //!
 //! With the origin table the shader NIR path moves the parameter's copy
 //! behind the arguments' own statements (nir/from_ir/user_calls.rs
@@ -25,9 +30,12 @@ impl<'a> Lower<'_, 'a> {
     /// temporary: GLSL holds its value in one (it is no variable's
     /// dereference), and one of the arguments `later` can write.
     pub(super) fn in_temporary(&self, e: ExprId, later: &[ExprId]) -> bool {
-        if !later.iter().any(|&a| self.has_side_effects(a, 0)) {
-            return false;
-        }
+        later.iter().any(|&a| self.has_side_effects(a, 0)) && self.is_temporary(e)
+    }
+
+    /// Whether GLSL holds the value of `e`, of several slots, in a
+    /// temporary: it is no variable's dereference.
+    fn is_temporary(&self, e: ExprId) -> bool {
         let mut e = e;
         loop {
             match *self.ast.expr(e) {
@@ -58,13 +66,21 @@ impl<'a> Lower<'_, 'a> {
         base: BaseType<'a>,
         out: &mut AVec<'a, Node>,
     ) -> R<'a, ()> {
+        if param.run == Run::Single {
+            let v = self.operand_at(arg, param.comps, out)?;
+            let v = self.early_value(arg, base, v, out)?;
+            return self.store_local(param, v, out);
+        }
         /* a name of its own: two temporaries side by side are two
          * variables */
         let name: &'a str = self.a.alloc_str("retval")?;
         let len = u32::from(param.run.elements().unwrap_or(0));
         let line = self.line;
-        /* of the call's own precision, as `<name>_retval` */
-        let tmp = self.alloc_var(name, base, len, line)?;
+        let tmp = match self.is_temporary(arg) {
+            /* of the call's own precision, as `<name>_retval` */
+            true => self.alloc_var(name, base, len, line)?,
+            false => self.variable_of(arg, name, base, len)?,
+        };
         self.aggregates.push(self.a, ir::Aggregate::Temporary { first: tmp.id })?;
         match (param.run, base) {
             (Run::Matrix(n), _) => {
