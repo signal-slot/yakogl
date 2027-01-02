@@ -5619,6 +5619,11 @@ pub(crate) fn renderbuffer_attach_external_laid_out(
     {
         return -1;
     }
+    /* a pending clear is of the storage the renderbuffer leaves, not the
+     * image's (the same storage again: it stays pending) */
+    if c.renderbuffer_ref(c.bound_renderbuffer).is_some_and(|rb| rb.mem.gpu != mem.gpu) {
+        flush_clear_of_renderbuffer(c, c.bound_renderbuffer);
+    }
     super::draw::flush_parked_clear(c); /* into the storage it replaces */
     let bound = c.bound_renderbuffer;
     let Some(rb) = c.renderbuffer(bound) else {
