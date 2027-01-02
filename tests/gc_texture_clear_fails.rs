@@ -80,7 +80,8 @@ unsafe extern "C" fn p_gpu_free(mem: *mut OsalGpuMem) -> i32 {
         let m = *mem;
         with_platform(|p| match p.allocs.remove(&m.gpu) {
             Some(b) => core::mem::forget(b),
-            None => p.bad_frees += 1,
+            None if !m.impl_.is_null() => p.bad_frees += 1,
+            None => {} /* an empty descriptor: a no-op (osal::gpu_free) */
         });
         *mem = OsalGpuMem::ZERO;
     }
