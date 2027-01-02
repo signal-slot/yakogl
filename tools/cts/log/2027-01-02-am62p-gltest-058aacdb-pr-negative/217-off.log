@@ -1,0 +1,268 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2027 Signal Slot, Inc.
+09:25:55 [ 2025.387384] IOCTL failed: 000000002e0933a9 id=0x10000, sub_id=0x10003 action=1, status_code=0x80000007
+09:25:56 [ 2026.763038] watchdog: watchdog0: watchdog did not stop!
+09:25:56 [ 2026.997894] systemd-shutdown[1]: Failed to disable hardware watchdog, ignoring: Device or resource busy
+09:25:56 [ 2027.007362] watchdog: watchdog0: watchdog did not stop!
+09:25:56 [ 2027.141427] failed to disconnect on suspend
+09:25:56 [ 2027.147691] reboot: Restarting system
+09:25:57 �
+09:25:57 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+09:25:57 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+09:25:58 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+09:25:58 SPL initial stack usage: 17088 bytes
+09:25:58 Trying to boot from MMC1
+09:25:58 Authentication passed
+09:25:58 Authentication passed
+09:25:58 Authentication passed
+09:25:58 Loading Environment from nowhere... OK
+09:25:58 init_env from device 9 not supported!
+09:25:58 Authentication passed
+09:25:58 Authentication passed
+09:25:58 Starting ATF on ARM64 core...
+09:25:58 
+09:25:58 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+09:25:58 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+09:25:58 
+09:25:58 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+09:25:58 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+09:25:58 SPL initial stack usage: 1920 bytes
+09:25:58 HW CFG: 0x00
+09:25:58 Trying to boot from MMC1
+09:25:58 Authentication passed
+09:25:58 Authentication passed
+09:25:59 
+09:25:59 
+09:25:59 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+09:25:59 
+09:25:59 SoC:   AM62PX SR1.0 HS-FS
+09:25:59 DRAM:  2 GiB
+09:25:59 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+09:25:59 Core:  161 devices, 34 uclasses, devicetree: separate
+09:25:59 MMC:   mmc@fa10000: 0, mmc@fa00000: 1
+09:25:59 Loading Environment from MMC... OK
+09:25:59 In:    serial@2800000
+09:25:59 Out:   serial@2800000
+09:25:59 Err:   serial@2800000
+09:25:59 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+09:25:59 Serial#: <serial>
+09:25:59 Carrier: Toradex Dahlia V1.1C, Serial# <serial>
+09:25:59 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+09:25:59 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for mdio@f00: addr 7
+09:25:59 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+09:25:59 
+09:25:59 Hit any key to stop autoboot:  0 
+09:25:59 yakogl-netboot: once=pr-pr-negative-gltest-1d3bbe13d42ef54f-1798881923
+09:25:59 Saving Environment to MMC... Writing to MMC(0)... OK
+09:25:59 yakogl-netboot: cleared
+09:25:59 4251584 bytes read in 45 ms (90.1 MiB/s)
+09:25:59 yakogl-netboot: go 0x82000000
+09:25:59 ## Starting application at 0x82000000 ...
+09:25:59 H sample: build tree=v0.1.0-10956-g058aacdb4 table=6c5b8a70
+09:25:59 I: rti_arm: armed preload 0xef rate 32768 Hz: expiry 60000 ms, fed for 150 s
+09:25:59 board: watchdog armed
+09:25:59 I: Cadence DSI id 0xcadd5131, IP_CONF 0x948490d0
+09:25:59 I: D-PHY: WIZ at +0xf00 (MOD_VER 0x69924881)
+09:25:59 I: VP clock source 51200000 Hz (pixel clock 51200000 Hz)
+09:25:59 I: DSS rev 0x64040901
+09:25:59 I: DSS ready: VP2 1024x600 @ 51200000 Hz, safety layer ARGB8888 at 0x846a3dc0
+09:25:59 I: TISCI: power domain 237 on
+09:25:59 I: TISCI: power domain 242 on
+09:25:59 I: TISCI: GPU clock 237/3 = 800000000 Hz
+09:25:59 I: TISCI: GPU clock 237/3 runs at 800000000 Hz
+09:25:59 I: GPU regs 0xfd80000 (512 KiB) mapped at 0xfd80000
+09:25:59 I: CORE_ID = 0x002400350068031c -> BVNC 192.0.2.0
+09:25:59 I: PowerVR BXS-4-64 MC1 alive (BVNC 192.0.2.0)
+09:25:59 I: GPU bring-up milestone 1 complete (power + BVNC readback)
+09:25:59 I: GPU core clock measured: 800 MHz (CR_TIMER 31252 ticks in 10 ms)
+09:26:00 I: GPU carveout phys 0x97800000 (64 MiB) mapped at 0x8e000000
+09:26:00 I: DDK FW: code@0x0 (196608 B), data@0x80000 (135168 B), objs from 0xc0000
+09:26:00 I: DDK FW: 229376-byte image for DDK 25.2 loaded (code 0x0, data 0x80000, rodata 0xa0000)
+09:26:00 I: runtime cfg: ActivePMLatency 5 ms
+09:26:00 I: FWIF structs built (KCCB/FWCCB/sysinit/osinit); heap used to 0xd8d28
+09:26:00 I: MMU: FW heap mapped (4096 KiB main + 192 KiB config of the 32 MiB window), PC root phys=0x97c30000
+09:26:00 I: M3 complete (MMU + FW load + FWIF structs). Booting FW core...
+09:26:00 I: FW boot: firmware_started=0x1 after ~1 ms
+09:26:00 I: GPU bring-up milestone 4 complete (firmware booted)
+09:26:00 I: DDK FW: skipping open-FW healthcheck; render KICK drives the FW
+09:26:00 I: render: scaffolding built; awaiting final cmd_transfer regs (pvr_render_regs.h) before first GPU draw
+09:26:00 I: DSI host reset: TISCI devices 231 and 238 off and on
+09:26:00 I: Cadence DSI id 0xcadd5131, IP_CONF 0x948490d0
+09:26:00 I: D-PHY: WIZ at +0xf00 (MOD_VER 0x69924881)
+09:26:00 I: D-PHY: 307812500 bit/s per lane, band 5
+09:26:00 I: DSI link up: 4 lanes, sync events, line 4047 B, 307812500 bit/s per lane
+09:26:00 I: sn65dsi8x: ID "58ISD" rev 0x01 (attempt 1)
+09:26:00 I: sn65dsi8x: up, DSI 153600 kHz (range 0x1e), LVDS 51200 kHz = /3 (range 1), fmt 0x68
+09:26:00 I: sn65dsi8x: link clean (IRQ_STAT 0x00)
+09:26:00 W: display link: attempt 1, bridge 0a=0x83 e0=0x00 e1=0x00 e5=0x00, DSI MCTL_MAIN_STS=0x0000003f VID_MODE_STS=0x00000001 reset=yes
+09:26:00 W: bridge up, video on, IRQ_STAT 0x00, at 282 ms
+09:26:00 W: backlight on at 286 ms
+09:26:00 I: SN65DSI8x up: lvds range 1, dsi range 30, div 2, fmt 0x68, IRQ_STAT 0x00
+09:26:00 *** Booting Zephyr OS build af17c0c8aa2a ***
+09:26:00 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+09:26:00 Secondary CPU core 1 (MPID:0x1) is up
+09:26:00 Secondary CPU core 2 (MPID:0x2) is up
+09:26:00 Secondary CPU core 3 (MPID:0x3) is up
+09:26:00 gl_test: PVR_BACKEND_OPT_FS_TEMPS_MIN=0
+09:26:00 gl_test: the list 217 (1 cases) on one context
+09:26:00 gl_test: start (case=-1 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+09:26:00 W: render: PROBE: the global freelists are capped at 512 pages: a grow past them is unserved on purpose
+09:26:00 I: render: parameter buffer: carveout 64 MiB -> 448 pages listed, 512 max, grow 256, pool 0 pages
+09:26:00 I: freelist id=1 np=512 max=512 backing=1536 fpm=0 ebase=0 arr.gpu=0xfa00000000 pages_phys=0x98058000 cur_dev=0xfa00000000 pfn[0]=0x00098058 pfn[511]=0x00098257
+09:26:00 I: freelist id=2 np=512 max=512 backing=1536 fpm=0 ebase=0 arr.gpu=0xfa00004000 pages_phys=0x9865c000 cur_dev=0xfa00004000 pfn[0]=0x0009865c pfn[511]=0x0009885b
+09:26:00 I: freelist id=3 np=26 max=32 backing=26 fpm=0 ebase=4 arr.gpu=0xfa00008000 pages_phys=0x98c60000 cur_dev=0xfa00008010 pfn[4]=0x00098c60 pfn[31]=0x00000000
+09:26:00 I: render: pds0: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 f4000002 | @0x80: f00a0101 f00b0201  usc0: 0580a044 ff000000 00000000 00000000
+09:26:01 I: render: init ok (PB@0x8000000000 border@0x8000200000 eot_usc_off=0x1000 gen_b=0xe34000 pds_b=0x1000 usc_b=0xb000)
+09:26:01 I: render: end-of-tile PDS program moves 4 PBE states (pvr_render_eot_four_rt), info 0x00000204
+09:26:01 I: osal(zephyr): ready (regs=0xfd80000)
+09:26:01 I: pvr_backend: init ok (pds arena off 0x1000, gen arena 0x8043f00000, vdm 0x8000e34000, clear_fs off 0xd000)
+09:26:01 I: render: hc dwords: 00000000 03ff03ff 00000088 00000000 00000088 00000000 00000000 00002000 0003f03f 00000100 00000000 00400000 00400000 00000000 00000000 00000000
+09:26:01 I: render: hrt[0]: 0000c000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+09:26:01 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+09:26:01 I: render: hrt[16]: 00000000 400e9d00 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+09:26:01 I: render: hrt[24]: 00000000 00000000 00e93000 00000080 00000000 00000000 00000000 00000000
+09:26:01 I: render: hrt[32]: 00000000 00000000 00000000 00000000 00e8f000 00000080 00ea5000 00000080
+09:26:01 I: render: hrt[40]: 00e95000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+09:26:01 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+09:26:01 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+09:26:01 I: render: HWRT 1024x1024 x1 te_screen=0x0003f03f mtile1=0x00400000 mtile2=0x00400000 isp_mtile=0x00100010 stride=256 rgn=1024 tpc=8192 teaa=0
+09:26:01 I: FWCCB: UPDATE_STATS element=2 (out of memory) adjust=1 (seen 1)
+09:26:01 E: render: stopped: the parameter manager out of memory with its freelist at the maximum (list 1, 0 KiB); no kick is waited for or taken from now on
+09:26:01 E: render: fence 1 (frame fence) cannot complete: the render service stopped (the parameter manager out of memory with its freelist at the maximum); not waited for
+09:26:01 I: render pool summary: 59200 KiB, bump 18384 KiB now, 18384 KiB high-water; top 14616 KiB now, 14616 KiB high-water
+09:26:01 I: render pool general: free 0 KiB in 0 ranges, largest none; 0 reused, 29 bumped, 0 refused; 0 frees (0 KiB)
+09:26:01 I: render pool pds: free 0 KiB in 0 ranges, largest none; 0 reused, 8 bumped, 0 refused; 0 frees (0 KiB)
+09:26:01 I: render pool usc: free 0 KiB in 0 ranges, largest none; 0 reused, 43 bumped, 0 refused; 0 frees (0 KiB)
+09:26:01 I: render pool losses: dropped 0 KiB, 0 double frees, 0 bad chain headers, rolled back 0 KiB
+09:26:01 I: render freelists: 0 grow requests, 0 served, 0 unserved, 0 KiB taken on demand; GPU recoveries 0 (HWR counter 0)
+09:26:01 I: render freelists: reserve refills refused 0 (0 KiB); firmware UPDATE_STATS: partial renders 0, out of memory 1, TA stores 0, 3D stores 0, CDM stores 0, TDM stores 0, other 0
+09:26:01 I: pvr_backend: kick 1 did not complete (-110)
+09:26:01 I: yakogl: GPU work lost: backend finish returned -110; results that depended on it are withheld (yakogl_gpu_work_lost counts every loss)
+09:26:01 gl_test: forcedpr: step 1: 1220 layers: out of memory at the list's maximum (no grow request)
+09:26:01 gl_test: forcedpr: FAIL stopped: 1220 layers (1 step): requests 0 (served 0, refused 0), notices 1, stop 2, partial renders 0, GPU recoveries 0
+09:26:01 gl_test: case 217: 1 fence wait(s) timed out; its checks are not a verdict
+09:26:01 gl_test: case 217 forcedpr: TIMEOUT
+09:26:01 gl_test: all: 1 of 1 cases failed (0 passed; 1 timed out; first failure case 217 at index 0; second failure case -1; 0 skipped, first skip case -1); precompiled hits 0, compiler runs 9
+09:26:01 gl_test: done
+09:26:01 osal(zephyr): pending frees: high-water 4/128, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+09:26:01 osal(zephyr): at close: pending frees now 4 (10524 KiB), oldest fence 1, last submitted 1; reclaim on: 0 refusals, 0 served without a wait, 0 after a wait, 0 refused
+09:26:01 I: render pool summary: 59200 KiB, bump 18384 KiB now, 18384 KiB high-water; top 14616 KiB now, 14616 KiB high-water
+09:26:01 I: render pool general: free 0 KiB in 0 ranges, largest none; 0 reused, 29 bumped, 0 refused; 0 frees (0 KiB)
+09:26:01 I: render pool pds: free 0 KiB in 0 ranges, largest none; 0 reused, 8 bumped, 0 refused; 0 frees (0 KiB)
+09:26:01 I: render pool usc: free 0 KiB in 0 ranges, largest none; 0 reused, 43 bumped, 0 refused; 0 frees (0 KiB)
+09:26:01 I: render pool losses: dropped 0 KiB, 0 double frees, 0 bad chain headers, rolled back 0 KiB
+09:26:01 I: render freelists: 0 grow requests, 0 served, 0 unserved, 0 KiB taken on demand; GPU recoveries 0 (HWR counter 0)
+09:26:01 I: render freelists: reserve refills refused 0 (0 KiB); firmware UPDATE_STATS: partial renders 0, out of memory 1, TA stores 0, 3D stores 0, CDM stores 0, TDM stores 0, other 0
+09:26:01 osal(zephyr): ds slots peak 1/32, ds bytes peak 4194304, ds given up 0, ds refused 0 (slots full 0, no buffer 0), depth sampled from the buffer 0 (refused 0)
+09:26:01 osal(zephyr): log: 1 causes logged once, 0 repeats not printed
+09:26:01 gl_test: FAILED (rc=-1)
+09:26:01 I: dss stats before hold t=841 ms: vsyncs 34 app_frames 0 underflows 0 sync_lost 0 go_timeouts 0 go_waits 0 safety_flips 0 app 0
+09:26:20 I: dss stats after hold t=20853 ms: vsyncs 1211 app_frames 0 underflows 0 sync_lost 0 go_timeouts 0 go_waits 0 safety_flips 0 app 0
+09:26:20 I: sample done (-1): resetting the SoC
+09:26:20 �
+09:26:20 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+09:26:20 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+09:26:20 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+09:26:20 SPL initial stack usage: 17088 bytes
+09:26:20 Trying to boot from MMC1
+09:26:21 Authentication passed
+09:26:21 Authentication passed
+09:26:21 Authentication passed
+09:26:21 Loading Environment from nowhere... OK
+09:26:21 init_env from device 9 not supported!
+09:26:21 Authentication passed
+09:26:21 Authentication passed
+09:26:21 Starting ATF on ARM64 core...
+09:26:21 
+09:26:21 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+09:26:21 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+09:26:21 
+09:26:21 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+09:26:21 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+09:26:21 SPL initial stack usage: 1920 bytes
+09:26:21 HW CFG: 0x00
+09:26:21 Trying to boot from MMC1
+09:26:21 Authentication passed
+09:26:21 Authentication passed
+09:26:23 
+09:26:23 
+09:26:23 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+09:26:23 
+09:26:23 SoC:   AM62PX SR1.0 HS-FS
+09:26:23 DRAM:  2 GiB
+09:26:23 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+09:26:23 Core:  161 devices, 34 uclasses, devicetree: separate
+09:26:23 MMC:   mmc@fa10000: 0, mmc@fa00000: 1
+09:26:23 Loading Environment from MMC... OK
+09:26:23 In:    serial@2800000
+09:26:23 Out:   serial@2800000
+09:26:23 Err:   serial@2800000
+09:26:23 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+09:26:23 Serial#: <serial>
+09:26:23 Carrier: Toradex Dahlia V1.1C, Serial# <serial>
+09:26:23 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+09:26:23 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for mdio@f00: addr 7
+09:26:23 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+09:26:23 
+09:26:23 Hit any key to stop autoboot:  0 
+09:26:23 6188160 bytes read in 55 ms (107.3 MiB/s)
+09:26:23 288 bytes read in 20 ms (13.7 KiB/s)
+09:26:23 Failed to load '/safeui/zephyr_a53.bin'
+09:26:23 SafeUI images not found, booting Linux
+09:26:23 7[r[999;999H[6n8MMC: no card present
+09:26:23 No EFI system partition
+09:26:23 No EFI system partition
+09:26:23 Failed to persist EFI variables
+09:26:23 No EFI system partition
+09:26:23 Failed to persist EFI variables
+09:26:23 No EFI system partition
+09:26:23 Failed to persist EFI variables
+09:26:23 ** Booting bootflow '<NULL>' with efi_mgr
+09:26:23 Loading Boot0000 'mmc 0' failed
+09:26:23 EFI boot manager: Cannot load any image
+09:26:23 Boot failed (err=-14)
+09:26:23 MMC: no card present
+09:26:23 MMC: no card present
+09:26:23 MMC: no card present
+09:26:23 MMC: no card present
+09:26:23 ** Booting bootflow 'mmc@fa10000.bootdev.part_1' with script
+09:26:23 6956 bytes read in 21 ms (323.2 KiB/s)
+09:26:23 75135 bytes read in 22 ms (3.3 MiB/s)
+09:26:23 65 bytes read in 21 ms (2.9 KiB/s)
+09:26:23 Working FDT set to 90200000
+09:26:23 Applying Overlay: <board-host>_panel-cap-touch-7inch-dsi_overlay.dtbo
+09:26:23 4693 bytes read in 22 ms (208 KiB/s)
+09:26:24 11272338 bytes read in 83 ms (129.5 MiB/s)
+09:26:24 13381763 bytes read in 95 ms (134.3 MiB/s)
+09:26:24    Uncompressing Kernel Image to 0
+09:26:24 ## Flattened Device Tree blob at 90200000
+09:26:24    Booting using the fdt blob at 0x90200000
+09:26:24 Working FDT set to 90200000
+09:26:24    Loading Ramdisk to fc1d3000, end fce96083 ... OK
+09:26:24    Loading Device Tree to 00000000fc19d000, end 00000000fc1d2fff ... OK
+09:26:24 Working FDT set to fc19d000
+09:26:24 
+09:26:24 Starting kernel ...
+09:26:24 
+09:26:25 [    1.083840] debugfs: File ':bus@f0000:bus@48000000:interrupt-controller@48000000' in directory 'domains' already present!
+09:26:25 [    1.084174] debugfs: File ':bus@f0000:bus@4e000000:interrupt-controller@4e400000' in directory 'domains' already present!
+09:26:26 [    1.677883] OF: graph: no port node found in /bus@f0000/dss@30220000/oldi-txes/oldi@1/ports
+09:26:26 [    1.744133] OF: graph: no port node found in /bus@f0000/dss@30220000/oldi-txes/oldi@1/ports
+09:26:26 [    1.753951] cdns-dsi 30500000.dsi: [drm] *ERROR* modalias failure on /bus@f0000/dsi@30500000/port@1
+09:26:26 [    1.763054] cdns-dsi 30500000.dsi: [drm] *ERROR* modalias failure on /bus@f0000/dsi@30500000/port@0
+09:26:26 [    1.775528] OF: graph: no port node found in /bus@f0000/dss@30220000/oldi-txes/oldi@1/ports
+09:26:26 Starting systemd-udevd version 255.21^
+09:26:27 sysroot.readonly configuration value: 0 (fs writable: 1)
+09:26:27 Using legacy ostree bind mount for /
+09:26:32 [    7.576285] omap-mailbox 29000000.mailbox: no available mbox devices found
+09:26:32 [    7.611788] omap-mailbox 29020000.mailbox: no available mbox devices found
+09:26:32 [    7.618839] omap-mailbox 29030000.mailbox: no available mbox devices found
+09:26:32 [    7.937948] vdec 30210000.video-codec: OPP table not found in device tree
+09:26:33 [    8.511910] remoteproc remoteproc0: request_firmware failed: -2
+09:26:33 [    8.705393] platform 78000000.r5f: mbox_request_channel: can't parse "mboxes" property
+09:26:33 [    8.757443] platform 78000000.r5f: error -ENOENT: mbox_request_channel failed
+09:26:33 [    8.772582] k3_r5_rproc bus@f0000:bus@b00000:r5fss@78000000: k3_r5_cluster_rproc_init failed, ret = -2
+09:26:53 
+09:26:53 Torizon OS 7.6.1+build.38 <board-host> ttyS2
+09:26:53 
+09:27:04 <board-host> login: 
