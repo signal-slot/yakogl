@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-imx8mn-glmark2-81136ca8-knob4: one line per case, read from console.txt (frame times and score; GPU hangs from all 3 glmark2 consoles) by tools/cts/slices.py cases
+case	status	value	detail
+glmark2 [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1	Pass	6.942	
+glmark2 [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5	Pass	7.054	
+glmark2 score	Pass	142	glmark2 Score

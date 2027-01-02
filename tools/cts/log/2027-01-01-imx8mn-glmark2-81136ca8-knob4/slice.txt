@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-imx8mn-glmark2-81136ca8-knob4: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=imx8mn
+set=glmark2
+commit=81136ca8ff7ea05f151082e96c759f64b82aaba5
+date=2027-01-01
+result=cases
+value=ms
+variant=knob4
+scope=PARTIAL scene list, not a whole glmark2 run: two [loop] scenes, fragment-steps=5:fragment-loop=false with vertex-steps=1 (48 entries) and with vertex-steps=5 (12 entries), in 12 rounds of 5 whose order changes from round to round, 800x600, on the NXP i.MX 8M Nano EVK (GC7000UL rev 0x6203), image built with CONFIG_GLMARK2_GC_LOOP_HANG_MODE_4=y (mode 4, NXP's VS_HALTI5_OUTPUT_COUNT and VS_HALTI5_UNK008A0) and CONFIG_YAKOGL_DRV_GPU_VIVANTE_COUNTER_CHECK=y; 3 cold start(s), the image read from the board's eMMC at the full U-Boot's prompt of the jog boot chain (run --staged) and started by go
