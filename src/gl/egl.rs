@@ -3159,6 +3159,11 @@ fn image_of_texture(name: GLuint, face: Option<u32>) -> Option<EglImage> {
 
 /// The storage record an image takes from a live GL renderbuffer.
 ///
+/// A multisampled renderbuffer is no source (EGL 1.5 section 3.9 asks for a
+/// "complete, nonzero, non-multisampled" one): `None`. That is any stored
+/// sample count but 0, as one-sample storage from
+/// glRenderbufferStorageMultisample is multisampled too.
+///
 /// On the GC7000 colour and depth/stencil renderbuffers own tiled storage
 /// (`framebuffer::rb_owned_layout` names the few that do not), and those are
 /// refused: `None`. A renderbuffer with no storage answers `None`
@@ -3167,7 +3172,7 @@ fn image_of_texture(name: GLuint, face: Option<u32>) -> Option<EglImage> {
 fn image_of_renderbuffer(name: GLuint) -> Option<EglImage> {
     let c = context::current()?;
     let rb = c.renderbuffer(super::names::slot_of(c, super::names::Kind::Renderbuffer, name)?)?;
-    if rb.mem.impl_.is_null() || rb.width == 0 || rb.height == 0 {
+    if rb.mem.impl_.is_null() || rb.width == 0 || rb.height == 0 || rb.samples != 0 {
         return None;
     }
     /* a colour renderbuffer whose layout the back end owns (one TILED
