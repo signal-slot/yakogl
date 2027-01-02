@@ -4549,7 +4549,12 @@ impl<'a> Lower<'_, 'a> {
             if l.run != Run::Single || l.value.is_some() {
                 return Ok(false);
             }
-            let Some(c) = cond else { return Ok(false) };
+            let Some(mut c) = cond else { return Ok(false) };
+            /* two or more indices join into one lane, for every lane of the
+             * slot */
+            if l.comps > 1 {
+                c.swizzle = [c.swizzle[0]; 4];
+            }
             let old = self.push_instr(Op::LoadLocal { local: l.id, index: None, comps: l.comps })?;
             out.push(self.a, Node::Instr(ir::InstrId(old.0)))?;
             let new = self.alu_w(ir::AluOp::Bcsel, [c, v, Src::id(old)], l.comps, out)?;
