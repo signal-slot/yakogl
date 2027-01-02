@@ -759,21 +759,14 @@ fn a_mutable_3d_with_only_levels_1_up_and_base_level_1_hands_the_base_level_word
     assert_eq!(words(Kind::Tex3d, &lv(1..4), 1, None), Some((8, 8, 4, 1)));
 }
 
-/// Case (b), a defect for a reason other than the base level, pinned as is: a
-/// 2D array cannot be specified from level 1 up without level 0 at all:
-/// `glTexImage3D(GL_TEXTURE_2D_ARRAY, 1, ...)` on an array with no level 0
-/// raises GL_INVALID_VALUE (src/gl/texture.rs `tex_image_3d`: the array's
-/// storage is sized by level 0 and a level > 0 is compared to it), where ES 3.0
-/// 3.8.3 accepts it (levels may be specified in any order). The levels stay
-/// undefined and the draw hands the incomplete stand-in (1, 1, 1, 1). The
-/// base-level fix alone changes neither assert; once the upload works the draw
-/// should be (8, 8, 1, 5).
+/// Case (b): a 2D array specified from level 1 up without level 0 (ES 3.0
+/// 3.8.3: levels may be specified in any order) hands the base level's words.
+/// `glTexImage3D` raised GL_INVALID_VALUE for it until issue #24 item
+/// array-level-first.
 #[test]
-fn a_mutable_array_with_only_levels_1_up_cannot_be_specified_without_level_0() {
+fn a_mutable_array_with_only_levels_1_up_and_base_level_1_hands_the_base_level_words() {
     let _g = rig();
-    let (t, up) = mutable(Kind::Array, &lv(1..5), 1, None);
-    assert_eq!(up, GL_INVALID_VALUE, "{:?}", log_lines());
-    assert_eq!(unit0_sizes(Kind::Array, Stage::Fragment, t), Some((1, 1, 1, 1)));
+    assert_eq!(words(Kind::Array, &lv(1..5), 1, None), Some((8, 8, 1, 5)));
 }
 
 /* ---- (c) BASE_LEVEL past the last defined level ---- */
