@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-imx8mn-glmark2-2b648f9d: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=imx8mn
+set=glmark2
+commit=2b648f9d928386d76e5a89fb0114ec20d0aa5444
+date=2027-01-02
+result=cases
+value=ms
+scope=glmark2-es2 800x600, the sample's default 33-entry list (33 scenes), on the NXP i.MX 8M Nano EVK (GC7000UL rev 0x6203) with the default vertex-window words (NXP's) and every hang knob and clock-gating option off: three cold starts of one staged image, read from the board's eMMC at the full U-Boot's prompt of the jog boot chain (run --staged) and started by go; the values are boot 1's
