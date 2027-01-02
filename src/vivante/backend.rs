@@ -3195,7 +3195,9 @@ fn emit_target_boundary(c: &mut GcCmd) {
  * another (or none: every clear), and at the end of every stream. Each
  * handle owns OQ_SLOTS slots; a query that suspends more often than that
  * stops counting and answers "some passed" (allowed for the conservative
- * target; logged). */
+ * target; logged). A query that counted in a stream that was lost (the
+ * submit refused, the wait failed, a reset abandoned the kick) answers an
+ * error: its slots do not hold the count. */
 
 /// Slots per handle; 8 bytes each.
 const OQ_SLOTS: usize = 64;
@@ -3213,10 +3215,23 @@ struct GcOq {
     used: [u8; GLES_QUERY_HANDLES as usize],
     /// Per handle (bit): it ran out of slots.
     overflow: u64,
+    /// The handles (bits) that counted in the stream being recorded.
+    open: u64,
+    /// The same per stream slot, for the kick whose fence the slot holds.
+    streams: [u64; GC_FRAMES_MAX],
+    /// Per handle (bit): a stream it counted in was lost.
+    lost: u64,
 }
 
 impl GcOq {
-    const ZERO: GcOq = GcOq { on: 0, used: [0; GLES_QUERY_HANDLES as usize], overflow: 0 };
+    const ZERO: GcOq = GcOq {
+        on: 0,
+        used: [0; GLES_QUERY_HANDLES as usize],
+        overflow: 0,
+        open: 0,
+        streams: [0; GC_FRAMES_MAX],
+        lost: 0,
+    };
 }
 
 static OQ: Global<GcOq> = Global::new(GcOq::ZERO);
@@ -3272,6 +3287,18 @@ fn oq_arm(c: &mut GcCmd, handle: u32) {
     c.state(GC_GL_OCCLUSION_QUERY_ADDR, (mem.gpu + ((h * OQ_SLOTS + slot) * 8) as u64) as u32);
     c.cap = c.cap.saturating_sub(OQ_SUSPEND_WORDS);
     q.on = handle;
+    q.open |= 1 << h;
+}
+
+/// The kick of `fence` is lost: so is what its stream counted.
+fn oq_kick_lost(fence: i64) {
+    if fence <= 0 {
+        return;
+    }
+    if let Some(i) = g().frames.iter().position(|f| f.fence == fence) {
+        let q = oq();
+        q.lost |= q.streams[i];
+    }
 }
 
 /// An occlusion query starts on `handle`: its slots are zeroed. The GL core
@@ -3301,12 +3328,17 @@ pub extern "C" fn gc_query_begin(handle: u32) -> i32 {
     }
     let q = oq();
     q.used[h] = 0;
-    q.overflow &= !(1 << h);
+    let other = !(1 << h);
+    q.overflow &= other;
+    q.lost &= other;
+    q.open &= other;
+    q.streams.iter_mut().for_each(|s| *s &= other);
     0
 }
 
 /// The samples counted on `handle`: the sum of the slots its query filled
-/// (etnaviv's occlusion_result), every kick that stored one complete.
+/// (etnaviv's occlusion_result), every kick that stored one complete; `-EIO`
+/// when a stream that counted on it was lost.
 ///
 /// # Safety
 /// `samples` is null or valid for writing one u64.
@@ -3315,7 +3347,24 @@ pub unsafe extern "C" fn gc_query_result(handle: u32, samples: *mut u64) -> i32 
     if handle == 0 || handle >= GLES_QUERY_HANDLES || mem.cpu.is_null() || samples.is_null() {
         return -1;
     }
-    let (h, q) = (handle as usize, oq());
+    let h = handle as usize;
+    /* A complete kick may be one a reset abandoned, and nobody need have
+     * waited for it: ask. The loss is given once, so it is counted here. */
+    let mut reset = 0;
+    for i in 0..g().slots {
+        if oq().streams[i] & 1 << h != 0 {
+            if let Some(rc) = fence_outcome(g().frames[i].fence) {
+                reset = if rc != 0 { rc } else { reset };
+            }
+        }
+    }
+    if reset != 0 {
+        crate::backend::note_work_lost("an occlusion query's kick", reset);
+    }
+    let q = oq();
+    if q.lost & 1 << h != 0 {
+        return -crate::util::EIO;
+    }
     let at = (mem.cpu as *mut u8).wrapping_add(h * OQ_SLOTS * 8) as *mut u64;
     let n = q.used[h] as usize;
     // SAFETY: the handle's slots inside the live mapping; the kicks that
@@ -3975,6 +4024,7 @@ fn frame_open(target_gpu: u64, w: u32, h: u32) -> i32 {
     f.w.cap = ((f.cmd.size - GC_KICK_TAIL_BYTES as usize) / 4) as u32;
     f.w.overflow = false;
     oq().on = 0; /* a new stream: nothing armed */
+    oq().open = 0;
     /* ...and no state group known: the first draw writes every one */
     dedup::invalidate();
     /* lane-z knob mode 7 on the ST row: the PPU flop-reset job first, its
@@ -4100,6 +4150,7 @@ fn frame_submit() -> i32 {
      * writes it. */
     let Some(submit) = osal::ops().and_then(|o| o.submit) else {
         g.component_use_marked = true;
+        oq().lost |= oq().open;
         return -1;
     };
     // SAFETY: `kick` is a live GcKick of the size passed.
@@ -4107,9 +4158,11 @@ fn frame_submit() -> i32 {
     if fence < 0 {
         glog_once!("yakogl/vivante: submit failed ({})", fence as i32);
         g.component_use_marked = true;
+        oq().lost |= oq().open;
         return -1;
     }
     f.fence = fence;
+    oq().streams[g.cur] = oq().open;
     /* a 4x framebuffer object's scratch holds every sample of the job, and
      * the stream resolves it into the storage (msaa_fbo.rs): only now, a
      * stream that was lost stored nothing */
@@ -4442,6 +4495,7 @@ pub(super) fn wait_fence(fence: i64) -> i32 {
     if rc != 0 {
         /* the driver may have reset the GPU: the register's value is unknown */
         g().component_use_marked = true;
+        oq_kick_lost(fence);
     }
     rc
 }
@@ -4485,6 +4539,7 @@ pub(super) fn fence_outcome(fence: i64) -> Option<i32> {
     if rc != 0 {
         /* what the register holds after the reset is unknown */
         g().component_use_marked = true;
+        oq_kick_lost(fence);
     }
     Some(rc)
 }
