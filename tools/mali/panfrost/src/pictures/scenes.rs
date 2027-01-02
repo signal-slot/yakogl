@@ -41,9 +41,9 @@ macro_rules! scenes {
 }
 
 /// Every picture: those of testdata/app, those of testdata/app30, the one of
-/// slots.rs, then those of several render targets.
+/// slots.rs, those of names.rs, then those of several render targets.
 pub fn all() -> impl Iterator<Item = &'static Scene> {
-    let more = super::slots::SLOTS.iter().chain(super::targets::TARGETS);
+    let more = super::slots::SLOTS.iter().chain(super::names::NAMES).chain(super::targets::TARGETS);
     APP.iter().chain(super::scenes30::MORE).chain(more)
 }
 
