@@ -1902,6 +1902,7 @@ impl<'a> Lower<'_, 'a> {
                     binding: u.binding,
                     inner: u.inner,
                     statically_used: u.statically_used,
+                    is_array: u.is_array,
                 },
             )?;
         }

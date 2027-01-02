@@ -456,7 +456,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 /* `u[e][c]`: the column's index, the element's, the
                  * variable, then the two derefs */
                 let col = if cols > 1 { Some(self.index(u32::from(at.col))?) } else { None };
-                let elem = if d.array_len > 1 { Some(self.index(u32::from(at.elem))?) } else { None };
+                let elem = if d.is_array { Some(self.index(u32::from(at.elem))?) } else { None };
                 let mut deref = self.b.deref_var(var)?;
                 for k in [elem, col].into_iter().flatten() {
                     let i = self.b.sh.deref_array_create(deref, k)?;
@@ -622,7 +622,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     pub(super) fn uniform_var(&mut self, u: usize, rows: u8, cols: u8, base: BaseType) -> Result<VarId, PassError> {
         if self.uniforms[u].is_none() {
             let d = self.m.uniforms[u];
-            let array = if d.array_len > 1 { u32::from(d.array_len) } else { 0 };
+            let array = if d.is_array { u32::from(d.array_len) } else { 0 };
             /* an array's row is named `a[0]` */
             let name = d.name.strip_suffix("[0]").unwrap_or(d.name);
             /* a mediump or lowp float uniform is stored at 16 bits

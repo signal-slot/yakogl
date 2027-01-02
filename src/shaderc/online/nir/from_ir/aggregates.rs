@@ -2333,7 +2333,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         };
         let i = match c.elem {
             None => Some(self.dynamic_index(root, s.index)?),
-            Some(k) if self.m.uniforms[c.u].array_len > 1 => Some(self.index(u32::from(k))?),
+            Some(k) if self.m.uniforms[c.u].is_array => Some(self.index(u32::from(k))?),
             Some(_) => None,
         };
         let var = self.uniform_var(c.u, c.rows, c.cols, c.base)?;

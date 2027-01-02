@@ -2943,6 +2943,7 @@ mod tests {
             binding,
             inner: 1,
             statically_used: true,
+            is_array: array_len > 1,
         };
         let decls = [decl("u_var.m0", 0, 1), decl("u_var.m1", 1, 1), decl("u_var.m3", 5, 3)];
         let v = |r: u32| Some(SelSrc::Virtual { v: VReg(r), mods: Mods::default() });
