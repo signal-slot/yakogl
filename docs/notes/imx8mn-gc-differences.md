@@ -102,12 +102,12 @@ The 8M Nano's reference manual says "8 Vertex DMA streams" and "up to 16 program
 
 ### 4.3 Revision in comments
 
-`T:src/vivante/regs.rs` and `T:src/vivante/state.rs` name revision 0x6204 in their comments, as the part they were written from. No code keys on the revision: every per-part value the back end reads comes from `profile::ACTIVE` (`T:src/core/gpu/vivante.rs`: streams, NPOT, literal placement, the z/w splits, the line width range; `T:src/vivante/state.rs`: varyings; `T:src/vivante/backend.rs`: the backend's name). The lane-z knobs that write a part's own words (`st_init_word_for`, `dual16_sh_config_for`, `flop_reset_for` in `T:src/core/gpu/vivante/knobs_lane_z.rs`) key on the ST part's ids, so they give the imx8mn what they give the i.MX8MP in every mode (pinned by the test).
+`T:src/vivante/regs.rs` and `T:src/vivante/state.rs` name revision 0x6204 in their comments, as the part they were written from. One choice keys on the part's ids, revision included: which parts write NXP's vertex-window words (`DEFAULT_PARTS` in `T:src/core/gpu/vivante/vs_window.rs`, 4.7). Every other per-part value the back end reads comes from `profile::ACTIVE` (`T:src/core/gpu/vivante.rs`: streams, NPOT, literal placement, the z/w splits, the line width range; `T:src/vivante/state.rs`: varyings; `T:src/vivante/backend.rs`: the backend's name). The lane-z knobs that write a part's own words (`st_init_word_for`, `dual16_sh_config_for`, `flop_reset_for` in `T:src/core/gpu/vivante/knobs_lane_z.rs`) key on the ST part's ids, so they give the imx8mn what they give the i.MX8MP in every mode (pinned by the test).
 
 ### 4.4 Outside the back end
 
 - Linux's etnaviv applies a clock-gating workaround to revisions 0x6202 and 0x6203 and not to 0x6204 [sources section 7 row 22, `drivers/gpu/drm/etnaviv/etnaviv_gpu.c:645-653` of Linux v6.12]. That is the kernel driver's power code, not the command stream. It is for the SoC power item to compare with the board's behaviour.
-- The workaround is in `hw::init_with`: on model 0x7000 revision 0x6203 it ORs PM_MODULE_CONTROLS bit 7 (`DISABLE_MODULE_CLOCK_GATING_TX`, 0x80) into the value it writes; revision 0x6202 gets bits 5, 6 and 7 (SE, RA, TX); revision 0x6204 gets none. PM_POWER_CONTROLS bit 0 stays on, as in etnaviv (`drivers/gpu/drm/etnaviv/etnaviv_gpu.c` v6.12 :645-655, `state_hi.xml.h` for the bit names). The caller gives the part's model and revision through `HwOptions::clock_gate_part` (`yd_gc_hw_init` reads them), so the recorded register traces gain no read. Pinned by `tests_clockgate.rs`. Module clock gating does not cause this part's hang in glmark2's `[loop]` scenes (4.5), and neither do galcore's register init or the 600 MHz clock (4.6).
+- The workaround is in `hw::init_with`: on model 0x7000 revision 0x6203 it ORs PM_MODULE_CONTROLS bit 7 (`DISABLE_MODULE_CLOCK_GATING_TX`, 0x80) into the value it writes; revision 0x6202 gets bits 5, 6 and 7 (SE, RA, TX); revision 0x6204 gets none. PM_POWER_CONTROLS bit 0 stays on, as in etnaviv (`drivers/gpu/drm/etnaviv/etnaviv_gpu.c` v6.12 :645-655, `state_hi.xml.h` for the bit names). The caller gives the part's model and revision through `HwOptions::clock_gate_part` (`yd_gc_hw_init` reads them), so the recorded register traces gain no read. Pinned by `tests_clockgate.rs`. Module clock gating does not cause this part's hang in glmark2's `[loop]` scenes (4.5), and neither do galcore's register init or the 600 MHz clock (4.6). NXP's vertex-window words end it (4.7).
 - The GPU's base (0x38000000, window 0x8000), interrupt (GIC SPI 3) and clocks (core and shader at 600 MHz under galcore) are in [board] section 1.3; our image runs them at 600 MHz too, from the GPU PLL as NXP's BSP does (section 6). Power domain, clocks and reset belong to the SoC code.
 
 ### 4.5 What NXP's driver writes to the clock-gating registers
@@ -123,7 +123,7 @@ Our `hw::init_with` (`T:driver/rust/src/gpu/vivante/hw.rs`) also turns module cl
 
 `PM_MODULE_STATUS` (0x108) changed between 0x00200070, 0x00200030 and 0x00200010 in galcore's normal rendering (the same reading), so 0x00200070 in a stall dump is not abnormal by itself.
 
-The difference in bit 22 does not explain the GPU hang in glmark2's `[loop]` scenes on this part, and neither does module clock gating as a whole. In board runs of one commit and one scene list the GPU hung with no gating option (`T:tools/cts/log/2027-01-01-imx8mn-glmark2-36b01cd6-gatingctl/`), with bit 22 of 0x104 set as galcore has it (`T:tools/cts/log/2027-01-01-imx8mn-glmark2-36b01cd6-gpipecgoff/`), and with all module clock gating off, bit 0 of 0x100 clear (`T:tools/cts/log/2027-01-01-imx8mn-glmark2-36b01cd6-modulecgoff/`). The stall dumps show that each option was in force. The limits: the runs are too few to say whether an option changes how often the GPU hangs, and the result is for revision 0x6203. The cause of the hang is still open.
+The difference in bit 22 does not explain the GPU hang in glmark2's `[loop]` scenes on this part, and neither does module clock gating as a whole. In board runs of one commit and one scene list the GPU hung with no gating option (`T:tools/cts/log/2027-01-01-imx8mn-glmark2-36b01cd6-gatingctl/`), with bit 22 of 0x104 set as galcore has it (`T:tools/cts/log/2027-01-01-imx8mn-glmark2-36b01cd6-gpipecgoff/`), and with all module clock gating off, bit 0 of 0x100 clear (`T:tools/cts/log/2027-01-01-imx8mn-glmark2-36b01cd6-modulecgoff/`). The stall dumps show that each option was in force. The limits: the runs are too few to say whether an option changes how often the GPU hangs, and the result is for revision 0x6203. What ends the hang is in 4.7.
 
 ### 4.6 The `[loop]` hang with galcore's register init, and at 400 MHz
 
@@ -138,9 +138,21 @@ With the galcore-init option, PM_PULSE_EATER (0x10c) reads **0x015b0880** after 
 
 The option also makes the vertex and pixel shader instruction counters count. On the drawing GPU both rose with it. Both read 0 in the default and the 400 MHz images, so the unchanged values in those images' stall dumps say nothing about the shaders. Which of the option's writes makes them count is not separated. In the hang dumps of the galcore-init image both counters hold values other than 0 that do not change between the dump's two reads: neither shader stage was executing instructions. So the GPU waits rather than spins in a shader loop. What it waits for is not known.
 
+### 4.7 The `[loop]` hang ends with NXP's vertex-window words
+
+On the i.MX 8M Nano the hang goes away when `VS_HALTI5_OUTPUT_COUNT` (0x870) and `VS_HALTI5_UNK008A0` (0x8A0) get the words NXP's driver writes. At one commit and with one scene list the GPU hung with the words we wrote until then (`T:tools/cts/log/2027-01-01-imx8mn-glmark2-81136ca8-knob0/`) and did not with NXP's (`T:tools/cts/log/2027-01-01-imx8mn-glmark2-81136ca8-knob4/`, through the hang knob's mode 4).
+
+Which words each part writes today:
+
+- i.MX 8M Nano (revision 0x6203): NXP's, by default.
+- i.MX8MP (revision 0x6204): unchanged.
+- STM32MP257F: unchanged.
+
+Our old word asked for a result window above the chip's maximum for one output. Two words with several fields changed together, so the window is the likely cause and not a proven one. The words, their fields and the limits of the runs are in `T:docs/notes/gc-vs-output-unk008a0.md`.
+
 ## 5. What the feature changes
 
-With `vivante-imx8mn`, `profile::ACTIVE` is `GC7000UL_IMX8MN`. The backend's name is "Vivante GC7000UL (i.MX8MN)". `GL_RENDERER` and every limit, placement and stream are the i.MX8MP's, because every field the stream reads equals the i.MX8MP's (section 2) and no code tests `vivante-imx8mn` beyond the choice of `ACTIVE`. Without the feature, `ACTIVE` is what it was: `GC7000UL_IMX8MP` by default, `GCNANOULTRA31_VIP2_ST` with `vivante-st`. `GC7000UL_IMX8MP`'s and `GCNANOULTRA31_VIP2_ST`'s values are unchanged. `tests/vivante_imx8mn_profile.rs` pins all of this under the feature, and under `gpu-vivante` and `vivante-st`.
+With `vivante-imx8mn`, `profile::ACTIVE` is `GC7000UL_IMX8MN`. The backend's name is "Vivante GC7000UL (i.MX8MN)". `GL_RENDERER` and every limit and placement are the i.MX8MP's, because every field they read equals the i.MX8MP's (section 2) and no code tests `vivante-imx8mn` beyond the choice of `ACTIVE`. The command stream differs from the i.MX8MP's in the two vertex-window words, which follow the active part's ids (4.7). Without the feature, `ACTIVE` is what it was: `GC7000UL_IMX8MP` by default, `GCNANOULTRA31_VIP2_ST` with `vivante-st`. `GC7000UL_IMX8MP`'s and `GCNANOULTRA31_VIP2_ST`'s values are unchanged. `tests/vivante_imx8mn_profile.rs` pins all of this under the feature, and under `gpu-vivante` and `vivante-st`.
 
 ## 6. The core clock: 600 MHz from the GPU PLL, as in NXP's BSP
 
