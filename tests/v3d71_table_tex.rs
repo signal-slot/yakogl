@@ -133,12 +133,23 @@ impl Gl {
         assert!(!ctx.is_null());
         Gl { ctx, recs: allocs[4].0, _rig: rig }
     }
+
+    /// Destroys the context and shuts the table down, as the drop does, but
+    /// keeps the rig: what the shutdown left is read before the next test
+    /// gets a fresh carve-out, whose blocks lie at the same addresses.
+    fn shut_down(&mut self) {
+        // SAFETY: the context `new` made; the drop sees it is gone.
+        unsafe { gl_context_destroy(core::mem::replace(&mut self.ctx, core::ptr::null_mut())) };
+        backend::shutdown();
+    }
 }
 
 impl Drop for Gl {
     fn drop(&mut self) {
-        // SAFETY: the context `new` made.
-        unsafe { gl_context_destroy(self.ctx) };
+        if !self.ctx.is_null() {
+            // SAFETY: the context `new` made.
+            unsafe { gl_context_destroy(self.ctx) };
+        }
     }
 }
 
@@ -242,7 +253,7 @@ fn sampled_copies_were_live() -> usize {
 
 #[test]
 fn a_2d_texture_is_sampled_through_its_tiled_texel_copy() {
-    let g = Gl::new();
+    let mut g = Gl::new();
     // SAFETY: the context is current.
     unsafe {
         program(FS1, &["u_a"]);
@@ -305,7 +316,7 @@ fn a_2d_texture_is_sampled_through_its_tiled_texel_copy() {
         )
     };
     assert_eq!(back, texels(7, 64, 64), "the copy holds the texels, tiled");
-    drop(g);
+    g.shut_down();
     assert!(!is_live(copy.gpu), "shutdown frees the copies too");
 }
 
