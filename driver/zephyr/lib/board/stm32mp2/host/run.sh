@@ -3,11 +3,13 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # run.sh: build show_model.c with board_stm32mp2.c and display_power_mp2.c
-# (both unchanged) against the fake LTDC and run it three times: one frame
-# boundary per board_show on the in-place and the copy path, and the pace that
-# follows; a window smaller than the mode through the layer window; a window
-# of the mode's size in EGL's ring of three; what each prints on the console
-# (show_model.c's header).
+# (both unchanged) against the fake LTDC and run it five times: the chain
+# brought up by board_window() on a zeroed buffer; one frame boundary per
+# board_show on the in-place and the copy path, and the pace that follows; a
+# window smaller than the mode through the layer window; a window of the
+# mode's size in EGL's ring of three; a chain that does not come up, and one
+# with no mode; what each
+# prints on the console (show_model.c's header).
 # Host only, under a second: the fake runs on a simulated clock.
 #
 #   run.sh [board_stm32mp2.c] [outdir]
@@ -42,8 +44,9 @@ cc=${CC:-cc}
   -o "$out/show_model" "$board" "$here/../display_power_mp2.c" "$here/show_model.c"
 
 # the screen-sized and copied windows, then (runs of their own: one
-# board_window per run) a window smaller than the mode and one of its size
-for arg in "" window mode; do
+# board_window per run) a window smaller than the mode, one of its size, and
+# a chain that fails to come up or to choose its mode
+for arg in "" window mode fail nomode; do
   log=$("$out/show_model" $arg) || { printf '%s\n' "$log"; exit 1; }
   printf '%s\n' "$log"
   grep -qE '^stm32mp2_show_model: [0-9]+ checks, 0 failed$' <<<"$log"

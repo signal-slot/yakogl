@@ -16,6 +16,11 @@
  * the next frame event, a whole frame after the reload. The fake counts
  * both.
  *
+ * Checked at board_window(), in every run: the chain is on when it returns,
+ * brought up once, and the driver's buffer, which the run filled with old
+ * bytes, was zero over the whole mode at that moment with a barrier issued
+ * after the zeros; no show brings it up again.
+ *
  * Checked, per show:
  *   - in place (a window of the mode's width at the chain's pitch, split
  *     into two parts as a sample double-buffers it): one set_fb, one reload
@@ -56,6 +61,16 @@
  * check of board_window()'s buffers are printed; the shows that check EGL's
  * two buffers print nothing; a buffer refused inside a show (its range, or a
  * RIF entry) prints the range and what refused it.
+ *
+ * With the argument "fail" (a fourth run), a chain that does not come up
+ * twice: board_window() prints the chain's line and still returns the window,
+ * the first show tries again, fails and flips nothing, and the second brings
+ * the chain up (the buffer zeroed at each try) and is scanned in place.
+ *
+ * With the argument "nomode" (a fifth run), a chain that cannot choose its
+ * mode at board_window(): the chain's line, the window returned with one
+ * buffer, no bring-up; the first show brings the chain up and copies the
+ * window (made without a mode, it has no layer window).
  *
  * Build and run: run.sh beside this file (the gate row is in check.rows).
  * Prints "stm32mp2_show_model: N checks, 0 failed" and exits 0 when no check
@@ -253,10 +268,18 @@ const struct stm32_ltdc_status *stm32_ltdc_status(const struct device *dev)
 	return dev == &model_dev_yakogl_stm32_ltdc ? &st : NULL;
 }
 
+static unsigned int mode_fails; /* how many of the next calls fail */
+
 int stm32_ltdc_framebuffer(const struct device *dev, struct stm32_ltdc_fb *fb)
 {
 	if (dev != &model_dev_yakogl_stm32_ltdc) {
 		return -ENODEV;
+	}
+	if (mode_fails != 0u) {
+		mode_fails--;
+		st.step = 3u; /* STM32_LTDC_STEP_ADV_INIT */
+		st.err = -EIO;
+		return -EIO;
 	}
 	*fb = (struct stm32_ltdc_fb){
 		.virt = drv_fb,
@@ -270,10 +293,41 @@ int stm32_ltdc_framebuffer(const struct device *dev, struct stm32_ltdc_fb *fb)
 	return 0;
 }
 
+/* display_blanking_off: its calls, how many of the next ones fail, and how
+ * many found the driver's buffer not zeroed with a barrier after it */
+static unsigned int blanking_calls, blanking_fails, blanking_dirty;
+static bool barrier_saw_zero;
+
+static bool drv_fb_is_zero(void)
+{
+	for (size_t i = 0; i < sizeof(drv_fb); i++) {
+		if (drv_fb[i] != 0u) {
+			return false;
+		}
+	}
+	return true;
+}
+
+void barrier_dsync_fence_full(void)
+{
+	barrier_saw_zero = drv_fb_is_zero();
+}
+
 int display_blanking_off(const struct device *dev)
 {
 	if (dev != &model_dev_yakogl_stm32_ltdc) {
 		return -ENODEV;
+	}
+	blanking_calls++;
+	if (!barrier_saw_zero || !drv_fb_is_zero()) {
+		blanking_dirty++;
+	}
+	barrier_saw_zero = false;
+	if (blanking_fails != 0u) {
+		blanking_fails--;
+		st.step = 10u; /* STM32_LTDC_STEP_DSI */
+		st.err = -EIO;
+		return -EIO;
 	}
 	/* the chain comes up scanning the driver's buffer, at a frame boundary */
 	st.on = 1;
@@ -502,6 +556,14 @@ static int cases_run;
 /* board_window()'s window (one per run), freed at the end */
 static struct board_window win;
 
+/* After board_window(): the chain up, brought up once, on a black buffer. */
+static void check_chain_up(void)
+{
+	CHECK(st.on && scanning == FB_PHYS, "board_window returned with the chain down");
+	CHECK(blanking_calls == 1u, "board_window: %u bring-ups, want 1", blanking_calls);
+	CHECK(blanking_dirty == 0u, "the chain came up on a buffer not zeroed before a barrier");
+}
+
 static void case_in_place(void)
 {
 	struct board_window part[2];
@@ -513,6 +575,7 @@ static void case_in_place(void)
 		return;
 	}
 	CHECK(win.stride == PITCH, "stride %u", win.stride);
+	check_chain_up();
 	/* two parts of the mode's size, as a sample double-buffers the window */
 	for (int i = 0; i < 2; i++) {
 		part[i] = win;
@@ -520,7 +583,7 @@ static void case_in_place(void)
 		part[i].phys = win.phys + (uintptr_t)i * MODE_H * win.stride;
 		part[i].cpu = (uint8_t *)win.cpu + (size_t)i * MODE_H * win.stride;
 	}
-	/* the first show brings the chain up (on the driver's buffer) */
+	/* the chain is up, on the driver's buffer */
 	one_show("in place, part 0", &part[0], part[0].phys, FB_PHYS);
 	for (int f = 1; f < 6; f++) {
 		const struct board_window *p = &part[f & 1];
@@ -688,6 +751,7 @@ static bool make_ring(uint32_t w, uint32_t h)
 	CHECK(strstr(said, "display_power: fb 0x") != NULL &&
 		      strstr(said, "verdict 0 rc 0") != NULL,
 	      "board_window: its check is not on the console");
+	check_chain_up();
 	ring[0] = win;
 	for (int i = 1; i < 3; i++) {
 		rc = gc_render_alloc((size_t)win.stride * win.h, 64u, &bo);
@@ -961,6 +1025,65 @@ static void case_mode_refused(void)
 	window_show("mode ring after the copies", &ring[1], ring[1].phys, 0u, 0u, 0u);
 }
 
+/* ---- a chain that does not come up (the "fail" run) -------------------------- */
+
+static void case_chain_fail(void)
+{
+	int rc;
+
+	cases_run++;
+	blanking_fails = 2u;
+	hush();
+	rc = board_window(SW, SH, &win);
+	CHECK(rc == 0 && win.phys != 0u && win.cpu != NULL, "board_window %d", rc);
+	if (rc != 0) {
+		return;
+	}
+	CHECK(blanking_calls == 1u && !st.on, "board_window: %u bring-ups, chain %u", blanking_calls,
+	      st.on);
+	CHECK(strstr(said, "board: display chain: step 10 err -5") != NULL,
+	      "board_window: no chain line");
+	fill(&win, 1u);
+	memset(drv_fb, 0xa5, sizeof(drv_fb));
+	hush();
+	rc = board_show(&win);
+	CHECK(rc == -ENODEV, "a show with the chain down: %d, want -ENODEV", rc);
+	CHECK(blanking_calls == 2u && set_fb_calls == 0u, "failed show: %u bring-ups, %u set_fb",
+	      blanking_calls, set_fb_calls);
+	CHECK(strstr(said, "board: display chain: step 10 err -5") != NULL,
+	      "the failed show: no chain line");
+	memset(drv_fb, 0xa5, sizeof(drv_fb));
+	window_show("the chain up at the next show", &win, win.phys, SW, SH, SW * 4u);
+	CHECK(blanking_calls == 3u && st.on, "%u bring-ups, chain %u", blanking_calls, st.on);
+	CHECK(blanking_dirty == 0u, "a bring-up on a buffer not zeroed before a barrier");
+}
+
+static void case_no_mode(void)
+{
+	int rc;
+
+	cases_run++;
+	mode_fails = 1u;
+	hush();
+	rc = board_window(SW, SH, &win);
+	CHECK(rc == 0 && win.phys != 0u && win.cpu != NULL, "board_window %d", rc);
+	if (rc != 0) {
+		return;
+	}
+	CHECK(blanking_calls == 0u && !st.on, "board_window: %u bring-ups, chain %u", blanking_calls,
+	      st.on);
+	CHECK(strstr(said, "board: display chain: step 3 err -5") != NULL,
+	      "board_window: no chain line");
+	fill(&win, 1u);
+	copy_win = &win;
+	one_show("the chain up at the first show: copied", &win, FB_PHYS, FB_PHYS);
+	copy_win = NULL;
+	CHECK(copy_seen_at_reload, "the driver's buffer at the reload is not the window");
+	CHECK_WHY("a window made without a mode", WHY_PITCH);
+	CHECK(blanking_calls == 1u && st.on, "%u bring-ups, chain %u", blanking_calls, st.on);
+	CHECK(blanking_dirty == 0u, "a bring-up on a buffer not zeroed before a barrier");
+}
+
 int main(int argc, char **argv)
 {
 	static void (*const screen[])(void) = { case_in_place, case_copy, case_pace };
@@ -968,6 +1091,8 @@ int main(int argc, char **argv)
 						 case_window_refused, case_window_pace };
 	static void (*const mode[])(void) = { case_mode_ring, case_mode_single,
 					       case_mode_refused };
+	static void (*const fail[])(void) = { case_chain_fail };
+	static void (*const nomode[])(void) = { case_no_mode };
 	const char *run = argc > 1 ? argv[1] : "";
 	void (*const *cases)(void) = screen;
 	size_t n = ARRAY_SIZE(screen);
@@ -978,7 +1103,14 @@ int main(int argc, char **argv)
 	} else if (strcmp(run, "mode") == 0) {
 		cases = mode;
 		n = ARRAY_SIZE(mode);
+	} else if (strcmp(run, "fail") == 0) {
+		cases = fail;
+		n = ARRAY_SIZE(fail);
+	} else if (strcmp(run, "nomode") == 0) {
+		cases = nomode;
+		n = ARRAY_SIZE(nomode);
 	}
+	memset(drv_fb, 0xa5, sizeof(drv_fb)); /* the buffer's old memory */
 
 	/* boot: the board's power-on, which prints the RIF report */
 	CHECK(model_display_power_init() == 0 && stm32_ltdc_board_ready() == 0,
@@ -989,6 +1121,9 @@ int main(int argc, char **argv)
 
 	for (size_t i = 0; i < n; i++) {
 		cases[i]();
+	}
+	if (cases != fail) {
+		CHECK(blanking_calls == 1u, "%u bring-ups in the run, want 1", blanking_calls);
 	}
 	CHECK(cases_run == (int)n, "%d of %zu cases ran", cases_run, n);
 	free(arena);

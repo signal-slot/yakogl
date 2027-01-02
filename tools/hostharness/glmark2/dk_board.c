@@ -52,6 +52,11 @@ int display_blanking_off(const struct device *dev)
 	return 0;
 }
 
+/* board_stm32mp2.c's barrier before the chain comes up: nothing is scanned. */
+void barrier_dsync_fence_full(void)
+{
+}
+
 /* The mode the board's runs have, 1920x1080. board_show() writes the
  * driver's own buffer only when it copies a window. */
 int stm32_ltdc_framebuffer(const struct device *dev, struct stm32_ltdc_fb *fb)
