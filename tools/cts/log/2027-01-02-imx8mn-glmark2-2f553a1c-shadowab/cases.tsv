@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-imx8mn-glmark2-2f553a1c-shadowab: one line per case, read from console.txt (frame times and score; GPU hangs from all 2 glmark2 consoles) by tools/cts/slices.py cases
+case	status	value	detail
+glmark2 [build] use-vbo=false	Pass	4.546	
+glmark2 [build] use-vbo=true	Pass	3.905	
+glmark2 [bump] bump-render=height	Pass	4.47	
+glmark2 [bump] bump-render=high-poly	Pass	6.134	
+glmark2 [bump] bump-render=normals	Pass	3.914	
+glmark2 [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4	Pass	17.359	
+glmark2 [desktop] effect=shadow:windows=4	Pass	6.602	
+glmark2 [effect2d] kernel=0,1,0;1,-4,1;0,1,0;	Pass	9.8	
+glmark2 [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;	Pass	22.526	
+glmark2 [pulsar] light=false:quads=5:texture=false	Pass	5.791	
+glmark2 [shading] shading=blinn-phong-inf	Pass	5.656	
+glmark2 [shading] shading=cel	Pass	8.462	
+glmark2 [shading] shading=gouraud	Pass	5.595	
+glmark2 [shading] shading=phong	Pass	5.944	
+glmark2 [texture] texture-filter=linear	Pass	3.893	
+glmark2 [texture] texture-filter=mipmap	Pass	3.81	
+glmark2 [texture] texture-filter=nearest	Pass	3.845	
+glmark2 score	Pass	180	glmark2 Score
