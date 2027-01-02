@@ -81,6 +81,36 @@
  *     a draw, in draw order: "gl_test: vsfscost <vs> r<rows> k<K> <quad>:
  *     draw <n>: busy <us> us, rd <bytes> B". The line of the arm follows, its
  *     busy the shortest of them all; its counters are those of the first three.
+ *
+ * CONFIG_GL_TEST_MP2_VSFS_RING=y (with the option above) first asks whether
+ * terrainvtf's draw is slow at some positions of a running count: the sum, over
+ * all draws, of vertices x vertex outputs (the position and the varyings,
+ * VS_OUTPUT_COUNT), modulo 32. Every draw of terrainvtf adds 0 to it, so that
+ * arm stays at one position. The sweeps (vfc_sweeps) put a padding draw before
+ * each large draw: pad points (GL_POINTS) of a vertex program with one output,
+ * the position (no gl_PointSize, which would be a second), which add pad. Their
+ * z is the far plane's, so the depth test drops every pixel. A sweep is:
+ *
+ *   - one large draw to warm up;
+ *   - VFC_PASSES passes of VFC_POS timed large draws, each after the clear, the
+ *     padding draw and a glFinish, none of which the measurement includes.
+ *
+ * The sweeps, in order: terrainvtf with its own 6 outputs at pad 1 (32 positions
+ * a pass, one step apart); the same at pad 32 (the control: every draw at one
+ * position); its vertex program changed to 2, 4 and 8 outputs, pad 1; and a
+ * short vertex program (T with 5 varyings) with 6 outputs, pad 1. A line a draw,
+ * printed after each pass: "gl_test: vsfscost ring <vs> o<outputs> pad<pad>:
+ * pass <p> draw <n>: sum <s>, busy <us> us, rd <bytes> B", with s the sum
+ * modulo 32 just before the large draw. The sum starts at 0 with the sweeps'
+ * first draw: what the GPU drew since its reset, before that, shifts every s of
+ * a boot by one constant. The case's clears are fills of the resolve engine and
+ * add nothing. tests/gc_vsfscost_window.rs runs this file on the host and
+ * checks every printed sum against the draws in the command stream.
+ *
+ * About 400 large draws, 0.14 s each at the speed the arm had before: about a
+ * minute, and 0.4 s more for each slow one. A pass that could outlast
+ * CONFIG_YAKOGL_STM32MP2_LIFETIME_S is not started: the case then says so and
+ * fails. The three arms follow as without the option.
  * ------------------------------------------------------------------------- */
 #if defined(GL_TEST_VIVANTE) && defined(__ZEPHYR__)
 #include <gc_render.h>
@@ -130,6 +160,15 @@ static const struct {
 #define VFC_DRAWS   16u /* timed draws in a row of a terrain arm */
 #else
 #define VFC_LISTARM 0
+#endif
+/* the sweep over the running vertex-output count: only with its option */
+#if VFC_LISTARM && defined(CONFIG_GL_TEST_MP2_VSFS_RING)
+#define VFC_RING    1
+#define VFC_POS     32u /* positions: the sum is printed modulo this */
+#define VFC_PASSES  2u  /* times a sweep goes over them */
+#define VFC_PASS_S  25u /* seconds a pass and the three arms may need, every draw slow */
+#else
+#define VFC_RING 0
 #endif
 
 enum vfc_vs { VFC_VS_T, VFC_VS_L, VFC_VS_C10, VFC_VS_C20, VFC_VS_C40, VFC_VS_COUNT,
@@ -411,17 +450,12 @@ static int vfc_compile(enum shc_stage stage, const char *glsl, struct shc_shader
 	return rc;
 }
 
-/* the program of vs, one of the terrain arms, its sizes printed; 0 when it failed */
-static GLuint vfc_terrain_program(unsigned vs)
+/* the program of vsrc and vfc_fsrc, its sizes printed after name; 0 when it failed */
+static GLuint vfc_sized_program(const char *name, const char *vsrc)
 {
 	static struct shc_backend be;
 	GLuint prog, sh[2];
-	/* terrainvtf's fragment program is terraintex's */
-	const bool vtf = vs == VFC_VS_TERRAINVTF;
-	const char *const vsrc = vtf ? vfc_terrain_vtf_vs : vfc_terrain_vs;
-	int at = vfc_cat(vfc_fsrc, 0, vfc_terrain_head[vs == VFC_VS_TERRAIN ? 0 : 1]);
 
-	(void)vfc_cat(vfc_fsrc, at, vfc_terrain_fs);
 	prog = link_program(vsrc, vfc_fsrc);
 	vfc_shc = g_shaderc;
 	if (!prog || !vfc_shc || !vfc_shc->compile)
@@ -436,9 +470,19 @@ static GLuint vfc_terrain_program(unsigned vs)
 	g_shaderc = vfc_shc;
 	glDeleteShader(sh[0]);
 	glDeleteShader(sh[1]);
-	pr_info("gl_test: vsfscost %s size: %u vertex, %u fragment instructions\n", vfc_vs_name[vs],
-		vfc_size[0], vfc_size[1]);
+	pr_info("gl_test: vsfscost %s size: %u vertex, %u fragment instructions\n", name, vfc_size[0], vfc_size[1]);
 	return prog;
+}
+
+/* the program of vs, one of the terrain arms, its sizes printed; 0 when it failed */
+static GLuint vfc_terrain_program(unsigned vs)
+{
+	/* terrainvtf's fragment program is terraintex's */
+	const bool vtf = vs == VFC_VS_TERRAINVTF;
+	int at = vfc_cat(vfc_fsrc, 0, vfc_terrain_head[vs == VFC_VS_TERRAIN ? 0 : 1]);
+
+	(void)vfc_cat(vfc_fsrc, at, vfc_terrain_fs);
+	return vfc_sized_program(vfc_vs_name[vs], vtf ? vfc_terrain_vtf_vs : vfc_terrain_vs);
 }
 
 /* the grid into vb and ib; *px the pixels it covers */
@@ -551,6 +595,213 @@ static void vfc_clear_before(unsigned sz)
 		glFinish();
 	}
 }
+
+#if VFC_RING
+/* The padding draw's program: one vertex output, the position, at the far
+ * plane, where the cleared depth keeps every pixel out. */
+static const char vfc_pad_vs[] =
+	"#version 300 es\n"
+	"precision highp float;\n"
+	"uniform mat4 u_m;\n"
+	"in vec2 a_xy;\n"
+	"void main() {\n"
+	"    gl_Position = vec4((u_m * vec4(a_xy, 0.0, 1.0)).xy, 1.0, 1.0);\n"
+	"}\n";
+static const char vfc_pad_fs[] =
+	"#version 300 es\n"
+	"precision highp float;\n"
+	"out vec4 o;\n"
+	"void main() {\n"
+	"    o = vec4(1.0);\n"
+	"}\n";
+
+static const struct vfc_sweep {
+	uint8_t vs;   /* VFC_VS_TERRAINVTF, or VFC_VS_T for the short program */
+	uint8_t rows; /* varyings: one output fewer than the draw has */
+	uint8_t pad;  /* points of the padding draw */
+} vfc_sweeps[] = {
+	{ VFC_VS_TERRAINVTF, 5, 1 },
+	{ VFC_VS_TERRAINVTF, 5, VFC_POS },
+	{ VFC_VS_TERRAINVTF, 1, 1 },
+	{ VFC_VS_TERRAINVTF, 3, 1 },
+	{ VFC_VS_TERRAINVTF, 7, 1 },
+	{ VFC_VS_T, 5, 1 },
+};
+
+/* src, a terrain program with the varyings v0 to v4, into buf with rows of them
+ * (1 to 7). One too many becomes a plain variable: the vertex program adds it to
+ * v0, the fragment program makes it from a varying it has. One more is made from
+ * an earlier one, and read. */
+static void vfc_with_rows(char *buf, const char *src, bool fragment, unsigned rows)
+{
+	static const char body[] = "void main() {\n";
+	const char *const dir = fragment ? "in" : "out";
+	const char *const at_main = strstr(src, body);
+	const size_t head = (size_t)(at_main - src);
+	int at;
+
+	/* the declarations */
+	memcpy(buf, src, head);
+	buf[head] = 0;
+	at = (int)head;
+	for (unsigned r = rows; r < 5u; r++) {
+		char decl[24];
+		char *d;
+
+		snprintf(decl, sizeof(decl), "\n%s vec4 v%u;\n", dir, r);
+		d = strstr(buf, decl);
+		if (d)
+			memset(d + 1, ' ', strlen(dir));
+	}
+	for (unsigned r = 5; r < rows; r++) {
+		char decl[24];
+
+		snprintf(decl, sizeof(decl), "%s vec4 v%u;\n", dir, r);
+		at = vfc_cat(buf, at, decl);
+	}
+	at = vfc_cat(buf, at, body);
+	for (unsigned r = rows; fragment && r < 5u; r++) {
+		char line[32];
+
+		snprintf(line, sizeof(line), "    v%u = v%u.yzwx;\n", r, r % rows);
+		at = vfc_cat(buf, at, line);
+	}
+	/* main()'s text without its closing brace, the last two characters */
+	at = vfc_cat(buf, at, at_main + sizeof(body) - 1u);
+	if (at >= (int)VFC_SRC)
+		return; /* cut off: it does not compile, and the sweep says so */
+	at -= 2;
+	buf[at] = 0;
+	for (unsigned r = rows; !fragment && r < 5u; r++) {
+		char line[32];
+
+		snprintf(line, sizeof(line), "    v0 += v%u;\n", r);
+		at = vfc_cat(buf, at, line);
+	}
+	for (unsigned r = 5; r < rows; r++) {
+		char line[32];
+
+		snprintf(line, sizeof(line), fragment ? "    o += 0.01 * v%u;\n" : "    v%u = v%u.wzyx;\n", r, r - 5u);
+		at = vfc_cat(buf, at, line);
+	}
+	(void)vfc_cat(buf, at, "}\n");
+}
+
+/* the large draw's program of a sweep; 0 when it failed */
+static GLuint vfc_sweep_program(const struct vfc_sweep *s)
+{
+	static char fs[VFC_SRC];
+	char name[32];
+
+	(void)vfc_cat(fs, vfc_cat(fs, 0, vfc_terrain_head[1]), vfc_terrain_fs);
+	vfc_with_rows(vfc_fsrc, fs, true, s->rows);
+	if (s->vs == VFC_VS_TERRAINVTF)
+		vfc_with_rows(vfc_vsrc, vfc_terrain_vtf_vs, false, s->rows);
+	else
+		vfc_make_vs(s->vs, s->rows);
+	snprintf(name, sizeof(name), "ring %s o%u", vfc_vs_name[s->vs], s->rows + 1u);
+	return vfc_sized_program(name, vfc_vsrc);
+}
+
+/* prog in use, reading the list's vertices from vb */
+static void vfc_sweep_use(GLuint prog, GLuint vb)
+{
+	const GLint xy = glGetAttribLocation(prog, "a_xy"), aux = glGetAttribLocation(prog, "a_aux");
+
+	glUseProgram(prog);
+	for (unsigned j = 0; j < 8u; j++)
+		glDisableVertexAttribArray(j);
+	glBindBuffer(GL_ARRAY_BUFFER, vb);
+	glVertexAttribPointer((GLuint)xy, 2, GL_FLOAT, GL_FALSE, sizeof(struct vfc_vtx), (const void *)0);
+	glEnableVertexAttribArray((GLuint)xy);
+	if (aux >= 0) {
+		glVertexAttribIPointer((GLuint)aux, 2, GL_SHORT, sizeof(struct vfc_vtx), (const void *)8);
+		glEnableVertexAttribArray((GLuint)aux);
+	}
+	glBindBuffer(GL_ARRAY_BUFFER, 0);
+}
+
+/* The sweeps (the head of this file), into the bound target with depth; m takes
+ * its pixels to clip space, vb holds the list, nq its cells. */
+static bool vfc_ring(GLuint vb, uint32_t nq, const float *m)
+{
+	const GLuint pad = link_program(vfc_pad_vs, vfc_pad_fs);
+	uint32_t sum = 0; /* vertices x outputs of every draw so far */
+	bool ok = pad != 0;
+
+	if (!ok)
+		pr_err("gl_test: vsfscost ring: the padding program did not link\n");
+	else {
+		glUseProgram(pad);
+		glUniformMatrix4fv(glGetUniformLocation(pad, "u_m"), 1, GL_FALSE, m);
+	}
+	for (unsigned i = 0; ok && i < sizeof(vfc_sweeps) / sizeof(vfc_sweeps[0]); i++) {
+		const struct vfc_sweep *s = &vfc_sweeps[i];
+		const unsigned outs = s->rows + 1u;
+		const GLuint prog = vfc_sweep_program(s);
+
+		if (!prog) {
+			pr_err("gl_test: vsfscost ring %s o%u: did not link\n", vfc_vs_name[s->vs], outs);
+			ok = false;
+			break;
+		}
+		glUseProgram(prog);
+		glUniformMatrix4fv(glGetUniformLocation(prog, "u_m"), 1, GL_FALSE, m);
+		glUniform1i(glGetUniformLocation(prog, "u_height"), 1);
+		glUniform1i(glGetUniformLocation(prog, "u_bump"), 2);
+		glUniform1f(glGetUniformLocation(prog, "u_z"), 0.0f);
+		glUniform4f(glGetUniformLocation(prog, "u_a"), 0.3f, 0.5f, 0.7f, 0.9f);
+		glUniform4f(glGetUniformLocation(prog, "u_b"), 0.2f, 0.4f, 0.6f, 0.8f);
+
+		vfc_clear_before(VFC_LIST);
+		vfc_sweep_use(prog, vb);
+		vfc_draw(VFC_LIST, nq); /* warm-up */
+		glFinish();
+		sum += nq * 6u * outs;
+		for (unsigned p = 0; ok && p < VFC_PASSES; p++) {
+			uint32_t at[VFC_POS], us[VFC_POS], rd[VFC_POS];
+
+			/* now_ms() is the uptime, as the lifetime is */
+			if (now_ms() / 1000u + VFC_PASS_S > CONFIG_YAKOGL_STM32MP2_LIFETIME_S) {
+				pr_err("gl_test: vsfscost ring %s o%u pad%u: pass %u not started, the board's lifetime "
+				       "(%u s) is near\n",
+				       vfc_vs_name[s->vs], outs, s->pad, p, (unsigned)CONFIG_YAKOGL_STM32MP2_LIFETIME_S);
+				ok = false;
+				break;
+			}
+			for (unsigned n = 0; n < VFC_POS; n++) {
+				struct gc_render_perf p0, p1;
+
+				vfc_clear_before(VFC_LIST);
+				vfc_sweep_use(pad, vb);
+				glDrawArrays(GL_POINTS, 0, s->pad);
+				glFinish();
+				sum += s->pad; /* one output */
+				at[n] = sum % VFC_POS;
+				vfc_sweep_use(prog, vb);
+				gc_render_perf(&p0);
+				vfc_draw(VFC_LIST, nq);
+				glFinish();
+				gc_render_perf(&p1);
+				sum += nq * 6u * outs;
+				us[n] = (uint32_t)((p1.gpu_busy_ns - p0.gpu_busy_ns) / 1000u);
+				rd[n] = (p1.hi_read_bytes8 - p0.hi_read_bytes8) * GC_HI_COUNT_BYTES;
+			}
+			for (unsigned n = 0; n < VFC_POS; n++)
+				pr_info("gl_test: vsfscost ring %s o%u pad%u: pass %u draw %u: sum %u, busy %u us, rd %u B\n",
+					vfc_vs_name[s->vs], outs, s->pad, p, n, at[n], us[n], rd[n]);
+		}
+		glUseProgram(0);
+		glDeleteProgram(prog);
+		if (!check_gl_error("vsfscost ring"))
+			ok = false;
+	}
+	glUseProgram(0);
+	if (pad)
+		glDeleteProgram(pad);
+	return ok;
+}
+#endif
 
 static void vfc_quad(struct vfc_vtx *v, float x0, float y0, float x1, float y1, uint32_t q)
 {
@@ -788,6 +1039,16 @@ static int case_vsfscost(void)
 #if VFC_LISTARM
 	pr_info("gl_test: vsfscost terrainvtf: %u vertices without indices, target %ux%u RGBA8 texture with depth16\n",
 		VFC_LW * VFC_LH * 6u, VFC_LTW, VFC_LTH);
+#endif
+#if VFC_RING
+	glBindFramebuffer(GL_FRAMEBUFFER, list_fbo);
+	glViewport(0, 0, VFC_LTW, VFC_LTH);
+	glEnable(GL_DEPTH_TEST);
+	if (!vfc_ring(vb[VFC_LIST], nq[VFC_LIST], list_m))
+		ok = false;
+	glDisable(GL_DEPTH_TEST);
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+	glViewport(0, 0, VFC_W, VFC_W);
 #endif
 
 	/* with VSFSCOST_NXP_WINDOW each arm comes twice in a row, once a word set */
