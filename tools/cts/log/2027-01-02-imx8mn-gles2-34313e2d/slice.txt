@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-imx8mn-gles2-34313e2d: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=imx8mn
+set=gles2
+commit=34313e2d3c8c310b3c649a668d6ed5b862d3fc47
+date=2027-01-02
+result=cases
+listed=all
+scope=entries 0-28 of tools/cts/imx8mp-full-tree.txt, measured on the i.MX 8M Nano EVK
