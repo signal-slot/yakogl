@@ -1534,29 +1534,23 @@ fn incomplete(t: &GlTexture, base: u32, min_filter: GLenum, mag_filter: GLenum, 
     false
 }
 
-/// Before the CPU reads texture `ti`'s texels: the glClear waiting to be
-/// merged into the next draw goes out when the texture is its target, the
-/// depth a kick rendered into it is resolved into its texels, and the kick
-/// that last rendered into it is waited for (`texture.rs` `settle_texture`,
-/// the read half: a kick that only samples it changes nothing).
+/// Before the CPU reads texture `ti`'s texels: the glClear pending on an
+/// image of it goes out (`texture.rs` `flush_clear_into`: its framebuffer
+/// bound or left), the depth a kick rendered into it is resolved into its
+/// texels, and the kick that last rendered into it is waited for (`texture.rs`
+/// `settle_texture`, the read half: a kick that only samples it changes
+/// nothing). An EGLImage's storage is rendered into under other names too,
+/// whose kicks this name does not record: every kick is waited for.
 fn settle_for_read(c: &mut GlContext, ti: usize) -> Result<(), Refusal> {
-    let is_target = c.bound_framebuffer != 0
-        && c.framebuffer_ref(c.bound_framebuffer).is_some_and(|fb| {
-            core::iter::once(&fb.color)
-                .chain(fb.color_n.iter())
-                .chain(core::iter::once(&fb.depth))
-                .any(|a| a.type_ == GL_TEXTURE && a.name as usize == ti)
-        });
-    if is_target {
-        super::draw::flush_pending_clear(c);
-    }
+    super::texture::flush_clear_into(c, ti);
     super::texture::resolve_depth(c, ti);
     /* a deferred depth store is allocated by its first reader */
     if !super::texture::ensure_storage_at(c, ti) {
         return Err(refuse!("no memory for the storage of a texture the vertex shader samples"));
     }
+    let external = c.objs_ref().textures[ti].external;
     let kick = super::framebuffer::texture_target_use(c, ti);
-    if backend::kick_pending(kick) && (backend::flush() != 0 || backend::finish() != 0) {
+    if (external || backend::kick_pending(kick)) && (backend::flush() != 0 || backend::finish() != 0) {
         return Err(refuse!("the kick rendering into a texture the vertex shader samples did not complete"));
     }
     /* a chain the backend made in its own image comes back into the storage
