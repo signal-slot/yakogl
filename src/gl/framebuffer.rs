@@ -2159,7 +2159,7 @@ fn pvr_output_budget_ok(c: &GlContext, fb: &GlFramebuffer) -> bool {
 /// Can the GC7000UL draw the colour targets the CURRENT draw-buffer list of
 /// `fb` names (the attachments that count are those of
 /// `pvr_output_budget_ok`: the answer changes with glDrawBuffers, and a draw
-/// or clear asks again when it runs)? Two lists it cannot
+/// or clear asks again when it runs)? Four kinds of list it cannot
 /// (issue #24, docs/notes/gc-tiled-storage.md):
 ///
 /// 1. A linear external image (an EGLImage of an application's or a native
@@ -2182,13 +2182,21 @@ fn pvr_output_budget_ok(c: &GlContext, fb: &GlFramebuffer) -> bool {
 ///    more than one colour target in the list (the draw names one resource),
 ///    or storage that is no EGLImage's, which has nowhere to hold the
 ///    resource ([`ExternalRender::copies`]).
+/// 4. One renderbuffer that holds its samples ([`rb_ms_colour_samples`]) on
+///    two of the draw buffers ([`ms_image_twice`]): the back end draws 4x
+///    samples through one draw buffer an image. ES 3.0.6 allows the
+///    attachment itself (writes of two outputs into one image are undefined,
+///    section 4.2.1), so the image on one draw buffer and on a point that is
+///    no draw buffer stays complete. One sample a pixel is drawn twice.
 ///
 /// GL_FRAMEBUFFER_UNSUPPORTED is the answer for a combination of images the
 /// implementation does not draw (ES 3.0.6 4.4.4.2); the combinations 4.4.4
 /// and 4.4.4.3 require are of the required renderable formats, which the
-/// half floats are not, in storage GL made itself. A multisampled list
-/// without a half-float target, one with the required RGB10_A2 included, is
-/// never refused here. Nor is any for its images' sizes: the back end draws
+/// half floats are not, in storage GL made itself; one image on two draw
+/// buffers is not among them either, as its values are undefined. A
+/// multisampled list of distinct images without a half-float target, one
+/// with the required RGB10_A2 included, is never refused here. Nor is any
+/// for its images' sizes: the back end draws
 /// the area they share. With every draw buffer GL_NONE no colour image
 /// counts, a half float beside depth included: the back end leaves it out
 /// (tests/gc_ms_mixed_targets.rs walks the lists).
@@ -2223,9 +2231,29 @@ fn gc_colour_list_ok(c: &GlContext, fb: &GlFramebuffer) -> bool {
     let surf =
         |a: &GlAttachment| attachment_storage(c, a).map(|s| renderbuffer_surf_format(s.internalformat, s.samples));
     let Some(half) = listed().filter_map(surf).find(|&s| matches!(s, GLES_SURF_RGBA16F | GLES_SURF_R16F)) else {
-        return true;
+        return !ms_image_twice(c, listed());
     };
     fb.depth.type_ == GL_NONE && fb.stencil.type_ == GL_NONE && listed().filter_map(surf).all(|s| s == half)
+}
+
+/// Is one renderbuffer that holds its samples ([`rb_ms_colour_samples`]) at
+/// two of the points `listed`? Only a renderbuffer has samples, and one with
+/// them is no EGLImage's sibling, so its name is the image.
+#[cfg(feature = "gpu-vivante")]
+fn ms_image_twice<'a>(c: &GlContext, listed: impl Iterator<Item = &'a GlAttachment>) -> bool {
+    let mut seen = [0; CAP_COLOR_ATTACHMENTS];
+    listed
+        .filter(|a| a.type_ == GL_RENDERBUFFER)
+        .filter(|a| {
+            c.renderbuffer_ref(a.name)
+                .is_some_and(|rb| rb_ms_colour_samples(rb.internalformat, rb.samples) && rb_owned_layout(rb).is_some())
+        })
+        .enumerate()
+        .any(|(n, a)| {
+            let again = seen[..n].contains(&a.name);
+            seen[n] = a.name;
+            again
+        })
 }
 
 /// Is attachment `a` an external image (an EGLImage's storage) in linear
