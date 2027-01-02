@@ -691,9 +691,11 @@ fn a_format_changed_over_kept_storage() {
     assert_eq!(app.targets("a sized depth texture again"), sized);
 }
 
-/// The core lays a chain out in the storage the texture has, wider rows and
-/// all: a small image over the kept storage of a large one, then
-/// glGenerateMipmap.
+/// The core lays a chain out for a small image that sits in the kept storage
+/// of a large one: glGenerateMipmap makes the chain's own storage
+/// (`relayout_keeping_levels`, src/gl/texture.rs, allocates the new storage
+/// while the old one is still there), and the next draw has it, wider rows
+/// and all.
 #[test]
 fn a_chain_laid_out_in_kept_storage() {
     let app = App::new();
@@ -708,8 +710,9 @@ fn a_chain_laid_out_in_kept_storage() {
     // SAFETY: a plain GL call.
     unsafe { glGenerateMipmap(GL_TEXTURE_2D) };
     no_error("glGenerateMipmap");
-    assert_eq!(texture_gpu(t), large);
+    assert_ne!(texture_gpu(t), large, "the chain has storage of its own, or this proves nothing");
     let got = app.targets("the whole chain");
+    assert_eq!(got.gpu, texture_gpu(t));
     if cfg!(feature = "gpu-powervr") {
         assert_eq!(got.size.2, 16, "the chain's rows are the power-of-two width");
     }
