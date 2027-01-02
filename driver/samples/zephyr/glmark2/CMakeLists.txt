@@ -247,9 +247,8 @@ if(CONFIG_GLMARK2_GC_LANE_Z_MODE_AB AND CONFIG_GLMARK2_GC_LANE_Z_START)
     "glmark2: CONFIG_GLMARK2_GC_LANE_Z_MODE_START=${CONFIG_GLMARK2_GC_LANE_Z_MODE_START} "
     "and CONFIG_GLMARK2_GC_LANE_Z_MODE_AB=y exclude each other.")
 endif()
-# The Vivante backend's stream slot count and kick-start invalidations
-# (CONFIG_GLMARK2_GC_STREAM_SLOTS, CONFIG_GLMARK2_GC_KICK_INVALIDATE):
-# compiled only into an image that changes one.
+# The Vivante backend's stream slot count (CONFIG_GLMARK2_GC_STREAM_SLOTS):
+# compiled only into an image that changes it.
 if(CONFIG_GLMARK2_GC_EXPERIMENT)
   target_sources(app PRIVATE src/gm_gc_experiment.c)
 endif()
