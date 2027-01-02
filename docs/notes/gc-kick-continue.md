@@ -228,7 +228,8 @@ applies to.
   target ends the stream (D2).
 - **C3. The 4x destination is set after the frame decision.** Move
   `:2853-2866` (`ms_via_scratch`: `ensure_msaa` and `ms_dest_*`) to after
-  `:2922` (`clock.lap(Step::GcFrame)`). At that point the open frame has
+  `:2922` (`clock.lap(Step::GcFrame)`, the step now called `BackFrame`).
+  At that point the open frame has
   already been submitted with its own resolve if the change left a 4x
   target. The submits that can come earlier (`ds_cache::select`'s `finish`
   `:2834`, `tiled_copy::prepare` `:2882`, `wide_target::prepare` `:2890`)
