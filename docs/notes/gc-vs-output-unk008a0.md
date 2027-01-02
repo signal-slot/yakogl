@@ -124,9 +124,11 @@ C at twice Mesa's was not run: the trend made it slower, and it would
 have moved C away from every value seen to work.
 
 The rule is the GC7000UL's. The STM32MP257F's GCNANOULTRA31_VIP2
-(`vivante-st`) keeps Mesa's word for every count: nothing was measured
-there, and a value that helps one part's vertex stage is no evidence for
-another's.
+(`vivante-st`) keeps Mesa's word for every count. Case 262 with both words on
+that part (`tools/cts/log/2026-12-30-mp2-gltest-1a28d2f9-vsout/`, its long
+vertex program with zero-area quads) shows that under Mesa's word 7 varyings
+cost only a little more than none, unlike on the GC7000UL, and that the
+quarter gains little there.
 The C bring-up path (`driver/src/vivante/gc_draw.c`) writes Mesa's word
 for its one triangle; it is not a measure of shader speed.
 
