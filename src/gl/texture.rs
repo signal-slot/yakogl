@@ -1461,9 +1461,22 @@ pub(crate) fn take_pe_order(c: &mut GlContext, ti: usize) {
      * shadow map), and a pass over them would cost 10-100 ms for a 1080p
      * target for nothing. Only the flag changes. */
     if t.cpu_wrote {
-        if wait_kicks_using(&[t.last_use]) != 0 {
+        /* An EGLImage's storage is sampled under other names too, whose
+         * kicks this texture's `last_use` does not hold: every kick is
+         * waited for, as in `settle_texture`. */
+        let rc = if !t.external {
+            wait_kicks_using(&[t.last_use])
+        } else if backend::flush() != 0 {
+            -1
+        } else {
+            backend::finish()
+        };
+        if rc != 0 {
             glog!("texture {}: the kicks sampling it did not complete; its texels are not converted", ti);
         }
+        /* a chain the backend is still making (its kick is in no stamp)
+         * is written before the levels are converted */
+        chain_back(c, ti);
         let t = &mut c.objs().textures[ti];
         if !t.mem.cpu.is_null() {
             // SAFETY: the texture's whole CPU mapping, RGBA8 texels (4 bytes
