@@ -156,6 +156,33 @@ config YAKOGL_STM32MP2_GC_SH_EU_CG_OFF
 	  the lane-z failures (docs/notes/stm32mp257f-dk-lane-z.md). The line
 	  "gc_power: sh-eu-cg-off on|off" says which way the image is built.
 
+config YAKOGL_STM32MP2_GC_VENDOR_SETUP
+	int "STM32MP257F-DK A35: how much of ST's own GPU setup the driver repeats (0: none; an experiment)"
+	default 0
+	range 0 3
+	depends on YAKOGL_STM32MP2_GPU
+	help
+	  An experiment (issue #1281): the GPU's module counters for the
+	  shader, texture and memory clients read 0 on this board, and ST's
+	  galcore 6.4.21 sends setup that this driver does not. Each value
+	  includes the one before it:
+	  0  nothing, the default: the setup every image has had.
+	  1  the MMU's setup stream also loads state 0x3848 with 0x01490000
+	     and state 0x3878 with 0x010a0000 to 0x010a0003, then a
+	     semaphore and stall.
+	  2  and register 0x10C is left with bit 17 set and bit 18 clear.
+	  3  and the rest of galcore's reset and register init for this part
+	     (0x03C, 0x090, 0x104, 0x414 and 0x55C; 0x008 is not written).
+	     YAKOGL_STM32MP2_GC_AHB_RESET_RELEASE and
+	     YAKOGL_STM32MP2_GC_SH_EU_CG_OFF are part of it.
+	  gc_board_power_on passes it to the driver
+	  (yd_gc_st_vendor_setup), and it holds for every later reset and
+	  init, a recovery's included. With 1 to 3 each init prints "hw
+	  init: vendor-setup <value> (experiment) 10c=0x...", the register
+	  read back; without that line the value is 0. This option goes again
+	  once the board run has decided: either the part that is needed
+	  becomes the default, or all of it is removed.
+
 config YAKOGL_STM32MP2_GPU_LEVEL_KHZ
 	int "STM32MP257F-DK A35: the GPU's SCMI performance level set at power-on, kHz (0: the level found)"
 	default 0
