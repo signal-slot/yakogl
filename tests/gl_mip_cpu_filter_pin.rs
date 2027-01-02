@@ -9,8 +9,8 @@
 //! channel `(sum + n / 2) / n` (round half up, `n` the 2x2 box, or the
 //! 1-row / 1-column pair of 2), sRGB red, green and blue averaged in linear
 //! space and encoded again, the narrow L8 / A8 / LA8 texels one byte a
-//! channel, half texels decoded, averaged and re-encoded toward zero, float
-//! texels averaged as floats. `docs/notes/pi4-slow-terrain.md` candidate 3a
+//! channel, half texels decoded, averaged and re-encoded toward zero.
+//! `docs/notes/pi4-slow-terrain.md` candidate 3a
 //! plans to rewrite that loop with wide loads (on the Pi 4 it reads
 //! non-cacheable memory one byte at a time); this file is the byte record
 //! such a rewrite must reproduce before and after.
@@ -23,13 +23,14 @@
 //! pinned with the chain. The formats are the ones the box filter reads
 //! (`generate_mipmap`'s `filtered` list): RGBA8, RGB8 (stored RGBA8), the
 //! narrow LA8 / L8 / A8 where the backend samples narrow, sRGB8_A8, and the
-//! float trio's storage classes RGBA16F, R16F and R32F. The sizes are the
+//! storage classes RGBA16F and R16F (R32F is not filterable, so
+//! glGenerateMipmap refuses it: checked below). The sizes are the
 //! item's: 1x1, 1xN, Nx1, 3x5, 75x37, 257x255 and 800x600 -- the tails
 //! (width 1, height 1, one wide), the odd sides and a terrain-sized image.
 //!
 //! The texels are deterministic pseudo-random per case (an xorshift keyed by
-//! the case name and size); half and float texels hold small integers, exact
-//! in both formats and in every sum, so the pin does not ride on a rounding
+//! the case name and size); half texels hold small integers, exact
+//! in the format and in every sum, so the pin does not ride on a rounding
 //! of a value the rule never meant to round.
 //!
 //! Two readings of the same chain:
@@ -311,18 +312,6 @@ const R16F: Case = Case {
     srgb: false,
     narrow: false,
 };
-#[cfg(not(feature = "report-es2"))]
-const R32F: Case = Case {
-    pin: "R32F",
-    internalformat: GL_R32F as GLint,
-    format: GL_RED,
-    type_: GL_FLOAT,
-    src_bytes: 4,
-    comps: 1,
-    csize: 4,
-    srgb: false,
-    narrow: false,
-};
 
 const SIZES: [(u32, u32); 7] = [(1, 1), (1, 8), (8, 1), (3, 5), (75, 37), (257, 255), (800, 600)];
 const SIZE_TAGS: [&str; 7] = ["1X1", "1X8", "8X1", "3X5", "75X37", "257X255", "800X600"];
@@ -359,16 +348,15 @@ fn seed(case: &Case, (w, h): (u32, u32)) -> Rng {
 }
 
 /// The client texels of one case: `src_bytes` per texel, `comps` channels of
-/// the channel kind it is (`csize` 1: bytes, 2: halves of integers 0..255,
-/// 4: floats of integers 0..255 -- exact in every format and every sum).
+/// the channel kind it is (`csize` 1: bytes, 2: halves of integers 0..255
+/// -- exact in the format and every sum).
 fn client_texels(case: &Case, rng: &mut Rng, n: usize) -> Vec<u8> {
     let mut v = Vec::with_capacity(n * case.src_bytes);
     for _ in 0..n {
         for _ in 0..case.comps {
             match case.csize {
                 1 => v.push((rng.next() & 0xff) as u8),
-                2 => v.extend_from_slice(&f32_to_half((rng.next() % 256) as f32).to_le_bytes()),
-                _ => v.extend_from_slice(&((rng.next() % 256) as f32).to_le_bytes()),
+                _ => v.extend_from_slice(&f32_to_half((rng.next() % 256) as f32).to_le_bytes()),
             }
         }
     }
@@ -457,8 +445,7 @@ fn next_size((w, h): (u32, u32)) -> (u32, u32) {
 /// `sx x sy` texels (`2 x 2`, or the pair of 2 along a side that stayed 1)
 /// summed in source-row order; bytes `(sum + n / 2) / n` (round half up);
 /// sRGB red, green and blue decoded, averaged and encoded again with alpha
-/// linear; halves decoded, averaged and re-encoded toward zero; floats
-/// averaged as floats. `src` holds `sw x sh` texels of `comps` channels of
+/// linear; halves decoded, averaged and re-encoded toward zero. `src` holds `sw x sh` texels of `comps` channels of
 /// `csize` bytes, tightly; so does the result (`dw x dh`).
 fn ref_filter(
     src: &[u8],
@@ -519,7 +506,7 @@ fn ref_filter(
                         }
                     }
                     out[d] = ((sum + (n as u32) / 2) / (n as u32)) as u8;
-                } else if csize == 2 {
+                } else {
                     let mut sum = 0.0f32;
                     for j in 0..sy {
                         for i in 0..sx {
@@ -528,15 +515,6 @@ fn ref_filter(
                         }
                     }
                     out[d..d + 2].copy_from_slice(&f32_to_half(sum / n).to_le_bytes());
-                } else {
-                    let mut sum = 0.0f32;
-                    for j in 0..sy {
-                        for i in 0..sx {
-                            let p = texel(j, i);
-                            sum += f32::from_le_bytes([src[p], src[p + 1], src[p + 2], src[p + 3]]);
-                        }
-                    }
-                    out[d..d + 4].copy_from_slice(&(sum / n).to_le_bytes());
                 }
             }
         }
@@ -802,42 +780,6 @@ pub const R16F_800X600: [u64; 10] = [
     0xa783b3f08b5a767d,
     0x0a7b6107b6dc991c,
 ];
-pub const R32F_1X1: [u64; 1] = [0x4b2ebc7f9c23299b];
-pub const R32F_1X8: [u64; 4] = [0xfe64aaf04b4d3f1b, 0xcf9102054fd148a5, 0xf37e72878a88d9f6, 0x241e327e64f271bc];
-pub const R32F_8X1: [u64; 4] = [0xa83a52ac9735eca0, 0xaf63aeaf994d6f76, 0x75c1015896b7590a, 0x0d72337dc6af3c1f];
-pub const R32F_3X5: [u64; 3] = [0x0f49a5ba1d43626f, 0x9fc12d9558aa657b, 0x0d79037dc6b5093d];
-pub const R32F_75X37: [u64; 7] = [
-    0x3ee79cfe6155bfca,
-    0xef28dccd61bd68da,
-    0xbaaba86fe7dfae3c,
-    0xe2458b8b2e454ecc,
-    0xb3f2514f70d2f3ae,
-    0x8fc1afc320b2c9b2,
-    0xff4d499590380670,
-];
-pub const R32F_257X255: [u64; 9] = [
-    0xf5152f578acc8e0f,
-    0x93575b296c688c8f,
-    0xaf9617af9ae11e0e,
-    0x35c40fb7efd1e8af,
-    0xfef2ae7d819bd1fd,
-    0x1f30655b8af48367,
-    0xc2e71c83ed8a445c,
-    0xec522772b01ae123,
-    0x4c27922256d00554,
-];
-pub const R32F_800X600: [u64; 10] = [
-    0xb4f02df553f0398b,
-    0x40493bb8aefe993c,
-    0xa9d1c5d9d40fe02f,
-    0x37f5629649769b8d,
-    0xc46964644807404f,
-    0xa3f0664314bca5c7,
-    0x7de21c229fe9f706,
-    0xa8e12cb89dba9441,
-    0x3a52f52557c70b25,
-    0x54eb570627dcd898,
-];
 pub const RGB8_1X1: [u64; 1] = [0x33547e409741e140];
 pub const RGB8_1X8: [u64; 4] = [0xc81882db8abea49a, 0xb89acd3ac8abf0f0, 0x42373b9e3052a624, 0x1c4ffa836faeccee];
 pub const RGB8_8X1: [u64; 4] = [0x8b4a719e8cb43199, 0x32cf39e0c029a294, 0xde15da2b2ebe6673, 0x3f756f97e5f992d7];
@@ -1040,8 +982,23 @@ fn r16f_chain() {
     run_fmt(&R16F, &[&R16F_1X1, &R16F_1X8, &R16F_8X1, &R16F_3X5, &R16F_75X37, &R16F_257X255, &R16F_800X600]);
 }
 
+/// R32F is not filterable (ES 3.0.6 table 3.13), so it has no generated
+/// chain (3.8.10.5).
 #[cfg(not(feature = "report-es2"))]
 #[test]
-fn r32f_chain() {
-    run_fmt(&R32F, &[&R32F_1X1, &R32F_1X8, &R32F_8X1, &R32F_3X5, &R32F_75X37, &R32F_257X255, &R32F_800X600]);
+fn r32f_chain_is_refused() {
+    let _g = context();
+    let px = [1.0f32; 16];
+    let mut name = 0;
+    // SAFETY: plain GL calls on the current context; `px` holds 4x4 floats.
+    unsafe {
+        glGenTextures(1, &mut name);
+        glBindTexture(GL_TEXTURE_2D, name);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F as GLint, 4, 4, 0, GL_RED, GL_FLOAT, px.as_ptr().cast());
+        assert_eq!(err(), GL_NO_ERROR, "R32F: glTexImage2D");
+        glGenerateMipmap(GL_TEXTURE_2D);
+        assert_eq!(err(), GL_INVALID_OPERATION, "R32F: glGenerateMipmap");
+        glDeleteTextures(1, &name);
+    }
+    assert_eq!(err(), GL_NO_ERROR);
 }

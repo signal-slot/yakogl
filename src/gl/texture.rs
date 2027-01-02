@@ -6414,13 +6414,27 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
         c.set_error(GL_INVALID_OPERATION, FUNC);
         return;
     }
-    /* ES 3.0 3.8.14: only a colour-renderable, texture-filterable base level
-     * has a generated chain; of the formats of es3_formats that is RGB10_A2,
-     * in its own class (the 10/10/10/2 word, which the box filter below
-     * averages field by field, `box_average_rgb10a2`) or stored as RGBA8
-     * (the fallback). */
+    /* ES 3.0.6 3.8.10.5: the base level has an unsized format, or a sized
+     * one that is both colour-renderable and texture-filterable. Of the
+     * original tables' formats SRGB8 is not renderable (table 3.13; its
+     * class is SRGB8_ALPHA8's, told apart by the base format) and R32F is
+     * not filterable. Of es3_formats' the rule takes RGB10_A2, in its own
+     * class (the 10/10/10/2 word, which the box filter below averages field
+     * by field, `box_average_rgb10a2`) or stored as RGBA8 (the fallback),
+     * and RGB16F where GL_EXT_color_buffer_half_float makes it renderable.
+     * The ES 2.0 report has no such formats by name and keeps its answers. */
+    if !crate::REPORT_ES2 && ((t.texfmt == GLES_TEXFMT_SRGB8_A8 && t.format == GL_RGB) || t.texfmt == GLES_TEXFMT_R32F)
+    {
+        c.set_error(GL_INVALID_OPERATION, FUNC);
+        return;
+    }
     if let Some(e) = es3_formats::by_index(t.es3_fmt) {
-        if e.internalformat != GL_RGB10_A2 || !matches!(t.texfmt, GLES_TEXFMT_RGBA8 | GLES_TEXFMT_RGB10A2) {
+        let allowed = match e.internalformat {
+            GL_RGB10_A2 => matches!(t.texfmt, GLES_TEXFMT_RGBA8 | GLES_TEXFMT_RGB10A2),
+            GL_RGB16F => crate::gl::state::extension_listed("GL_EXT_color_buffer_half_float"),
+            _ => false,
+        };
+        if !allowed {
             c.set_error(GL_INVALID_OPERATION, FUNC);
             return;
         }

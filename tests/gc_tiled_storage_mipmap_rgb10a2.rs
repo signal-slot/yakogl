@@ -404,7 +404,8 @@ fn rgb10a2_3d() {
 
 /* ---- every format ---------------------------------------------------------- */
 
-/// The colour formats glGenerateMipmap takes, one value a texture.
+/// The colour formats glGenerateMipmap takes, one value a texture; SRGB8 and
+/// R32F it refuses.
 #[test]
 fn one_value_of_every_format() {
     const fn f(name: &'static str, internal: GLenum, format: GLenum, type_: GLenum, stored: u32) -> Fmt {
@@ -412,11 +413,10 @@ fn one_value_of_every_format() {
     }
     const U8: GLenum = GL_UNSIGNED_BYTE;
     const HALF: GLenum = GL_HALF_FLOAT;
-    /* 0.5, 0.25, 1.0 and 2.0 as halves; 0.75 as a float */
+    /* 0.5, 0.25, 1.0 and 2.0 as halves */
     const HALVES: &[u8] = &[0x00, 0x38, 0x00, 0x34, 0x00, 0x3c, 0x00, 0x40];
-    const FLOAT: &[u8] = &[0x00, 0x00, 0x40, 0x3f];
     const BYTES: &[u8] = &[0x35, 0x8a, 0xc1, 0x77];
-    let formats: [(Fmt, &[u8]); 18] = [
+    let formats: [(Fmt, &[u8]); 17] = [
         (f("RGBA8", GL_RGBA8, GL_RGBA, U8, 4), BYTES),
         (f("RGB8", GL_RGB8, GL_RGB, U8, 4), &BYTES[..3]),
         (f("RGB565", GL_RGB565, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, 4), &BYTES[..2]),
@@ -425,7 +425,7 @@ fn one_value_of_every_format() {
         (f("R8", GL_R8, GL_RED, U8, 4), &BYTES[..1]),
         (f("RG8", GL_RG8, GL_RG, U8, 4), &BYTES[..2]),
         (f("BGRA", GL_BGRA_EXT, GL_BGRA_EXT, U8, 4), BYTES),
-        (f("SRGB8", GL_SRGB8, GL_RGB, U8, 4), &BYTES[..3]),
+        (f("RGB16F", GL_RGB16F, GL_RGB, HALF, 8), &HALVES[..6]),
         (f("SRGB8_ALPHA8", GL_SRGB8_ALPHA8, GL_RGBA, U8, 4), BYTES),
         (f("LUMINANCE", GL_LUMINANCE, GL_LUMINANCE, U8, 1), &BYTES[..1]),
         (f("ALPHA", GL_ALPHA, GL_ALPHA, U8, 1), &BYTES[..1]),
@@ -433,7 +433,6 @@ fn one_value_of_every_format() {
         (f("RGBA16F", GL_RGBA16F, GL_RGBA, HALF, 8), HALVES),
         (f("RG16F", GL_RG16F, GL_RG, HALF, 8), &HALVES[..4]),
         (f("R16F", GL_R16F, GL_RED, HALF, 2), &HALVES[..2]),
-        (f("R32F", GL_R32F, GL_RED, GL_FLOAT, 4), FLOAT),
         (RGB10A2, BYTES),
     ];
     let shapes = [
@@ -462,5 +461,19 @@ fn one_value_of_every_format() {
             }
         }
         assert!(wrong.is_empty(), "levels that are not level 0's one value: {wrong:#?}");
+        /* not renderable and not filterable (ES 3.0.6 3.8.10.5): no chain */
+        for (name, ifmt, format, type_) in [("SRGB8", GL_SRGB8, GL_RGB, U8), ("R32F", GL_R32F, GL_RED, GL_FLOAT)] {
+            let mut tex: GLuint = 0;
+            // SAFETY: plain GL calls; no texels are given.
+            unsafe {
+                glGenTextures(1, &mut tex);
+                glBindTexture(GL_TEXTURE_2D, tex);
+                glTexImage2D(GL_TEXTURE_2D, 0, ifmt as GLint, 16, 16, 0, format, type_, core::ptr::null());
+                no_error(&format!("{name}: glTexImage2D"));
+                glGenerateMipmap(GL_TEXTURE_2D);
+                assert_eq!(glGetError(), GL_INVALID_OPERATION, "{name}: glGenerateMipmap");
+                glDeleteTextures(1, &tex);
+            }
+        }
     });
 }
