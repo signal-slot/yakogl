@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# What tools/mp2s_session.sh wrote for each image: the console verdict, the record check, its steps, the environment and /boot compared with before the session, and the come-back check (paths and ids left out)
+
+== sh1-gated
+boot 1: boots left 0, image yes, end yes, linux no
+boot 2: boots left -, image no, end no, linux yes
+verdict: ok (2 cycle(s))
+VERDICT: PASS 1 image boot(s) then Linux, 2 boot(s) in the record
+mp2s-session: image: glmark2
+mp2s-session: step precheck: ok
+mp2s-session: step capture: ok
+mp2s-session: step console: ok
+mp2s-session: step runner: ok
+mp2s-session: step comeback: ok
+mp2s-session: step record: ok
+mp2s-session: step undo: ok
+mp2s-session: step env: ok
+mp2s-session: step manifest: ok
+mp2s-session: PASS
+mp2s-env: restored
+mp2s-boot: same: 25 files
+comeback: ok OpenSTLinux kernel 6.6.129
+the environment holds no mp2s_* and no /yakogl/standalone/ prefix
+
+== sh1-mod
+boot 1: boots left 0, image yes, end yes, linux no
+boot 2: boots left -, image no, end no, linux yes
+verdict: ok (2 cycle(s))
+VERDICT: PASS 1 image boot(s) then Linux, 2 boot(s) in the record
+mp2s-session: image: glmark2
+mp2s-session: step precheck: ok
+mp2s-session: step capture: ok
+mp2s-session: step console: ok
+mp2s-session: step runner: ok
+mp2s-session: step comeback: ok
+mp2s-session: step record: ok
+mp2s-session: step undo: ok
+mp2s-session: step env: ok
+mp2s-session: step manifest: ok
+mp2s-session: PASS
+mp2s-env: restored
+mp2s-boot: same: 25 files
+comeback: ok OpenSTLinux kernel 6.6.129
+the environment holds no mp2s_* and no /yakogl/standalone/ prefix
+
+== sh1-pulse
+boot 1: boots left 0, image yes, end yes, linux no
+boot 2: boots left -, image no, end no, linux yes
+verdict: ok (2 cycle(s))
+VERDICT: PASS 1 image boot(s) then Linux, 2 boot(s) in the record
+mp2s-session: image: glmark2
+mp2s-session: step precheck: ok
+mp2s-session: step capture: ok
+mp2s-session: step console: ok
+mp2s-session: step runner: ok
+mp2s-session: step comeback: ok
+mp2s-session: step record: ok
+mp2s-session: step undo: ok
+mp2s-session: step env: ok
+mp2s-session: step manifest: ok
+mp2s-session: PASS
+mp2s-env: restored
+mp2s-boot: same: 25 files
+comeback: ok OpenSTLinux kernel 6.6.129
+the environment holds no mp2s_* and no /yakogl/standalone/ prefix

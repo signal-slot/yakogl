@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-mp2-glmark2-0cc782ee-counters: one line per image, ms a frame (the glmark2-frame line, frame us / 1000), read from console-sh1-<image>.txt; an image with a gating other than driver-default is a measurement, not a score
+case	status	value	detail
+glmark2 refract:nframes=48 gating=driver-default boot=1	Pass	43.058	48 frames; gl 15355 us, swap 27660 us; page 3: busy 31418 kcycles (total 34746, idle 3328), core 800 MHz, read 93543 KiB, written 58813 KiB; mc, sh and tx 0 in all 144 kicks; crc16 aa8d, mean 20 15 24; KVM by eye: not captured
+glmark2 refract:nframes=48 gating=modules-and-pulse-eater-off boot=1	Pass	43.048	48 frames; gl 15207 us, swap 27798 us; page 3: busy 31417 kcycles (total 34738, idle 3321), core 800 MHz, read 93605 KiB, written 58701 KiB; mc, sh and tx 0 in all 144 kicks; crc16 41e9, mean 20 16 24; KVM by eye: not captured
+glmark2 refract:nframes=48 gating=modules-off boot=1	Pass	43.047	48 frames; gl 15553 us, swap 27452 us; page 3: busy 31417 kcycles (total 34737, idle 3320), core 800 MHz, read 93596 KiB, written 58704 KiB; mc, sh and tx 0 in all 144 kicks; crc16 2634, mean 20 16 24; KVM by eye: not captured
