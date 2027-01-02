@@ -436,59 +436,19 @@ pub struct HwOptions {
     /// caller supplies it so `init_with` adds no read to the recorded
     /// traces.
     pub clock_gate_part: Option<(u32, u32)>,
-    /// Two diagnostic choices for the GPU hang of the i.MX 8M Nano's GC7000UL
-    /// revision 0x6203 in glmark2's `[loop]` scenes (issue #36745). That clock
-    /// gating causes it is a hypothesis these make testable. They act only
-    /// when [`HwOptions::clock_gate_part`] is model 0x7000 revision 0x6203.
-    /// Off (the default): the write sequence is what it always was.
-    ///
-    /// From C: `yd_gc_rev6203_gating` (ffi/vivante.rs) in the board layer's
-    /// `gc_board_power_on` (gc_power_imx8mn.c, Kconfig
-    /// `YAKOGL_IMX8MN_GC_GPIPE_CG_OFF` and `YAKOGL_IMX8MN_GC_MODULE_CG_OFF`,
-    /// both default n). It holds for every later `yd_gc_hw_init`, a
-    /// recovery's and a power cycle's included.
-    pub rev6203_gating: Rev6203Gating,
-    /// The first of those choices on the i.MX8MP's GC7000UL revision 0x6204,
-    /// which hangs in the same list with the same stall shape (issue #36745):
+    /// A diagnostic for the GPU hang of the i.MX8MP's GC7000UL revision 0x6204
+    /// in glmark2's `[loop]` scenes (issue #36745); not a known fix.
     /// [`init_with`] also sets PM_MODULE_CONTROLS bit 22, as NXP's galcore
-    /// does there by the same rule as on 0x6203. A diagnostic, not a known
-    /// fix. It acts only when [`HwOptions::clock_gate_part`] is model 0x7000
-    /// revision 0x6204. Off (the default): the write sequence is what it
-    /// always was.
+    /// does on a chip with NEW_GPIPE and without GPIPE_CLOCK_GATE_FIX
+    /// (gc_hal_kernel_hardware.c, linux-imx lf-6.12.y). It acts only when
+    /// [`HwOptions::clock_gate_part`] is model 0x7000 revision 0x6204. Off
+    /// (the default): the write sequence is what it always was.
     ///
     /// From C: `yd_gc_rev6204_gpipe_cg_off` (ffi/vivante.rs) in the board
     /// layer's `gc_board_gpu_powered` (imx8mp/gc_diag_imx8mp.c, Kconfig
     /// `YAKOGL_IMX8MP_GC_GPIPE_CG_OFF`, default n). It holds for every later
     /// `yd_gc_hw_init`, a recovery's and a power cycle's included.
     pub rev6204_gpipe_cg_off: bool,
-    /// The register init NXP's galcore gives the i.MX 8M Nano's GC7000UL
-    /// revision 0x6203, as one diagnostic for the GPU hang in glmark2's
-    /// `[loop]` scenes (issue #36745); not a known fix. It acts only on model
-    /// 0x7000 revision 0x6203 ([`galcore_init_applies`]): the reset's in
-    /// [`reset_with`] (the pulse eater's third write and the soft reset's
-    /// release), the init's in [`init_with`] ([`init_as_galcore`] in place of
-    /// the usual writes, so [`HwOptions::rev6203_gating`] has no effect then)
-    /// and the MMU setup stream's in [`super::mmu::enable_with`]. Off (the
-    /// default): every write is what it always was.
-    ///
-    /// From C: `yd_gc_rev6203_init_as_galcore` (ffi/vivante.rs) in the board
-    /// layer's `gc_board_power_on` (gc_power_imx8mn.c, Kconfig
-    /// `YAKOGL_IMX8MN_GC_INIT_AS_GALCORE`, default n). It holds for every
-    /// later reset, init and MMU enable, a recovery's and a power cycle's
-    /// included.
-    pub rev6203_init_as_galcore: bool,
-}
-
-/// [`HwOptions::rev6203_gating`]'s choices; each holds without the other.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Rev6203Gating {
-    /// [`init_with`] also sets PM_MODULE_CONTROLS bit 22, as NXP's galcore
-    /// does on a chip with NEW_GPIPE and without GPIPE_CLOCK_GATE_FIX
-    /// (gc_hal_kernel_hardware.c, linux-imx lf-6.12.y).
-    pub gpipe_cg_off: bool,
-    /// [`init_with`] leaves PM_POWER_CONTROLS bit 0
-    /// (ENABLE_MODULE_CLOCK_GATING) clear: no module is clock-gated.
-    pub module_cg_off: bool,
 }
 
 /// PM_MODULE_CONTROLS bit 10: SH_EU module clock gating disabled.
@@ -502,22 +462,6 @@ pub const VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_SE_RA: u32 = 0x000
 /// PM_MODULE_CONTROLS bit 22: galcore's "Disable GPIPE clock gating". rnndb
 /// has no name for it.
 pub const VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_GPIPE: u32 = 0x0040_0000;
-
-/// The registers only [`init_as_galcore`] writes. rnndb's constants in
-/// [`super::regs`] have none of them; the names say what galcore's comments do.
-const MEMORY_COUNTER_RESET: u32 = 0x03c;
-const HI_090: u32 = 0x090;
-const HI_090_BIT6: u32 = 1 << 6;
-const MEMORY_DEBUG: u32 = 0x414;
-const MEMORY_DEBUG_FAST_CLEAR_BYPASS: u32 = 1 << 20;
-const MEMORY_DEBUG_COMPRESSION_BYPASS: u32 = 1 << 21;
-const NO_L2_55C: u32 = 0x55c;
-
-/// Whether [`HwOptions::rev6203_init_as_galcore`] acts on the part: the option
-/// is on and the part is the i.MX 8M Nano's ([`DB_IMX8MN`]).
-pub fn galcore_init_applies(opts: HwOptions, model: u32, rev: u32) -> bool {
-    opts.rev6203_init_as_galcore && (model, rev) == (DB_IMX8MN.chip_id, DB_IMX8MN.revision)
-}
 
 /// The part's (model, revision) registers, for [`HwOptions::clock_gate_part`].
 pub fn part_of(m: &impl Mmio, regs: usize) -> (u32, u32) {
@@ -593,8 +537,7 @@ pub fn reset(m: &impl Mmio, regs: usize, env: &impl Env, id: &GcIdentity) -> Res
 pub fn reset_with(m: &impl Mmio, regs: usize, env: &impl Env, id: &GcIdentity, opts: HwOptions) -> Result<(), i32> {
     let idle_mask = !VIVS_HI_IDLE_STATE_AXI_LP;
     let mmu_v2 = id.minor_features[1] & CHIP_MINOR_FEATURES1_MMU_VERSION != 0;
-    let as_galcore = galcore_init_applies(opts, id.model, id.revision);
-    let ahb_release = (opts.ahb_reset_release || as_galcore) && id.secure_ahb;
+    let ahb_release = opts.ahb_reset_release && id.secure_ahb;
     if ahb_release {
         ylog!(env, Inf, "reset: AHB soft reset released as galcore does (0x3a8 = 0x1 then 0x0; opt-in)");
     }
@@ -606,10 +549,6 @@ pub fn reset_with(m: &impl Mmio, regs: usize, env: &impl Env, id: &GcIdentity, o
         wr(m, regs, VIVS_PM_PULSE_EATER, pe);
         pe |= VIVS_PM_PULSE_EATER_DISABLE;
         wr(m, regs, VIVS_PM_PULSE_EATER, pe);
-        if as_galcore {
-            // galcore's third write (`_ResetGPU`, :8792): DISABLE clear again.
-            wr(m, regs, VIVS_PM_PULSE_EATER, PULSE_EATER_RESET);
-        }
         let _ = rd(m, regs, VIVS_PM_PULSE_EATER);
 
         // 2. FSCALE
@@ -702,35 +641,21 @@ fn wr_sync(m: &impl Mmio, regs: usize, off: u32, v: u32) {
 /// keeps the other's old bit). This is the init every board run since
 /// 2026-09-20 has used. On the i.MX 8M Nano (0x6203) NXP's driver 6.4.11.p4
 /// was read to hold 0x00140021 in 0x100 and 0x00430080 in 0x104 while
-/// rendering (issue #36961); [`HwOptions::rev6203_init_as_galcore`] gives that
-/// part galcore's writes.
+/// rendering (issue #36961).
 pub fn init(m: &impl Mmio, regs: usize, env: &impl Env) {
     init_with(m, regs, env, HwOptions::default())
 }
 
 /// [`init`] with the opt-ins of `opts` ([`HwOptions`]).
 pub fn init_with(m: &impl Mmio, regs: usize, env: &impl Env, opts: HwOptions) {
-    if opts.clock_gate_part.is_some_and(|(model, rev)| galcore_init_applies(opts, model, rev)) {
-        init_as_galcore(m, regs, env);
-        log_init(m, regs, env);
-        return;
-    }
     // Module-level clock gating on, the rasteriser's HZ and EZ gating
     // disabled.
-    let mut ppc = rd(m, regs, VIVS_PM_POWER_CONTROLS) | VIVS_PM_POWER_CONTROLS_ENABLE_MODULE_CLOCK_GATING;
+    let ppc = rd(m, regs, VIVS_PM_POWER_CONTROLS) | VIVS_PM_POWER_CONTROLS_ENABLE_MODULE_CLOCK_GATING;
     let mut pmc = rd(m, regs, VIVS_PM_MODULE_CONTROLS)
         | VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_RA_HZ
         | VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_RA_EZ;
     if let Some((model, rev)) = opts.clock_gate_part {
         pmc |= clock_gate_workaround(model, rev);
-        if (model, rev) == (DB_IMX8MN.chip_id, DB_IMX8MN.revision) {
-            if opts.rev6203_gating.gpipe_cg_off {
-                pmc |= VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_GPIPE;
-            }
-            if opts.rev6203_gating.module_cg_off {
-                ppc &= !VIVS_PM_POWER_CONTROLS_ENABLE_MODULE_CLOCK_GATING;
-            }
-        }
         if (model, rev) == (DB_IMX8MP.chip_id, DB_IMX8MP.board_revision) && opts.rev6204_gpipe_cg_off {
             pmc |= VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_GPIPE;
         }
@@ -776,68 +701,6 @@ pub fn init_with(m: &impl Mmio, regs: usize, env: &impl Env, opts: HwOptions) {
     // Every event bit and both error bits; there is no per-event enable.
     wr(m, regs, VIVS_HI_INTR_ENBL, 0xffff_ffff);
     log_init(m, regs, env);
-}
-
-/// galcore's register init for the GC7000UL revision 0x6203, in galcore's
-/// order ([`HwOptions::rev6203_init_as_galcore`]).
-///
-/// Lines are gc_hal_kernel_hardware.c's of NXP's linux-imx at `df24f942`;
-/// "DB" is the part's row in gc_feature_database.h (:17945, `gc7000ULN_v122`).
-/// The first three writes are `gckHARDWARE_Construct`'s, which galcore makes
-/// once after its first reset (0x414 again after a power-up, :6065). They are
-/// made in every init here, because a reset or a power cycle may undo them.
-/// The rest is `gckHARDWARE_InitializeHardware`'s. AXI_CONFIG (0x008) is not
-/// written: galcore's list of parts for it does not name this one
-/// (:2837-2845). galcore sets the MMU up between 0x100 and 0x104 (:2618); here
-/// it follows the init, as in every init of this driver, and nothing but its
-/// setup stream runs before both are done.
-fn init_as_galcore(m: &impl Mmio, regs: usize, env: &impl Env) {
-    // :2006-2010, no 64K L2 cache (the feature is always false, :1214).
-    wr(m, regs, NO_L2_55C, 0x00ff_ffff);
-    // `gckHARDWARE_SetFastClear`, :5644-5665: neither fast clear (DB:18057)
-    // nor compression (the default less depth, never none) is bypassed.
-    let debug = rd(m, regs, MEMORY_DEBUG);
-    wr(m, regs, MEMORY_DEBUG, debug & !(MEMORY_DEBUG_FAST_CLEAR_BYPASS | MEMORY_DEBUG_COMPRESSION_BYPASS));
-    // :2043-2056, without gcdDEC_ENABLE_AHB.
-    let hi = rd(m, regs, HI_090);
-    wr(m, regs, HI_090, hi & !HI_090_BIT6);
-
-    // :2407-2414, the non-secure grant alone (SECURITY_AHB, DB:18388).
-    wr(m, regs, VIVS_MMUv2_AHB_CONTROL, VIVS_MMUv2_AHB_CONTROL_NONSEC_ACCESS);
-    // :2415-2420, "Reset memory counters".
-    wr(m, regs, MEMORY_COUNTER_RESET, 0xffff_ffff);
-    wr(m, regs, MEMORY_COUNTER_RESET, 0);
-    // :2440-2462, module clock gating on.
-    let ppc = rd(m, regs, VIVS_PM_POWER_CONTROLS);
-    wr_sync(m, regs, VIVS_PM_POWER_CONTROLS, ppc | VIVS_PM_POWER_CONTROLS_ENABLE_MODULE_CLOCK_GATING);
-    // :2669-2729 and :2809-2814: TX by the revision list, GPIPE (NEW_GPIPE,
-    // DB:18302, and never GPIPE_CLOCK_GATE_FIX, :1320), RA_HZ and RA_EZ.
-    let pmc = rd(m, regs, VIVS_PM_MODULE_CONTROLS);
-    wr_sync(
-        m,
-        regs,
-        VIVS_PM_MODULE_CONTROLS,
-        pmc | VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_TX
-            | VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_GPIPE
-            | VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_RA_HZ
-            | VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_RA_EZ,
-    );
-    // :2847-2868 without gcdDVFS: bit 17 set, bit 16 as read, bit 18 not set.
-    let pe = rd(m, regs, VIVS_PM_PULSE_EATER);
-    wr_sync(m, regs, VIVS_PM_PULSE_EATER, pe | VIVS_PM_PULSE_EATER_UNK17);
-    // :2909-2910.
-    wr(m, regs, VIVS_HI_INTR_ENBL, 0xffff_ffff);
-
-    ylog!(
-        env,
-        Inf,
-        "hw init: as galcore (rev 0x6203 diagnosis): 100=0x{:08x} 104=0x{:08x} 090=0x{:08x} 414=0x{:08x} 55c=0x{:08x}",
-        rd(m, regs, VIVS_PM_POWER_CONTROLS),
-        rd(m, regs, VIVS_PM_MODULE_CONTROLS),
-        rd(m, regs, HI_090),
-        rd(m, regs, MEMORY_DEBUG),
-        rd(m, regs, NO_L2_55C)
-    );
 }
 
 /// [`PerfUngate`]'s modes: 0 writes nothing.

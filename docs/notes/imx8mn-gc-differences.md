@@ -119,24 +119,24 @@ galcore 6.4.11.p4 in the board's Linux was read while it rendered (the board rea
 | 0x100 `PM_POWER_CONTROLS` | 0x00140021 | bit 0 set: module clock gating is on |
 | 0x104 `PM_MODULE_CONTROLS` | 0x00430080 | bits 7, 16, 17 and 22 set: bit 22 set means GPIPE clock gating is off |
 
-Our `hw::init_with` (`T:driver/rust/src/gpu/vivante/hw.rs`) also turns module clock gating on, and on this part sets bits 7, 16 and 17 of 0x104 but, by default, not bit 22 (4.4 has bit 7; 16 and 17 are the rasteriser's HZ and EZ gating disables). It is set only with `HwOptions::rev6203_gating.gpipe_cg_off` (Kconfig `YAKOGL_IMX8MN_GC_GPIPE_CG_OFF`, default n), or with `HwOptions::rev6203_init_as_galcore`, which replaces this init by galcore's (Kconfig `YAKOGL_IMX8MN_GC_INIT_AS_GALCORE`, default n; 4.6).
+Our `hw::init_with` (`T:driver/rust/src/gpu/vivante/hw.rs`) also turns module clock gating on, and on this part sets bits 7, 16 and 17 of 0x104 but not bit 22 (4.4 has bit 7; 16 and 17 are the rasteriser's HZ and EZ gating disables). Bit 22 was set only in test builds for the hang below and in 4.6.
 
 `PM_MODULE_STATUS` (0x108) changed between 0x00200070, 0x00200030 and 0x00200010 in galcore's normal rendering (the same reading), so 0x00200070 in a stall dump is not abnormal by itself.
 
-The difference in bit 22 does not explain the GPU hang in glmark2's `[loop]` scenes on this part, and neither does module clock gating as a whole. In board runs of one commit and one scene list the GPU hung with no gating option (`T:tools/cts/log/2027-01-01-imx8mn-glmark2-36b01cd6-gatingctl/`), with bit 22 of 0x104 set as galcore has it (`T:tools/cts/log/2027-01-01-imx8mn-glmark2-36b01cd6-gpipecgoff/`), and with all module clock gating off, bit 0 of 0x100 clear (`T:tools/cts/log/2027-01-01-imx8mn-glmark2-36b01cd6-modulecgoff/`). The stall dumps show that each option was in force. The limits: the runs are too few to say whether an option changes how often the GPU hangs, and the result is for revision 0x6203. What ends the hang is in 4.7.
+The difference in bit 22 does not explain the GPU hang in glmark2's `[loop]` scenes on this part, and neither does module clock gating as a whole. In board runs of one commit and one scene list the GPU hung with the gating as it was (`T:tools/cts/log/2027-01-01-imx8mn-glmark2-36b01cd6-gatingctl/`), with bit 22 of 0x104 set as galcore has it (`T:tools/cts/log/2027-01-01-imx8mn-glmark2-36b01cd6-gpipecgoff/`), and with all module clock gating off, bit 0 of 0x100 clear (`T:tools/cts/log/2027-01-01-imx8mn-glmark2-36b01cd6-modulecgoff/`). The stall dumps show that each change was in force. The limits: the runs are too few to say whether either change alters how often the GPU hangs, and the result is for revision 0x6203. What ends the hang is in 4.7.
 
 ### 4.6 The `[loop]` hang with galcore's register init, and at 400 MHz
 
 Two more candidates do not explain the hang. At one commit and with one scene list of glmark2's `loop` scene with `fragment-loop=false`, the GPU hung with our default init at 600 MHz (`T:tools/cts/log/2027-01-01-imx8mn-glmark2-a85b488e-initctl/`), and it still hung:
 
-- with galcore's register init, as far as `CONFIG_YAKOGL_IMX8MN_GC_INIT_AS_GALCORE=y` gives it (`T:tools/cts/log/2027-01-01-imx8mn-glmark2-a85b488e-initgalcore/`). The writes it covers, and those it leaves as ours, are listed in `T:driver/docs/vivante-kernel-rust.md`.
+- with galcore's register init, as far as a test build gave it (`T:tools/cts/log/2027-01-01-imx8mn-glmark2-a85b488e-initgalcore/`). The writes it covers, and those it leaves as ours, are listed in `T:driver/docs/vivante-kernel-rust.md`.
 - with the GPU's core and shader clocks at 400 MHz instead of 600 MHz (`T:tools/cts/log/2027-01-01-imx8mn-glmark2-a85b488e-clock400/`).
 
 So neither galcore's register init nor the lower clock stops the hang. The runs are too few to say whether either changes how often the GPU hangs.
 
-With the galcore-init option, PM_PULSE_EATER (0x10c) reads **0x015b0880** after the init, where the default init leaves 0x015d0880: bit 17, which galcore sets, reads back as 1 on this board.
+In the galcore-init image, PM_PULSE_EATER (0x10c) reads **0x015b0880** after the init, where the default init leaves 0x015d0880: bit 17, which galcore sets, reads back as 1 on this board.
 
-The option also makes the vertex and pixel shader instruction counters count. On the drawing GPU both rose with it. Both read 0 in the default and the 400 MHz images, so the unchanged values in those images' stall dumps say nothing about the shaders. Which of the option's writes makes them count is not separated. In the hang dumps of the galcore-init image both counters hold values other than 0 that do not change between the dump's two reads: neither shader stage was executing instructions. So the GPU waits rather than spins in a shader loop. What it waits for is not known.
+That init also makes the vertex and pixel shader instruction counters count. On the drawing GPU both rose with it. Both read 0 in the default and the 400 MHz images, so the unchanged values in those images' stall dumps say nothing about the shaders. Which of its writes makes them count is not separated. In the hang dumps of the galcore-init image both counters hold values other than 0 that do not change between the dump's two reads: neither shader stage was executing instructions. So the GPU waits rather than spins in a shader loop. What it waits for is not known.
 
 ### 4.7 The `[loop]` hang ends with NXP's vertex-window words
 
