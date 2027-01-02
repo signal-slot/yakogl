@@ -37,7 +37,7 @@ use crate::backend::{
     self, gles_surf_bytes_per_pixel, gles_texfmt_bytes, GLES_HEAP_DATA, GLES_SURF_RGB565, GLES_SURF_RGBA8888,
     GLES_SURF_XRGB8888, GLES_TEXFMT_RGB565, GLES_TEXFMT_RGBA8,
 };
-use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
+use crate::osal::{self, OsalGpuMem};
 use crate::util::Global;
 
 /* ---- platform types (EGL/eglplatform.h) ------------------------------------ */
@@ -2862,6 +2862,7 @@ pub unsafe extern "C" fn eglSwapBuffers(dpy: EGLDisplay, surface: EGLSurface) ->
     if e.cur_ctx.is_none() || e.cur_draw != Some(i) {
         return e.fail(EGL_BAD_SURFACE);
     }
+    let lost = backend::gpu_work_lost();
     flush_pending_clear();
     /* EGL 1.5 3.10.1: the surface's ancillary buffers are undefined after
      * the swap; the backend may drop them before the frame is submitted.
@@ -2899,15 +2900,15 @@ pub unsafe extern "C" fn eglSwapBuffers(dpy: EGLDisplay, surface: EGLSurface) ->
     if crate::gl::hooks::flush_recorded() != 0 {
         return e.fail(EGL_CONTEXT_LOST);
     }
-    let lost = backend::gpu_work_lost();
     if e.surf[i].back && !window_buffers_ready(&mut e.surf[i]) {
         /* no memory for the library's buffers: the window stays in place
          * from here on, complete at every swap, and the application shows
          * it (what it would have done on a platform with no display) */
         e.surf[i].back = false;
     }
-    /* a wait for freed memory in there can be the one that learns of a lost
-     * frame, which the back end reports once: the wait below would not */
+    /* a wait for freed memory, in there or for the render resource of the
+     * clear sent out above, can be the one that learns of a lost frame, which
+     * the back end reports once: the wait below would not */
     if backend::gpu_work_lost() != lost {
         return e.fail(EGL_CONTEXT_LOST);
     }
@@ -3664,11 +3665,19 @@ pub(crate) fn image_note_pe_order(gpu: u64) {
 /// the first call and kept for the storage's life. Its GPU address, or
 /// `None` for storage that is no image's (attached by a C caller), for a
 /// record that shares an owned object's tiles (it is its own render
-/// resource), and without memory. Freed memory the GPU still holds is not
-/// waited for, unlike for a surface: the draw that asks is half built, its
-/// targets stamped with the open kick a submit would end. Reached from a draw, like
-/// [`image_note_pe_order`]: EGL's own paths (a swap that flushes a parked
-/// clear) hold the lock already, so it is not taken here.
+/// resource), and without memory, where an earlier resource stays as it was.
+///
+/// A refused request waits for freed memory the GPU still holds, once
+/// (`texture::alloc_image_storage`), and the draw or clear that asks is half
+/// built then. That is safe where `draw::resolve_target` calls this: nothing
+/// of the draw is in the back end yet (`backend::draw` records it whole), a
+/// pending glClear is still the GL core's, and every stamp taken so far names
+/// the open kick, which a draw into another target may submit as well, and
+/// moves to the draw's own kick once it is recorded (`draw::restamp_draw`).
+///
+/// Reached from a draw, like [`image_note_pe_order`]: EGL's own paths (a swap
+/// that flushes a parked clear) hold the lock already, so it is not taken
+/// here.
 pub(crate) fn image_render_resource(mem: &OsalGpuMem, layout: &super::hooks::OwnedLayout) -> Option<u64> {
     let e = state();
     let i = e.storage_slot(mem)?;
@@ -3679,7 +3688,7 @@ pub(crate) fn image_render_resource(mem: &OsalGpuMem, layout: &super::hooks::Own
     if s.render.impl_.is_null() || s.render.size < layout.bytes as usize {
         let mut m = OsalGpuMem::ZERO;
         let heap = backend::heap_base(GLES_HEAP_DATA);
-        if osal::gpu_alloc_aligned(heap, layout.bytes as usize, layout.align, OSAL_MEM_DATA, &mut m) != 0 {
+        if texture::alloc_image_storage(heap, layout.bytes as usize, layout.align, &mut m) != 0 {
             return None;
         }
         if layout.align > 1 && m.gpu & u64::from(layout.align - 1) != 0 {

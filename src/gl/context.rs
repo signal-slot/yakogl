@@ -18,7 +18,7 @@ use super::consts::*;
 use super::high_water::{self, Table};
 use super::types::*;
 use crate::backend::{self, GLES_HEAP_DATA};
-use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
+use crate::osal::{self, OsalGpuMem};
 use crate::shaderc::ShcShader;
 use crate::util::{Global, EINVAL, ENOMEM};
 pub use yakogl_core::gl_limits::{
@@ -2313,7 +2313,7 @@ pub unsafe extern "C" fn gl_context_create(w: u32, h: u32) -> *mut GlContext {
         glog!("gl_context_create: {}x{} has no default surface", w, h);
         return c;
     }
-    if osal::gpu_alloc(heap_data(), bytes, OSAL_MEM_DATA, &mut c.default_surface) == 0 {
+    if super::texture::alloc_image_storage(heap_data(), bytes, 0, &mut c.default_surface) == 0 {
         /* pool memory is not cleared by the platform: a glReadPixels before
          * the first glClear must not hand out an earlier user's pixels */
         if !clear_storage(&mut c.default_surface) {
@@ -2913,6 +2913,7 @@ pub(crate) fn reset_for_tests() {
 mod tests {
     use super::*;
     use crate::backend::{GLES_SURF_RGB565, GLES_SURF_RGBA8888, GLES_SURF_XRGB8888};
+    use crate::osal::OSAL_MEM_DATA;
     use crate::testutil::{MemEvent, TestGl};
 
     #[test]
