@@ -1849,8 +1849,8 @@ by design.
 
 ## What this note does not settle
 
-- The RS rate for an 800x600 tiled→linear copy, and so W4's cost. This can no
-  longer be run as session A: W4's copy is deleted.
+- The RS rate for an 800x600 tiled→linear copy, and so W4's cost. W4's copy is
+  deleted, so no run can measure that cost.
 - Answered by the code that shipped: the RA's early depth against a
   super-tiled depth surface when the colour is TILED under SINGLE_BUFFER(2).
   Owned targets take early depth so, with no knob (`backend::tiled_ez`); the
@@ -1867,9 +1867,9 @@ by design.
   mode 1, item x2-ts-probe-d.)
 - How many of terrain's fragments early depth rejects: `gc-terrain-overdraw.md`
   models 0.019 to 0.030 of them in `make_grid`'s order, which the model finds
-  already at the per-pixel floor. Session A's off/on measurement of it can no
-  longer be run: the knob is deleted.
-  The knob-on arm of 2026-11-29 bounds it from above: terrain with W4 and W5
+  already at the per-pixel floor. No off/on run can measure it: the knob is
+  deleted.
+  The knob-on run of 2026-11-29 bounds it from above: terrain with W4 and W5
   on was not measurably faster than off (see the slice directories
   `tools/cts/log/<date>-x2-glmark2-<sha8>/`).
   Early depth rejects too little to show in the frame, as the model said.

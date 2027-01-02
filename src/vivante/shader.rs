@@ -649,7 +649,7 @@ const OPCODE_TEXKILL: u32 = 0x17;
 ///
 /// A shader is a whole number of 128-bit instructions, four words each. The
 /// opcode is the same bits in every form of the instruction, so the scan needs
-/// no decode. Early depth needs the answer (`shader_discards`,
+/// no decode. Early depth needs the answer (`backend::fs_discards`,
 /// docs/notes/gc-tiled-wire.md): a fragment that can be killed must not write
 /// depth before the shader has run.
 ///
