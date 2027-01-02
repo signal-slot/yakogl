@@ -2401,6 +2401,41 @@ unsafe fn move_level(old: &GlTexture, new: &GlTexture, l: u32, buf: *mut u8) -> 
     true
 }
 
+/// Cube map `ti`, whose storage an EGLImage of one of its faces shares, gets
+/// storage of its own in the same layout, with every level's texels and
+/// record: one of its faces is about to be specified again at the size and
+/// format it has, which takes the cube off the image (EGL_KHR_image_base:
+/// the siblings keep the old texels) and leaves the cube's other faces and
+/// levels as they are. The old storage goes back to the image's count of
+/// users. The caller has checked that the storage has a CPU view.
+///
+/// False when the GPU work on the storage was lost, or the new storage or
+/// the copy buffer could not be had: the cube still shares the image's.
+fn cube_leaves_image(c: &mut GlContext, ti: usize) -> bool {
+    /* the siblings' renders too: it waits for every kick */
+    if !settle_texture(c, ti) {
+        return false;
+    }
+    let t = &mut c.objs().textures[ti];
+    let (w, h, layers, texfmt) = (t.width, t.height, u32::from(t.layers), t.texfmt);
+    let Ok(bytes) = u32::try_from(t.mem.size) else { return false };
+    let layout: Layout = (t.level_off, t.chain_levels, bytes, t.chain_pitch);
+    /* a level of another format (`level_bad`) has its texels in the chain
+     * too; one past the chain has only its record */
+    let held = u32::from(t.chain_levels).min(CAP_MIP_LEVELS as u32);
+    let keeps = (0..held).filter(|&l| t.level_defined >> l & 1 != 0).fold(0u16, |m, l| m | 1 << l);
+    let (faces_set, level_faces, max_level) = (t.faces_set, t.level_faces, t.max_level);
+    let (defined, bad, levels, written) = (t.level_defined, t.level_bad, t.levels, t.levels_written);
+    let new_storage =
+        |t: &mut GlTexture| texture_alloc_laid_out_ex(t, w, h, layers, texfmt, layout, NewStorage::Alloc) == 0;
+    if !move_levels(t, keeps, new_storage) {
+        return false;
+    }
+    (t.faces_set, t.level_faces, t.max_level) = (faces_set, level_faces, max_level);
+    (t.level_defined, t.level_bad, t.levels, t.levels_written) = (defined, bad, levels, written);
+    true
+}
+
 /// The grid a 3D texture's slices are tiled in (`GlTexture::grid_cols`).
 fn grid_cols_for(depth: u32) -> u32 {
     let mut c = 1u32;
@@ -4199,15 +4234,26 @@ unsafe fn tex_image_2d(
         /* A cube map's six faces are specified one call each: the first
          * lays out the whole (stacked) storage, the others find it. */
         let texfmt = texfmt_of(internalformat, t.render_wide);
-        let differs = t.layers as u32 != layers
+        let mut differs = t.layers as u32 != layers
             || t.width != width as u32
             || t.height != height as u32
             || !t.has_image()
             || t.block_bytes != 0
-            || t.external
             || t.texfmt != texfmt
             || t.es3_fmt != es3_idx
             || t.format != format;
+        /* an EGLImage's storage is left to its siblings: a cube map takes
+         * its other faces and levels along */
+        if t.external && !differs && is_face_target(target) && !t.mem.cpu.is_null() {
+            if !cube_leaves_image(c, ti) {
+                c.set_error(GL_OUT_OF_MEMORY, FUNC);
+                return false;
+            }
+            fresh = true;
+        } else if t.external {
+            differs = true;
+        }
+        let t = &mut c.objs().textures[ti];
         /* Level 0 of the same size and format keeps the layout and the
          * levels above it, a 2D texture's as a cube face's. Laying it out
          * again dropped them: dEQP (glu::TextureCube) uploads each face's
