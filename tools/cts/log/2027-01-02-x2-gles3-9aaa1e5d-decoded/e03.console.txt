@@ -1,0 +1,334 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# console of entry 3, the dEQP lines only, measured on the Armadillo-X2 (README.md)
+04:39:25 sample: build tree=9aaa1e5d0 table=6c5b8a70
+04:39:25 I: identity 0x14010000: GC7000 rev 0x6204 product 0x70003 customer 0x11 eco 0 (built 20181228 13363800)
+04:39:25 deqp: selector 3
+04:39:25 deqp: case filter 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.*,dEQP-GLES3.functional.texture.wrap.etc2_srgb8.*,dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.*'
+04:39:25 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_clamp_linear_npot'..
+04:39:25 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_clamp_linear_npot
+04:39:25   Pass (Pass)
+04:39:25 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_clamp_linear_pot'..
+04:39:26 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_clamp_linear_pot
+04:39:26   Pass (Pass)
+04:39:26 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_clamp_nearest_npot'..
+04:39:26 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_clamp_nearest_npot
+04:39:26   Pass (Pass)
+04:39:26 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_clamp_nearest_pot'..
+04:39:26 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_clamp_nearest_pot
+04:39:26   Pass (Pass)
+04:39:26 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_mirror_linear_npot'..
+04:39:26 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_mirror_linear_npot
+04:39:26   Pass (Pass)
+04:39:26 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_mirror_linear_pot'..
+04:39:26 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_mirror_linear_pot
+04:39:26   Pass (Pass)
+04:39:26 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_mirror_nearest_npot'..
+04:39:26 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_mirror_nearest_npot
+04:39:26   Pass (Pass)
+04:39:26 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_mirror_nearest_pot'..
+04:39:26 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_mirror_nearest_pot
+04:39:26   Pass (Pass)
+04:39:26 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_repeat_linear_npot'..
+04:39:26 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_repeat_linear_npot
+04:39:26   Pass (Pass)
+04:39:26 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_repeat_linear_pot'..
+04:39:27 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_repeat_linear_pot
+04:39:27   Pass (Pass)
+04:39:27 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_repeat_nearest_npot'..
+04:39:27 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_repeat_nearest_npot
+04:39:27   Pass (Pass)
+04:39:27 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_repeat_nearest_pot'..
+04:39:27 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_repeat_nearest_pot
+04:39:27   Pass (Pass)
+04:39:27 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_clamp_linear_npot'..
+04:39:27 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_clamp_linear_npot
+04:39:27   Pass (Pass)
+04:39:27 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_clamp_linear_pot'..
+04:39:27 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_clamp_linear_pot
+04:39:27   Pass (Pass)
+04:39:27 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_clamp_nearest_npot'..
+04:39:27 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_clamp_nearest_npot
+04:39:27   Pass (Pass)
+04:39:27 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_clamp_nearest_pot'..
+04:39:27 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_clamp_nearest_pot
+04:39:27   Pass (Pass)
+04:39:27 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_mirror_linear_npot'..
+04:39:28 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_mirror_linear_npot
+04:39:28   Pass (Pass)
+04:39:28 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_mirror_linear_pot'..
+04:39:28 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_mirror_linear_pot
+04:39:28   Pass (Pass)
+04:39:28 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_mirror_nearest_npot'..
+04:39:28 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_mirror_nearest_npot
+04:39:28   Pass (Pass)
+04:39:28 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_mirror_nearest_pot'..
+04:39:28 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_mirror_nearest_pot
+04:39:28   Pass (Pass)
+04:39:28 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_repeat_linear_npot'..
+04:39:28 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_repeat_linear_npot
+04:39:28   Pass (Pass)
+04:39:28 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_repeat_linear_pot'..
+04:39:28 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_repeat_linear_pot
+04:39:28   Pass (Pass)
+04:39:28 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_repeat_nearest_npot'..
+04:39:28 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_repeat_nearest_npot
+04:39:28   Pass (Pass)
+04:39:28 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_repeat_nearest_pot'..
+04:39:28 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_repeat_nearest_pot
+04:39:28   Pass (Pass)
+04:39:28 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_clamp_linear_npot'..
+04:39:29 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_clamp_linear_npot
+04:39:29   Pass (Pass)
+04:39:29 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_clamp_linear_pot'..
+04:39:29 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_clamp_linear_pot
+04:39:29   Pass (Pass)
+04:39:29 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_clamp_nearest_npot'..
+04:39:29 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_clamp_nearest_npot
+04:39:29   Pass (Pass)
+04:39:29 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_clamp_nearest_pot'..
+04:39:29 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_clamp_nearest_pot
+04:39:29   Pass (Pass)
+04:39:29 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_mirror_linear_npot'..
+04:39:29 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_mirror_linear_npot
+04:39:29   Pass (Pass)
+04:39:29 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_mirror_linear_pot'..
+04:39:29 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_mirror_linear_pot
+04:39:29   Pass (Pass)
+04:39:29 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_mirror_nearest_npot'..
+04:39:29 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_mirror_nearest_npot
+04:39:29   Pass (Pass)
+04:39:29 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_mirror_nearest_pot'..
+04:39:29 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_mirror_nearest_pot
+04:39:29   Pass (Pass)
+04:39:29 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_repeat_linear_npot'..
+04:39:30 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_repeat_linear_npot
+04:39:30   Pass (Pass)
+04:39:30 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_repeat_linear_pot'..
+04:39:30 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_repeat_linear_pot
+04:39:30   Pass (Pass)
+04:39:30 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_repeat_nearest_npot'..
+04:39:30 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_repeat_nearest_npot
+04:39:30   Pass (Pass)
+04:39:30 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_repeat_nearest_pot'..
+04:39:30 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_repeat_nearest_pot
+04:39:30   Pass (Pass)
+04:39:30 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_clamp_linear_npot'..
+04:39:30 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_clamp_linear_npot
+04:39:30   Pass (Pass)
+04:39:30 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_clamp_linear_pot'..
+04:39:30 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_clamp_linear_pot
+04:39:30   Pass (Pass)
+04:39:30 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_clamp_nearest_npot'..
+04:39:30 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_clamp_nearest_npot
+04:39:30   Pass (Pass)
+04:39:30 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_clamp_nearest_pot'..
+04:39:31 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_clamp_nearest_pot
+04:39:31   Pass (Pass)
+04:39:31 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_mirror_linear_npot'..
+04:39:31 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_mirror_linear_npot
+04:39:31   Pass (Pass)
+04:39:31 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_mirror_linear_pot'..
+04:39:31 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_mirror_linear_pot
+04:39:31   Pass (Pass)
+04:39:31 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_mirror_nearest_npot'..
+04:39:31 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_mirror_nearest_npot
+04:39:31   Pass (Pass)
+04:39:31 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_mirror_nearest_pot'..
+04:39:31 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_mirror_nearest_pot
+04:39:31   Pass (Pass)
+04:39:31 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_repeat_linear_npot'..
+04:39:31 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_repeat_linear_npot
+04:39:31   Pass (Pass)
+04:39:31 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_repeat_linear_pot'..
+04:39:31 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_repeat_linear_pot
+04:39:31   Pass (Pass)
+04:39:31 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_repeat_nearest_npot'..
+04:39:31 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_repeat_nearest_npot
+04:39:31   Pass (Pass)
+04:39:31 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_repeat_nearest_pot'..
+04:39:32 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.clamp_repeat_nearest_pot
+04:39:32   Pass (Pass)
+04:39:32 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_clamp_linear_npot'..
+04:39:32 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_clamp_linear_npot
+04:39:32   Pass (Pass)
+04:39:32 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_clamp_linear_pot'..
+04:39:32 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_clamp_linear_pot
+04:39:32   Pass (Pass)
+04:39:32 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_clamp_nearest_npot'..
+04:39:32 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_clamp_nearest_npot
+04:39:32   Pass (Pass)
+04:39:32 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_clamp_nearest_pot'..
+04:39:32 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_clamp_nearest_pot
+04:39:32   Pass (Pass)
+04:39:32 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_mirror_linear_npot'..
+04:39:32 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_mirror_linear_npot
+04:39:32   Pass (Pass)
+04:39:32 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_mirror_linear_pot'..
+04:39:32 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_mirror_linear_pot
+04:39:32   Pass (Pass)
+04:39:32 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_mirror_nearest_npot'..
+04:39:32 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_mirror_nearest_npot
+04:39:32   Pass (Pass)
+04:39:32 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_mirror_nearest_pot'..
+04:39:33 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_mirror_nearest_pot
+04:39:33   Pass (Pass)
+04:39:33 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_repeat_linear_npot'..
+04:39:33 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_repeat_linear_npot
+04:39:33   Pass (Pass)
+04:39:33 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_repeat_linear_pot'..
+04:39:33 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_repeat_linear_pot
+04:39:33   Pass (Pass)
+04:39:33 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_repeat_nearest_npot'..
+04:39:33 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_repeat_nearest_npot
+04:39:33   Pass (Pass)
+04:39:33 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_repeat_nearest_pot'..
+04:39:33 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.mirror_repeat_nearest_pot
+04:39:33   Pass (Pass)
+04:39:33 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_clamp_linear_npot'..
+04:39:33 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_clamp_linear_npot
+04:39:33   Pass (Pass)
+04:39:33 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_clamp_linear_pot'..
+04:39:33 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_clamp_linear_pot
+04:39:33   Pass (Pass)
+04:39:33 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_clamp_nearest_npot'..
+04:39:34 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_clamp_nearest_npot
+04:39:34   Pass (Pass)
+04:39:34 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_clamp_nearest_pot'..
+04:39:34 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_clamp_nearest_pot
+04:39:34   Pass (Pass)
+04:39:34 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_mirror_linear_npot'..
+04:39:34 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_mirror_linear_npot
+04:39:34   Pass (Pass)
+04:39:34 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_mirror_linear_pot'..
+04:39:34 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_mirror_linear_pot
+04:39:34   Pass (Pass)
+04:39:34 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_mirror_nearest_npot'..
+04:39:34 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_mirror_nearest_npot
+04:39:34   Pass (Pass)
+04:39:34 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_mirror_nearest_pot'..
+04:39:34 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_mirror_nearest_pot
+04:39:34   Pass (Pass)
+04:39:34 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_repeat_linear_npot'..
+04:39:34 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_repeat_linear_npot
+04:39:34   Pass (Pass)
+04:39:34 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_repeat_linear_pot'..
+04:39:34 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_repeat_linear_pot
+04:39:34   Pass (Pass)
+04:39:34 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_repeat_nearest_npot'..
+04:39:35 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_repeat_nearest_npot
+04:39:35   Pass (Pass)
+04:39:35 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_repeat_nearest_pot'..
+04:39:35 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8.repeat_repeat_nearest_pot
+04:39:35   Pass (Pass)
+04:39:35 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_clamp_linear_npot'..
+04:39:35 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_clamp_linear_npot
+04:39:35   Pass (Pass)
+04:39:35 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_clamp_linear_pot'..
+04:39:35 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_clamp_linear_pot
+04:39:35   Pass (Pass)
+04:39:35 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_clamp_nearest_npot'..
+04:39:35 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_clamp_nearest_npot
+04:39:35   Pass (Pass)
+04:39:35 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_clamp_nearest_pot'..
+04:39:35 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_clamp_nearest_pot
+04:39:35   Pass (Pass)
+04:39:35 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_mirror_linear_npot'..
+04:39:35 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_mirror_linear_npot
+04:39:35   Pass (Pass)
+04:39:35 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_mirror_linear_pot'..
+04:39:36 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_mirror_linear_pot
+04:39:36   Pass (Pass)
+04:39:36 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_mirror_nearest_npot'..
+04:39:36 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_mirror_nearest_npot
+04:39:36   Pass (Pass)
+04:39:36 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_mirror_nearest_pot'..
+04:39:36 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_mirror_nearest_pot
+04:39:36   Pass (Pass)
+04:39:36 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_repeat_linear_npot'..
+04:39:36 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_repeat_linear_npot
+04:39:36   Pass (Pass)
+04:39:36 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_repeat_linear_pot'..
+04:39:36 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_repeat_linear_pot
+04:39:36   Pass (Pass)
+04:39:36 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_repeat_nearest_npot'..
+04:39:36 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_repeat_nearest_npot
+04:39:36   Pass (Pass)
+04:39:36 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_repeat_nearest_pot'..
+04:39:36 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_repeat_nearest_pot
+04:39:36   Pass (Pass)
+04:39:36 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_clamp_linear_npot'..
+04:39:36 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_clamp_linear_npot
+04:39:36   Pass (Pass)
+04:39:36 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_clamp_linear_pot'..
+04:39:37 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_clamp_linear_pot
+04:39:37   Pass (Pass)
+04:39:37 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_clamp_nearest_npot'..
+04:39:37 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_clamp_nearest_npot
+04:39:37   Pass (Pass)
+04:39:37 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_clamp_nearest_pot'..
+04:39:37 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_clamp_nearest_pot
+04:39:37   Pass (Pass)
+04:39:37 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_mirror_linear_npot'..
+04:39:37 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_mirror_linear_npot
+04:39:37   Pass (Pass)
+04:39:37 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_mirror_linear_pot'..
+04:39:37 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_mirror_linear_pot
+04:39:37   Pass (Pass)
+04:39:37 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_mirror_nearest_npot'..
+04:39:37 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_mirror_nearest_npot
+04:39:37   Pass (Pass)
+04:39:37 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_mirror_nearest_pot'..
+04:39:37 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_mirror_nearest_pot
+04:39:37   Pass (Pass)
+04:39:37 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_repeat_linear_npot'..
+04:39:38 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_repeat_linear_npot
+04:39:38   Pass (Pass)
+04:39:38 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_repeat_linear_pot'..
+04:39:38 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_repeat_linear_pot
+04:39:38   Pass (Pass)
+04:39:38 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_repeat_nearest_npot'..
+04:39:38 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_repeat_nearest_npot
+04:39:38   Pass (Pass)
+04:39:38 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_repeat_nearest_pot'..
+04:39:38 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_repeat_nearest_pot
+04:39:38   Pass (Pass)
+04:39:38 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_clamp_linear_npot'..
+04:39:38 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_clamp_linear_npot
+04:39:38   Pass (Pass)
+04:39:38 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_clamp_linear_pot'..
+04:39:38 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_clamp_linear_pot
+04:39:38   Pass (Pass)
+04:39:38 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_clamp_nearest_npot'..
+04:39:38 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_clamp_nearest_npot
+04:39:38   Pass (Pass)
+04:39:38 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_clamp_nearest_pot'..
+04:39:39 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_clamp_nearest_pot
+04:39:39   Pass (Pass)
+04:39:39 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_mirror_linear_npot'..
+04:39:39 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_mirror_linear_npot
+04:39:39   Pass (Pass)
+04:39:39 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_mirror_linear_pot'..
+04:39:39 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_mirror_linear_pot
+04:39:39   Pass (Pass)
+04:39:39 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_mirror_nearest_npot'..
+04:39:39 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_mirror_nearest_npot
+04:39:39   Pass (Pass)
+04:39:39 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_mirror_nearest_pot'..
+04:39:39 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_mirror_nearest_pot
+04:39:39   Pass (Pass)
+04:39:39 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_repeat_linear_npot'..
+04:39:39 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_repeat_linear_npot
+04:39:39   Pass (Pass)
+04:39:39 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_repeat_linear_pot'..
+04:39:39 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_repeat_linear_pot
+04:39:39   Pass (Pass)
+04:39:39 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_repeat_nearest_npot'..
+04:39:40 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_repeat_nearest_npot
+04:39:40   Pass (Pass)
+04:39:40 Test case 'dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_repeat_nearest_pot'..
+04:39:40 deqp: Pass dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_repeat_nearest_pot
+04:39:40   Pass (Pass)
+04:39:40 deqp: done: 108 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+04:39:40 deqp: summary: 108 cases begun, 108 with a result, 0 without
+04:39:45 I: sample done (0): resetting the SoC�

@@ -1,0 +1,5 @@
+# index	filter	begun	passed	failed	notsup	other	noresult	failing names (';'-separated)
+0	dEQP-GLES3.functional.texture.format.compressed.*	44	44	0	0	0	-	-
+1	dEQP-GLES3.functional.texture.wrap.eac_r11.*,dEQP-GLES3.functional.texture.wrap.eac_rg11.*,dEQP-GLES3.functional.texture.wrap.eac_signed_r11.*,dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.*	144	144	0	0	0	-	-
+2	dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.*,dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.*,dEQP-GLES3.functional.texture.wrap.etc2_rgb8.*	108	108	0	0	0	-	-
+3	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.*,dEQP-GLES3.functional.texture.wrap.etc2_srgb8.*,dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.*	108	108	0	0	0	-	-

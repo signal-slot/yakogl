@@ -1,0 +1,142 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# console of entry 0, the dEQP lines only, measured on the Armadillo-X2 (README.md)
+04:36:08 sample: build tree=9aaa1e5d0 table=6c5b8a70
+04:36:08 I: identity 0x14010000: GC7000 rev 0x6204 product 0x70003 customer 0x11 eco 0 (built 20181228 13363800)
+04:36:08 deqp: selector 0
+04:36:08 deqp: case filter 'dEQP-GLES3.functional.texture.format.compressed.*'
+04:36:08 Test case 'dEQP-GLES3.functional.texture.format.compressed.eac_r11_2d_npot'..
+04:36:08 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.eac_r11_2d_npot
+04:36:08   Pass (Pass)
+04:36:08 Test case 'dEQP-GLES3.functional.texture.format.compressed.eac_r11_2d_pot'..
+04:36:08 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.eac_r11_2d_pot
+04:36:08   Pass (Pass)
+04:36:08 Test case 'dEQP-GLES3.functional.texture.format.compressed.eac_r11_cube_npot'..
+04:36:08 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.eac_r11_cube_npot
+04:36:08   Pass (Pass)
+04:36:08 Test case 'dEQP-GLES3.functional.texture.format.compressed.eac_r11_cube_pot'..
+04:36:09 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.eac_r11_cube_pot
+04:36:09   Pass (Pass)
+04:36:09 Test case 'dEQP-GLES3.functional.texture.format.compressed.eac_rg11_2d_npot'..
+04:36:09 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.eac_rg11_2d_npot
+04:36:09   Pass (Pass)
+04:36:09 Test case 'dEQP-GLES3.functional.texture.format.compressed.eac_rg11_2d_pot'..
+04:36:09 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.eac_rg11_2d_pot
+04:36:09   Pass (Pass)
+04:36:09 Test case 'dEQP-GLES3.functional.texture.format.compressed.eac_rg11_cube_npot'..
+04:36:09 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.eac_rg11_cube_npot
+04:36:09   Pass (Pass)
+04:36:09 Test case 'dEQP-GLES3.functional.texture.format.compressed.eac_rg11_cube_pot'..
+04:36:09 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.eac_rg11_cube_pot
+04:36:09   Pass (Pass)
+04:36:09 Test case 'dEQP-GLES3.functional.texture.format.compressed.eac_signed_r11_2d_npot'..
+04:36:09 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.eac_signed_r11_2d_npot
+04:36:09   Pass (Pass)
+04:36:09 Test case 'dEQP-GLES3.functional.texture.format.compressed.eac_signed_r11_2d_pot'..
+04:36:09 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.eac_signed_r11_2d_pot
+04:36:09   Pass (Pass)
+04:36:09 Test case 'dEQP-GLES3.functional.texture.format.compressed.eac_signed_r11_cube_npot'..
+04:36:09 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.eac_signed_r11_cube_npot
+04:36:09   Pass (Pass)
+04:36:09 Test case 'dEQP-GLES3.functional.texture.format.compressed.eac_signed_r11_cube_pot'..
+04:36:09 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.eac_signed_r11_cube_pot
+04:36:09   Pass (Pass)
+04:36:09 Test case 'dEQP-GLES3.functional.texture.format.compressed.eac_signed_rg11_2d_npot'..
+04:36:09 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.eac_signed_rg11_2d_npot
+04:36:09   Pass (Pass)
+04:36:09 Test case 'dEQP-GLES3.functional.texture.format.compressed.eac_signed_rg11_2d_pot'..
+04:36:09 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.eac_signed_rg11_2d_pot
+04:36:09   Pass (Pass)
+04:36:09 Test case 'dEQP-GLES3.functional.texture.format.compressed.eac_signed_rg11_cube_npot'..
+04:36:09 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.eac_signed_rg11_cube_npot
+04:36:09   Pass (Pass)
+04:36:09 Test case 'dEQP-GLES3.functional.texture.format.compressed.eac_signed_rg11_cube_pot'..
+04:36:09 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.eac_signed_rg11_cube_pot
+04:36:09   Pass (Pass)
+04:36:09 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc1_2d_npot'..
+04:36:09 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc1_2d_npot
+04:36:09   Pass (Pass)
+04:36:09 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc1_2d_pot'..
+04:36:09 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc1_2d_pot
+04:36:09   Pass (Pass)
+04:36:09 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc1_cube_npot'..
+04:36:09 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc1_cube_npot
+04:36:09   Pass (Pass)
+04:36:09 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc1_cube_pot'..
+04:36:09 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc1_cube_pot
+04:36:09   Pass (Pass)
+04:36:09 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc2_eac_rgba8_2d_npot'..
+04:36:09 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc2_eac_rgba8_2d_npot
+04:36:09   Pass (Pass)
+04:36:09 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc2_eac_rgba8_2d_pot'..
+04:36:09 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc2_eac_rgba8_2d_pot
+04:36:09   Pass (Pass)
+04:36:09 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc2_eac_rgba8_cube_npot'..
+04:36:09 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc2_eac_rgba8_cube_npot
+04:36:09   Pass (Pass)
+04:36:09 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc2_eac_rgba8_cube_pot'..
+04:36:09 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc2_eac_rgba8_cube_pot
+04:36:09   Pass (Pass)
+04:36:09 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc2_eac_srgb8_alpha8_2d_npot'..
+04:36:09 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc2_eac_srgb8_alpha8_2d_npot
+04:36:09   Pass (Pass)
+04:36:09 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc2_eac_srgb8_alpha8_2d_pot'..
+04:36:09 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc2_eac_srgb8_alpha8_2d_pot
+04:36:09   Pass (Pass)
+04:36:09 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc2_eac_srgb8_alpha8_cube_npot'..
+04:36:09 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc2_eac_srgb8_alpha8_cube_npot
+04:36:09   Pass (Pass)
+04:36:09 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc2_eac_srgb8_alpha8_cube_pot'..
+04:36:09 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc2_eac_srgb8_alpha8_cube_pot
+04:36:10   Pass (Pass)
+04:36:10 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_2d_npot'..
+04:36:10 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_2d_npot
+04:36:10   Pass (Pass)
+04:36:10 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_2d_pot'..
+04:36:10 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_2d_pot
+04:36:10   Pass (Pass)
+04:36:10 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_cube_npot'..
+04:36:10 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_cube_npot
+04:36:10   Pass (Pass)
+04:36:10 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_cube_pot'..
+04:36:10 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_cube_pot
+04:36:10   Pass (Pass)
+04:36:10 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_punchthrough_alpha1_2d_npot'..
+04:36:10 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_punchthrough_alpha1_2d_npot
+04:36:10   Pass (Pass)
+04:36:10 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_punchthrough_alpha1_2d_pot'..
+04:36:10 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_punchthrough_alpha1_2d_pot
+04:36:10   Pass (Pass)
+04:36:10 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_punchthrough_alpha1_cube_npot'..
+04:36:10 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_punchthrough_alpha1_cube_npot
+04:36:10   Pass (Pass)
+04:36:10 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_punchthrough_alpha1_cube_pot'..
+04:36:10 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_punchthrough_alpha1_cube_pot
+04:36:10   Pass (Pass)
+04:36:10 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_2d_npot'..
+04:36:10 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_2d_npot
+04:36:10   Pass (Pass)
+04:36:10 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_2d_pot'..
+04:36:10 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_2d_pot
+04:36:10   Pass (Pass)
+04:36:10 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_cube_npot'..
+04:36:10 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_cube_npot
+04:36:10   Pass (Pass)
+04:36:10 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_cube_pot'..
+04:36:10 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_cube_pot
+04:36:10   Pass (Pass)
+04:36:10 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_punchthrough_alpha1_2d_npot'..
+04:36:10 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_punchthrough_alpha1_2d_npot
+04:36:10   Pass (Pass)
+04:36:10 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_punchthrough_alpha1_2d_pot'..
+04:36:10 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_punchthrough_alpha1_2d_pot
+04:36:10   Pass (Pass)
+04:36:10 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_punchthrough_alpha1_cube_npot'..
+04:36:10 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_punchthrough_alpha1_cube_npot
+04:36:10   Pass (Pass)
+04:36:10 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_punchthrough_alpha1_cube_pot'..
+04:36:10 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_punchthrough_alpha1_cube_pot
+04:36:10   Pass (Pass)
+04:36:10 deqp: done: 44 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+04:36:10 deqp: summary: 44 cases begun, 44 with a result, 0 without
+04:36:16 I: sample done (0): resetting the SoC�
