@@ -61,7 +61,8 @@ binding whose swizzle the two planes cannot express is refused by name
 (`D:187-189`; `X:165-166`). `SAMP_CTRL0.INT_FILTER` is set for a unorm,
 non-sRGB format that is not R10G10B10A2 or ETC2 R11/RG11, outside 3D, without
 anisotropy (`texture_use_int_filter`, `F:296-338`). sRGB is
-`SAMP_CTRL1.SRGB` on the linear twin's format (`D:246-247`; `F:278`).
+`SAMP_CTRL1.SRGB` on the format of the same class without the sRGB curve
+(`D:246-247`; `F:278`).
 
 ## 2. The table
 
@@ -91,7 +92,7 @@ but the 128-bit ones (refused when not identity, section 3).
 | `GLES_TEXFMT_ETC2_RGB` | `TEXTURE_FORMAT_EXT_NONE` | RGB1 | - | yes | yes (HALTI0) | no (block) | - | linear; none | the extended format 0 ("Extd. format NONE doubles as ETC2_RGB8") decodes ETC1 blocks and ETC2's T, H and planar modes; ES 2.0 ETC1 textures go through it too (a strict superset) | `F:237,244`; `X:65-67` |
 | `GLES_TEXFMT_ETC2_RGBA` | `TEXTURE_FORMAT_EXT_RGBA8_ETC2_EAC` | RGBA | - | yes | yes (HALTI0) | no (block) | - | linear; none | - | `F:246`; `X:68` |
 | `GLES_TEXFMT_ETC2_RGB_PT` | `TEXTURE_FORMAT_EXT_RGB8_PUNCHTHROUGH_ALPHA1_ETC2` | RGBA | - | yes | yes (HALTI0) | no (block) | - | linear; none | - | `F:245`; `X:67` |
-| `GLES_TEXFMT_ETC2_SRGB_RGB` | `TEXTURE_FORMAT_EXT_NONE` | RGB1 | - | no | yes (HALTI0) | yes | - | sRGB; none | - (etnaviv samples it as the ETC2 block format of its linear twin, `F:278`, with `SAMP_CTRL1.SRGB`, `D:246-247`; in the mask since etc2-srgb-gc, so the GL core stores GL_COMPRESSED_SRGB8_ETC2 as blocks here) | `F:244`, `F:278`; `X:66` |
+| `GLES_TEXFMT_ETC2_SRGB_RGB` | `TEXTURE_FORMAT_EXT_NONE` | RGB1 | - | no | yes (HALTI0) | yes | - | sRGB; none | - (etnaviv samples it as the ETC2 block format of its non-sRGB counterpart, `F:278`, with `SAMP_CTRL1.SRGB`, `D:246-247`; in the mask since etc2-srgb-gc, so the GL core stores GL_COMPRESSED_SRGB8_ETC2 as blocks here) | `F:244`, `F:278`; `X:66` |
 | `GLES_TEXFMT_ETC2_SRGB_RGBA` | `TEXTURE_FORMAT_EXT_RGBA8_ETC2_EAC` | RGBA | - | no | yes (HALTI0) | yes | - | sRGB; none | - (as the row above; GL_COMPRESSED_SRGB8_ALPHA8_ETC2_EAC) | `F:246`, `F:278`; `X:68` |
 | `GLES_TEXFMT_RGB565` | `TEXTURE_FORMAT_R5G6B5` | RGBA | - | yes | yes (no gate) | yes | - | linear; none | - (B5G6R5_UNORM, red in the high bits as GL's 5_6_5) | `F:114`; `X:54` |
 | `GLES_TEXFMT_RGBA16F` | `TEXTURE_FORMAT_EXT_A16B16G16R16F` | RGBA | - | no | yes (HALTI2) | yes | - | linear; none | - | `F:205`; `S:419-421`; `X:75` |
@@ -112,7 +113,7 @@ but the 128-bit ones (refused when not identity, section 3).
 | `GLES_TEXFMT_RGBA32UI` | `TEXTURE_FORMAT_EXT_G32R32I` | RGBA | - | no | yes, as two planes (HALTI5): the format of each plane; in the mask (`8f019dae`) | yes | `usampler*`/`isampler*`: the planes' R,G halves joined (section 3); GL_RGB32UI stores alpha 1 (`tests/es3_rgb32_alpha.rs`) | linear; none | two G32R32I planes (R,G then B,A), a companion sampler slot and the shader's two look-ups joined (`etnaviv_nir_lower_128bit.c:89-170`; `etnaviv_texture_state.c:286-296,516-557`); R32UI and RG32UI are EXT_R32I / EXT_G32R32I on HALTI5 (`F:286-291`) | `F:229`; `S:423-429`; `X:96` |
 | `GLES_TEXFMT_RGBA32I` | `TEXTURE_FORMAT_EXT_G32R32I` | RGBA | - | no | yes, as two planes (HALTI5): the format of each plane, no CONFIG2 sign bit for 32-bit channels (`D:187-189`); in the mask (`8f019dae`) | yes | `isampler*`: the planes' R,G halves joined, as RGBA32UI (section 3); GL_RGB32I stores alpha 1 (`tests/es3_rgb32_alpha.rs`) | linear; none | as RGBA32UI | `F:230`; `S:423-429`; `X:96` |
 | `GLES_TEXFMT_RGBA32F` | `TEXTURE_FORMAT_EXT_G32R32F` | RGBA | - | no | yes, as two planes (HALF_FLOAT): the format of each plane; in the mask (`8f019dae`) | yes | - | linear; none | two G32R32F planes, as RGBA32UI; the GL core stores RGBA32F / RGB32F / RG32F here, RGB32F with alpha 1 (GL_RGBA32F through `sized_format`'s `rgba32f_own_class`, `681b728b`, `src/gl/texture.rs`; `docs/es3/sized-formats.md`) | `F:233`; `S:423-429`; `X:77` |
-| `GLES_TEXFMT_SRGB8_A8` | `TEXTURE_FORMAT_A8B8G8R8` | RGBA | - | no | yes (HALTI0) | yes | - | `SAMP_CTRL1.SRGB`; none | - (the RGBA8 row of the linear twin, `F:278`; no INT_FILTER for sRGB, `F:317-318`) | `D:246-247`; `S:406-407` |
+| `GLES_TEXFMT_SRGB8_A8` | `TEXTURE_FORMAT_A8B8G8R8` | RGBA | - | no | yes (HALTI0) | yes | - | `SAMP_CTRL1.SRGB`; none | - (the RGBA8 row, its non-sRGB counterpart, `F:278`; no INT_FILTER for sRGB, `F:317-318`) | `D:246-247`; `S:406-407` |
 | `GLES_TEXFMT_R32UI` | `TEXTURE_FORMAT_EXT_R32I` | RGBA | - | no | yes (HALTI5: `TEXTURE_FORMAT_EXT_R32I`, 0x23); in the mask (gc-r32-flip) | yes | - | linear; none | - (own class since gc-r32-flip, `b5e04b14`; before it GL_R32UI was stored in RGBA32UI, which this back end refuses. One format for both signs, no CONFIG2 bit for 32-bit channels, `D:187-189`) | `F:137,286-291`; `X:95` |
 | `GLES_TEXFMT_R32I` | `TEXTURE_FORMAT_EXT_R32I` | RGBA | - | no | yes (HALTI5: `TEXTURE_FORMAT_EXT_R32I`, 0x23); in the mask (gc-r32-flip) | yes | - | linear; none | - (as R32UI; before the flip it was stored in RGBA32I) | `F:136,286-291`; `X:95` |
 | `GLES_TEXFMT_RG32UI` | `TEXTURE_FORMAT_EXT_G32R32I` | RGBA | - | no | yes (HALTI5: `TEXTURE_FORMAT_EXT_G32R32I`, 0x24); in the mask (gc-r32-flip) | yes | - | linear; none | - (as R32UI; the table's EXT_G32R32F, `F:209`, is replaced on HALTI5) | `F:209,286-291`; `X:96` |
@@ -181,8 +182,8 @@ de-interleaves at upload, and
 row's TE format) at the unit's slot and at a companion packed after the
 stage's own slots (`tests/es3_wide128_gc.rs`, `es3_wide128_planes_gc.rs`,
 `es3_wide128_slots_gc.rs`); the compiler joins the two look-ups. The board has
-sampled them: their `texture.format` cases ran on the Armadillo-X2 in place of
-the i.MX8MP, before owned storage, so from the planes the removed twin made
+sampled them: their `texture.format` cases have run on the Armadillo-X2 in place
+of the i.MX8MP, from owned storage's planes too
 (the X2 records are the slices under `tools/cts/log/`, read with
 `python3 -I tools/cts/slices.py families --rules
 tools/cts/x2-gles3-families --board x2 --set gles3`). A GL texture swizzle the planes cannot
@@ -223,14 +224,14 @@ the mask and the `in mask` column disagree. The two compressed
 sRGB ETC2 classes are in the mask too (etc2-srgb-gc): the GL core stores
 GL_COMPRESSED_SRGB8_ETC2 and GL_COMPRESSED_SRGB8_ALPHA8_ETC2_EAC as blocks
 and lists them in GL_COMPRESSED_TEXTURE_FORMATS (5 formats), sampled as the
-linear twin's block format with `SAMP_CTRL1.SRGB` (section 2).
+non-sRGB class's block format with `SAMP_CTRL1.SRGB` (section 2).
 
 Left (nothing in the sampling classes; what stays is the board's):
 
 4. RGBA32F/I/UI as two planes (section 3), R32I/UI and RG32I/UI, and the
    narrow classes 30-39 are all in the mask; their dEQP `texture.format`
    cases have run on the board
-   (measured on the Armadillo-X2, before owned storage). GL_RGBA32F is stored in the 128-bit class (`sized_format`'s
+   (measured on the Armadillo-X2, on owned storage too). GL_RGBA32F is stored in the 128-bit class (`sized_format`'s
    `rgba32f_own_class`). The 32-bit integer texture colour attachments have
    `integer_texture_surface` rows (`6c5b004f`, `src/gl/framebuffer.rs`) and a
    host test (`tests/es3_int32_rt_gc.rs`; `docs/es3/int-rt-gc.md`).

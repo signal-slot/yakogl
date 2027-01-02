@@ -2,12 +2,22 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D: colour attachments of different sizes
 
-Research, written before any code item. Today `extra_targets`
-(`src/v3d/backend.rs`, called from `draw_call`) refuses a draw whose colour
-attachments past the first differ in size from the first one, by name:
+Research, written before any code item, when `extra_targets`
+(`src/v3d/backend.rs`, called from `draw_call`) refused a draw whose colour
+attachments past the first differed in size from the first one, by name:
 "colour attachments of different sizes". ES 3.0 4.4.4.2 allows such a
 framebuffer and 4.4.1 renders "only within the largest area that can fit in
-all of the attachments", that is the intersection. This note says what the GL
+all of the attachments", that is the intersection.
+
+The colour part of the change is in the code: `extra_targets` no longer refuses
+unequal sizes and returns the intersection as the job's frame, with each RT at
+its own pitch, and a frame smaller than RT 0 has no render image
+(`Target::cut`). Section (e) item 4 is not: `src/v3d/backend.rs` does not read
+`ds_w/ds_h`, so a smaller depth or stencil attachment does not limit the V3D
+4.2's frame (V3D 7.1's `glue71::frame` takes it). "Today" in the sections below
+means the code before the change.
+
+This note says what the GL
 core hands over, how the job builder sizes the frame and stores each RT, what
 Mesa's v3d does, which part of the V3D back end must change (it is
 `src/v3d` only; the job builder needs no change), the host tests, and which
@@ -38,8 +48,8 @@ tag. Mesa is described in words here, not copied.
   build `report-es2` is off and unequal attachments are
   `GL_FRAMEBUFFER_COMPLETE` (`src/GL_CORE_NOTES.md`, "Colour attachments of
   different sizes"; test `colour_attachments_of_different_sizes_by_version`,
-  `src/gl/draw/tests/upstream_sync.rs`). The comment there now says each
-  backend "clips to it (PowerVR, V3D, the GC7000)", the V3D among them. So
+  `src/gl/draw/tests/upstream_sync.rs`, whose comment says what each back end
+  does with them). So
   nothing is missing in `src/gl` for the V3D to do this: every size it needs
   is already in the `GlesDraw`.
 - The viewport and scissor are in GL window coordinates and are not clamped

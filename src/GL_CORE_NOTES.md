@@ -52,14 +52,28 @@ Portable GL ES 2.0 state machine that records into `struct gl_context`
 
 1. **Validate**: current program non-zero and linked, else `GL_INVALID_OPERATION`;
    primitive mode mappable, else `GL_INVALID_ENUM`; `count>=0`/`first>=0`.
-2. **Target**: `gl_fb_target()` — the bound FBO's colour attachment (a texture's
-   linear RGBA8888 store or a colour renderbuffer) or the default window surface
+2. **Target**: `gl_fb_target()` — the bound FBO's colour attachment (a texture
+   level or a colour renderbuffer, in the storage "FBO/renderbuffer semantics"
+   below describes) or the default window surface
    allocated in `gl_context_create`; an incomplete FBO records
    `GL_INVALID_FRAMEBUFFER_OPERATION`. `gles_draw.flip_y` says whether the target is
    stored top-down (window) or in texel order (FBO), which flips the viewport y,
    the scissor and the face winding. `glClear` is always a whole-target clear:
    the scissor rectangle is not applied to it (a scissored clear must be drawn
    as a quad by the application for now).
+   `GlesDraw::target_resolve_gpu` and `target_resolve_pitch`
+   (`src/core/backend.rs`) are 0 except for one kind of target: a framebuffer
+   object's colour attachment that is an EGLImage's linear rows, beside a depth
+   or stencil image the back end owns. The GC7000's pixel engine has one layout
+   for colour and depth, and its owned depth is SUPER_TILED, so the draw goes
+   into a TILED render resource that the image's owner holds: `target_gpu` is
+   that resource, `target_pitch` its row in pixels, `target_tiled` bit 0 is set
+   and `target_cpu` is null. `target_resolve_gpu` is then the address of the
+   image's own rows, `target_h` rows of `target_resolve_pitch` pixels. The back
+   end (only the Vivante one reads the two) copies the rows into the resource
+   before the first draw that does not clear it whole, and copies the resource
+   back wherever it stops drawing into it (another target, the end of the
+   kick), so the rows are current when the kick has completed.
 3. **Clear fusion**: `glClear` only *records* a pending clear (color captured at
    call time). The next draw sets `draw->do_clear` + `clear_rgba` and clears the
    flag (one kick, clear-on-tile-load). `glFlush`/`glFinish` emit a clear-only
@@ -287,9 +301,14 @@ context. Not provided: pixmap surfaces (case 15: pbuffer path, 16: MSAA,
 LVDS scan-out buffer).
 
 FBO/renderbuffer semantics (`gl/framebuffer.rs`): rendering into a texture writes
-the texture's linear RGBA8888 store directly (the PBE and TPU agree on the layout),
-so no copy is needed and the texture samples correctly afterwards; the backend
-starts a new kick when the target changes, which orders the passes. Depth/stencil
+the texture's storage, which is what samples it, so the GL core makes no copy and
+the texture samples correctly afterwards; the backend
+starts a new kick when the target changes, which orders the passes. On the
+PowerVR, the V3D and the Mali that storage is the GL core's linear one. On the
+GC7000 each uncompressed texture and single-sampled colour renderbuffer is one
+TILED resource the back end lays out, which the pixel engine draws into in place,
+with no linear copy (`docs/notes/gc-tiled-storage.md`); an EGLImage's linear rows
+stay linear (`target_resolve_gpu`, above). Depth/stencil
 renderbuffers own no memory themselves; the backend keeps a D24S8 buffer for
 what an FBO binds (per renderbuffer pair, or per object on the PowerVR,
 `split_zs_on`). The GC7000 is the exception: there a depth/stencil
