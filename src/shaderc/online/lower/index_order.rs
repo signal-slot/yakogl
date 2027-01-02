@@ -173,7 +173,10 @@ impl<'a> Lower<'_, 'a> {
         v: Src,
         out: &mut AVec<'a, Node>,
     ) -> R<'a, Src> {
-        let tmp = self.variable_of(arg, "arg_tmp", base, 0)?;
+        /* a name of its own: two temporaries side by side are two
+         * variables, as one name makes them the slots of an array */
+        let name: &'a str = self.a.alloc_str("arg_tmp")?;
+        let tmp = self.variable_of(arg, name, base, 0)?;
         self.store_local(tmp, v, out)?;
         let v = self.push_instr(Op::LoadLocal { local: tmp.id, index: None, comps: tmp.comps })?;
         out.push(self.a, Node::Instr(ir::InstrId(v.0)))?;

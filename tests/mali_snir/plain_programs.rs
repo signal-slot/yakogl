@@ -229,6 +229,9 @@ fn an_argument_is_read_before_a_later_one_writes_it() {
 /// `a_var_h_m` and `m2_var_h_m` are refused on arch 7 when the temporary
 /// (`variable_of`) takes the precision around the call instead of the
 /// argument's.
+/// `ee_var_h_h` and `ee_var_h_m` (two early arguments of one type in a row)
+/// are refused when their temporaries have one name string: the translation
+/// takes neighbouring locals of one name for the slots of an array.
 #[test]
 fn an_argument_a_later_one_writes_is_read_first() {
     programs_are_mesa_s("arg_early");
