@@ -44,7 +44,7 @@ host.
 MP2:A EL2
 MP2:A1
 MP2:B console up (USART2, polled)
-mp2-handover: v=1 el=2 sctlr=0x... m=0 c=0 i=1 x0=0x... x1=0x0 x2=0x0 x3=0x0 pc=0xa0000000 cntfrq=... mpidr=0x... psci=0x10001
+mp2-handover: v=1 el=2 sctlr=0x... m=0 c=0 i=0 x0=0x1 x1=0x... x2=0x... x3=0xa0000000 pc=0xa000... cntfrq=... mpidr=0x... psci=0x10001
 mp2: system counter at PRE_KERNEL_1: N ticks
 mp2: OP-TEE watchdog armed by this image (32 s); PSCI SYSTEM_RESET at 20 s of uptime at the latest
 gc_wdog_arm: armed OP-TEE arm,smc-wdt fid 0xbc000000, timeout 32 s, PET every 1000 ms until 20000 ms of uptime
@@ -63,10 +63,10 @@ mp2: mp2_identify done: PSCI SYSTEM_RESET at ... ms
 
 The `mp2-handover:` line is described in `../mp2_hello/README.md`. The order
 of the two lines at PRE_KERNEL_1 99 (the core's report, the watchdog's
-marker) is the link order. The values shown are what is expected, not
-readings: no board run has happened yet (the return-trial item). Whether
-OP-TEE accepts SET_TIMEOUT without an INIT first, and whether it answers
-GET_TIMELEFT, the board run shows; the PASS line does not depend on
+marker) is the link order. The probe has run on the DK
+(`docs/notes/stm32mp257f-dk-bringup.md`, "Step 3"): OP-TEE accepted SET_TIMEOUT
+then ENABLE without an INIT and answered GET_TIMELEFT, in a boot where U-Boot's
+own watchdog driver had already run. The PASS line does not depend on
 GET_TIMELEFT.
 
 ## Build
