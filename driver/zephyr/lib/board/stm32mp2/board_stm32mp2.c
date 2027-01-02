@@ -16,9 +16,16 @@
  *            the i.MX8MP. Without the display, or with its LTDC device not
  *            ready, board_window() refuses (-ENOTSUP), as before.
  *   screen   LTDC -> DSI -> ADV7535 -> HDMI through the LTDC driver
- *            (yakogl_drv/stm32_ltdc.h). The first show brings the chain up
- *            (display_blanking_off). Two in-place paths, one repeat rule for
- *            both, and a fallback:
+ *            (yakogl_drv/stm32_ltdc.h). board_window() brings the chain up
+ *            (display_blanking_off), once the window is allocated and has
+ *            passed its LTDC check, so that no show's time has the bring-up
+ *            or its console lines in it. The driver's frame buffer, which the
+ *            chain comes up scanning, is zeroed first (black, not old
+ *            memory). A bring-up that fails prints its chain line and leaves
+ *            the window as it is: a show with the chain down tries again.
+ *            From board_window() on the LTDC reads memory, shown or not.
+ *            A show has two in-place paths, one repeat rule for both, and a
+ *            fallback:
  *            - a window (or a part of it) of the mode's width at the
  *              chain's pitch, with the mode's height of rows of this
  *              layer's window from its first row on, or any other buffer of
@@ -86,6 +93,7 @@
 	DT_HAS_COMPAT_STATUS_OKAY(yakogl_stm32_ltdc)
 #define MP2_SCREEN 1
 #include <zephyr/drivers/display.h>
+#include <zephyr/sys/barrier.h>
 #include <EGL/eglplatform.h>
 #include <yakogl_drv/stm32_ltdc.h>
 #include "gc_render.h"
@@ -211,6 +219,39 @@ static int layer_window(const struct device *dev, const struct stm32_ltdc_fb *fb
 	return 0;
 }
 
+static void chain_failed(const struct stm32_ltdc_status *st)
+{
+	if (st != NULL) {
+		printk("board: display chain: step %u err %d\n", st->step, st->err);
+	}
+}
+
+/* The chain up, if it is not: the driver's buffer `fb`, which it comes up
+ * scanning, black over the whole mode first. 0, or -ENODEV with the chain's
+ * line printed. */
+static int chain_up(const struct device *dev, const struct stm32_ltdc_fb *fb)
+{
+	const struct stm32_ltdc_status *st = stm32_ltdc_status(dev);
+	int rc;
+
+	if (st == NULL) {
+		return -ENODEV;
+	}
+	if (st->on) {
+		return 0;
+	}
+	memset(fb->virt, 0, (size_t)fb->pitch * fb->height);
+	barrier_dsync_fence_full();
+	rc = display_blanking_off(dev);
+	if (rc != 0) {
+		chain_failed(st);
+		return -ENODEV;
+	}
+	printk("board: display %ux%u pitch %u, pixel clock %u Hz\n", fb->width, fb->height,
+	       fb->pitch, st->pixel_clock_hz);
+	return 0;
+}
+
 static void copy_rows(void *dst, uint32_t dst_pitch, const struct board_window *win)
 {
 	for (uint32_t y = 0; y < win->h; y++) {
@@ -259,7 +300,7 @@ int board_window(uint32_t w, uint32_t h, struct board_window *out)
 	uint32_t stride;
 	size_t bytes, alloc;
 	bool pair;
-	int rc;
+	int rc, fb_rc;
 
 	if (!device_is_ready(ltdc_dev())) {
 		return -ENOTSUP;
@@ -285,10 +326,9 @@ int board_window(uint32_t w, uint32_t h, struct board_window *out)
 	/* A window that fits the mode gets two window buffers, the one handed
 	 * out and the board's second (board_show's copy target for a buffer
 	 * rendered in place); one smaller than the mode is scanned through the
-	 * layer window. The mode is chosen here when it was not (the first show
-	 * would choose it). */
-	pair = stm32_ltdc_framebuffer(ltdc_dev(), &fb) == 0 && fb.bpp == 4u && w <= fb.width &&
-	       h <= fb.height;
+	 * layer window. This call chooses the mode when it was not. */
+	fb_rc = stm32_ltdc_framebuffer(ltdc_dev(), &fb);
+	pair = fb_rc == 0 && fb.bpp == 4u && w <= fb.width && h <= fb.height;
 	alloc = pair ? 2u * bytes : bytes;
 	rc = gc_render_alloc(alloc, MP2_WINDOW_ALIGN, &bo);
 	if (rc == 0 && bo.cpu == NULL) {
@@ -334,6 +374,14 @@ int board_window(uint32_t w, uint32_t h, struct board_window *out)
 	}
 	printk("board: window %ux%u stride %u at 0x%llx\n", w, h, stride,
 	       (unsigned long long)bo.phys);
+	/* The chain now, not inside the first show. A failure has printed its
+	 * line and the window stands: board_show() tries again. */
+	if (fb_rc != 0) {
+		/* no mode: the chain's own line says which step */
+		chain_failed(stm32_ltdc_status(ltdc_dev()));
+	} else if (fb.bpp == 4u) {
+		(void)chain_up(ltdc_dev(), &fb);
+	}
 	return 0;
 #else
 	ARG_UNUSED(w);
@@ -373,16 +421,12 @@ int board_show(const struct board_window *win)
 	if (st == NULL) {
 		return -ENODEV;
 	}
-	if (!st->on) {
-		rc = display_blanking_off(dev);
-		if (rc != 0) {
-			printk("board: display chain: step %u err %d\n", st->step, st->err);
-			return -ENODEV;
-		}
-		printk("board: display %ux%u pitch %u, pixel clock %u Hz\n", fb.width, fb.height,
-		       fb.pitch, st->pixel_clock_hz);
+	/* board_window() brought the chain up; here only when it could not */
+	rc = chain_up(dev, &fb);
+	if (rc != 0) {
+		return rc;
 	}
-	/* the show's time, from here: the chain's bring-up is not a show's */
+	/* the show's time, from here: a bring-up is not a show's */
 	t0 = k_cycle_get_64();
 	in_place = win->w == fb.width && win->stride == fb.pitch && s_win_phys != 0u &&
 		   win->phys >= s_win_phys &&
