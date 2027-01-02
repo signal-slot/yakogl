@@ -5268,6 +5268,7 @@ struct CompressedDest {
 /// glCompressedTexImage2D / glCompressedTexImage3D once the arguments are
 /// checked: lay the storage out (level 0) or record the level, then write the
 /// blocks. `data` holds `dst.count` images of w x h, one after the other.
+/// False when it set an error.
 ///
 /// # Safety
 /// `data` is null or holds the imageSize the caller checked.
@@ -5282,13 +5283,13 @@ unsafe fn compressed_tex_image(
     height: GLsizei,
     data: *const c_void,
     func: &str,
-) {
+) -> bool {
     let Some((fmt, bb)) = stored_compressed_format(internalformat) else {
         /* a format the storage does not hold (the EAC and punch-through
          * ones, and the sRGB ones where the back end does not sample them):
          * its arguments were right, so this is all that is left to say */
         c.set_error(GL_INVALID_ENUM, func);
-        return;
+        return false;
     };
     flush_clear_into(c, ti); /* as glTexImage2D: before the storage changes */
     note_target_use(c, ti);
@@ -5315,7 +5316,7 @@ unsafe fn compressed_tex_image(
                 compressed_chain_layout(width as u32, height as u32, layers, bb as u32)
             else {
                 c.set_error(GL_OUT_OF_MEMORY, func);
-                return;
+                return false;
             };
             let bytes = bytes as usize;
             let mut replaced =
@@ -5341,12 +5342,12 @@ unsafe fn compressed_tex_image(
                  * OSAL rejects a zero-byte allocation (EINVAL). */
                 if bytes > 0 && osal::gpu_alloc(heap_data(), bytes, OSAL_MEM_DATA, &mut t.mem) != 0 {
                     c.set_error(GL_OUT_OF_MEMORY, func);
-                    return;
+                    return false;
                 }
                 /* see texture_alloc_storage_ex: no earlier user's bytes */
                 if !context::clear_storage(&mut t.mem) {
                     c.set_error(GL_OUT_OF_MEMORY, func);
-                    return;
+                    return false;
                 }
             }
             fresh = t.mem.gpu != before.gpu || t.mem.impl_ != before.impl_;
@@ -5421,7 +5422,7 @@ unsafe fn compressed_tex_image(
                     *f &= !(1u8 << face);
                 }
             }
-            return;
+            return true;
         }
         t.level_defined |= bit;
         t.level_bad &= !bit;
@@ -5436,12 +5437,12 @@ unsafe fn compressed_tex_image(
 
     end_target_use(c, ti);
     if data.is_null() || width == 0 || height == 0 || c.objs_ref().textures[ti].mem.impl_.is_null() {
-        return;
+        return true;
     }
     /* blocks written in place: storage kept from before may still be in use */
     if !fresh && !settle_texture(c, ti) {
         c.set_error(GL_OUT_OF_MEMORY, func);
-        return;
+        return false;
     }
     let t = &mut c.objs().textures[ti];
     let image = compressed_image_bytes(width, height, 1, bb).unwrap_or(0);
@@ -5449,9 +5450,43 @@ unsafe fn compressed_tex_image(
         let src = (data as *const u8).add(i as usize * image);
         if !texture_write_blocks(t, level as u32, face + i, 0, 0, width as u32, height as u32, src) {
             c.set_error(GL_OUT_OF_MEMORY, func);
-            return;
+            return false;
         }
     }
+    true
+}
+
+/// glTexStorage2D / glTexStorage3D of a format stored as its blocks, once the
+/// arguments are checked: the storage glCompressedTexImage* lays out for its
+/// level 0 (the whole chain), every one of the `levels` and of the `layers`
+/// (a cube map's faces) defined and the texture immutable (ES 3.0 3.8.4).
+/// glCompressedTexSubImage* fills it.
+///
+/// # Safety
+/// `ti` is the texture bound in `c`.
+#[allow(clippy::too_many_arguments)]
+unsafe fn compressed_tex_storage(
+    c: &mut GlContext,
+    ti: usize,
+    layers: u32,
+    levels: GLsizei,
+    internalformat: GLenum,
+    width: GLsizei,
+    height: GLsizei,
+    func: &str,
+) {
+    let dst = CompressedDest { layers, first: 0, count: layers, face: false };
+    if !compressed_tex_image(c, ti, dst, 0, internalformat, width, height, core::ptr::null(), func) {
+        return; /* its error is set */
+    }
+    let t = &mut c.objs().textures[ti];
+    t.immutable = true;
+    t.immutable_levels = levels as u8;
+    t.levels = levels.min(t.chain_levels as GLsizei) as u8;
+    t.level_defined = ((1u32 << (levels as u32).min(15)) - 1) as u16;
+    t.level_bad = 0;
+    t.faces_set = if t.target == GL_TEXTURE_CUBE_MAP { 0x3f } else { 0 };
+    t.level_faces = [0x3f; CAP_MIP_LEVELS];
 }
 
 /// glCompressedTexImage2D of a GL_ETC1_RGB8_OES image on a backend that
@@ -5749,6 +5784,7 @@ unsafe fn compressed_tex_sub_image(
             return;
         }
     }
+    note_level_written(t, level); /* immutable storage has no other upload */
 }
 
 #[no_mangle]
@@ -8074,6 +8110,23 @@ pub unsafe extern "C" fn glCopyTexSubImage3D(
     }
 }
 
+/// What glTexStorage* lays out for `internalformat`: the sized format, the
+/// `GlTexture::decoded_from` to record, and whether the storage is blocks
+/// ([`compressed_tex_storage`]). An ETC2 or EAC format (ES 3.0 table 3.19)
+/// gets the storage glCompressedTexImage* gives it here: its blocks, or the
+/// class it is decoded into at upload. Any other name is its own sized format:
+/// ETC1 (not an ES 3.0 format), and a compressed format this build does not
+/// store, which [`sized_format`] then does not know.
+fn immutable_format(internalformat: GLenum) -> (GLenum, u16, bool) {
+    if crate::REPORT_ES2 || internalformat == GL_ETC1_RGB8_OES {
+        return (internalformat, 0, false);
+    }
+    match stored_decoded_format(internalformat) {
+        Some(d) => (d.internal, internalformat as u16, false),
+        None => (internalformat, 0, stored_compressed_format(internalformat).is_some()),
+    }
+}
+
 /// The (format, type) an ES 3.0 sized internal format unpacks from, and the
 /// texel format it is stored in (RGBA8 for everything but the float and sRGB
 /// ones).
@@ -8420,7 +8473,8 @@ fn pack_narrow(dst: &mut [u8], rgba: &[u8], n: usize, f: u8) {
 /// Immutable storage: the whole chain at once. The store is RGBA8 for every
 /// sized format but the float ones (see convert_row); the format/type pair
 /// recorded is what the sized format unpacks from, so later glTexSubImage2D
-/// calls convert.
+/// calls convert. An ETC2 or EAC format gets the storage
+/// glCompressedTexImage* makes for it ([`immutable_format`]).
 #[no_mangle]
 pub unsafe extern "C" fn glTexStorage2D(
     target: GLenum,
@@ -8450,7 +8504,9 @@ pub unsafe extern "C" fn glTexStorage2D(
             return;
         }
     }
-    let Some((format, type_, texfmt)) = sized_format(internalformat) else {
+    let (internalformat, decoded_from, blocks) = immutable_format(internalformat);
+    let sized = if blocks { Some((internalformat, 0, 0)) } else { sized_format(internalformat) };
+    let Some((format, type_, texfmt)) = sized else {
         c.set_error(GL_INVALID_ENUM, FUNC);
         return;
     };
@@ -8477,6 +8533,11 @@ pub unsafe extern "C" fn glTexStorage2D(
         c.set_error(GL_INVALID_OPERATION, FUNC); /* ES 3.0 3.8.4 */
         return;
     }
+    if blocks {
+        let layers = if target == GL_TEXTURE_CUBE_MAP { 6 } else { 1 };
+        compressed_tex_storage(c, ti, layers, levels, internalformat, width, height, FUNC);
+        return;
+    }
     note_target_use(c, ti);
     let t = &mut c.objs().textures[ti];
     /* GL_R8 / GL_RG8 narrow where it may be (`narrow_rg_class`) */
@@ -8496,7 +8557,7 @@ pub unsafe extern "C" fn glTexStorage2D(
     }
     t.format = format;
     t.type_ = type_;
-    t.decoded_from = 0;
+    t.decoded_from = decoded_from;
     t.es3_fmt = es3_index(internalformat);
     t.rgba32f = is_rgba32f(internalformat);
     t.unsized_depth = is_unsized_depth(internalformat);
@@ -8554,7 +8615,9 @@ pub unsafe extern "C" fn glTexStorage3D(
             return;
         }
     }
-    let Some((format, type_, texfmt)) = sized_format(internalformat) else {
+    let (internalformat, decoded_from, blocks) = immutable_format(internalformat);
+    let sized = if blocks { Some((internalformat, 0, 0)) } else { sized_format(internalformat) };
+    let Some((format, type_, texfmt)) = sized else {
         c.set_error(GL_INVALID_ENUM, FUNC);
         return;
     };
@@ -8574,12 +8637,22 @@ pub unsafe extern "C" fn glTexStorage3D(
         c.set_error(GL_INVALID_OPERATION, FUNC);
         return;
     }
+    /* nor have the ETC2 and EAC formats: no glCompressedTexImage3D of one is
+     * valid there (ES 3.0.6 3.8.4 and 3.8.6) */
+    if target == GL_TEXTURE_3D && (blocks || decoded_from != 0) {
+        c.set_error(GL_INVALID_OPERATION, FUNC);
+        return;
+    }
     let Some(ti) = active_texture(c, target) else {
         c.set_error(GL_INVALID_OPERATION, FUNC);
         return;
     };
     if c.objs().textures[ti].immutable {
         c.set_error(GL_INVALID_OPERATION, FUNC);
+        return;
+    }
+    if blocks {
+        compressed_tex_storage(c, ti, depth as u32, levels, internalformat, width, height, FUNC);
         return;
     }
     note_target_use(c, ti);
@@ -8615,7 +8688,7 @@ pub unsafe extern "C" fn glTexStorage3D(
     }
     t.format = format;
     t.type_ = type_;
-    t.decoded_from = 0;
+    t.decoded_from = decoded_from;
     t.es3_fmt = es3_index(internalformat);
     t.rgba32f = is_rgba32f(internalformat);
     t.unsized_depth = is_unsized_depth(internalformat);

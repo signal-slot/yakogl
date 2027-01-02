@@ -280,24 +280,8 @@ static QUAD: [f32; 16] = [-1.0, -1.0, 0.5, 1.0, 1.0, -1.0, 0.5, 1.0, -1.0, 1.0, 
 
 /* ---- the formats ---------------------------------------------------- */
 
-/// The failing cases, by (format, upload call), with the cause.
-///
-/// glTexStorage2D / 3D of a compressed format: ES 3.0 3.8.4 requires the ten
-/// ETC2 and EAC formats, and `sized_format` (src/gl/texture.rs) knows no
-/// compressed name, so the call is GL_INVALID_ENUM
-/// (docs/notes/etc2-eac.md section 4 names the gap).
-const KNOWN_FAILURES: [(&str, Call); 10] = [
-    ("GL_COMPRESSED_RGB8_ETC2", Call::Storage),
-    ("GL_COMPRESSED_SRGB8_ETC2", Call::Storage),
-    ("GL_COMPRESSED_RGBA8_ETC2_EAC", Call::Storage),
-    ("GL_COMPRESSED_SRGB8_ALPHA8_ETC2_EAC", Call::Storage),
-    ("GL_COMPRESSED_R11_EAC", Call::Storage),
-    ("GL_COMPRESSED_SIGNED_R11_EAC", Call::Storage),
-    ("GL_COMPRESSED_RG11_EAC", Call::Storage),
-    ("GL_COMPRESSED_SIGNED_RG11_EAC", Call::Storage),
-    ("GL_COMPRESSED_RGB8_PUNCHTHROUGH_ALPHA1_ETC2", Call::Storage),
-    ("GL_COMPRESSED_SRGB8_PUNCHTHROUGH_ALPHA1_ETC2", Call::Storage),
-];
+/// The failing cases, by (format, upload call): none today.
+const KNOWN_FAILURES: [(&str, Call); 0] = [];
 
 /// What the application's texel of one component group looks like.
 #[derive(Clone, Copy)]

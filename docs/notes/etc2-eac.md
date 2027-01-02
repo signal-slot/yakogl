@@ -101,11 +101,18 @@ including the sRGB 6-bit one.
 - `glCopyTexSubImage*`, `glGenerateMipmap`, colour-renderability
   (`src/gl/framebuffer.rs`) and EGLImage export (`src/gl/egl.rs`) are refused:
   they would read or write texels that are not the compressed data.
-- A level-0 respecify with another format, or `glTexStorage*`, clears
-  `decoded_from`. (`glTexStorage` with a compressed format is not supported
-  by the GL core today; that is a separate gap.)
-- `TEXTURE_3D` stays `GL_INVALID_OPERATION` (ES 3.0 allows it only with
-  extensions). 2D arrays decode each layer. Cube faces and levels decode per
+- A level-0 respecify with another format, or `glTexStorage*` with a format
+  that is not one of the six, clears `decoded_from`.
+- `glTexStorage2D` and `glTexStorage3D` take all ten formats for 2D, cube map
+  and 2D array textures (`immutable_format`) and lay out the storage
+  `glCompressedTexImage*` makes: blocks for the native ones
+  (`compressed_tex_storage`), the decode class for the six, with
+  `decoded_from` set. `glCompressedTexSubImage*` fills it. A format the back
+  end does not store is `GL_INVALID_ENUM`, as in `glCompressedTexImage*`;
+  `report-es2` and ETC1 have no such storage
+  (`tests/es3_texstorage_compressed.rs`).
+- `TEXTURE_3D` stays `GL_INVALID_OPERATION`, in `glTexStorage3D` too (ES 3.0.6
+  3.8.4 and 3.8.6; it is allowed only with extensions). 2D arrays decode each layer. Cube faces and levels decode per
   call. A PBO source needs nothing extra: the upload reads the bytes from the
   buffer as for the native formats and decodes them.
 - Partial edge blocks (width or height not a multiple of 4) decode a whole
