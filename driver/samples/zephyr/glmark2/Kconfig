@@ -342,11 +342,12 @@ choice GLMARK2_KICK_SERIES_SET
 	help
 	  What mc, sh and tx count (MC_PROFILE_CONFIG2, 0 and 1); ra is the
 	  quads left after early depth in every set. mc is meant to be the
-	  reads of one client of the memory controller. Not verified on the
-	  board: that the register 0x468 (MC_PROFILE_MC_READ) counts the signal
-	  in the low byte of CONFIG2 is inferred from the register names, and
-	  the unit of these signals is not in the register header. Compare mc
-	  with rd before relying on it.
+	  reads of one client of the memory controller, at the register 0x468
+	  (MC_PROFILE_MC_READ). ST's own driver reads the same register with the
+	  same selects, but reading mc there is unverified on a board: on the
+	  STM32MP257F-DK mc, sh and tx do not count, and clock gating was tested
+	  and is not the reason. The unit of these signals is not in the
+	  register header.
 
 config GLMARK2_KICK_SERIES_SET_SH0
 	bool "SH0 reads, fragment instructions, texture reads in 8 bytes"
@@ -359,32 +360,6 @@ config GLMARK2_KICK_SERIES_SET_MMU
 
 config GLMARK2_KICK_SERIES_SET_FE
 	bool "FE reads, vertex instructions, texture reads in 8 bytes"
-
-endchoice
-
-choice GLMARK2_KICK_SERIES_GATING
-	prompt "The GPU's clock gating while a scene's kicks are logged"
-	default GLMARK2_KICK_SERIES_GATED
-	help
-	  The mc, sh and tx counters have read 0 on the STM32MP257F-DK and the
-	  i.MX8MP. Linux etnaviv and the vendor's driver turn module clock
-	  gating off while they read these counters, and this driver leaves it
-	  on; that this is the cause is not proved. The two other choices turn
-	  it off from before a scene's first frame to after its last
-	  (gc_render_perf_ungate), wait for the set-up's kicks first, and hold
-	  after a GPU reset. They also add to each kick's line
-	    rb, rl    read bursts and read lasts (registers 0x58 and 0x60)
-	  and ", ungate 1" or ", ungate 2" to the first line. Times and speed
-	  of such an image are not those of a gated one.
-
-config GLMARK2_KICK_SERIES_GATED
-	bool "As the driver's init leaves it"
-
-config GLMARK2_KICK_SERIES_MODULE_GATING_OFF
-	bool "Module clock gating off"
-
-config GLMARK2_KICK_SERIES_PULSE_EATER_OFF
-	bool "Module clock gating and the shader's pulse eater off"
 
 endchoice
 

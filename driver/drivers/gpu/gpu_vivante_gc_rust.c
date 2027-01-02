@@ -429,23 +429,6 @@ uint64_t gc_render_set_retire_hook(gc_retire_hook hook, uint32_t base[GC_RETIRE_
 	return now;
 }
 
-int gc_render_perf_ungate(uint32_t mode)
-{
-	struct gc_dev *g = gc_dev_get();
-	int rc = -EBUSY;
-
-	if (!gc_render_ready()) {
-		return -ENODEV;
-	}
-	/* No submit and no recovery meanwhile. */
-	k_mutex_lock(&g->submit_lock, K_FOREVER);
-	if (gc_render_completed() == gc_render_issued()) {
-		rc = yd_gc_perf_ungate(CORE(g), env(), mode);
-	}
-	k_mutex_unlock(&g->submit_lock);
-	return rc;
-}
-
 /* Entries of the ISR, for the stall dump (gc_irq_dump). */
 static volatile uint32_t gc_isr_entries;
 

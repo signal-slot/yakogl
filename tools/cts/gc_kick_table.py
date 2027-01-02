@@ -15,9 +15,9 @@ rd and wr are the bytes the image printed, not rescaled. Each scene names the
 bytes a count of the GPU's byte counters they were made with: a log's first
 line ends in ", count C B", and one without it is from an image that used 8,
 half of what the GPU moves (gc_render.h GC_HI_COUNT_BYTES). A first line that
-goes on with ", ungate G" is from an image that turned clock gating off for the
-scene (gc_render.h gc_render_perf_ungate); its kicks also have rb and rl, the
-read bursts and read lasts.
+goes on with ", ungate G" is from an older image, which could turn clock gating
+off for the scene; its kicks also have rb and rl, the read bursts and read
+lasts.
 
 For every scene (each first line of a log starts one) and each kick number n
 in the frame: the median/min/max over the frames of busy (cyc - idle), rd, wr

@@ -58,8 +58,7 @@ static void retire(uint32_t fence, uint64_t sub_us, uint64_t ret_us, uint32_t ki
 	for (unsigned int i = 0; i < GC_RETIRE_COUNTERS; i++) {
 		c[i] = v;
 	}
-	gm_kick_series_retire(&s, fence, s.t0_ns + sub_us * 1000u, s.t0_ns + ret_us * 1000u, kicks, c,
-			      NULL);
+	gm_kick_series_retire(&s, fence, s.t0_ns + sub_us * 1000u, s.t0_ns + ret_us * 1000u, kicks, c);
 }
 
 static void start(uint32_t base)
@@ -116,7 +115,7 @@ int main(void)
 	const uint32_t c[GC_RETIRE_COUNTERS] = {1001u, 1002u, 1003u, 1004u, 1005u, 1006u, 1007u, 1008u};
 
 	gm_kick_series_submit(&s, &k, 77u);
-	gm_kick_series_retire(&s, 7u, s.t0_ns + 20000u, s.t0_ns + 90999u, 1u, c, NULL);
+	gm_kick_series_retire(&s, 7u, s.t0_ns + 20000u, s.t0_ns + 90999u, 1u, c);
 	gm_kick_series_join(&s);
 	expect("one: line", gm_kick_series_line(line, sizeof(line), "arm=on [terrain] <default>", &s, 0u) == 0);
 	expect_text("one: line", line,
@@ -124,24 +123,6 @@ int main(void)
 		    "targets=2 draws=5 clears=1 verts=6000000000 slot=3 cmd=0x80001000+4096 "
 		    "arena=0x80100000+512 ring=77 vs=0x82000000/11 fs=0x82001000/22 sub=20 ret=90 "
 		    "busy=0 cyc=1 idle=2 rd=48 wr=64 mc=5 sh=6 tx=7 ra=8");
-
-	expect("one: bursts not read", s.r[0].c[GM_KICK_READ_BURSTS] == 0u &&
-					       s.r[0].c[GM_KICK_READ_LASTS] == 0u);
-
-	/* the same kick with the clock gating off: two more counters */
-	const uint32_t bursts[2] = {1009u, 1010u};
-
-	start(1000u);
-	s.ungate = 2u;
-	gm_kick_series_submit(&s, &k, 77u);
-	gm_kick_series_retire(&s, 7u, s.t0_ns + 20000u, s.t0_ns + 90999u, 2u, c, bursts);
-	gm_kick_series_join(&s);
-	expect("ungate: line", gm_kick_series_line(line, sizeof(line), "x", &s, 0u) == 0 &&
-				       strstr(line, " tx=7 ra=8 rb=9 rl=10 shared=2") != NULL);
-	expect("ungate: head", gm_kick_series_head(line, sizeof(line), "x", gm_kick_set(0u), &s) == 0 &&
-				       strstr(line, ", count 16 B, ungate 2") != NULL);
-	expect("ungate: short head",
-	       gm_kick_series_head(line, strlen(line), "x", gm_kick_set(0u), &s) == -1);
 
 	/* frames and kicks in them; the set-up's kick 10 retires into the scene,
 	 * after kick 11's submit; 12 and 13 share an interrupt (told out of
@@ -210,7 +191,6 @@ int main(void)
 	s.r[0].submit_ns = s.r[0].retire_ns = UINT64_MAX;
 	s.r[0].kicks = UINT32_MAX;
 	memset(s.r[0].c, 0xff, sizeof(s.r[0].c));
-	s.ungate = 1u;
 	char name[301];
 
 	memset(name, 'n', sizeof(name) - 1u);
