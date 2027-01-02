@@ -4,7 +4,10 @@
 
 Status: **implemented. The counted default has run on the board** (the "Board
 run" section at the end and the slices `tools/cts/log/*-mp2-standalone-*`).
-**`forever` has not been run.** The facts the board gave replace the old
+**`forever` has not been run.** The watchdog refresh is proven on the board
+for bounded runs (section 6; the slice
+`tools/cts/log/2027-01-02-mp2-standalone-debb1a2c-wdt/`).
+The facts the board gave replace the old
 `TODO(board-env-read)` and `TODO(board-run)` placeholders, each marked
 "board, 2026-11-21" (the table "What the board answered" lists them).
 
@@ -602,7 +605,7 @@ copies' flags would then go backwards.
     have that; every other needs 5 to 3600 s (`mp2_product/README.md`).
   
   `mp2_wdt` proves the refresh and then stops petting on purpose
-  (`mp2_wdt/README.md`: board item `board-wdt`). `mp2_product` is the product's
+  (`mp2_wdt/README.md`). `mp2_product` is the product's
   shape. It prints the marker `mp2_wdtr: product refresh armed: ...` once INIT
   has succeeded, which is what `default <image> forever` looks for. Its default
   build has a 120 s lifetime, so a counted default of it ends every boot in a
@@ -615,6 +618,14 @@ copies' flags would then go backwards.
   disagree). `mp2_product` always embeds its own lifetime and the board layer
   embeds a 0 when its lifetime is off, so 0 in only one of the two places is
   refused too. An image without the marker is only a `skip:` line.
+- **On the board the refresh is proven**
+  (`tools/cts/log/2027-01-02-mp2-standalone-debb1a2c-wdt/`). With
+  `mp2_wdt` the PETs held the reset off past the 32 s bound, and once they
+  stopped OP-TEE panicked (`Watchdog`) and the IWDG reset the board.
+  `mp2_product`, as a one-shot and as a counted default of 1, refreshed past
+  the same bound and ended in its own PSCI `SYSTEM_RESET` at its lifetime.
+  These are bounded runs: **`forever` has not been run**, and neither has the
+  `LIFETIME_S=0` build.
 
 ## 7. The interface contract
 

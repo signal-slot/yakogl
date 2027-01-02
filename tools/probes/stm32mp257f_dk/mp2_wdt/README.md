@@ -49,7 +49,9 @@ the board still comes back. A build assert keeps the lifetime at least
 
 ## What it prints
 
-Expected. No board run has happened yet; the board-wdt item runs it.
+It has run on the board, as a one-shot: the slice
+`tools/cts/log/2027-01-02-mp2-standalone-debb1a2c-wdt/` (run A of `console.txt`).
+The lines below are that run's, with `...` for the ones left out.
 
 ```
 MP2:A EL2
@@ -64,14 +66,14 @@ mp2_wdt: stm32mp257f_dk, console usart2 at 115200 baud, image at 0xa0000000, tim
 mp2_wdt: PSCI version 0x10001, reset at 150000 ms of uptime at the latest
 mp2_wdt: fid 0xbc000000, timeout 32 s, PET every 5 s for 60 s, then stop petting
 mp2_wdt: init ok: bounds 0..131 s, timeout 32 s
-mp2_wdt: init t=0 left=32
+mp2_wdt: init t=0 left=31
 mp2_wdt: pet t=5 left=32
 ...
 mp2_wdt: pet t=60 left=32
 mp2_wdt: stopped petting at t=60 after 12 pets: OP-TEE panics in about 27 s, the IWDG resets in about 32 s
-mp2_wdt: unpetted t=65 left=27
+mp2_wdt: unpetted t=65 left=26
 ...
-mp2_wdt: unpetted t=85 left=7
+mp2_wdt: unpetted t=85 left=6
 (OP-TEE's panic, then TF-A, OP-TEE, U-Boot and ST's Linux)
 ```
 
@@ -97,6 +99,12 @@ How to read the record:
 The time left is OP-TEE's computation (`stm32_iwdg.c`,
 `iwdg_wdt_get_timeleft`): from the last refresh, with whole-second
 truncation. Its exact values are a board reading.
+
+The recorded run passed by these rules. Every PET to t=60 was followed by
+`left=32`, the time left then counted down, OP-TEE panicked (`Panic
+'Watchdog'`), and the next boot's reset reason was `IWDG system reset`,
+with no `mp2: lifetime over` line. The excerpt has no time stamps, so it
+does not measure how long after the last PET the reset came.
 
 ## Build
 
@@ -132,10 +140,11 @@ like `mp2_hello`'s hang image:
 MP2_NO_WATCHDOG=1 WDOG_BOUND=200 tools/board-stm32mp2.sh run --expect-watchdog <image> <logdir> mp2_wdt
 ```
 
-`WDOG_BOUND` must cover the 60 s of petting as well as the reset. As of this
-probe, the runner's `--expect-watchdog` verdict looks for the literal
+`WDOG_BOUND` must cover the 60 s of petting as well as the reset. The
+runner's `--expect-watchdog` verdict looks for the literal
 `mp2_hello: hanging on purpose` (`tools/board-stm32mp2.sh`, its boot
-verdict). For this image it would answer `no_hang`, although the board comes
-back either way. Accepting `mp2_wdt: stopped petting` as the hang line, and
-counting the `pet` lines, is a runner change for the board-wdt item. The
-record printed above holds the proof in either case.
+verdict). For this image it answers `no_hang`, as it did in the recorded run
+(`transcript.txt`), although the watchdog fired and the board came back.
+The runner does not accept `mp2_wdt: stopped petting` as the hang line and
+does not count the `pet` lines, so judge the run from the console
+(`console.txt`) by the rules above.
