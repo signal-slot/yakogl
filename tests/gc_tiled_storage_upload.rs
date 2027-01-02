@@ -15,6 +15,8 @@
 //! - the whole storage is the texels 4x4-tiled at the layout's offsets and
 //!   zero everywhere else, after the uploads and again after a sub-image;
 //! - `read_texels` gives every level and layer back, row for row;
+//! - the bytes a rectangle changes (a window's depth too) are inside the
+//!   range its cache flush covers;
 //! - a draw that samples it programs Mesa's descriptor for a TILED resource
 //!   (ADDRESSING TILED, HALIGN SIXTEEN, LINEAR_STRIDE and SLICE level 0's,
 //!   every level's address in the storage; the companion of a 128-bit
@@ -41,9 +43,9 @@ use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::sync::Mutex;
 use yakogl::backend::{
-    owned_layout, read_texels, GlesTextureBind, TexelRect, GLES_TEXFMT_ETC2_RGB, GLES_TEXFMT_L8, GLES_TEXFMT_R32F,
-    GLES_TEXFMT_RGBA16F, GLES_TEXFMT_RGBA32F, GLES_TEXFMT_RGBA8, GLES_TEXTYPE_2D, GLES_TEXTYPE_2D_ARRAY,
-    GLES_TEXTYPE_3D, GLES_TEXTYPE_CUBE,
+    owned_layout, read_texels, GlesTextureBind, TexelAspect, TexelRect, GLES_TEXFMT_ETC2_RGB, GLES_TEXFMT_L8,
+    GLES_TEXFMT_R32F, GLES_TEXFMT_RGBA16F, GLES_TEXFMT_RGBA32F, GLES_TEXFMT_RGBA8, GLES_TEXTYPE_2D,
+    GLES_TEXTYPE_2D_ARRAY, GLES_TEXTYPE_3D, GLES_TEXTYPE_CUBE,
 };
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::*;
@@ -904,4 +906,67 @@ fn a_rectangle_s_bytes_are_inside_the_range_its_cache_flush_covers() {
         }
     }
     assert_eq!(owned::touched(&CUBE.layout(), 0, 3, 3, 0, 4), (0, 0), "an empty rectangle");
+}
+
+/// A rectangle one tile row high that crosses a tile edge and ends inside a
+/// tile has its partly covered last tile in the range too, at 32, 64 and 128
+/// bits a texel.
+#[test]
+fn a_rectangle_one_tile_row_high_has_its_partly_covered_last_tile_in_the_range() {
+    for t in [CUBE, WIDE64, WIDE128] {
+        let layout = t.layout();
+        let layer = layout.level[0].layers - 1;
+        /* x = 0 ends in the second tile; x = 3 starts in the first and ends
+         * in the second; one texel row, and a whole tile row of them */
+        for (x, w) in [(0, 6), (3, 2)] {
+            for (y, h) in [(0, 1), (5, 1), (4, 4)] {
+                let mut storage = vec![0u8; layout.bytes as usize];
+                let src = vec![0xffu8; (w * h * t.bpp) as usize];
+                owned::write_rect(&layout, &mut storage, 0, layer, x, y, w, h, &src, (w * t.bpp) as usize);
+                let (at, n) = owned::touched(&layout, 0, x, y, w, h);
+                let first = layout.layer_offset(0, layer) + at;
+                let planes = [Some(first), layout.second_plane_offset(0).map(|p1| first + p1 as usize)];
+                let written: Vec<usize> = (0..storage.len()).filter(|&i| storage[i] != 0).collect();
+                assert_eq!(written.len(), (w * h * t.bpp) as usize, "texture {}: every texel written", t.id);
+                for i in written {
+                    assert!(
+                        planes.iter().flatten().any(|p| i >= *p && i < *p + n),
+                        "texture {} ({} bytes a texel) rectangle {w}x{h}+{x}+{y}: byte {i} is outside {planes:?} + {n}",
+                        t.id,
+                        t.bpp
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// The bytes a window's depth write changes are inside the range the hooks
+/// flush and invalidate for it (`owned::window_depth_touched`).
+#[test]
+fn a_window_depth_rectangle_s_bytes_are_inside_the_range_its_cache_flush_covers() {
+    let layout = owned::depth_layout(Kind::Tex2D, 64, 48, 1, 1).expect("a depth layout");
+    /* a depth of 1.0 and a stencil of 0xff: every byte of a word changes */
+    let texel: Vec<u8> = [1.0f32.to_le_bytes(), 0xffu32.to_le_bytes()].concat();
+    let rects = [
+        ("the last column is 16", (10, 3, 7, 2)),
+        ("the last column is 48", (48, 47, 1, 1)),
+        ("a single texel", (5, 5, 1, 1)),
+        ("several rows", (1, 2, 30, 5)),
+        ("the whole window", (0, 0, 64, 48)),
+    ];
+    for (what, (x, y, w, h)) in rects {
+        let mut storage = vec![0u8; layout.bytes as usize];
+        let src = texel.repeat((w * h) as usize);
+        let pitch = w as usize * texel.len();
+        owned::write_window_depth_rect(&layout, &mut storage, x, y, w, h, TexelAspect::Both, &src, pitch);
+        let (at, n) = owned::window_depth_touched(&layout, x, y, w, h);
+        let written: Vec<usize> = (0..storage.len()).filter(|&i| storage[i] != 0).collect();
+        assert_eq!(written.len(), (w * h * 4) as usize, "{what}: every texel written");
+        for i in written {
+            assert!(i >= at && i < at + n, "{what}, {w}x{h}+{x}+{y}: byte {i} is outside {at} + {n}");
+        }
+    }
+    assert_eq!(owned::window_depth_touched(&layout, 4, 4, 0, 3), (0, 0), "no column");
+    assert_eq!(owned::window_depth_touched(&layout, 4, 4, 3, 0), (0, 0), "no row");
 }
