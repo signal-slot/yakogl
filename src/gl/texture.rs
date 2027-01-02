@@ -8441,6 +8441,10 @@ pub unsafe extern "C" fn glTexStorage2D(
         c.set_error(GL_INVALID_VALUE, FUNC);
         return;
     }
+    if target == GL_TEXTURE_CUBE_MAP && width != height {
+        c.set_error(GL_INVALID_VALUE, FUNC); /* a cube map face is square */
+        return;
+    }
     if let Some((_, e)) = es3_formats::find(internalformat) {
         if es3_storage_or_refuse(c, e, FUNC).is_none() {
             return;
@@ -8534,7 +8538,14 @@ pub unsafe extern "C" fn glTexStorage3D(
         c.set_error(GL_INVALID_ENUM, FUNC);
         return;
     }
-    if levels < 1 || width < 1 || height < 1 || !(1..=1024).contains(&depth) {
+    /* the limits glTexImage3D applies: MAX_3D_SIDE is also
+     * GL_MAX_ARRAY_TEXTURE_LAYERS */
+    let max_side = if target == GL_TEXTURE_3D { MAX_3D_SIDE } else { MAX_TEXTURE_SIZE };
+    if levels < 1
+        || !(1..=max_side).contains(&width)
+        || !(1..=max_side).contains(&height)
+        || !(1..=MAX_3D_SIDE).contains(&depth)
+    {
         c.set_error(GL_INVALID_VALUE, FUNC);
         return;
     }

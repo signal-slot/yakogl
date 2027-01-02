@@ -199,23 +199,18 @@ fn tex_storage_3d_limits() {
     let vol = bind_new(GL_TEXTURE_3D);
     // SAFETY: plain GL calls; nothing is uploaded.
     unsafe {
-        glTexStorage3D(GL_TEXTURE_3D, 1, GL_RGBA8, 1, 1, 1025);
-        assert_eq!(gl.error(), GL_INVALID_VALUE, "at most 1024 slices");
-        /* 4 slices: 2 columns; 8193 * 2 texels exceed the TPU's 16384 */
-        glTexStorage3D(GL_TEXTURE_3D, 1, GL_RGBA8, 8193, 1, 4);
-        assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
-        glTexStorage3D(GL_TEXTURE_3D, 1, GL_RGBA8, 1, 8193, 3);
-        assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
+        glTexStorage3D(GL_TEXTURE_3D, 1, GL_RGBA8, 1, 1, 257);
+        assert_eq!(gl.error(), GL_INVALID_VALUE, "at most GL_MAX_3D_TEXTURE_SIZE slices");
         assert!(gl.ctx().objs().textures[vol as usize].mem.impl_.is_null(), "nothing allocated");
-        glTexStorage3D(GL_TEXTURE_3D, 1, GL_RGBA8, 1, 1, 1024);
+        glTexStorage3D(GL_TEXTURE_3D, 1, GL_RGBA8, 1, 1, 256);
         assert_eq!(gl.error(), GL_NO_ERROR);
     }
     let t = &gl.ctx().objs_ref().textures[vol as usize];
-    /* level 0's 32x32 grid, then levels 1..8 (MAX_3D_LEVELS): 512 down to
-     * 4 slices of 1x1 in 32 columns, 16, 8, 4, 2 rows and then one */
-    let rows = [32u32, 16, 8, 4, 2, 1, 1, 1, 1];
-    assert_eq!((t.grid_cols, t.layers), (32, 1024));
-    assert_eq!(t.mem.size, rows.iter().map(|r| 32 * *r as usize * 4).sum::<usize>());
+    /* level 0's 16x16 grid, then levels 1..8 (MAX_3D_LEVELS): 128 down to
+     * 1 slice of 1x1 in 16 columns, 8, 4, 2 rows and then one */
+    let rows = [16u32, 8, 4, 2, 1, 1, 1, 1, 1];
+    assert_eq!((t.grid_cols, t.layers), (16, 256));
+    assert_eq!(t.mem.size, rows.iter().map(|r| 16 * *r as usize * 4).sum::<usize>());
 }
 
 #[test]
