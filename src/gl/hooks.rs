@@ -90,7 +90,7 @@ pub struct BackendHooks {
     pub owned_layout:
         fn(type_: GlesTexType, texfmt: u8, w: u32, h: u32, layers: u32, levels: u8) -> Option<OwnedLayout>,
     /// [`write_texels`].
-    pub write_texels: unsafe fn(b: &GlesTextureBind, r: &TexelRect, src: *const u8, src_pitch: u32),
+    pub write_texels: unsafe fn(b: &GlesTextureBind, r: &TexelRect, src: *const u8, src_pitch: u32) -> bool,
     /// [`read_texels`].
     pub read_texels: unsafe fn(b: &GlesTextureBind, r: &TexelRect, dst: *mut u8, dst_pitch: u32) -> bool,
     /// The open frame a context switch sets aside ([`OpenFrameHooks`]).
@@ -309,10 +309,15 @@ pub fn owned_layout(type_: GlesTexType, texfmt: u8, w: u32, h: u32, layers: u32,
 /// for the kicks that read or render the texture (`settle_texture`). Never
 /// called for a texture that is not owned.
 ///
+/// True when every texel was written; an empty rectangle is. False when none
+/// was (storage without a CPU view, a rectangle outside the image, a kind the
+/// CPU cannot write): the storage is then as it was, and the GL command that
+/// gave the texels raises GL_OUT_OF_MEMORY.
+///
 /// # Safety
 /// `src` holds `r.h` rows of `r.w` texels `src_pitch` bytes apart; `r` lies
 /// inside the level and layer.
-pub unsafe fn write_texels(b: &GlesTextureBind, r: &TexelRect, src: *const u8, src_pitch: u32) {
+pub unsafe fn write_texels(b: &GlesTextureBind, r: &TexelRect, src: *const u8, src_pitch: u32) -> bool {
     // SAFETY: the caller's contract is the entry's.
     unsafe { (hooks().write_texels)(b, r, src, src_pitch) }
 }
@@ -322,6 +327,7 @@ pub unsafe fn write_texels(b: &GlesTextureBind, r: &TexelRect, src: *const u8, s
 /// reads). The GL core has waited for the kicks that write the texture.
 /// Never called for a texture that is not owned.
 ///
+/// True when every texel was read; an empty rectangle is.
 /// False when the texels could not be read (no memory for the back end's
 /// temporary, GPU work that did not complete, a rectangle outside the
 /// image): `dst` is then as it was, and the GL command that needed the
@@ -441,11 +447,13 @@ pub fn owns_no_layout(_: GlesTexType, _: u8, _: u32, _: u32, _: u32, _: u8) -> O
 }
 
 /// [`BackendHooks::write_texels`] of a back end that owns no texture's
-/// layout ([`owns_no_layout`]): never called; does nothing.
+/// layout ([`owns_no_layout`]): never called; writes nothing and says so.
 ///
 /// # Safety
 /// None needed: it touches nothing.
-pub unsafe fn no_texels_written(_: &GlesTextureBind, _: &TexelRect, _: *const u8, _: u32) {}
+pub unsafe fn no_texels_written(_: &GlesTextureBind, _: &TexelRect, _: *const u8, _: u32) -> bool {
+    false
+}
 
 /// [`BackendHooks::read_texels`] of a back end that owns no texture's
 /// layout ([`owns_no_layout`]): never called; reads nothing and says so.

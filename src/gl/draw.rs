@@ -5595,7 +5595,7 @@ fn cube_face_mean(texels: &[u8], off: usize, lw: u32, lh: u32, pitch: u32) -> f3
 fn cube_face_mean_owned(t: &GlTexture, lv: u32, face: u32, lw: u32, lh: u32) -> f32 {
     let b = super::texture::owned_bind(t);
     let (sy, sx) = (lh.div_ceil(8).max(1), lw.div_ceil(8).max(1));
-    let (mut sum, mut n) = (0.0f32, 0u32);
+    let (mut sum, mut n, mut unread) = (0.0f32, 0u32, 0u32);
 
     for y in (0..lh).step_by(sy as usize) {
         for x in (0..lw).step_by(sx as usize) {
@@ -5604,6 +5604,7 @@ fn cube_face_mean_owned(t: &GlTexture, lv: u32, face: u32, lw: u32, lh: u32) -> 
             // SAFETY: `px` holds the one RGBA16F texel of `r`, which lies
             // inside the level and layer.
             if !unsafe { super::hooks::read_texels(&b, &r, px.as_mut_ptr(), 8) } {
+                unread += 1;
                 continue;
             }
             for c in 0..3 {
@@ -5611,6 +5612,9 @@ fn cube_face_mean_owned(t: &GlTexture, lv: u32, face: u32, lw: u32, lh: u32) -> 
             }
             n += 3;
         }
+    }
+    if unread != 0 {
+        glog!("  cube face {} level {}: {} texels could not be read; the mean leaves them out", face, lv, unread);
     }
     if n != 0 {
         sum / n as f32
@@ -5784,6 +5788,7 @@ fn dump_bound_texture(t: &GlTexture, binding: u8, tw: u32, rows: u32) {
             // SAFETY: `b` holds the one texel of `r` (bpt <= 8), which lies
             // inside level 0 of the layer.
             if !unsafe { super::hooks::read_texels(&super::texture::owned_bind(t), &r, b.as_mut_ptr(), bpt as u32) } {
+                let _ = write!(line, " ({x},{y})=unread");
                 continue;
             }
         } else {

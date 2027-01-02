@@ -1077,7 +1077,12 @@ fn blit_colour(
         match &d_owned {
             Some(dd) => {
                 ok &= copy_colour(c, src, src_cut, dd, cut, k, linear);
-                owned_write_back(c, dd, cut);
+                if !owned_write_back(c, dd, cut) {
+                    /* the image is as it was: nothing to note */
+                    ok = false;
+                    free_scratch(d_owned);
+                    continue;
+                }
             }
             None => {
                 /* the CPU's lines of the image may be stale: dropped before
@@ -1149,15 +1154,17 @@ fn owned_rect(img: &Image, cut: Rect) -> backend::TexelRect {
 }
 
 /// The blitted rectangle `cut` of owned image `img`'s scratch tiled back
-/// into the texture through the `write_texels` hook.
-fn owned_write_back(c: &GlContext, img: &Image, cut: Rect) {
-    let Some(o) = img.owned else { return };
+/// into the texture through the `write_texels` hook. False when it could not
+/// be written.
+#[must_use]
+fn owned_write_back(c: &GlContext, img: &Image, cut: Rect) -> bool {
+    let Some(o) = img.owned else { return true };
     let r = owned_rect(img, cut);
     // SAFETY: the scratch holds the image's w x h texels (`owned_scratch`)
     // and `r` lies inside them and inside the level.
     unsafe {
         let at = img.scratch.add(pixel_off(img, r.x, r.y));
-        framebuffer::owned_write(c, &o, &r, at, (img.pitch * img.bpp) as u32);
+        framebuffer::owned_write(c, &o, &r, at, (img.pitch * img.bpp) as u32)
     }
 }
 
@@ -1624,11 +1631,11 @@ fn copy_depth(
             // SAFETY: the plane copy holds the level's rows, `to_pitch`
             // elements each; `r` lies inside it and inside the level; the
             // GPU is idle (gpu_idle_for_cpu).
-            unsafe {
+            ok = unsafe {
                 let at = to.add((cut.y as usize * to_pitch + cut.x as usize) * esz);
-                framebuffer::owned_write(c, &d.image(), &r, at, (to_pitch * esz) as u32);
-            }
-            if let Some(ti) = d.texture() {
+                framebuffer::owned_write(c, &d.image(), &r, at, (to_pitch * esz) as u32)
+            };
+            if let Some(ti) = d.texture().filter(|_| ok) {
                 super::texture::note_blit_written(c, ti, GLint::from(d.level));
             }
         }
