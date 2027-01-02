@@ -192,6 +192,35 @@ config GLMARK2_GC_LANE_Z_MODE
 	  lowerings: they compile as mode 0 and only change state words, read
 	  when a frame is opened or drawn.
 
+config GLMARK2_GC_LANE_Z_MODE_START
+	int "GC8000 (STM32MP257F): the lane-z mode from the first frame of the boot (measurement)"
+	default 0
+	range 0 13
+	depends on YAKOGL_DRV_GPU_VIVANTE && YAKOGL_VIVANTE_ST
+	help
+	  When not 0, the sample calls gc_debug_set_lane_z_literals(<mode>)
+	  (src/core/gpu/vivante/knobs_lane_z.rs) before EGL is initialised, so
+	  the first frame after the GPU reset already has the mode, and runs
+	  the benchmark list once. A console line names the setter and the
+	  value.
+	  GLMARK2_GC_LANE_Z_MODE_AB cannot judge a cure for terrain's slow
+	  frames (issue #1281): its second arm follows a whole run of the list
+	  in the same boot, and in one board record
+	  (tools/cts/log/2027-01-02-mp2-glmark2-6c04d9ea-terrain-usc/) the
+	  second arm had no slow frames even without the change.
+	  The modes are the ones GLMARK2_GC_LANE_Z_MODE's help describes.
+	  Modes 5 to 9 compile the shaders as mode 0 does and only change state
+	  words. 0: the knob is not called, and no line is printed. Anything
+	  but 0 is a measurement, not a score, and is refused at
+	  configuration together with GLMARK2_GC_LANE_Z_MODE_AB
+	  (CMakeLists.txt).
+
+config GLMARK2_GC_LANE_Z_START
+	def_bool y
+	depends on YAKOGL_DRV_GPU_VIVANTE && YAKOGL_VIVANTE_ST
+	depends on GLMARK2_GC_LANE_Z_MODE_START != 0
+	select YAKOGL_TEST_KNOBS
+
 choice GLMARK2_GC_LOOP_HANG
 	prompt "GC7000UL: one change to the draw stream, to test the [loop] GPU hang (measurement)"
 	default GLMARK2_GC_LOOP_HANG_OFF

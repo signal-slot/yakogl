@@ -177,7 +177,7 @@ extern "C" void gl_set_reattach_same_keeps(int on); /* src/gl/framebuffer.rs, no
 #if defined(CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB)
 extern "C" void gc_debug_set_chain_open_kick(int on); /* the Vivante backend's test knob */
 #endif
-#if defined(CONFIG_GLMARK2_GC_LANE_Z_MODE_AB)
+#if defined(CONFIG_GLMARK2_GC_LANE_Z_MODE_AB) || defined(CONFIG_GLMARK2_GC_LANE_Z_START)
 extern "C" int gc_debug_set_lane_z_literals(int mode); /* the Vivante backend's test knob */
 #endif
 /* The [loop] hang knob's mode for the whole run (Kconfig GLMARK2_GC_LOOP_HANG) */
@@ -2200,6 +2200,16 @@ int run()
     printk("glmark2: gc_debug_set_loop_hang(%d) in force: " GLMARK2_LOOP_HANG_WHAT
            " (a measurement, not a score)\n",
            gc_debug_set_loop_hang(GLMARK2_LOOP_HANG_MODE));
+#endif
+
+#if defined(CONFIG_GLMARK2_GC_LANE_Z_START)
+    /* A measurement arm, before EGL is initialised: the first frame after
+     * the GPU reset already has the mode (gc_init leaves it alone), and it is
+     * never set back. */
+    (void)gc_debug_set_lane_z_literals(CONFIG_GLMARK2_GC_LANE_Z_MODE_START);
+    printk("glmark2: gc_debug_set_lane_z_literals(%d) from the start of the run "
+           "(a measurement, not a score)\n",
+           CONFIG_GLMARK2_GC_LANE_Z_MODE_START);
 #endif
 
     NativeStateBoard native(win);
