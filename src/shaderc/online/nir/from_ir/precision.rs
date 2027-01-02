@@ -747,8 +747,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// (lower_mat_op_to_vec.cpp:361-381; locals.rs [`Tx::flatten`]): the
     /// column's left-hand side first, then the column's read and its
     /// conversion. The temporary.
-    pub(super) fn convert_matrix(&mut self, x: VarId, want: u8) -> Result<VarId, PassError> {
-        let (rows, cols) = (self.b.sh.var(x).ty.vec, self.b.sh.var(x).ty.cols);
+    pub(super) fn convert_matrix(&mut self, x: impl Into<super::locals::Place>, want: u8) -> Result<VarId, PassError> {
+        let x = x.into();
+        let (rows, cols) = self.place_shape(x);
         let t = self.var(mode::FUNCTION_TEMP, rows, cols, 0, 0, -1, "flattening_tmp")?;
         if want == 16 {
             self.b.sh.var_mut(t).ty.base = BaseType::Float16;
@@ -763,16 +764,6 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             self.end_statement()?;
         }
         Ok(t)
-    }
-
-    /// The deref of column `j` of the matrix variable `var` (an index's
-    /// `const_temp` read first, glsl_to_nir.cpp:2916-2929).
-    fn matrix_element(&mut self, var: VarId, j: u8) -> Result<DefId, PassError> {
-        let index = self.index(u32::from(j))?;
-        let d = self.b.deref_var(var)?;
-        let i = self.b.sh.deref_array_create(d, index)?;
-        self.b.insert(i)?;
-        Ok(self.b.sh.instr(i).def)
     }
 
     /// The scalar operand `s` (a variable's read) of a lowered matrix

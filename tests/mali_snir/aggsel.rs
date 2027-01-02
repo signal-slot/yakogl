@@ -114,6 +114,23 @@ fn copies_of_a_constant_structure() {
     crate::compare_order::programs_are_mesa_s("structure_copy");
 }
 
+/// tools/mali/testdata/g310/matrix_member: a matrix that is a member of a
+/// structure, written whole, by column or at a run-time index and read each
+/// way, is a part of the structure's one variable (issue #37628);
+/// product_bifrost_tests.rs holds the same programs to Mesa's words for the
+/// G31.
+#[test]
+fn a_matrix_member_is_one_memory() {
+    crate::compare_order::programs_are_mesa_s("matrix_member");
+}
+
+/// The same of arrays and of a matrix that is not square, GLSL ES 3.00's.
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn a_matrix_element_is_one_memory() {
+    crate::compare_order::programs_are_mesa_s("matrix_member_es3");
+}
+
 /// `functions.datatypes.float_struct_vertex`: `Pos p = Pos(in0.x, ..)`
 /// passed to `func(Pos p)`, whose inlined parameter is `p`'s one copy.
 #[test]

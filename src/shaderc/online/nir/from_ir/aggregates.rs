@@ -383,6 +383,23 @@ pub(super) fn matrix_slot(m: &Module<'_>, s: Slot) -> Option<u8> {
     (cols > 1 && p.n >= 2 && p.steps[p.n - 1] == Step::Elem(0)).then_some(cols)
 }
 
+/// The matrix the local `l` is a column of when that matrix is a member of
+/// a structure or an element of an array (`s.m`, `a[1]`): the slot of its
+/// column 0, and the column. `None` for a matrix that is the whole local
+/// (locals.rs `matrix_local`) and for any other local.
+pub(super) fn matrix_member(m: &Module<'_>, l: usize) -> Option<(Slot, super::locals::MatLocal)> {
+    let s = local_slot(m, l)?;
+    let Holder::Local { ty, .. } = s.holder else { return None };
+    let (p, leaf) = path(m, ty, s.k)?;
+    let Aggregate::Leaf { cols, .. } = *m.aggregates.get(usize::from(leaf))? else { return None };
+    if cols < 2 || p.n < 2 {
+        return None;
+    }
+    let Step::Elem(col) = p.steps[p.n - 1] else { return None };
+    let first = Slot { k: s.k.checked_sub(col)?, ..s };
+    Some((first, super::locals::MatLocal { base: l.checked_sub(usize::from(col))?, col: col as u8, cols }))
+}
+
 /// The element of an array of matrices among a fragment shader's inputs
 /// that the load `v` reads a whole column of: the slot of its column 0, the
 /// column, and the matrix's columns (matrix.rs).

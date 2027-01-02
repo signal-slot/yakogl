@@ -59,6 +59,7 @@
 //! temporary, an element at a run-time index), and an `out` or `inout`
 //! matrix parameter (the record's own refusal).
 
+use super::locals::Place;
 use super::user_calls::Role;
 /* the parent's imports and items, as the other files of the translation */
 use super::*;
@@ -350,9 +351,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// `const_temp` (of the matrix type, no precision), whose initializer
     /// goes with its function's other `const_temp`s ([`Tx::initializers`]),
     /// copied column by column.
-    pub(super) fn matrix_param_constant(&mut self, dst: VarId, first: usize, cols: u8) -> Result<(), PassError> {
+    pub(super) fn matrix_param_constant(&mut self, dst: Place, first: usize, cols: u8) -> Result<(), PassError> {
         let values = constant(self.m, self.roles, first, cols).ok_or(shape("a matrix argument of constants"))?;
-        let rows = self.b.sh.var(dst).ty.vec;
+        let rows = self.place_shape(dst).0;
         let ct = self.var(mode::FUNCTION_TEMP, rows, cols, 0, 0, -1, "const_temp")?;
         self.param_mat_consts
             .push(self.arena, (ct, values, self.region))
@@ -366,7 +367,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// deref its index's `const_temp` read, the uniform's `deref_var`
     /// and the `deref_array` (:2916-2929); `nir_lower_var_copies` then
     /// loads and stores it column by column as [`Tx::copy`] does.
-    pub(super) fn matrix_param_element(&mut self, dst: VarId, first: usize, cols: u8) -> Result<(), PassError> {
+    pub(super) fn matrix_param_element(&mut self, dst: Place, first: usize, cols: u8) -> Result<(), PassError> {
         let (u, k) = match element(self.m, self.roles, first, cols) {
             Some(Element::Uniform(u, k)) => (u, k),
             Some(Element::Local(s)) => return self.matrix_param_slot(dst, s, cols),
@@ -376,7 +377,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let d = self.m.uniforms[u];
         let (_, rows, _) = super::vars::float_type(d.gl_type).ok_or(shape("a float matrix uniform"))?;
         let src = self.uniform_var(u, rows, cols, BaseType::Float)?;
-        match (self.var_bits(src), self.var_bits(dst)) {
+        match (self.var_bits(src), self.place_bits(dst)) {
             /* a 16-bit element passed to a 32-bit `param`: lowerp, made
              * before the call */
             (16, 32) => {
@@ -385,7 +386,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             /* `param`'s deref first, then the argument's */
             (a, b) if a == b => {
-                let dd = self.b.deref_var(dst)?;
+                let dd = self.place_deref(dst)?;
                 let sd = self.element_deref(src, k)?;
                 self.copy_columns(dd, sd, rows, cols)
             }
@@ -399,11 +400,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// (glsl_to_nir.cpp:1836-1848), the argument's deref chain made as any
     /// read of the slot's (aggregates.rs), then `nir_lower_var_copies`'
     /// load and store per column.
-    fn matrix_param_slot(&mut self, dst: VarId, s: super::aggregates::Slot, cols: u8) -> Result<(), PassError> {
-        let rows = self.b.sh.var(dst).ty.vec;
-        let dd = self.b.deref_var(dst)?;
+    fn matrix_param_slot(&mut self, dst: Place, s: super::aggregates::Slot, cols: u8) -> Result<(), PassError> {
+        let rows = self.place_shape(dst).0;
+        let dd = self.place_deref(dst)?;
         let sd = self.matrix_slot_deref(s)?;
-        if self.deref_bits(sd) != self.var_bits(dst) {
+        if self.deref_bits(sd) != self.place_bits(dst) {
             return Err(shape(
                 "a local matrix element or member of another precision than its matrix parameter (lower_precision's \
                  lowerp temporary, not built)",
@@ -418,13 +419,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// deref chain (struct_uniforms.rs [`Tx::member_deref`]), then
     /// `nir_lower_var_copies`' load and store per column. A structure is
     /// 32-bit (lower_precision.cpp:1022-1031): a 16-bit `param` is refused.
-    fn matrix_param_member(&mut self, dst: VarId, u: usize, k: u16, cols: u8) -> Result<(), PassError> {
-        let rows = self.b.sh.var(dst).ty.vec;
-        if self.var_bits(dst) != 32 {
+    fn matrix_param_member(&mut self, dst: Place, u: usize, k: u16, cols: u8) -> Result<(), PassError> {
+        let rows = self.place_shape(dst).0;
+        if self.place_bits(dst) != 32 {
             return Err(shape("a structure uniform's matrix member passed to a 16-bit matrix parameter (not built)"));
         }
         let elem = (self.m.uniforms[u].array_len > 1).then_some(super::struct_uniforms::ElemIndex::Const(k));
-        let dd = self.b.deref_var(dst)?;
+        let dd = self.place_deref(dst)?;
         let sd = self.member_deref(u, elem, None)?;
         self.copy_columns(dd, sd, rows, cols)
     }
@@ -493,8 +494,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// call, which `do_mat_op_to_vec` flattens column by column
     /// (precision.rs [`Tx::convert_matrix`]) and copies to `lowerp`. The
     /// temporary.
-    pub(super) fn matrix_param_lowerp(&mut self, src: VarId, cols: u8) -> Result<VarId, PassError> {
-        let rows = self.b.sh.var(src).ty.vec;
+    pub(super) fn matrix_param_lowerp(&mut self, src: Place, cols: u8) -> Result<VarId, PassError> {
+        let rows = self.place_shape(src).0;
         let t = self.convert_matrix(src, 32)?;
         let lowerp = self.var(mode::FUNCTION_TEMP, rows, cols, 0, 0, -1, "lowerp")?;
         self.copy(lowerp, t, cols)?;

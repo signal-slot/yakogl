@@ -4,7 +4,7 @@
 //! and GLSL IR's flattened product built ([`Tx::mat_vec`]).
 
 use super::aggregates::{input_column, Slot};
-use super::locals::{column_load, Matrix};
+use super::locals::{column_load, Matrix, Place};
 use super::vars::{float_type, uniform_at};
 use crate::shaderc::online::ir::GlslPrecision;
 /* the scope this code had in the one file: the parent's imports and items */
@@ -526,9 +526,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let half_vec = !konst && inner.is_none() && self.half_vector(&vec_op);
         /* the matrix's variable; none for an array's element, whose
          * columns are read by their chains */
-        let mvar = match x {
-            ColumnOf::Var(x) => self.matrix_var(x)?,
-            ColumnOf::Element(_) => VarId::NONE,
+        let mvar: Option<Place> = match x {
+            ColumnOf::Var(x) => Some(self.matrix_place(x)?),
+            ColumnOf::Element(_) => None,
             ColumnOf::Uniform(u, _) => {
                 let d = m.uniforms[u];
                 if d.array_len > 1 || super::struct_uniforms::struct_root(d.name).is_some() {
@@ -536,24 +536,19 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                         "a 16-bit matrix product of a uniform array's element or a structure member (not built)",
                     ));
                 }
-                self.uniform_var(u, rows, mcols, BaseType::Float)?
+                Some(self.uniform_var(u, rows, mcols, BaseType::Float)?.into())
             }
         };
         if expression {
             self.held_products(root)?;
         }
-        let mat = if mvar.is_none() {
+        let mat: Option<Place> = match mvar {
             /* an input is a 32-bit variable (nir_lower_mediump_io narrows
              * it later) */
-            if bits == 32 {
-                mvar
-            } else {
-                self.convert_element(cols, rows, bits)?
-            }
-        } else if self.var_bits(mvar) == bits {
-            mvar
-        } else {
-            self.convert_matrix(mvar, bits)?
+            None if bits == 32 => None,
+            None => Some(self.convert_element(cols, rows, bits)?.into()),
+            Some(x) if self.place_bits(x) == bits => Some(x),
+            Some(x) => Some(self.convert_matrix(x, bits)?.into()),
         };
         let tmp = if let Some(k) = inner {
             self.mat_vec(vec, k)?
@@ -587,10 +582,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let deref = self.lhs(result)?;
         let mut acc = DefId::NONE;
         for (j, &c) in cols.iter().enumerate() {
-            let col = if mat.is_none() {
-                self.load(*m.def(c).ok_or(shape("a matrix product"))?)?.def
-            } else {
-                self.column(mat, j as u8)?
+            let col = match mat {
+                None => self.load(*m.def(c).ok_or(shape("a matrix product"))?)?.def,
+                Some(x) => self.column(x, j as u8)?,
             };
             let v = if tmp.is_none() {
                 self.load(vec_op)?
