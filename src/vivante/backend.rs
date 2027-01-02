@@ -2885,11 +2885,11 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
      * etnaviv_emit.c, etnaviv_blend.c:150-200). ES 3.0 has one colour mask
      * and one blend state for every draw buffer, so each target takes RT0's,
      * the blend factors read with the target's own alpha (`blend_word`).
-     * Linear, like RT0 here (no SUPER_TILED: RT_CONFIG has no linear bit),
-     * or, for a draw of several owned levels, each TILED in place under the
-     * draw's one SINGLE_BUFFER value ([`owned_mrt`]); the stride is the
-     * level's row as it is, as Mesa gives RT_CONFIG `level->stride`
-     * (etnaviv_state.c:329-330).
+     * No SUPER_TILED bit: a draw's targets are either all in linear
+     * storage, and linear like RT0 then is, or all owned levels, each TILED
+     * in place under the draw's one SINGLE_BUFFER value ([`owned_mrt`]);
+     * the stride is the level's row as it is, as Mesa gives RT_CONFIG
+     * `level->stride` (etnaviv_state.c:329-330).
      * RT_COUNT (PS_CONTROL, shader.rs) is what enables them; nothing is
      * written for a single-target draw. A slot with no target (`gpu` 0) is
      * skipped and the slots after it move down ([`hw_target_list`]); the
@@ -2984,21 +2984,24 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
     c.state(GC_TS_MEM_CONFIG, 0);
 }
 
-/// The rasteriser's early-depth decision.
-///
-/// Early depth: never, here -- and it used to be enabled by halves.
+/// The rasteriser's early-depth decision: [`draw_ez`]'s word.
 ///
 /// Mesa drives both halves of early Z from one decision: the rasteriser's
 /// RA_EARLY_DEPTH_TEST_ENABLE and the pixel engine's PE_DEPTH_CONFIG_EARLY_Z
 /// both follow `early_z_test`, and that needs `early_z_allowed`, which
-/// `etna_update_zsa` clears outright when the colour target is linear. Every
-/// colour surface this backend renders to is linear, so the answer is always
-/// no, and PE_DEPTH_CONFIG correctly never said otherwise. What the rasteriser
-/// was told did not match: it got RA_EARLY_DEPTH_TEST_ENABLE whenever the
-/// depth test was on and the shader neither discarded nor wrote depth. So the
-/// two halves of the pipe disagreed about whether the depth test had already
-/// happened, from the first draw that turned the depth test on -- which is
-/// gl_test case 3, where a kick first fails to complete.
+/// `etna_update_zsa` clears outright when the colour target is linear. So
+/// both halves here come from [`tiled_ez`]: a draw into an owned target,
+/// which is TILED, takes Mesa's rule, and every draw it keeps out (a target
+/// in linear storage such as the window, no colour target, the clear quad, a
+/// stencil test, no depth test or image) is "never".
+///
+/// Keep it one decision. Early depth was once enabled by halves: the
+/// rasteriser got RA_EARLY_DEPTH_TEST_ENABLE whenever the depth test was on
+/// and the shader neither discarded nor wrote depth, while PE_DEPTH_CONFIG
+/// did not have EARLY_Z. So the two halves of the pipe disagreed about
+/// whether the depth test had already happened, from the first draw that
+/// turned the depth test on -- which is gl_test case 3, where a kick first
+/// fails to complete.
 fn emit_ra_state(c: &mut GcCmd, d: &GcDraw) {
     let mut ra = GC_RA_EARLY_DEPTH_BASE | GC_RA_EARLY_DEPTH_FORWARD_Z | GC_RA_EARLY_DEPTH_FORWARD_W;
 
@@ -3008,10 +3011,12 @@ fn emit_ra_state(c: &mut GcCmd, d: &GcDraw) {
     let last_2x = crate::shaderc::viv_rows(d.fs.viv.inputs()).last().is_some_and(|r| r.components <= 2);
     c.state(GC_RA_CONTROL, GC_RA_CONTROL_UNK0 | if last_2x { GC_RA_CONTROL_LAST_VARYING_2X } else { 0 });
     /*
-     * So: no RA_EARLY_DEPTH_TEST_ENABLE, and WRITE_DISABLE always. Mesa gates
-     * the write-disable on early_zs, which needs the same early_z_allowed a
-     * linear colour target denies; a program that writes gl_FragDepth denies
-     * it too (early_z.rs), and the rule says so for both.
+     * `ra` is the "never" word: no RA_EARLY_DEPTH_TEST_ENABLE, and
+     * WRITE_DISABLE. Mesa gates the write-disable on early_zs, which needs
+     * the same early_z_allowed a linear colour target denies; a program that
+     * writes gl_FragDepth denies it too (early_z.rs), and the rule says so
+     * for both. A draw into an owned target takes its word from the rule
+     * ([`tiled_ez`]), which can differ.
      */
     ra |= GC_RA_EARLY_DEPTH_WRITE_DISABLE;
     let ez = draw_ez(d);

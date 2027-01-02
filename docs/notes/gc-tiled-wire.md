@@ -22,6 +22,12 @@
 > super-tiled depth surface (`backend::depth_only_super`), and the pure word
 > builders of `rs_clear.rs` and `ts.rs`, which no draw path calls.
 >
+> Today: a colour texture or single-sample colour renderbuffer the library
+> allocates is owned TILED storage, its depth is owned SUPER_TILED storage,
+> and a draw into it takes early depth by Mesa's rule, with no knob
+> (`backend::tiled_ez`). The window stays linear. Owned targets have no tile
+> status ("Owned storage" near the end).
+>
 > Deleted too (issue #24): `src/vivante/ds_cache.rs` (W3's surfaces and their
 > layouts; every depth/stencil image is its GL object's own owned resource),
 > `src/vivante/wide_target.rs` (the 64-bit shadow W1 to W5 generalise; such a
@@ -186,8 +192,8 @@ with C5 (14, or 13 with C5); only W11's `gc_tiled_chain` removes them. Shadow
 is the same in every setting but for its depth-only draw (W12a's no-colour
 arm); refract gains its tiled shadow draw and copy back with `gc_tiled_rt`
 (W12a's shadow arm), the copy back going with `gc_tiled_chain`, and C5's
-kick. W7 to W9 and W12a are wired behind `gc_tiled_rt`, which stays default
-off. W6 (the knob on by default) is not decided here: it waits for plan #351's
+kick. At that date W7 to W9 and W12a were wired behind `gc_tiled_rt`, then
+default off, and W6 (the knob on by default) waited for plan #351's
 i.MX8MP dEQP-GLES2 board run.
 
 ### What the X2 slices say
@@ -228,6 +234,9 @@ the slices; this is what they show, in words.
   slices; W9's own check is not a probe selector.
 
 ## Answer in short
+
+History: the answer as designed, for the tiled shadows that are deleted
+(issue #24); "Owned storage" near the end says what the tree does.
 
 - **Early depth reaches terrain soonest, and with the least risk, through items
   W1 to W5.**
@@ -329,7 +338,8 @@ wiring needs. If the merged modules differ, the items take the merged names.
 ## What exists today, in one table
 
 History: "today" is `723a75c8`. `wide_target.rs`, `ds_cache.rs` and
-`tiled_copy.rs` of this table are deleted since (issue #24).
+`tiled_copy.rs` of this table are deleted since (issue #24), and owned
+targets are tiled and take early depth since ("Owned storage" near the end).
 
 | piece | where (723a75c8) | what it does now |
 |---|---|---|
@@ -747,7 +757,7 @@ agree with `layout.rs`. It does not show what the hardware does.
 - **Host test**: `tests/gc_tiled_rt.rs` without the knob set. The glmark2 host
   harness's 33 entries keep their GL errors and fallback counts.
 - **W6: not taken (2026-12-04, plan #355 item w6-default, at `3e5216d1`).**
-  `gc_tiled_rt` stays default off and no code changed. The cause is that
+  `gc_tiled_rt` was left default off and no code changed. The cause is that
   session A was not green: no run ended `verdict=done`, because the lent
   machine's ssh key is lost at the board's reset, so every first jump ended
   `not_back` and the stop rule ended the session. gl_test cases 3, 44 and 169
@@ -784,8 +794,8 @@ agree with `layout.rs`. It does not show what the hardware does.
   SUPER_TILED surface. W7 stays written for the 128B mode without
   compression; nothing the probe found asks for another mode. **W7 may
   follow.**
-- **Status (item w7-ts-color): wired on the host behind `gc_tiled_rt`,
-  which stays off by default.** `tiled_rt::shadow_of` allocates each W4
+- **Status (item w7-ts-color, history): wired on the host behind
+  `gc_tiled_rt`, then off by default.** `tiled_rt::shadow_of` allocates each W4
   shadow with its TS buffer after the pixels (`tiled_rt::ts_offset`,
   `0x100`-aligned; `tiled_rt::ts_bytes`, which is `ts::ts_size` of the TILED
   surface) and zeroes it on the CPU, so every tile reads "not cleared". A
@@ -848,8 +858,8 @@ agree with `layout.rs`. It does not show what the hardware does.
   (`gc-ts-probe.md`, "What each outcome means", row "`YES` and arm 1 `YES`").
   The probe does not cover the PE updating the TS on a draw into a cleared
   tile. That stays W8's own board check, after W7. **W8 may follow W7.**
-- **Status (item w8-ts-pe-update): built on the host behind `gc_tiled_rt`,
-  which stays off by default; the board check is still owed.** No board has
+- **Status (item w8-ts-pe-update, history): built on the host behind
+  `gc_tiled_rt`, then off by default; the board check was still owed.** No board has
   run it: the probe cannot check the PE updating the TS, so W8 waits for its
   own X2 run (the "Board check" below) before W6 or W9 lean on it.
   - Validity lives in the stream's shadow track (`tiled_rt::Track`,
@@ -1021,7 +1031,7 @@ agree with `layout.rs`. It does not show what the hardware does.
 - **Gate (item w9-ts-depth): host-only behind `gc_tiled_rt`, board check
   not answered.** No probe selector covers the depth TS (`gc-ts-probe.md`,
   "Not answered by any selector"), and no X2 run has drawn with it. So W9
-  is built on the host behind the knob, which stays off by default, and
+  was built on the host behind the knob, then off by default, and
   goes no further (W6 does not take it) until an X2 run checks a depth fast
   clear, a depth-tested draw through the valid depth TS and the in-place
   resolve: gl_test's depth and stencil cases (3, 9, 12, 23, 169) with the
@@ -1355,7 +1365,7 @@ place, with no CPU resolve; `ds_cache.rs` and the W12a arm behind
   its draws are shadow draws (refract's colour pass with W11), or when it has
   no colour target (shadow's depth pass, under SINGLE_BUFFER(2) with Mesa's
   dummy target, `etnaviv_state.c:397-407`).
-  - **Status: landed behind `gc_tiled_rt` (off), both arms, host-tested; no
+  - **Status (history): landed behind `gc_tiled_rt` (then off), both arms, host-tested; no
     board run.** The no-colour arm is `backend::depth_only_tiled`
     (`ds_cache::depth_only_tiled_ok`); the shadow arm is `tiled_rt_spec`
     asking `ds_cache::shadow_depth_tiled_ok` (a PE-private depth, or a depth
@@ -1401,6 +1411,9 @@ window goes through `gpu_idle_for_cpu`'s `finish`.
   (`imx8mp-frame-floor.md`, #923).
 
 ## Order, dependencies and risk
+
+History: the order and risks as designed, for the knob `gc_tiled_rt` and the
+shadows, which are deleted (issue #24).
 
 | item | depends on | board gate before it ships on | gain (model) |
 |---|---|---|---|
@@ -1495,7 +1508,7 @@ opened them (`gc-ts-probe.md`, "Result (item x2-ts-probe-c)").
 jump while a container runs; the plan's rules forbid stopping it and the owner
 did not answer. No measurement exists (`x2-glmark2-slow-scenes.md`, "Stop,
 2026-11-25: session A not run"). **W6 stays undecided (it waits for plan #351); W7 to W9 are
-wired behind the knob, default off (the slices are named under "What the X2
+wired behind the knob, then default off (the slices are named under "What the X2
 slices say").** The rule for when a session runs (noise threshold
 +-3 ms per scene; the table's W6 to W9 rows above hold the gates):
 
@@ -1513,8 +1526,8 @@ slices say").** The rule for when a session runs (noise threshold
   `YES`, item x2-ts-probe-d).
 - W9: go only after W8 and a depth-TS check on an X2 run; otherwise hold; drop
   with W8. Session A moves only W6. **Wired:** behind `gc_tiled_rt` (item
-  w9-ts-depth, default off); no probe selector covers the depth TS
-  (`gc-ts-probe.md`), so the knob stays off by default.
+  w9-ts-depth, then default off); no probe selector covers the depth TS
+  (`gc-ts-probe.md`), so the knob was left off by default.
 - W12a: go only after the CPU depth paths use the order case 247 mode 1
   found (`Interleaved`, item x2-ts-probe-d): **met** (item
   super-order-depth), and W12a is built behind `gc_tiled_rt` (item
@@ -1813,6 +1826,9 @@ it, not every tiled path. There is no twin and no switch.
 **So `gc_tiled_rt`, `gc_tiled_sample` and `gc_tiled_chain` reached none of an
 owned target**, and they are deleted with the code they switched and the
 tests that pinned it on linear storage (`tiled_rt.rs`, issue #24).
+
+**No tile status.** Owned targets have none today: no draw path
+fast-clears one, and the PE writes every tile.
 
 **What is open.** If W7 to W9's tile status is wanted, it would be wired to
 the owned level itself: the texture's storage as the surface, no tile-in and
