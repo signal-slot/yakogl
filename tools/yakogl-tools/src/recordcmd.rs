@@ -26,8 +26,6 @@
 //!     yakogl-tools record crc16 <case name>           the name check of a case name (CRC-16/CCITT-FALSE)
 //!     yakogl-tools record bitmap <prefix> <w1> <w2>   a kind-9 bitmap as names (filter = <prefix>*)
 //!     yakogl-tools record sweep <first> <w1> <w2> <w3>  a gl_test counters record as case numbers
-//!     yakogl-tools record msaa [--log f]... [--nvmem f]... [<w0..w3>]...   case 16's 4x probe pages
-//!                                                     (msaarec.rs) as the console's x4 lines
 //!     yakogl-tools record kickdiff [--log f]... [--nvmem f]... [<w0..w3>]...   cases 2 and 10's
 //!                                                     KICK_DIFF pages (kickdiffrec.rs), one line a page
 //!     yakogl-tools record glmark2-pages [--log f]... [--nvmem f]... [<w0..w3>]...   a glmark2 run's
@@ -70,7 +68,6 @@ const USAGE: &str = "usage: yakogl-tools record <w0> <w1> <w2> <w3>
        yakogl-tools record crc16 <case name>
        yakogl-tools record bitmap <prefix> <w1> <w2>
        yakogl-tools record sweep <first> <w1> <w2> <w3>
-       yakogl-tools record msaa [--log <file>]... [--nvmem <file>]... [<w0> <w1> <w2> <w3>]...
        yakogl-tools record kickdiff [--log <file>]... [--nvmem <file>]... [<w0> <w1> <w2> <w3>]...
        yakogl-tools record glmark2-pages [--log <file>]... [--nvmem <file>]... [<w0> <w1> <w2> <w3>]...";
 
@@ -675,7 +672,7 @@ pub fn from_log(text: &str) -> Vec<[u32; 4]> {
     text.replace(['\0', '\r'], "").lines().filter_map(record::parse_line).collect()
 }
 
-/// The records a page decoder (`record msaa`, `record kickdiff`) is given:
+/// The records a page decoder (`record kickdiff`, `record glmark2-pages`) is given:
 /// `--log <file>` (every record line), `--nvmem <file>` (one record) and
 /// loose hex words, four to a record, in any mix and order. None for
 /// `-h`/`--help` (the usage is printed); a usage error for no record at all
@@ -796,7 +793,6 @@ pub fn main(args: &[String]) -> R<()> {
             }
             return Ok(());
         }
-        "msaa" => return crate::msaarec::main(&args[1..]),
         "kickdiff" => return crate::kickdiffrec::main(&args[1..]),
         "glmark2-pages" => {
             let Some(recs) = records_from_args(&args[1..], GLMARK2_PAGES_USAGE)? else {

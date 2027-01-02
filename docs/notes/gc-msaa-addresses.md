@@ -6,6 +6,13 @@
 
 Date: 2026-10-12. Host only; no board run was made for this record.
 
+> **History.** What bits 1 and 4 of `gc_debug_msaa` did (arm 19, the passing
+> one) is now the state of every 4x draw (`backend.rs` `msaa_extras`,
+> `single_buffer`; host test `every_4x_draw_carries_etnaviv_s_multisample_words`).
+> The other bits, the scratch probes, `CONFIG_GC_GL_TEST_MSAA_BITS` and
+> `yakogl-tools record msaa` are removed, so the board recipe below does not
+> run on today's tree. The knob now only offers the 4x EGL config.
+
 ## Question
 
 The round-2 board record (`ab43a20c5:tools/cts/log/board-sessions/imx8mp-gltest-r2.md`,

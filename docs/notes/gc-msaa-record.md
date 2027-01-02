@@ -6,6 +6,13 @@
 
 Date: 2026-10-10. Host and cross-build work only; no board run was made.
 
+> **History.** The probes, the record pages (tags 0xf0 to 0xfd), the decoder
+> `yakogl-tools record msaa` and `CONFIG_GC_GL_TEST_MSAA_BITS` this note
+> describes are removed: arm 19 passed on the board
+> (`gc-msaa-addresses.md`) and its state is now every 4x draw's. The layout
+> and the commands below only explain the records and logs of that time; they
+> do not run on today's tree. Case 16 is a plain 4x draw with a CASE record.
+
 **Status (2026-10-12): built, not run on a board.** Re-landed on main from
 integration (`2e96561bd`, farm task `01a125bb-a6db-72c4-9778-3da9418c9e98`).
 On main the C side was compiled at last: the i.MX8MP `gc_gl_test` image
@@ -57,10 +64,9 @@ tag.
 
 Selector `SEL = 0x1000 | tag` (decimal 4096 + tag), tag 0xf0..0xfd. The
 record is `594b<12> <tag>`: w0 = `0x594B0C00 | tag` (kind PERF = 12), w1..w3
-= the page's words. Defined once, in `driver/tools/pvrlab/gl_test.c`
-(`gl_test_msaa_page`, `MSAA_REC_*`); the decoder is
-`tools/yakogl-tools/src/msaarec.rs`, and a test there reads the constants out
-of gl_test.c so the two cannot drift.
+= the page's words. It was defined in `driver/tools/pvrlab/gl_test.c`
+(`gl_test_msaa_page`, `MSAA_REC_*`) and decoded by
+`tools/yakogl-tools/src/msaarec.rs`; both are removed.
 
 | tag | w1 | w2 | w3 |
 |---|---|---|---|
