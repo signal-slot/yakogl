@@ -18,8 +18,11 @@
 //! | [`NO_LOOP_GUARD`] (9) | as mode 0; the shader compiler leaves the hidden guard counter out of every loop |
 //!
 //! Modes 4 to 8 are the differences from the stream NXP's driver was seen to
-//! write on the i.MX 8M Nano EVK. Modes 4, 5 and 8 change nothing on a part
-//! without window words (the STM32MP257F). On the i.MX 8M Nano NXP's window
+//! write on the i.MX 8M Nano EVK. On the STM32MP257F the window words of
+//! modes 4, 5 and 8 are derived from that part's cache sizes
+//! ([`vs_window`](super::vs_window)), not seen from a vendor driver; mode 5
+//! writes 0x80 into its `VS_LOAD_BALANCING` too, and mode 8 also writes
+//! `GL_USC_CONTROL`, with the same [`USC_CONTROL_NXP`]. On the i.MX 8M Nano NXP's window
 //! words are the default ([`DEFAULT_PARTS`](super::vs_window::DEFAULT_PARTS)),
 //! so there every mode writes them: mode 4 is mode 0's stream, mode 5 changes
 //! only the load-balancing byte and mode 8 only adds `GL_USC_CONTROL`. The
@@ -112,7 +115,7 @@ pub fn prefetch() -> bool {
     mode() != NO_PREFETCH
 }
 
-/// The cache sizes of the built part, where it has window words.
+/// The cache sizes of the built part, where they are known.
 fn window_cache() -> Option<VsCache> {
     VsCache::of(super::profile::ACTIVE)
 }

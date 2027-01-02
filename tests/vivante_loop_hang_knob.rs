@@ -11,13 +11,15 @@
 //!   and no other word, mode 2 adds one FE to PE semaphore and stall at the
 //!   end, and mode 3 lacks the prefetch writes.
 //! * Mode 0's two vertex-window words are the part's default: NXP's on the
-//!   i.MX 8M Nano, for 1 to 15 outputs, and on the i.MX8MP the ones it had.
+//!   i.MX 8M Nano, for 1 to 15 outputs, and on the i.MX8MP and the
+//!   STM32MP257F the ones they had.
 //! * Modes 4 to 8 are NXP's: mode 4 changes the two vertex-window values
 //!   (src/core/gpu/vivante/vs_window.rs), mode 5 those and the low byte of
 //!   `VS_LOAD_BALANCING`, mode 6 the stall before each draw, mode 7 lacks the
 //!   instruction cache invalidate at the stream's start, and mode 8 is mode 4
 //!   with one `GL_USC_CONTROL` write there; no other word moves. On the
 //!   i.MX 8M Nano the window values are the default, so mode 4 is mode 0.
+//!   On the STM32MP257F they are derived from its cache sizes.
 //! * Mode 9 compiles the loops without the hidden guard counter: the vertex
 //!   program still branches backward, the counter's instructions are gone,
 //!   and the stream is mode 0's but for the words that hold a program's
@@ -35,10 +37,12 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test vivante_loop_hang_knob
 //! cargo test --no-default-features --features host-test,vivante-imx8mn,shaderc-online,test-knobs --test vivante_loop_hang_knob
+//! cargo test --no-default-features --features host-test,vivante-st,shaderc-online,test-knobs --test vivante_loop_hang_knob
 //! ```
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online,test-knobs every-declared
 //! gate: test host-test,vivante-imx8mn,shaderc-online,test-knobs every-declared
+//! gate: test host-test,vivante-st,shaderc-online,test-knobs every-declared
 
 #![cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online", feature = "test-knobs"))]
 
@@ -306,16 +310,28 @@ const HALVED: u32 = 0x0f3f_0220;
 const NXP_BALANCE: u32 = 0x0f3f_0280;
 
 /// `VS_HALTI5_OUTPUT_COUNT` and `VS_HALTI5_UNK008A0` of one output and of
-/// [`LOOP_VS`]'s two: the build's default, then NXP's. They are the same on
-/// the i.MX 8M Nano.
-const ONE_OUTPUT: [[u32; 2]; 2] =
-    [if NANO { [0x0801, 0x0100_8005] } else { [0x1001, 0x1101_000e] }, [0x0801, 0x0100_8005]];
-const TWO_OUTPUTS: [[u32; 2]; 2] =
-    [if NANO { [0x1002, 0x0100_8005] } else { [0x2002, 0x0221_000e] }, [0x1002, 0x0100_8005]];
+/// [`LOOP_VS`]'s two: the build's default, then mode 4's. They are the same
+/// on the i.MX 8M Nano.
+const ONE_OUTPUT: [[u32; 2]; 2] = [
+    if NANO { [0x0801, 0x0100_8005] } else { [0x1001, 0x1101_000e] },
+    if ST { [0x0801, 0x0100_8007] } else { [0x0801, 0x0100_8005] },
+];
+const TWO_OUTPUTS: [[u32; 2]; 2] = [
+    if NANO {
+        [0x1002, 0x0100_8005]
+    } else if ST {
+        [0x2002, 0x0881_000e]
+    } else {
+        [0x2002, 0x0221_000e]
+    },
+    if ST { [0x1002, 0x0100_8007] } else { [0x1002, 0x0100_8005] },
+];
 const NANO: bool = cfg!(feature = "vivante-imx8mn");
+const ST: bool = cfg!(feature = "vivante-st");
 
 /// `(outputs, VS_HALTI5_OUTPUT_COUNT, VS_HALTI5_UNK008A0)` of a draw with no
-/// knob: the i.MX 8M Nano's, NXP's words, and the i.MX8MP's.
+/// knob: the i.MX 8M Nano's, NXP's words, the i.MX8MP's and the STM32MP257F's
+/// (Mesa 26.2.1's 0x8A0).
 const NANO_WORDS: [(usize, u32, u32); 6] = [
     (1, 0x0801, 0x0100_8005),
     (2, 0x1002, 0x0100_8005),
@@ -331,6 +347,14 @@ const PLUS_WORDS: [(usize, u32, u32); 6] = [
     (8, 0x8008, 0x0081_000e),
     (10, 0xa00a, 0x0061_000e),
     (15, 0xf00f, 0x0041_000e),
+];
+const ST_WORDS: [(usize, u32, u32); 6] = [
+    (1, 0x1001, 0x1101_000e),
+    (2, 0x2002, 0x0881_000e),
+    (3, 0x3003, 0x05a1_000e),
+    (8, 0x8008, 0x0221_000e),
+    (10, 0xa00a, 0x01b1_000e),
+    (15, 0xf00f, 0x0121_000e),
 ];
 
 /// One stream with a draw under each of `modes`, in that order; the submit
@@ -530,12 +554,22 @@ fn a_switch_inside_one_stream_reaches_the_next_draw() {
 
 #[test]
 fn the_window_words_for_1_2_3_and_8_outputs_and_no_window_above_16() {
-    let revision = if cfg!(feature = "vivante-imx8mn") { 0x6203 } else { 0x6204 };
-    assert_eq!(ACTIVE.revision, revision, "the i.MX 8M Nano's or the i.MX8MP's profile");
+    let revision = if NANO {
+        0x6203
+    } else if ST {
+        0x6205
+    } else {
+        0x6204
+    };
+    assert_eq!(ACTIVE.revision, revision, "the i.MX 8M Nano's, the STM32MP257F's or the i.MX8MP's profile");
     let cache = VsCache::of(ACTIVE).expect("the part's cache sizes");
-    for (n, count, config) in
+    /* the STM32MP257F's derivation is in vs_window.rs's tests */
+    let want = if ST {
+        [(1, 0x0801, 0x0100_8007), (2, 0x1002, 0x0100_8007), (3, 0x1803, 0x0100_8007), (6, 0x3006, 0x00b0_8007)]
+    } else {
         [(1, 0x0801, 0x0100_8005), (2, 0x1002, 0x0100_8005), (3, 0x1803, 0x00f0_8005), (8, 0x4008, 0x0050_8005)]
-    {
+    };
+    for (n, count, config) in want {
         let w = cache.words(n);
         assert_eq!((w.output_count, w.cache_config), (count, config), "{n} outputs");
     }
@@ -544,7 +578,13 @@ fn the_window_words_for_1_2_3_and_8_outputs_and_no_window_above_16() {
 
 #[test]
 fn a_draw_with_every_knob_off_writes_the_parts_own_window_words() {
-    for (n, count, config) in if NANO { NANO_WORDS } else { PLUS_WORDS } {
+    for (n, count, config) in if NANO {
+        NANO_WORDS
+    } else if ST {
+        ST_WORDS
+    } else {
+        PLUS_WORDS
+    } {
         /* the position and n - 1 varyings of four components */
         let of = |f: &dyn Fn(usize) -> String| (1..n).map(f).collect::<String>();
         let decl = of(&|i| format!("varying vec4 v{i};\n"));
@@ -565,8 +605,11 @@ fn a_draw_with_every_knob_off_writes_the_parts_own_window_words() {
 #[test]
 fn mode_4_changes_the_two_window_values_and_no_other_word() {
     for (vs, fs, w) in [(LOOP_VS, LOOP_FS, TWO_OUTPUTS), (ONE_OUTPUT_VS, ONE_OUTPUT_FS, ONE_OUTPUT)] {
-        let want = changed(&stream_of(vs, fs, &[STREAM, STREAM]), &window(w));
-        assert_eq!(commands(&stream_of(vs, fs, &[NXP_WINDOW, NXP_WINDOW])), want);
+        let plain = stream_of(vs, fs, &[STREAM, STREAM]);
+        let window_stream = stream_of(vs, fs, &[NXP_WINDOW, NXP_WINDOW]);
+        assert_eq!(window_stream.len(), plain.len(), "mode 4 keeps the stream's length");
+        let want = changed(&plain, &window(w));
+        assert_eq!(commands(&window_stream), want);
         if NANO {
             assert_eq!(want, commands(&stream_of(vs, fs, &[STREAM, STREAM])), "the Nano: mode 4 is mode 0");
         }

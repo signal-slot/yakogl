@@ -14,11 +14,14 @@
 //! NXP's driver, captured on the i.MX 8M Nano EVK, writes the same two words
 //! for one output (docs/notes/gc-vs-output-unk008a0.md). On the parts of
 //! [`DEFAULT_PARTS`] every draw writes them: on the i.MX 8M Nano they end the
-//! GPU hang of glmark2's `[loop]` scenes (issue #36745). On the i.MX8MP a draw
-//! writes them only under the `[loop]` hang knob's modes 4, 5 and 8
-//! ([`knob_loop_hang`](super::knob_loop_hang)).
+//! GPU hang of glmark2's `[loop]` scenes (issue #36745). On the i.MX8MP and
+//! the STM32MP257F a draw writes them only under the `[loop]` hang knob's modes
+//! 4, 5 and 8 ([`knob_loop_hang`](super::knob_loop_hang)); mode 5 also changes
+//! a byte of `VS_LOAD_BALANCING`, and mode 8 also writes `GL_USC_CONTROL`. The
+//! STM32MP257F's words are derived from its database row by the arithmetic
+//! above; no vendor driver was seen to write them (issue #1281).
 
-use super::profile::{ChipProfile, GC7000UL_IMX8MN, GC7000UL_IMX8MP};
+use super::profile::{ChipProfile, GC7000UL_IMX8MN, GC7000UL_IMX8MP, GCNANOULTRA31_VIP2_ST};
 
 /// The values of a chip's hardware database row that the two words need.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -57,6 +60,16 @@ impl VsWindowWords {
 /// `gc7000ULN_v123` (:18863, :18858, :19153, :18881, :18851).
 const GC7000UL: VsCache = VsCache { usc_kb: 8, l1_kb: 8, tessellation: false, window_max: 0x10, shader_cores: 2 };
 
+/// The GCNANOULTRA31_VIP2 of the STM32MP257F (revision 0x6205, product
+/// 0x80003). ST's `gc_feature_database.h`
+/// (github.com/STMicroelectronics/gcnano-binaries, commit c981b560,
+/// gcnano-driver-stm32mp/hal/kernel/inc/) has, in the part's row,
+/// `USC_MAX_PAGES` 0x10 (:4744), `L1CacheSize` 8 (:4739),
+/// `REG_TessellationShaders` 0 (:5038), `RESULT_WINDOW_MAX_SIZE` 0x10 (:4762)
+/// and `NumShaderCores` 2 (:4732).
+const GCNANOULTRA31_ST: VsCache =
+    VsCache { usc_kb: 16, l1_kb: 8, tessellation: false, window_max: 0x10, shader_cores: 2 };
+
 /// The parts whose draws write these words without a knob. This list is the
 /// one place that says so; a part in it needs its sizes in [`VsCache::of`].
 pub const DEFAULT_PARTS: &[&ChipProfile] = &[&GC7000UL_IMX8MN];
@@ -76,10 +89,14 @@ pub fn default_words(part: &ChipProfile, outputs: u32) -> Option<VsWindowWords> 
 }
 
 impl VsCache {
-    /// The cache sizes of `part`; `None` for a part whose words are not
-    /// taken from here (the STM32MP257F).
+    /// The cache sizes of `part`; `None` for a part not named here. Having
+    /// them does not make the words a part's default ([`DEFAULT_PARTS`]).
     pub fn of(part: &ChipProfile) -> Option<VsCache> {
-        (same_part(part, &GC7000UL_IMX8MN) || same_part(part, &GC7000UL_IMX8MP)).then_some(GC7000UL)
+        if same_part(part, &GC7000UL_IMX8MN) || same_part(part, &GC7000UL_IMX8MP) {
+            Some(GC7000UL)
+        } else {
+            same_part(part, &GCNANOULTRA31_VIP2_ST).then_some(GCNANOULTRA31_ST)
+        }
     }
 
     /// The KB of the shader cache left for vertex results: what the L1's
@@ -101,7 +118,8 @@ impl VsCache {
     /// the varyings and the point size, as `VS_OUTPUT_COUNT`.
     ///
     /// Mesa asserts that an output has room (`narrow > 0`), which on the
-    /// GC7000UL holds up to 21 outputs; a draw has at most 17. Past that the
+    /// GC7000UL holds up to 21 outputs (more on the STM32MP257F, whose cache
+    /// is larger); a draw has at most 17. Past that the
     /// smallest window and batch are given instead of a wrapped number, and 0
     /// outputs count as one.
     pub fn words(&self, outputs: u32) -> VsWindowWords {
@@ -118,7 +136,6 @@ impl VsCache {
 
 #[cfg(test)]
 mod tests {
-    use super::super::profile::GCNANOULTRA31_VIP2_ST;
     use super::*;
 
     const PARTS: [&ChipProfile; 2] = [&GC7000UL_IMX8MN, &GC7000UL_IMX8MP];
@@ -163,8 +180,40 @@ mod tests {
         assert_eq!(default_words(&GCNANOULTRA31_VIP2_ST, 1), None);
     }
 
+    /// The STM32MP257F's sizes give, with 16 KB of cache and an L1 of 8 KB:
+    /// the L1 takes its full share (32/32, since 8 * 32 <= (16 - 8) * 32), so
+    /// 16 - 8 = 8 KB are left and the budget is 8 - 2 = 6. With six outputs
+    /// (position included): room = 16 * 6 / 6 = 16, wide = 4 * 16 / 3 - 2 =
+    /// 19 (not above 64), narrow = 4 * 16 / 5 - 1 = 11, window = 11 (within 3
+    /// to 16), batch = 4 * min(2, 11) = 8. So 0x870 = 6 | (6 * 8) << 8 =
+    /// 0x3006 and 0x8A0 = (6 + 1) | 8 << 12 | 11 << 20 = 0x00B08007.
     #[test]
-    fn the_stm32mp257f_has_no_words_here() {
-        assert_eq!(VsCache::of(&GCNANOULTRA31_VIP2_ST), None);
+    fn the_words_of_the_stm32mp257f() {
+        let cache = VsCache::of(&GCNANOULTRA31_VIP2_ST).unwrap();
+        assert_eq!(cache.shader_cores, GCNANOULTRA31_VIP2_ST.shader_cores);
+        assert_eq!(cache.budget_kb(), 6);
+        for (n, output_count, cache_config) in [
+            (1, 0x0801, 0x0100_8007),
+            (2, 0x1002, 0x0100_8007),
+            (3, 0x1803, 0x0100_8007),
+            (6, 0x3006, 0x00b0_8007),
+            (8, 0x4008, 0x0080_8007),
+            (16, 0x8010, 0x0030_8007),
+            (17, 0x8811, 0x0030_8007),
+        ] {
+            let want = VsWindowWords { output_count, cache_config };
+            assert_eq!(cache.words(n), want, "{n} outputs");
+        }
+        for n in 0..=64 {
+            let w = cache.words(n);
+            assert!((3..=16).contains(&w.result_window()), "{n} outputs: {w:x?}");
+        }
+    }
+
+    #[test]
+    fn no_output_count_gives_the_stm32mp257f_default_words() {
+        for n in 0..=64 {
+            assert_eq!(default_words(&GCNANOULTRA31_VIP2_ST, n), None, "{n} outputs");
+        }
     }
 }
