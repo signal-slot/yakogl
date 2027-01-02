@@ -542,7 +542,7 @@ int gc_reinit(const struct device *dev, uint32_t timeout_ms,
 		LOG_ERR("reinit: a submit held the ring for %u ms", timeout_ms);
 		return -EBUSY;
 	}
-	last = g->fence_next - 1u;
+	last = gc_fence_last(g);
 	while ((int32_t)(g->fence_done - last) < 0) {
 		if (k_uptime_get() - t0 >= (int64_t)timeout_ms) {
 			LOG_ERR("reinit: fences through %u submitted, %u done after %u ms", last,

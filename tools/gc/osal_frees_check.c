@@ -31,6 +31,8 @@
  * 8. The failed fence never signals by itself, so nothing waits for it: with
  *    no frame open a free goes by the last kick that was submitted, and a full
  *    queue refuses rather than wait. The recovery gives the held blocks back.
+ * 9. The fences wrap (issue #29208): after UINT32_MAX comes 1. Shapes 2, 3, 6
+ *    and 7 hold for every position of the counter around that.
  */
 #include <stdio.h>
 #include <string.h>
@@ -57,7 +59,7 @@ struct model {
 /* gc_render_submit(): a failed submit keeps the number it took */
 static void model_submit(struct model *m, bool ok)
 {
-	m->issued++;
+	m->issued = fence32_next(m->issued);
 	if (ok)
 		m->submitted = m->issued;
 }
@@ -247,6 +249,57 @@ int main(void)
 		model_recover(&m);
 		gc_frees_drain(&f, m.completed, release);
 		check(nreleased == 1 + GC_FREES_MAX && f.q.n == 0, "8: the recovery gives the lost frame's blocks back");
+	}
+
+	/* 9. across the wrap: `start` is the last kick, done, when it begins */
+	for (uint32_t i = 0, start = UINT32_MAX - 3; i < 7; i++, start = fence32_next(start)) {
+		struct model m = { .issued = start, .completed = start, .submitted = start };
+		struct gc_frees_block b = blk(0x7000, 4096);
+		uint32_t k1, k2;
+
+		/* a frame open: held for its kick */
+		reset(&f);
+		gc_frees_free(&f, &b, m.submitted, m.issued, m.completed, wait_ok, release);
+		check(nreleased == 0, "9: held while the frame is recorded");
+		model_submit(&m, true);
+		k1 = m.submitted;
+		gc_frees_drain(&f, m.completed, release);
+		check(nreleased == 0, "9: not back while the frame's kick runs");
+
+		/* no frame open, that kick running: held for it too */
+		f.frame_open = false;
+		gc_frees_free(&f, &b, m.submitted, m.issued, m.completed, wait_ok, release);
+		check(nreleased == 0 && f.q.n == 2, "9: no frame open: held for the running kick");
+		model_submit(&m, true); /* a second kick behind it */
+		k2 = m.submitted;
+		gc_frees_free(&f, &b, m.submitted, m.issued, k1, wait_ok, release);
+		check(nreleased == 2 && f.q.n == 1, "9: the first kick's blocks back, the second's held");
+		gc_frees_drain(&f, k2, release);
+		check(nreleased == 3 && f.q.n == 0, "9: all back once the second kick completed");
+
+		/* no frame open, a kick from before the newest completed one */
+		m.completed = k2;
+		gc_frees_free(&f, &b, k1, m.issued, m.completed, wait_ok, release);
+		check(nreleased == 4 && f.freed_at_once == 1, "9: a completed kick's block goes back at once");
+
+		/* a submit that fails, a recovery, a free in the next frame */
+		model_submit(&m, false);
+		model_recover(&m);
+		f.frame_open = true;
+		gc_frees_free(&f, &b, m.submitted, m.issued, m.completed, wait_ok, release);
+		check(nreleased == 4 && f.q.n == 1, "9: after a recovery, held while the frame is recorded");
+		model_submit(&m, true);
+		gc_frees_drain(&f, m.submitted, release);
+		check(nreleased == 5 && f.q.n == 0, "9: after a recovery, back once the frame's kick completed");
+
+		/* a full queue waits for the kick that was submitted */
+		m.completed = m.submitted;
+		for (uint32_t j = 0; j < GC_FREES_MAX; j++)
+			gc_frees_free(&f, &b, m.submitted, m.issued, m.completed, wait_ok, release);
+		model_submit(&m, true);
+		check(gc_frees_free(&f, &b, m.submitted, m.issued, m.completed, wait_ok, release) == 0 &&
+			      nwaits == 1 && nreleased == 5 + GC_FREES_MAX && f.q.n == 1,
+		      "9: a full queue waits for its kick, then holds the new block");
 	}
 
 	/* the gate's row wants the line below, which only a run that got here
