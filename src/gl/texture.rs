@@ -1123,13 +1123,36 @@ fn attached_image_bytes(c: &GlContext, a: &GlAttachment) -> Option<(u64, u64)> {
 /// (`GlTexture::chain_in_backend`): the backend writes the chain back into
 /// the storage first (`backend::return_mipmap_chain`), and the storage is
 /// GL's chain again. Nothing for any other texture.
-pub(super) fn chain_back(c: &mut GlContext, ti: usize) {
-    let Some(t) = c.objs_ref().textures.get(ti) else { return };
+///
+/// False when the GPU work that made the chain was lost: levels 1.. hold
+/// what was there before or part of the chain, and a kick that only timed
+/// out may still write them, so the caller must not read or write them on
+/// the CPU. The chain then stays the backend's and the next call asks again.
+/// The table's entry returns nothing; the loss is seen as
+/// `backend::gpu_work_lost` moving over the call. Known limit: a loss first
+/// seen by another wait (a glFinish, another texture's chain in the same
+/// kick, a reset another context met) was counted there, and this call, whose
+/// fence reads as complete by then, answers true.
+///
+/// The callers that ignore the answer: an attached level (framebuffer.rs) is
+/// reached by the GPU, in kick order, and a glReadPixels of it withholds its
+/// pixels after a counted loss; an EGLImage (egl.rs) is level 0 alone; a blit
+/// (blit.rs) waited for every kick before it asked, and stopped there on a
+/// loss; [`take_pe_order`] goes on as it does after a lost kick, since level
+/// 0 must change its order for the render that follows (levels 1.. hold no
+/// chain to spoil, and the loss is counted).
+pub(super) fn chain_back(c: &mut GlContext, ti: usize) -> bool {
+    let Some(t) = c.objs_ref().textures.get(ti) else { return true };
     if !t.used || !t.chain_in_backend {
-        return;
+        return true;
     }
+    let lost = backend::gpu_work_lost();
     backend::return_mipmap_chain(&draw::texture_bind_2d(t), t.chain_levels as u32);
+    if backend::gpu_work_lost() != lost {
+        return false;
+    }
     c.objs().textures[ti].chain_in_backend = false;
+    true
 }
 
 /// The CPU is about to read or write the texels of texture `ti`: a backend
@@ -1209,7 +1232,10 @@ fn settle_texture(c: &mut GlContext, ti: usize) -> bool {
     /* a chain the backend made in its own image comes back into the
      * storage before the storage is written (the write may be into one of
      * its levels, or into level 0 under them) */
-    chain_back(c, ti);
+    if !chain_back(c, ti) {
+        glog!("texture {}: the GPU work that made its mipmap chain was lost; the update is dropped", ti);
+        return false;
+    }
     /* and level 0 a backend's jobs stored in its image alone */
     storage_back(c, ti);
     /* every CPU write of the texels comes through here first (a fresh
@@ -5292,15 +5318,16 @@ unsafe fn compressed_tex_image(
                 return;
             };
             let bytes = bytes as usize;
-            let replaced =
+            let mut replaced =
                 t.mem.size < bytes || t.mem.impl_.is_null() || t.external || backend::kick_pending(t.last_use);
             if !replaced && t.chain_in_backend {
                 /* the storage stays and is laid out again: a chain the
                  * backend still holds comes back first, under the layout it
                  * was made for (a chain left pending would else be written
                  * over the new image later; new storage needs none of this,
-                 * the release drops the chain) */
-                chain_back(c, ti);
+                 * the release drops the chain). A chain that was lost may
+                 * still be written by its kick: the image gets new storage */
+                replaced = !chain_back(c, ti);
                 t = &mut c.objs().textures[ti];
             }
             let had_faces = t.faces_set;
