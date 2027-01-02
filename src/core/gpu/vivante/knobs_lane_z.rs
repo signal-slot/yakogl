@@ -123,8 +123,10 @@
 //!   never did). The reset is expected to stick until the GPU powers off,
 //!   so an A/B runs mode 7 after every other arm. Every other row, the
 //!   i.MX8MP's GC7000UL included, writes the words of mode 0. A diagnostic
-//!   A/B mode; no board run has checked it. The mode is read when a frame
-//!   opens, not when a shader compiles. Pinned in
+//!   A/B mode. The flop reset it applies was confirmed on the DK, and the
+//!   ring init now runs the same job by default
+//!   (docs/notes/stm32mp257f-dk-lane-z.md, section 6.14). The mode is read
+//!   when a frame opens, not when a shader compiles. Pinned in
 //!   tests/vivante_flop_reset_knob.rs.
 //! - [`LANE_Z_VS_8B8_INIT`] (8) and [`LANE_Z_USC_CONTROL_INIT`] (9): the
 //!   shaders compile as under mode 0, and on the ST row
