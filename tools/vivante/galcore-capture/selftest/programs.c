@@ -4,12 +4,16 @@
  * The self-test's client for GALCORE_CAPTURE_CODE. `programs <device>` makes
  * buffers and commits that draw with programs in them. Each commit's comment
  * says what the library has to do; selftest.py checks that it did.
+ * `programs <device> <command> <in> <out>` instead makes the one call of that
+ * command with blocks of those sizes, then a commit.
  */
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
+#include <unistd.h>
 
 #include "fake.h"
 
@@ -35,12 +39,42 @@ static int fd;
 static struct block b;
 static struct arg arg;
 
+/* The sizes of a call's two blocks, as NXP's driver passes them on the
+ * i.MX 8M Nano. It made no wrap there: that one has the whole of its fields. */
+static struct {
+	uint32_t in, out;
+} sizes[] = {
+	[ALLOCATE] = {80, 80}, [WRAP] = {96, 96}, [RELEASE] = {44, 40},
+	[LOCK] = {88, 88}, [UNLOCK] = {80, 40}, [COMMIT] = {sizeof(struct block), sizeof(struct block)},
+};
+
+/* The ends of two pages, each with an unmapped page after it: a block put
+ * there faults whoever reads or writes past its size. */
+static uint8_t *end_in, *end_out;
+
+static uint8_t *guarded(uintptr_t at)
+{
+	size_t page = (size_t)sysconf(_SC_PAGESIZE);
+	uint8_t *p = mmap((void *)at, 2 * page, PROT_READ | PROT_WRITE,
+			  MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+
+	CHECK(p != MAP_FAILED && !mprotect(p + page, page, PROT_NONE));
+	return p + page;
+}
+
 static void call(uint32_t command, int32_t status)
 {
+	uint32_t in = sizes[command].in, out = sizes[command].out;
+
 	b.command = command;
 	b.type = 2;
-	arg = (struct arg){ADDR(&b), sizeof(b), ADDR(&b), sizeof(b)};
+	memcpy(end_in - in, &b, in);
+	arg = (struct arg){ADDR(end_in - in), in, ADDR(end_out - out), out};
+	/* A commit's one block is both: its sizes are the structure's. */
+	if (command == COMMIT)
+		arg.out = arg.in;
 	CHECK(ioctl(fd, REQUEST, &arg) == 0);
+	memcpy(&b, (void *)(uintptr_t)arg.out, out);
 	CHECK(b.status == status);
 }
 
@@ -88,15 +122,48 @@ static void fill(uint32_t *at, uint32_t first, int words)
 		at[i] = first + (uint32_t)i;
 }
 
+/* One call with blocks of the given sizes; the commit after it makes the
+ * library's report and index, whatever became of the call. */
+static void one_call(uint32_t command, uint32_t in, uint32_t out)
+{
+	static uint32_t own[16];
+
+	CHECK(command >= ALLOCATE && command <= UNLOCK);
+	sizes[command].in = in;
+	sizes[command].out = out;
+	memset(&b, 0, sizeof(b));
+	if (command == ALLOCATE) {
+		b.u.allocate.bytes = 0x7001;
+	} else if (command == WRAP) {
+		b.u.wrap.logical = ADDR(own);
+		b.u.wrap.size = sizeof(own);
+	} else if (command == LOCK) {
+		b.u.lock = (struct lock){.node = 1, .physical = GPU, .op = OP_LOCK};
+	} else if (command == UNLOCK) {
+		b.u.unlock.node = 1;
+		b.u.unlock.op = OP_UNLOCK;
+	} else {
+		b.u.release = 1;
+	}
+	call(command, 0);
+	COMMIT_WORDS(7, DRAW);
+}
+
 int main(int argc, char **argv)
 {
-	CHECK(argc == 2);
+	CHECK(argc == 2 || argc == 5);
 	fd = open(argv[1], O_RDWR);
 	CHECK(fd >= 0 && ADDR(decoy) < 1ull << 32);
 	char text[16];
 	snprintf(text, sizeof(text), "%d", fd);
 	setenv("FAKE_FD", text, 1);
 	fill(decoy, 0xbad00000, 64);
+	end_in = guarded(0x30000000);
+	end_out = guarded(0x31000000);
+	if (argc == 5) {
+		one_call((uint32_t)atoi(argv[2]), (uint32_t)atoi(argv[3]), (uint32_t)atoi(argv[4]));
+		return 0;
+	}
 
 	uint32_t a = allocate();
 	uint32_t *at = lock(a, GPU, OP_LOCK | OP_MAP);

@@ -5,7 +5,8 @@
  * as the driver would. It appends the block and every whole buffer it is
  * given to $FAKE_LOG, then fills the buffers' reserved ends as the driver
  * does. Its buffers are at fixed CPU addresses and stay readable after they
- * are unlocked or freed, so that a library that still used one would be seen;
+ * are unlocked or freed, so that a library that still used one would be seen.
+ * As galcore, it takes in_size bytes of a block and gives back out_size;
  * a buffer's GPU address is the `physical` its lock is called with.
  * $FAKE_BUILD is the build number it answers a version query with.
  */
@@ -83,16 +84,24 @@ int ioctl(int fd, unsigned long request, ...)
 		return next(fd, request, arg);
 	}
 	struct block *b = (void *)(uintptr_t)arg->in;
-	if (b->command == VERSION) {
+	/* The caller's block may be shorter than the structure. */
+	static struct block full;
+	if (arg->in_size > sizeof(full) || arg->out_size > sizeof(full))
+		abort();
+	memset(&full, 0, sizeof(full));
+	memcpy(&full, b, arg->in_size);
+	if (full.command == VERSION) {
 		uint32_t v[4] = {6, 4, 11, (uint32_t)atoi(getenv("FAKE_BUILD"))};
 		memcpy(b->u.version, v, sizeof(v));
 		b->status = 0;
 		return 0;
 	}
 	log_bytes(arg, sizeof(*arg));
-	log_bytes(b, sizeof(*b));
-	if (buffer_call(b))
+	log_bytes(b, arg->in_size);
+	if (buffer_call(&full)) {
+		memcpy((void *)(uintptr_t)arg->out, &full, arg->out_size);
 		return 0;
+	}
 	for (struct sub *s = &b->u.sub; s; s = (void *)(uintptr_t)s->next)
 		for (struct piece *p = &s->piece; p; p = (void *)(uintptr_t)p->next) {
 			char *at = (char *)(uintptr_t)p->cpu + p->start;

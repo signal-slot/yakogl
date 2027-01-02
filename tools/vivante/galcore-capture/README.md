@@ -68,6 +68,9 @@ commit:
   CPU address, or both. An unlock or a release takes the addresses off the
   list before the driver gets the call. A GPU address belongs to the buffer
   that was locked at it last, per hardware type.
+- Of each of these calls it needs only the part of the blocks it reads (the
+  table below). With a shorter block it says `a call with a short interface
+  block` and saves no program from there on; the commits are still copied.
 - It reads the commands of every commit up to the last kept one, skipped ones
   too, because a program set once stays set; it keeps this per galcore
   context. The states are `VS_INST_ADDR` with `VS_HALTI5_RANGE_HIGH`, and
@@ -77,6 +80,18 @@ commit:
   per commit. A program is read only if it lies whole in a listed buffer that
   has a CPU address now. Otherwise nothing is read, and the reason is an
   `error` line of the index and a line on stderr.
+
+| call | input, bytes at least | output, bytes at least | NXP's driver on the i.MX 8M Nano, in / out |
+|---|---|---|---|
+| allocate | header (40) | 80 | 80 / 80 |
+| wrap | header (40) | 96 | not called |
+| release | 44 | not read | 44 / 40 |
+| lock | 84 | 64 | 88 / 88 |
+| unlock | 72 | not read | 80 / 40 |
+
+The limits are where the last field read ends (`galcore_layout.h`).
+`GC_IFACE_SIZE`, 384, is the whole block, which a caller need not pass; a
+call whose input is shorter than the header is not looked at.
 
 The library must be loaded from the process's start: a buffer locked before it
 came is not on the list. It does not see the device being closed.
@@ -168,4 +183,7 @@ enters the kernel without libc, which a preload library cannot see.
 ## Self-test
 
 `selftest/selftest.py` runs the library on the host between clients that
-commit known words and a fake galcore. It needs a C compiler only.
+commit known words and a fake galcore. The calls about a buffer have the
+block sizes of the table above (wrap: 96 / 96), each block ending where
+unmapped memory begins, and each limit is tried with one byte less.
+It needs a C compiler only.
