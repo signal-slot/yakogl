@@ -567,7 +567,8 @@ const OWNED_SPAN: u32 = 64;
 /// `l`, spans of a row of level `l` filtered from level `l - 1` untiled
 /// ([`owned::read_rect`]) with the GL core's 2x2 box (round half up; a side
 /// already 1 long is not halved) and tiled back ([`owned::write_rect`]),
-/// the whole resource invalidated before and flushed after. The GL core's
+/// the whole resource invalidated before and flushed after. When that wait
+/// fails the loss is counted and no texel is read or written. The GL core's
 /// single-layer NPOT odd step samples bilinearly instead
 /// (`mip_step_gpu_sample`); this fallback keeps the box there.
 fn owned_cpu_chain(t: &GlesTextureBind, layout: &OwnedLayout, levels: u32) -> Result<(), &'static str> {
@@ -577,7 +578,12 @@ fn owned_cpu_chain(t: &GlesTextureBind, layout: &OwnedLayout, levels: u32) -> Re
     if t.cpu.is_null() || t.bytes < layout.bytes {
         return Err("no CPU view of the whole owned resource");
     }
-    let _ = backend::gc_finish();
+    let rc = backend::gc_finish();
+    if rc != 0 {
+        /* no wrapper of the GL core sees this wait */
+        crate::backend::note_work_lost("finish before the CPU filters an owned mipmap chain", rc);
+        return Err("the kicks before the CPU filter did not complete");
+    }
     let bytes = layout.bytes as usize;
     let bpp = layout.bpp as usize;
     // SAFETY: the binding's CPU view holds `t.bytes` (checked above to cover
@@ -742,6 +748,12 @@ fn generate_owned(t: &GlesTextureBind, levels: u32) -> i32 {
 /// submits the kick first when it is still the open one; kicks complete in
 /// order, so that covers every chain before it too.
 ///
+/// The entry returns nothing, so a wait that fails (the kick timed out, or a
+/// GPU reset threw it away) is counted as lost GPU work: the GL core compares
+/// `backend::gpu_work_lost` over the call and keeps its CPU off the levels. A
+/// loss another wait met first was counted there and is not seen here: after
+/// a reset the fence reads as complete.
+///
 /// # Safety
 /// None needed: the binding is not read.
 pub unsafe extern "C" fn gc_return_mipmap_chain(_b: *const GlesTextureBind, _levels: u32) {
@@ -757,10 +769,9 @@ pub unsafe extern "C" fn gc_return_mipmap_chain(_b: *const GlesTextureBind, _lev
             return;
         }
         g.waits += 1;
-        if super::kick::wait_kick(kick) != 0 {
-            glog_once!(
-                "yakogl/vivante: the kicks that made a mipmap chain did not complete: the CPU reads what they left"
-            );
+        let rc = super::kick::wait_kick(kick);
+        if rc != 0 {
+            crate::backend::note_work_lost(CHAIN_WAIT, rc);
         }
         return;
     }
@@ -772,10 +783,14 @@ pub unsafe extern "C" fn gc_return_mipmap_chain(_b: *const GlesTextureBind, _lev
         return;
     }
     g.waits += 1;
-    if backend::wait_fence(fence) != 0 {
-        glog_once!("yakogl/vivante: the kicks that made a mipmap chain did not complete: the CPU reads what they left");
+    let rc = backend::wait_fence(fence);
+    if rc != 0 {
+        crate::backend::note_work_lost(CHAIN_WAIT, rc);
     }
 }
+
+/// What [`gc_return_mipmap_chain`] counts a failed wait as.
+const CHAIN_WAIT: &str = "wait for a mipmap chain";
 
 /// The GPU mipmap chains made, and asked for but left to the CPU, since the
 /// backend started ([`gc_generate_mipmap`]); the PowerVR's

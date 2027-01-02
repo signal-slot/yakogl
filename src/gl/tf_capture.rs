@@ -1556,7 +1556,9 @@ fn settle_for_read(c: &mut GlContext, ti: usize) -> Result<(), Refusal> {
     /* a chain the backend made in its own image comes back into the storage
      * before the CPU reads its levels (settle_texture's order), and level 0
      * a backend's jobs stored in its image alone */
-    super::texture::chain_back(c, ti);
+    if !super::texture::chain_back(c, ti) {
+        return Err(refuse!("the mipmap chain of a texture the vertex shader samples was lost"));
+    }
     super::texture::storage_back(c, ti);
     Ok(())
 }
