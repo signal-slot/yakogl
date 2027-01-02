@@ -4498,6 +4498,9 @@ fn renderbuffer_storage(
         rb.samples = samples;
         rb.storage_gen = context::respecified(rb.serial, false);
         if !cleared {
+            /* old pool bytes are not handed out: no storage, as a refused
+             * allocation leaves */
+            context::release_storage(&mut rb.mem, &mut rb.external);
             c.set_error(GL_OUT_OF_MEMORY, FN);
         }
         return;
@@ -4526,6 +4529,9 @@ fn renderbuffer_storage(
         rb.samples = samples;
         rb.storage_gen = context::respecified(rb.serial, false);
         if !cleared {
+            /* old pool bytes are not handed out: no storage, as a refused
+             * allocation leaves */
+            context::release_storage(&mut rb.mem, &mut rb.external);
             c.set_error(GL_OUT_OF_MEMORY, FN);
         }
         return;

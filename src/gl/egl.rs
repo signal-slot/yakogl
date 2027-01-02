@@ -1781,7 +1781,11 @@ pub unsafe extern "C" fn eglCreatePbufferSurface(
         return NO_SURFACE;
     }
     /* pool memory: no earlier user's pixels before the first clear */
-    context::clear_storage(&mut s.mem);
+    if !context::clear_storage(&mut s.mem) {
+        osal::gpu_free(&mut s.mem);
+        e.error = EGL_BAD_ALLOC;
+        return NO_SURFACE;
+    }
     let Some(depth) = surface_depth(config, w as u32, h as u32) else {
         osal::gpu_free(&mut s.mem);
         e.error = EGL_BAD_ALLOC;

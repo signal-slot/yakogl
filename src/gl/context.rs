@@ -2265,8 +2265,8 @@ fn alloc_context(w: u32, h: u32, group: u8) -> Option<&'static mut GlContext> {
 /// Create a context that owns a `w` x `h` RGBA8888 default surface and make
 /// it current. Null when the pool is exhausted. Where the back end owns the
 /// layout of a window's depth and stencil, the context owns that storage too,
-/// as an EGL surface does; with no memory for either of the two the context
-/// has no default surface.
+/// as an EGL surface does; with no memory for either of the two, or one that
+/// cannot be zeroed, the context has no default surface.
 #[no_mangle]
 pub unsafe extern "C" fn gl_context_create(w: u32, h: u32) -> *mut GlContext {
     let Some(c) = alloc_context(w, h, GROUP_NONE) else {
@@ -2287,7 +2287,11 @@ pub unsafe extern "C" fn gl_context_create(w: u32, h: u32) -> *mut GlContext {
     if osal::gpu_alloc(heap_data(), bytes, OSAL_MEM_DATA, &mut c.default_surface) == 0 {
         /* pool memory is not cleared by the platform: a glReadPixels before
          * the first glClear must not hand out an earlier user's pixels */
-        clear_storage(&mut c.default_surface);
+        if !clear_storage(&mut c.default_surface) {
+            glog!("gl_context_create: {}x{} cannot be zeroed, so no default surface", w, h);
+            osal::gpu_free(&mut c.default_surface);
+            return c;
+        }
         if !super::framebuffer::alloc_window_depth(c) {
             glog!("gl_context_create: {}x{} has no memory for its depth, so no default surface", w, h);
             osal::gpu_free(&mut c.default_surface);
