@@ -1098,11 +1098,10 @@ fn glmark2s_npot_chains_are_drawn_level_by_level() {
 }
 
 /// What the GPU does not draw of an owned binding, each counted as refused
-/// before any kick: another format (L8: the back end's CPU filter makes the
-/// chain in the resource, answer 1, no kick) and one level (nothing to make:
-/// answer 0). Either channel order is made. (The linear arm's stride and 4 GiB refusals went
-/// with the linear chain: an owned level's pitch is the layout's, and an
-/// image past 32 bits is likewise the CPU filter's, answer 1.)
+/// before any kick and answered 0, the GL core's CPU filter: another format
+/// (L8), one level (nothing to make) and an image past 32 bits. Either channel
+/// order is made. (The linear arm's stride refusal went with the linear chain:
+/// an owned level's pitch is the layout's.)
 #[test]
 fn chains_the_gpu_cannot_make_are_left_to_the_cpu_by_name() {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
@@ -1112,12 +1111,12 @@ fn chains_the_gpu_cannot_make_are_left_to_the_cpu_by_name() {
         assert_eq!((ok.format, ok.mip_levels, ok.owned), (GLES_TEXFMT_RGBA8, 7, 1));
         let l8 = GlesTextureBind { format: GLES_TEXFMT_L8, ..ok };
         let past = GlesTextureBind { base_gpu: 0xffff_f000, ..ok };
-        let cases: [(&str, &GlesTextureBind, u32, i32); 3] =
-            [("l8", &l8, 7, 1), ("one level", &ok, 1, 0), ("past 4 GiB", &past, 7, 1)];
+        let cases: [(&str, &GlesTextureBind, u32); 3] =
+            [("l8", &l8, 7), ("one level", &ok, 1), ("past 4 GiB", &past, 7)];
         let kicks0 = with_platform(|p| p.kicks.len());
         let (made0, refused0) = mip_counts();
-        for (i, (what, b, levels, answer)) in cases.iter().enumerate() {
-            assert_eq!(generate(b, *levels), *answer, "{what}");
+        for (i, (what, b, levels)) in cases.iter().enumerate() {
+            assert_eq!(generate(b, *levels), 0, "{what}");
             assert_eq!(with_platform(|p| p.kicks.len()), kicks0, "{what}: no kick");
             assert_eq!(mip_counts(), (made0, refused0 + i as u32 + 1), "{what}: counted");
         }

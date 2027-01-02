@@ -128,9 +128,10 @@ statement names the function that decides it.
   but `glGenerateMipmap` does not offer them on the GC7000 (above), so their
   chains are filtered by the CPU in `owned_generate_mipmap`.
 - **When the back end refuses an offered chain.** `gc_owned_chain` states
-  what the GPU needs. If it refuses, `chain_owned` has `owned_cpu_chain`
-  filter the levels in the resource. If that fails too, `generate_owned`
-  answers 0 and `glGenerateMipmap` goes on to `owned_generate_mipmap`.
+  what the GPU needs. If it refuses, `generate_owned` answers 0 and
+  `glGenerateMipmap` goes on to `owned_generate_mipmap`, unless the back end
+  counted lost GPU work on the way (`backend::gpu_work_lost`): then it raises
+  `GL_OUT_OF_MEMORY` and leaves the levels as they are.
 - **BGRA.** An uploaded `GL_BGRA_EXT` image is stored as RGBA8, red and blue
   swapped by `convert_row`, and does not set `bgra`: it is offered like any
   RGBA8 upload. A rendered-into texture in B,G,R,A order (`pe_order`, set by

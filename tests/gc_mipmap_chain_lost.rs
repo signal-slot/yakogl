@@ -16,8 +16,8 @@
 //! leave the loss in `backend::gpu_work_lost`. The same call with nothing lost
 //! filters level 1 into level 2 (the control). Two more paths follow: a
 //! compressed image that would reuse the storage of a lost chain gets storage
-//! of its own, and the back end's CPU filter of a tiled texture writes nothing
-//! when its wait fails.
+//! of its own, and the back end leaves a chain the GPU does not draw to the GL
+//! core without a wait, so it takes no loss from a later reader.
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online
 //!
@@ -328,11 +328,11 @@ fn a_compressed_image_does_not_reuse_the_storage_of_a_lost_chain() {
     }
 }
 
-/// A narrow tiled cube, whose chain the GPU does not draw, is filtered by the
-/// back end on the CPU after a wait for every kick. The wait fails: the back
-/// end answers 0, writes nothing and counts the loss.
+/// A narrow tiled cube, whose chain the GPU does not draw: the back end answers
+/// 0 (the GL core filters it), writes nothing and waits for nothing, so the
+/// loss of another texture's chain is still there for its own reader.
 #[test]
-fn the_back_end_s_cpu_filter_writes_nothing_after_a_failed_wait() {
+fn a_chain_the_gpu_does_not_draw_is_refused_without_a_wait() {
     for loss in [Loss::Hang, Loss::Reset] {
         on_gc7000(|| {
             let l = owned_layout(GLES_TEXTYPE_CUBE, GLES_TEXFMT_L8, 8, 8, 6, 4).expect("a tiled cube");
@@ -363,11 +363,10 @@ fn the_back_end_s_cpu_filter_writes_nothing_after_a_failed_wait() {
             // SAFETY: a live binding.
             assert_eq!(unsafe { gc_generate_mipmap(&b, 4) }, 0, "{loss:?}");
             assert!(bytes() == before, "{loss:?}: a level was written");
+            assert_eq!(with_platform(|p| p.failed), 0, "{loss:?}: a wait was made");
+            assert_eq!(gpu_work_lost(), lost, "{loss:?}");
+            assert_eq!(generate_from_level_1(), GL_OUT_OF_MEMORY, "{loss:?}: the other texture's reader");
             assert_eq!(gpu_work_lost().wrapping_sub(lost), 1, "{loss:?}: counted once");
-            with_platform(|p| p.loss = Loss::None);
-            // SAFETY: a live binding.
-            assert_eq!(unsafe { gc_generate_mipmap(&b, 4) }, 1, "{loss:?}: the control, nothing lost");
-            assert!(bytes() != before);
         });
     }
 }

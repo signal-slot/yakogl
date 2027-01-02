@@ -8,7 +8,7 @@
 //! - texels the GPU changed behind the CPU are read back as it left them
 //!   (`read_texels` invalidates): RGBA8, RGBA16F, both planes of RGBA32F, and
 //!   a D24S8 depth texture;
-//! - after a mipmap chain the back end's CPU filter made (R8, RG8) the device
+//! - after glGenerateMipmap of a chain the CPU filters (L8, LA8) the device
 //!   view holds every level and layer (the chain is flushed);
 //! - after glTexImage2D, and again after glTexSubImage2D, the device view
 //!   holds the new texels (`write_texels` flushes).
@@ -27,14 +27,13 @@ mod two_copy_gc;
 use two_copy_gc::*;
 use yakogl::backend::{
     read_texels, write_texels, GlesTextureBind, TexelAspect, TexelRect, GLES_TEXBIND_OWNED_DEPTH, GLES_TEXFMT_D24S8,
-    GLES_TEXFMT_R32F, GLES_TEXFMT_R8, GLES_TEXFMT_RG8, GLES_TEXFMT_RGBA16F, GLES_TEXFMT_RGBA32F, GLES_TEXFMT_RGBA8,
+    GLES_TEXFMT_L8, GLES_TEXFMT_LA8, GLES_TEXFMT_R32F, GLES_TEXFMT_RGBA16F, GLES_TEXFMT_RGBA32F, GLES_TEXFMT_RGBA8,
     GLES_TEXTYPE_2D, GLES_TEXTYPE_2D_ARRAY, GLES_TEXTYPE_CUBE,
 };
 use yakogl::gl::consts::*;
-use yakogl::gl::state::glGetError;
+use yakogl::gl::state::{glGetError, glPixelStorei};
 use yakogl::gl::texture::*;
 use yakogl::gl::types::*;
-use yakogl::vivante::mipmap::{gc_backend_mip_chains, gc_generate_mipmap};
 use yakogl::vivante::owned::{self, Kind, Layout};
 
 /// `n` bytes that name `seed` and their place.
@@ -167,30 +166,22 @@ fn depth_the_gpu_changed_is_read_back() {
     });
 }
 
-fn mip_chains() -> (u32, u32) {
-    let (mut made, mut refused) = (0u32, 0u32);
-    // SAFETY: two writable counters.
-    unsafe { gc_backend_mip_chains(&mut made, &mut refused) };
-    (made, refused)
-}
-
 #[test]
 fn a_chain_the_cpu_made_is_in_the_device_view() {
     on_gc7000(|| {
-        for (format, bpp, type_, kind, layers) in [
-            (GLES_TEXFMT_R8, 1usize, GLES_TEXTYPE_CUBE, Kind::Cube, 6u16),
-            (GLES_TEXFMT_RG8, 2, GLES_TEXTYPE_2D_ARRAY, Kind::Array2D, 3),
+        for (format, external, bpp, type_, kind, layers) in [
+            (GLES_TEXFMT_L8, GL_LUMINANCE, 1usize, GLES_TEXTYPE_CUBE, Kind::Cube, 6u32),
+            (GLES_TEXFMT_LA8, GL_LUMINANCE_ALPHA, 2, GLES_TEXTYPE_2D_ARRAY, Kind::Array2D, 3),
         ] {
             let (w, h, levels) = (16u32, 16u32, 5u8);
-            let layout = owned::layout_of(type_, format, w, h, u32::from(layers), levels).expect("an owned class");
+            let layout = owned::layout_of(type_, format, w, h, layers, levels).expect("an owned class");
             assert_eq!(layout.kind, kind);
-            let b = bind(type_, format, w, h, layers, &layout);
+            let mut level0 = Vec::new();
             /* what the storage must hold, built beside it in host memory */
             let mut want = vec![0u8; layout.bytes as usize];
-            for layer in 0..u32::from(layers) {
+            for layer in 0..layers {
                 let mut level = pattern(layer + 1, (w * h) as usize * bpp);
-                let r = TexelRect { level: 0, layer, x: 0, y: 0, w, h, ..Default::default() };
-                write(&b, &r, &level);
+                level0.extend_from_slice(&level);
                 owned::write_rect(&layout, &mut want, 0, layer, 0, 0, w, h, &level, w as usize * bpp);
                 for l in 1..levels {
                     /* the 2x2 box, round half up; every level here halves both sides */
@@ -206,11 +197,30 @@ fn a_chain_the_cpu_made_is_in_the_device_view() {
                     owned::write_rect(&layout, &mut want, l, layer, 0, 0, d as u32, d as u32, &level, d * bpp);
                 }
             }
-            let before = mip_chains();
-            // SAFETY: a live binding.
-            assert_eq!(unsafe { gc_generate_mipmap(&b, u32::from(levels)) }, 1, "the back end made the chain");
-            assert_eq!(mip_chains(), (before.0, before.1 + 1), "the CPU filter made it");
-            let got = device(b.base_gpu, layout.bytes as usize);
+            let target = if kind == Kind::Cube { GL_TEXTURE_CUBE_MAP } else { GL_TEXTURE_2D_ARRAY };
+            let mut name: GLuint = 0;
+            // SAFETY: plain GL calls; `level0` holds every layer's image.
+            unsafe {
+                glGenTextures(1, &mut name);
+                glBindTexture(target, name);
+                glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+                let (wi, hi, ifmt) = (w as GLsizei, h as GLsizei, external as GLint);
+                if kind == Kind::Cube {
+                    for (f, face) in level0.chunks((w * h) as usize * bpp).enumerate() {
+                        let face_target = GL_TEXTURE_CUBE_MAP_POSITIVE_X + f as GLenum;
+                        let p = face.as_ptr().cast();
+                        glTexImage2D(face_target, 0, ifmt, wi, hi, 0, external, GL_UNSIGNED_BYTE, p);
+                    }
+                } else {
+                    let (d, p) = (layers as GLsizei, level0.as_ptr().cast());
+                    glTexImage3D(target, 0, ifmt, wi, hi, d, 0, external, GL_UNSIGNED_BYTE, p);
+                }
+                glGenerateMipmap(target);
+                assert_eq!(glGetError(), GL_NO_ERROR);
+            }
+            let t = &yakogl::gl::context::current().expect("the context").objs_ref().textures[name as usize];
+            assert_eq!((t.texfmt, t.chain_in_backend), (format, false), "the CPU filters the chain");
+            let got = device(t.mem.gpu, layout.bytes as usize);
             for l in 0..levels {
                 let lv = &layout.level[usize::from(l)];
                 for layer in 0..lv.layers {

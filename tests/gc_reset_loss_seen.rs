@@ -435,7 +435,8 @@ fn the_reuse_of_a_stream_slot_reports_an_abandoned_kick_once() {
 
 /// glGenerateMipmap's own kick is refused, and the back end waits for every
 /// kick before the CPU filters: that wait meets the application's abandoned
-/// kick, and no later one is told of it.
+/// kick, and no later one is told of it. The loss does not say whose picture it
+/// was, level 0's perhaps, so the call is GL_OUT_OF_MEMORY and filters nothing.
 #[test]
 fn a_refused_mipmap_chain_reports_an_abandoned_kick_once() {
     on_gc7000(&OSAL, || {
@@ -466,7 +467,7 @@ fn a_refused_mipmap_chain_reports_an_abandoned_kick_once() {
         with_platform(|p| p.refuse = false);
         assert_eq!(refused_chains(), refused + 1, "the scenario: the GPU made no chain");
         // SAFETY: a plain GL call.
-        assert_eq!(unsafe { glGetError() }, GL_NO_ERROR, "the CPU made the levels");
+        assert_eq!(unsafe { glGetError() }, GL_OUT_OF_MEMORY, "no level is made after a loss");
         assert!(!read_fills(), "the picture before the chain was never drawn, and glReadPixels hands it out");
         assert_eq!(losses(finish), 0, "the loss is reported already");
     });
