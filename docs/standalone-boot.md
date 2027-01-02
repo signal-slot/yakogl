@@ -1233,14 +1233,18 @@ The board is `imx8mn` (resource `imx8m-nano-evk`); its facts are in
 `docs/notes/pre-study-imx8mn-evk.md` (cited "survey" and its section) and
 `docs/notes/imx8mn-soc-vs-imx8mp.md`. The farm reaches it through its serial
 console only, so `tools/board/imx8mn.sh` does every step there. Our image has
-booted from the eMMC through `/boot.scr`, in the counted form, under NXP's
+booted from the eMMC through `/boot.scr`, in the counted form. Under NXP's
 boot chain: one image once,
 with an earlier script whose `left` was a single digit
 (`tools/cts/log/2026-12-26-imx8mn-standalone-bf40577f`), and, with the present
 two-digit script, one table image over several boots, each with its own
 selector
 (`tools/cts/log/2026-12-27-imx8mn-gles2-6a32cc26`). The board has since been
-found with another boot chain ("The boot chain found on 2026-12-28").
+found with another boot chain ("The boot chain found on 2026-12-28"). Under
+that one, `run linux_bootcmd` typed at the full U-Boot's prompt took
+`/boot.scr`, which started the image in the single-image form, and its GPU
+case, gl_test's `offscreen800`, passed
+(`tools/cts/log/2027-01-02-imx8mn-standalone-1a2199fc`).
 
 ### Where the image lives
 
@@ -1331,7 +1335,12 @@ over every boot, disarm.
 No runner verb starts an armed `/boot.scr` from U-Boot's prompt. Under NXP's
 chain as surveyed, `arm` and then `reboot` from Linux, or `tree`, start it.
 Under the chain found on 2026-12-28, type `run linux_bootcmd` by hand at the
-full U-Boot's prompt.
+full U-Boot's prompt. The run of 2027-01-02 got there so: after `arm`, a
+`reboot` from Linux, which starts the jog image (so that the power cut does not
+hit a mounted Linux), then a power cycle with space and Ctrl-C sent until
+`jog: full U-Boot`
+(`tools/cts/log/2027-01-02-imx8mn-standalone-1a2199fc`). After the image's
+reset, with no key sent, the jog image started.
 
 #### Getting back from an armed state
 
@@ -1353,7 +1362,10 @@ runner starts nothing (event `linux_refused`) and the board stays at the
 prompt. For the list, ask again. For another `bsp_bootcmd`, type
 `fatrm mmc 2:1 /boot.scr` by hand, then use `linux` and `disarm`.
 
-This way out has not been run on the board while `/boot.scr` was armed.
+This way out has been run on the board while `/boot.scr` was armed: `linux`
+typed `run sr_ir_v2_cmd` and `run bsp_bootcmd`, NXP's Linux came up and our
+image did not start
+(`tools/cts/log/2027-01-02-imx8mn-standalone-1a2199fc`).
 
 ### The tree on the jog chain: `tree --jog`
 
@@ -1396,6 +1408,11 @@ details.
   `run --staged --selector N` after a power cycle for every entry, then disarm
   and a reboot to the jog image, with no `boot.scr`
   (`tools/cts/log/2026-12-30-imx8mn-gles2-a2aabda8`).
+- The single-image form with today's `LL` and a `boot.scr` whose header
+  `tools/board/uimage.py` wrote, on the chain found on 2026-12-28: stage, arm,
+  `run linux_bootcmd` typed by hand, the image with its GPU case, its reset,
+  the jog image, then `linux` with `/boot.scr` still armed and disarm
+  (`tools/cts/log/2027-01-02-imx8mn-standalone-1a2199fc`).
 - The one-shot without storage (`run`: `loady` into RAM, then `go`;
   `tools/cts/log/2026-12-25-imx8mn-gltest-9c390ea8`, and from the full
   U-Boot's prompt of the later chain,
@@ -1403,16 +1420,12 @@ details.
 
 Not run:
 
-- The present single-image form (`LL`, two digits), with any count: of the
-  present script only the table form has run.
-- A `boot.scr` whose header `tools/board/uimage.py` wrote, as `arm` does now;
-  the runs from `/boot.scr` above compiled it with `mkimage`.
+- In the present single-image form, a count above 1, and the script removing
+  itself at `00` (`disarm` removed it first).
 - **The forever form** (the product: our image on every power-on, NXP's image
   never by itself). Neither the script, which needs a count, nor the runner
   has it. It asks for a person to be present when it is set, as on the other
   boards.
-- `linux` while `/boot.scr` is armed, that is `run bsp_bootcmd` from U-Boot's
-  prompt ("Getting back from an armed state").
 - The undo typed by hand at U-Boot's prompt: stop autoboot,
   `fatrm mmc 2:1 /boot.scr`, then, for NXP's Linux, `boot` under NXP's chain
   and `run linux_bootcmd` under the chain found on 2026-12-28, where `boot`
@@ -1432,8 +1445,9 @@ session on 2026-12-30. After SPL, a first U-Boot starts a jog Zephyr image
 (the "Jog Display"). A second, full U-Boot has the stored environment, and
 `bootflow scan`, which takes `/boot.scr`, runs only inside its
 `linux_bootcmd`. So **with nothing typed, today's chain does not reach an armed
-`/boot.scr` while the jog image loads**, and the steps of "What has run" that
-start from `/boot.scr` were measured before this chain.
+`/boot.scr` while the jog image loads**. Of the steps of "What has run" that
+start from `/boot.scr`, only those of 2027-01-02 were measured on this chain,
+with `run linux_bootcmd` typed.
 
 Survey section 2.2 gives three ways from the first U-Boot to the full one:
 
