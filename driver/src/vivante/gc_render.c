@@ -963,6 +963,7 @@ static int reset_reinit(struct gc_dev *g, const char *who)
 	}
 	/* The reset cleared the profile selects too. */
 	s_perf_config0 = 0;
+	s_perf_config1 = 0;
 	counter_check_restart();
 
 	/* Everything the reset undid, in the order gc_render_init_dev() fixed:
