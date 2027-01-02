@@ -75,20 +75,6 @@ config YAKOGL_IMX8MN_GC_INIT_AS_GALCORE
 	  is settled. The line "gc_power: rev6203 init diagnosis: ..." says
 	  which way the image is built.
 
-config YAKOGL_IMX8MN_GC_CLOCK_400
-	bool "i.MX 8M Nano: GPU hang diagnosis, GPU at 400 MHz"
-	default n
-	depends on YAKOGL_IMX8MN_GPU_POWER
-	help
-	  A diagnosis for the GPU hang in glmark2's [loop] scenes (issue
-	  #36745), not a known fix, and removed once the hang is settled. The
-	  power-up sets the gpu_core and gpu_shader roots to 400 MHz, the rate
-	  mainline Linux assigns, instead of the 600 MHz of NXP's BSP: the GPU
-	  PLL / 3 instead of / 2. AXI, AHB and the PLL are not changed. The
-	  driver takes 400 MHz as its clock too, instead of the devicetree's
-	  clock-frequency. The line "gc_power: clock diagnosis: ..." says which
-	  way the image is built and the rate.
-
 config YAKOGL_BOARD_IMX8MN_SCREEN
 	bool "i.MX 8M Nano EVK: board_show() puts the window on the HDMI output"
 	depends on YAKOGL_BOARD_IMX8MN && YAKOGL_IMX8MN_GPU_POWER

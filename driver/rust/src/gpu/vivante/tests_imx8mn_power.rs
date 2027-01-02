@@ -475,7 +475,6 @@ fn the_ffi_entry_runs_the_sequence_and_passes_the_marks() {
             &e,
             Some(record),
             &mut marks as *mut Vec<u32> as *mut c_void,
-            false,
         )
     };
     assert_eq!(rc, 0);
@@ -491,17 +490,7 @@ fn the_ffi_entry_runs_the_sequence_and_passes_the_marks() {
     let m = cold();
     // SAFETY: no mark.
     let rc = unsafe {
-        crate::ffi::gc_power_on_imx8mn(
-            &m,
-            m.base(ANATOP),
-            m.base(CCM),
-            m.base(GPC),
-            0,
-            &e,
-            None,
-            core::ptr::null_mut(),
-            false,
-        )
+        crate::ffi::gc_power_on_imx8mn(&m, m.base(ANATOP), m.base(CCM), m.base(GPC), 0, &e, None, core::ptr::null_mut())
     };
     assert_eq!(rc, 0);
     assert!(!m.writes().iter().any(|x| x.0 == SRC));
@@ -520,39 +509,7 @@ fn the_ffi_entry_runs_the_sequence_and_passes_the_marks() {
             &TestEnv::default(),
             None,
             core::ptr::null_mut(),
-            false,
         )
     };
     assert_eq!(rc, -ETIMEDOUT);
-}
-
-/// The 400 MHz diagnosis through the board layer's entry: the same writes as
-/// the default but post divider /3 in the core and shader roots.
-#[test]
-fn the_ffi_entry_passes_the_400_mhz_option_to_the_roots() {
-    let direct = cold();
-    run(&direct, &TestEnv::default(), true).unwrap();
-    let m = cold();
-    // SAFETY: no mark.
-    let rc = unsafe {
-        crate::ffi::gc_power_on_imx8mn(
-            &m,
-            m.base(ANATOP),
-            m.base(CCM),
-            m.base(GPC),
-            m.base(SRC),
-            &TestEnv::default(),
-            None,
-            core::ptr::null_mut(),
-            true,
-        )
-    };
-    assert_eq!(rc, 0);
-    let want: Vec<_> = direct
-        .writes()
-        .into_iter()
-        .map(|w| if w.0 == CCM && (w.1 == ROOT_CORE || w.1 == ROOT_SHADER) { (w.0, w.1, root(1, 3)) } else { w })
-        .collect();
-    assert_ne!(want, direct.writes());
-    assert_eq!(m.writes(), want);
 }
