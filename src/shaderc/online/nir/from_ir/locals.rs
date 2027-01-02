@@ -379,8 +379,17 @@ pub(super) enum Matrix {
     Input(usize),
     /// This uniform (no array).
     Uniform(usize),
-    /// This element of this uniform array of matrices.
+    /// This element of this uniform array of matrices, which is a variable
+    /// of its own ([`own_variable`]).
     Element(usize, u16),
+}
+
+/// The uniform `d` is a variable, which holds its matrix or its array of
+/// them: no member of a structure, whose reads are its chain's
+/// (struct_uniforms.rs), and no built-in. What has no place of its own
+/// ([`Tx::matrix_place`]) is no [`Matrix::Element`] either ([`column_read`]).
+fn own_variable(d: &ir::UniformDecl<'_>) -> bool {
+    d.inner <= 1 && !d.name.contains('.') && !d.name.starts_with("gl_")
 }
 
 /// The matrix and the column the load `v` reads whole: `None` for any
@@ -404,7 +413,13 @@ fn column_read(m: &Module<'_>, op: Op) -> Option<(Matrix, u8, u8)> {
             let (u, at) = uniform_at(m, dword_off)?;
             let d = m.uniforms[u];
             let (_, rows, cols) = float_type(d.gl_type)?;
-            let x = if d.is_array { Matrix::Element(u, at.elem) } else { Matrix::Uniform(u) };
+            let x = match d.is_array {
+                false => Matrix::Uniform(u),
+                true if own_variable(&d) => Matrix::Element(u, at.elem),
+                /* an element of a member's array: its chain's reads, column
+                 * for column */
+                true => return None,
+            };
             (cols > 1 && at.lane == 0 && comps == rows).then_some((x, at.col, cols))
         }
         _ => None,
@@ -1382,13 +1397,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let (_, rows, cols) = float_type(d.gl_type).ok_or(shape("a uniform of a type other than float"))?;
                 /* a member's matrix has no variable of its own: its
                  * reads are its chain's (struct_uniforms.rs) */
-                if d.inner <= 1 && d.name.contains('.') && !d.name.starts_with("gl_") {
-                    return Err(shape(
-                        "a structure uniform's matrix member copied or converted whole (its chain's copy: not built)",
-                    ));
-                }
-                if d.inner > 1 || d.name.contains('.') || d.name.starts_with("gl_") {
-                    return Err(shape("a struct or built-in uniform"));
+                if !own_variable(&d) {
+                    return Err(shape(if d.inner <= 1 && !d.name.starts_with("gl_") {
+                        "a structure uniform's matrix member copied or converted whole (its chain's copy: not built)"
+                    } else {
+                        "a struct or built-in uniform"
+                    }));
                 }
                 let var = self.uniform_var(u, rows, cols, BaseType::Float)?;
                 match x {

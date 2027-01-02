@@ -823,6 +823,16 @@ fn an_element_of_a_matrix_array_stands_where_a_matrix_does() {
     programs_are_mesa_s("element_for_matrix");
 }
 
+/// tools/mali/testdata/v7/es3_member_for_matrix: `matN(s.m[1])` and
+/// `matN(s[1].m[1])`, an element of a matrix array that is a structure's
+/// member, made a matrix of its own or another size: no variable of its own,
+/// so it is no matrix's place (issue #38381).
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn an_element_of_a_member_s_matrix_array_is_converted() {
+    programs_are_mesa_s("es3_member_for_matrix");
+}
+
 /// tools/mali/testdata/v7/matarg:
 /// a matrix constructor of computed arguments, and a function that returns
 /// one
