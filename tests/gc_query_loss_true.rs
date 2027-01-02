@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! gate: test host-test,gpu-vivante,shaderc-online
 //!
-//! GC7000 (i.MX8MP), issue #24: an occlusion query whose stream was lost
-//! answers GL_TRUE. Its counter slots were never written (or not by a kick
+//! GC7000 (i.MX8MP), issue #24: an occlusion query whose stream was lost, or
+//! whose draw was refused before it reached one, answers GL_TRUE. Its counter slots were never written (or not by a kick
 //! that finished), so the sum of them, 'none passed', would let an
 //! application skip an object that is visible.
 //!
@@ -26,7 +26,7 @@ use yakogl::gl::program::{
     glAttachShader, glBindAttribLocation, glCreateProgram, glGetProgramiv, glLinkProgram, glUseProgram,
 };
 use yakogl::gl::shader::{glCompileShader, glCreateShader, glGetShaderiv, glShaderSource};
-use yakogl::gl::state::{glFinish, glFlush, glGetError};
+use yakogl::gl::state::{glClear, glFinish, glFlush, glGetError};
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::{glEnableVertexAttribArray, glVertexAttribPointer};
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
@@ -35,6 +35,9 @@ use yakogl::vivante::backend::{gc_init, gc_shutdown, yakogl_backend_vivante};
 /* ---- the stand-in OSAL ------------------------------------------------------------- */
 
 const ECANCELED: i32 = 125;
+const ETIMEDOUT: i32 = 110;
+/// The back end's `GC_HEAP_COMMAND`.
+const HEAP_COMMAND: u64 = 0x6000_0000;
 
 #[derive(Default)]
 struct Platform {
@@ -48,6 +51,10 @@ struct Platform {
     lost: i64,
     /// Every submit is refused.
     refuse: bool,
+    /// Every wait fails and completes nothing.
+    refuse_wait: bool,
+    /// Every allocation from the command heap is refused.
+    refuse_command_alloc: bool,
 }
 
 impl Platform {
@@ -73,6 +80,9 @@ unsafe extern "C" fn p_gpu_alloc(heap_base: u64, size: usize, _flags: u32, out: 
         return -12;
     }
     with_platform(|p| {
+        if p.refuse_command_alloc && heap_base == HEAP_COMMAND {
+            return -12;
+        }
         let mut mem = vec![0u64; size.div_ceil(8)].into_boxed_slice();
         /* one bump over every heap: no two allocations share an address */
         let gpu = heap_base + 0x1000 + p.bump;
@@ -108,6 +118,9 @@ unsafe extern "C" fn p_submit(_kick: *const c_void, _len: usize) -> i64 {
 /// `gc_render_wait`: a running kick completes.
 unsafe extern "C" fn p_wait(fence: i64, _timeout_us: i64) -> i32 {
     with_platform(|p| {
+        if p.refuse_wait {
+            return -ETIMEDOUT;
+        }
         p.done = p.done.max(fence);
         if fence <= p.lost {
             -ECANCELED
@@ -236,6 +249,15 @@ fn draw() {
     unsafe {
         glDrawArrays(GL_POINTS, 0, 1);
         assert_eq!(glGetError(), GL_NO_ERROR, "the draw is recorded");
+    }
+}
+
+/// A draw of `n` points that the back end cannot record.
+fn refused_draw(n: GLsizei) {
+    // SAFETY: plain GL calls on the bound array, which holds `n` points.
+    unsafe {
+        glDrawArrays(GL_POINTS, 0, n);
+        assert_eq!(glGetError(), GL_OUT_OF_MEMORY, "the draw is refused");
     }
 }
 
@@ -406,5 +428,74 @@ fn a_loss_does_not_outlive_its_query() {
         assert_eq!(result(a), 1);
         counted(a);
         assert_eq!(result(a), 0);
+    });
+}
+
+/// The draw needs a stream slot whose kick is still running, and the wait for
+/// it fails: the draw enters no stream.
+#[test]
+fn a_draw_refused_by_a_failed_slot_wait_gives_1() {
+    on_gc7000(|[q, _]| {
+        /* every stream slot (GC_FRAMES) holds a kick nobody waited for */
+        for _ in 0..4 {
+            draw();
+            flush();
+        }
+        begin(q);
+        with_platform(|p| p.refuse_wait = true);
+        refused_draw(1);
+        with_platform(|p| p.refuse_wait = false);
+        end();
+        assert_eq!(result(q), 1);
+        counted(q);
+        assert_eq!(result(q), 0, "the name begun again starts clean");
+    });
+}
+
+/// Client arrays larger than a frame's arena take a block of their own, and
+/// there is none: the draw does not fit.
+#[test]
+fn a_draw_that_does_not_fit_gives_1() {
+    /* 16 bytes a vertex: past the 1 MiB arena */
+    let points = vec![POINT; 70_000];
+    on_gc7000(|[q, _]| {
+        // SAFETY: `points` outlives the context's draws.
+        unsafe { glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, points.as_ptr() as *const c_void) };
+        begin(q);
+        with_platform(|p| p.refuse_command_alloc = true);
+        refused_draw(points.len() as GLsizei);
+        with_platform(|p| p.refuse_command_alloc = false);
+        end();
+        assert_eq!(result(q), 1);
+    });
+}
+
+/// Nothing to count: no draw, a draw without vertices and a clear. The empty
+/// draw also runs while a draw with vertices could not be recorded.
+#[test]
+fn a_query_without_vertices_gives_0() {
+    on_gc7000(|[q, _]| {
+        begin(q);
+        end();
+        assert_eq!(result(q), 0);
+        for _ in 0..4 {
+            draw();
+            flush();
+        }
+        begin(q);
+        with_platform(|p| p.refuse_wait = true);
+        // SAFETY: plain GL calls.
+        unsafe {
+            glDrawArrays(GL_POINTS, 0, 0);
+            assert_eq!(glGetError(), GL_NO_ERROR);
+        }
+        with_platform(|p| p.refuse_wait = false);
+        end();
+        assert_eq!(result(q), 0);
+        begin(q);
+        // SAFETY: a plain GL call.
+        unsafe { glClear(GL_COLOR_BUFFER_BIT) };
+        end();
+        assert_eq!(result(q), 0);
     });
 }

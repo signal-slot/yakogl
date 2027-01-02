@@ -3655,6 +3655,26 @@ fn oq_kick_lost(fence: i64) {
     }
 }
 
+/// A draw of `gl` was refused with `rc`, so no stream holds it: is that a loss
+/// for the occlusion query it was to count on? The rule follows the GL error
+/// the GL core makes of `rc` (`gl/draw.rs`, `submit_draw`):
+///
+/// - GL_OUT_OF_MEMORY, every `rc` but `-ENOTSUP`, is a draw that should have
+///   happened: a failed wait for a stream slot, a refused submit, no memory,
+///   a draw that does not fit, and the limits reported the same way. The
+///   query is lost, since 'none passed' could cull something visible.
+/// - `-ENOTSUP`, GL_INVALID_OPERATION, is a state this back end does not draw,
+///   refused by name on purpose. It is no loss: the query counts nothing for
+///   it, as the draw puts nothing on the screen.
+///
+/// A draw without vertices (a clear-only one too) had nothing to count.
+fn oq_draw_refused(gl: &GlesDraw, rc: i32) {
+    let h = gl.occlusion_query;
+    if rc != -crate::util::ENOTSUP && gl.index_count != 0 && h != 0 && h < GLES_QUERY_HANDLES {
+        oq().lost |= 1 << h;
+    }
+}
+
 /// An occlusion query starts on `handle`: its slots are zeroed. The GL core
 /// has waited for every kick that counted on it (so it is not armed in the
 /// stream being recorded either: that kick was submitted first).
@@ -3692,7 +3712,8 @@ pub extern "C" fn gc_query_begin(handle: u32) -> i32 {
 
 /// The samples counted on `handle`: the sum of the slots its query filled
 /// (etnaviv's occlusion_result), every kick that stored one complete; `-EIO`
-/// when a stream that counted on it was lost.
+/// when a stream that counted on it was lost, or a draw it was to count was
+/// refused as lost ([`oq_draw_refused`]).
 ///
 /// # Safety
 /// `samples` is null or valid for writing one u64.
@@ -5557,6 +5578,11 @@ pub unsafe extern "C" fn gc_draw(draw: *const GlesDraw) -> i32 {
     // SAFETY: the caller's contract, passed on.
     let rc = unsafe { draw_one(draw) };
     if rc != 0 && g().inited {
+        /* every early return of the draw comes through here */
+        // SAFETY: as above.
+        if let Some(gl) = unsafe { draw.as_ref() } {
+            oq_draw_refused(gl, rc);
+        }
         /* Never silent: every refused draw is counted (`gc_refused_draws`),
          * and the first of each return code is logged. dEQP texture.vertex
          * drew nothing for a whole group with no line anywhere (the frame
