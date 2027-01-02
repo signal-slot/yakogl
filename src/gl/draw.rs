@@ -4712,10 +4712,12 @@ fn settle_split_clear(c: &mut GlContext, d: &mut GlesDraw, reported: &mut u32) {
 /// is emitted to its own target now (a clear-only kick, depth/stencil-only
 /// clears included), so that the next draw neither fuses it into the wrong
 /// target nor loses it. The binding is switched for the emission and put
-/// back. A framebuffer deleted in between takes its clear with it (silently:
-/// there is no object left to report the error against; a target that is
-/// merely incomplete still raises GL_INVALID_FRAMEBUFFER_OPERATION, as it
-/// did when the clear was fused into the next draw).
+/// back. glDeleteFramebuffers emits such a clear before the object goes
+/// ([`flush_deleted_clear`]); one still pending for a framebuffer that is
+/// gone is dropped (silently: there is no object left to report the error
+/// against; a target that is merely incomplete still raises
+/// GL_INVALID_FRAMEBUFFER_OPERATION, as it did when the clear was fused into
+/// the next draw).
 /// (Within `c`: each context has its own pending clear.)
 ///
 /// A full clear is the exception ([`park_pending_clear`]): it waits on its
@@ -4828,6 +4830,29 @@ pub fn flush_parked_clear(c: &mut GlContext) {
     // call this hold no other reference to STATE.
     let st = unsafe { STATE.get() };
     emit_parked_clear(c, &mut st.clear_draw, &mut st.draw_fail_reported);
+}
+
+/// Framebuffer object `fb` is about to be deleted. Its images can live on
+/// (a texture, a renderbuffer, an EGLImage's storage) and have to hold the
+/// clear, so one still pending for `fb`, bound or left, goes out now. A
+/// parked one is [`flush_parked_clear`]'s. Quiet: deleting an incomplete
+/// framebuffer raises no error, and its clear goes with it.
+pub fn flush_deleted_clear(c: &mut GlContext, fb: GLuint) {
+    let pc = pending_clear_of(c);
+    if !(pc.color || pc.depth || pc.stencil) || pc.fb != fb {
+        return;
+    }
+    // SAFETY: as `flush_parked_clear`.
+    let st = unsafe { STATE.get() };
+    let now = c.bound_framebuffer;
+    c.bound_framebuffer = fb;
+    emit_pending_clear(c, &mut st.clear_draw, &mut st.draw_fail_reported, true, true);
+    c.bound_framebuffer = now;
+    /* the name can be handed out again: nothing of this clear may stay */
+    let pc = pending_clear_of(c);
+    pc.color = false;
+    pc.depth = false;
+    pc.stencil = false;
 }
 
 /// glBindFramebuffer changed a binding: a full clear of the framebuffer left

@@ -3387,6 +3387,7 @@ pub unsafe extern "C" fn glDeleteFramebuffers(n: GLsizei, framebuffers: *const G
         if c.framebuffer_ref(h).is_none() {
             continue;
         }
+        super::draw::flush_deleted_clear(c, h); /* its images may live on */
         names::forget(c, Kind::Framebuffer, h);
         if c.bound_framebuffer == h {
             c.bound_framebuffer = 0; /* GL: rebinds the default */
