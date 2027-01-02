@@ -2,9 +2,11 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # check71.d: the V3D 7.1 host checks
 
-`tools/v3d/check71.sh` runs every executable `*.sh` here, in sorted order,
-from the repository root, and prints one line per script. A new 7.1 host check
-is one file in this directory; nothing else (`tools/check.sh` included) names it.
+`tools/v3d/check71.sh` runs every `*.sh` here, in sorted order, from the
+repository root, and prints one line per script. A new 7.1 host check is one
+file in this directory; nothing else (`tools/check.sh` included) names it.
+A `*.sh` without its executable bit is not run and fails the runner by name:
+no file here is left out by its mode.
 
 ## The convention
 
