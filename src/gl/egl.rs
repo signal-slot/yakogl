@@ -1844,6 +1844,15 @@ pub unsafe extern "C" fn eglCreatePbufferFromClientBuffer(
     NO_SURFACE
 }
 
+/// The colour buffer `b` of a surface goes: what the back end keeps for it goes
+/// too, by the id of its depth/stencil and by its address (the samples of a 4x
+/// surface, which the Vivante finds by page or by address: only the address
+/// names one of two small surfaces in a page).
+fn surface_buffer_gone(b: &OsalGpuMem) {
+    backend::attachment_gone(context::ds_window_id(b.gpu));
+    backend::texture_released(b.gpu, b.size as u64);
+}
+
 /// eglDestroySurface (traced here: eglTerminate enters it per surface).
 fn destroy_surface(e: &mut EglState, dpy: EGLDisplay, surface: EGLSurface) -> EGLBoolean {
     gl_trace!(eglDestroySurface);
@@ -1861,8 +1870,8 @@ fn destroy_surface(e: &mut EglState, dpy: EGLDisplay, surface: EGLSurface) -> EG
     /* pbuffer memory: the OSAL frees it when it can; a window mapping is
      * left (the pool VA range is not reclaimable without an unmap) */
     let s = &mut e.surf[i];
-    /* its own depth/stencil (`GlesDraw::depth_id`: bit 31 and the colour
-     * buffer's page) goes with it: the storage the surface holds (the OSAL
+    /* its own depth/stencil (`context::ds_window_id` of the colour
+     * buffer) goes with it: the storage the surface holds (the OSAL
      * keeps it until the kicks that may use it are done), or the plane the
      * back end keeps */
     osal::gpu_free(&mut s.depth);
@@ -1872,7 +1881,7 @@ fn destroy_surface(e: &mut EglState, dpy: EGLDisplay, surface: EGLSurface) -> EG
          * current here); a wait that fails is counted and logged there. */
         backend::finish();
         for b in &s.bufs {
-            backend::attachment_gone(context::ds_window_id(b.gpu));
+            surface_buffer_gone(b);
         }
         // SAFETY: the board's own function, once for this surface's acquire;
         // the slot is cleared here, so nothing uses the buffers again.
@@ -1881,7 +1890,7 @@ fn destroy_surface(e: &mut EglState, dpy: EGLDisplay, surface: EGLSurface) -> EG
         return TRUE;
     }
     if !s.mem.impl_.is_null() {
-        backend::attachment_gone(context::ds_window_id(s.mem.gpu));
+        surface_buffer_gone(&s.mem);
     }
     if !s.window && !s.mem.impl_.is_null() {
         osal::gpu_free(&mut s.mem);
@@ -1890,7 +1899,7 @@ fn destroy_surface(e: &mut EglState, dpy: EGLDisplay, surface: EGLSurface) -> EG
      * their depth/stencil; [0] is the window's mapping, left as above */
     if s.window {
         for b in s.bufs.iter_mut().skip(1).filter(|b| b.gpu != 0) {
-            backend::attachment_gone(context::ds_window_id(b.gpu));
+            surface_buffer_gone(b);
             osal::gpu_free(b);
         }
     }

@@ -690,8 +690,8 @@ pub(crate) fn target_stamp() -> u64 {
     unsafe { *TARGET_STAMP.get() }
 }
 
-/// Marks a depth id ([`ds_window_id`]) as a window's: the other bits are its
-/// page, any of them set or clear.
+/// Marks a depth id ([`ds_window_id`]) as a window's: the other bits are made
+/// of its address, any of them set or clear.
 const DS_ID_WINDOW: u32 = 0x8000_0000;
 /// Marks a depth id ([`ds_object_id`]) as a texture's, where [`DS_ID_WINDOW`]
 /// is clear.
@@ -704,9 +704,19 @@ pub const fn ds_object_id(serial: u32, texture: bool) -> u32 {
 }
 
 /// [`ds_object_id`] of a window surface's own depth/stencil, named by the
-/// page of the colour buffer at `gpu` (address bits 12..=42).
+/// colour buffer at `gpu`: the address says which surface it is wherever one is
+/// known (a surface the application lends, a context bound again, a back end
+/// that is told of a swap or a release by address).
+///
+/// Bits 0..=30 are the buffer's page (address bits 12..=42). Small surfaces
+/// share a page (the OSALs place a block under a page on 64 or 256 bytes), so
+/// the 64-byte block in it (address bits 6..=11) is folded into bits 25..=30:
+/// 0 for a buffer that starts a page. Two buffers have one id only when their
+/// addresses differ in bits 37..=42 as well, 128 GiB or more apart; each back
+/// end's surfaces come from one heap far smaller than that.
 pub const fn ds_window_id(gpu: u64) -> u32 {
-    DS_ID_WINDOW | (gpu >> 12) as u32
+    let block = (gpu >> 6) as u32 & 0x3f;
+    DS_ID_WINDOW | ((gpu >> 12) as u32 ^ (block << 25))
 }
 
 /// Is `id` (`GlesDraw::depth_id`, `stencil_id` or `ds_id`) a window's?

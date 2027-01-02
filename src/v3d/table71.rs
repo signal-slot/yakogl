@@ -1234,7 +1234,7 @@ mod rec {
     /// calling eglSwapBuffers", and the V3D drops them, as the 4.2 table
     /// does (src/v3d/backend.rs `v3d_surface_swapped`) and Mesa's
     /// `v3d_invalidate_resource` lets a driver: the window's own
-    /// depth/stencil (`GlesDraw::ds_id` `0x8000_0000 | surface_gpu >> 12`,
+    /// depth/stencil (`GlesDraw::ds_id`, `ds_window_id` of `surface_gpu`,
     /// src/gl/draw.rs `resolve_ds_storage`) starts the next frame
     /// untouched, so a depth test with no depth clear tests against the
     /// undefined start value 1.0 (zskeep71 `UNDEFINED_Z_BITS`), never

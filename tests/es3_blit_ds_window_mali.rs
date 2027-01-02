@@ -107,11 +107,11 @@ fn window_y_up(up: bool) {
 }
 
 /// The id the back ends keep the window's depth and stencil under
-/// (the formula of gl/draw.rs: 0x8000_0000 | (default_surface.gpu >> 12)).
+/// (`context::ds_window_id` of its colour buffer).
 fn window_id() -> u32 {
     let c = context::current().expect("a current context");
     assert!(c.default_surface_valid);
-    0x8000_0000 | (c.default_surface.gpu >> 12) as u32
+    context::ds_window_id(c.default_surface.gpu)
 }
 
 /// The memory row of the window's GL row `g` (the mirror is an involution).

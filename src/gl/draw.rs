@@ -4441,8 +4441,8 @@ fn take_pending_ds_clears(d: &mut GlesDraw, pc: &mut PendingClear, (has_depth, h
 }
 
 /// Which depth/stencil buffer the target keeps across kicks: each window
-/// surface owns one (identified by its buffer's page number, bit 31 set so it
-/// never collides with an FBO id: an application double-buffering through two
+/// surface owns one (identified by its buffer's address, `ds_window_id`, bit 31
+/// set so it never collides with an FBO id: an application double-buffering through two
 /// window surfaces must not share one depth/stencil between them); an FBO has
 /// one when a depth or stencil renderbuffer is attached (named by those
 /// renderbuffers, so FBOs sharing them share it). A function of the
