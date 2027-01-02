@@ -1,0 +1,4 @@
+precision mediump float; varying highp vec4 vh; uniform highp vec4 uh; uniform highp vec4 uk;
+float h(float x) { return x * uh.z; }
+float g(float x) { return x * x; }
+void main() { float t = vh.x; float s; s = vh.x + vh.y + vh.z + vh.w + uh.x + uh.y; float q0 = vh.x * uk.x; float r = g(vh.w); gl_FragColor = vec4(s * r, r + s, t, q0); }

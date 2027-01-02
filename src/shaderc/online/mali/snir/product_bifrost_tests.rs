@@ -1534,6 +1534,15 @@ fn a_sum_beside_a_call_is_added_in_mesa_s_order() {
     programs_are_mesa_s("returned_sum");
 }
 
+/// tools/mali/testdata/v7/narrowed_sum: a highp sum assigned to a mediump
+/// variable. It is the operand of the conversion to 16 bits, not the
+/// assignment's whole right-hand side, so GLSL rebalances it (glsl.rs
+/// `Tree::whole_rhs`).
+#[test]
+fn a_highp_sum_in_a_mediump_variable_is_added_in_mesa_s_order() {
+    programs_are_mesa_s("narrowed_sum");
+}
+
 /// tools/mali/testdata/v7/min_max: mins, maxes and clamps in each other with
 /// constants and uniforms. `limits_*`: a value between two constants keeps
 /// both; `dropped_*`: an operand that changes nothing is dropped; `saturate_*`:

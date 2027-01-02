@@ -1965,7 +1965,14 @@ impl Tree<'_, '_, '_> {
         match self.op(ValueId(u)) {
             Some(IrOp::StoreLocal { local, index: None, src, write_mask }) => {
                 let Some(d) = self.m.locals.get(local.0 as usize) else { return false };
-                d.array_len <= 1 && d.ty.comps == w && write_mask & 0xf == (1u8 << w.min(4)) - 1 && identity(src)
+                /* a 32-bit value assigned to a 16-bit variable is the
+                 * operand of its `f2fmp` (lower_precision.cpp:1160-1191) */
+                let narrowed = self.m.local_prec_of(local) == Prec::Medium && self.m.prec_of(v) == Prec::High;
+                d.array_len <= 1
+                    && d.ty.comps == w
+                    && write_mask & 0xf == (1u8 << w.min(4)) - 1
+                    && identity(src)
+                    && !narrowed
             }
             Some(IrOp::StoreOutput { slot, src }) => {
                 self.m.outputs.iter().any(|d| d.slot() == slot && d.components == w) && identity(src)
