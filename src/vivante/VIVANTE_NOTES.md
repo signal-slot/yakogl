@@ -983,13 +983,19 @@ instruction reads; both put the descriptor in slot 0.
    words. The field's name reads oddly against that and the code is what
    matters; ours already matches. (`gl_test` case 10 draws a normalised
    `GL_UNSIGNED_BYTE` colour array, so silicon will confirm it in passing.)
-6. **The two magic shader words**: `VS_HALTI5_OUTPUT_COUNT`'s second field
-   (`count * 0x10`) and `VS_HALTI5_UNK008A0`'s `0x110 / count`. Copied from
-   Mesa; the hardware may be more or less forgiving. *`VS_HALTI5_UNK008A0`
-   is answered for the GC7000UL:* its field C sets how fast a vertex shader
-   with varyings runs, and that part takes a quarter of Mesa's value from two
-   outputs on; the STM32MP257F keeps Mesa's word until it is measured there
-   (`vs_halti5_unk008a0` in `shader.rs`, docs/notes/gc-vs-output-unk008a0.md).
+6. **The two vertex-window words**: `VS_HALTI5_OUTPUT_COUNT` (0x870: the
+   output count and `SIZE`, ours `count * 0x10`) and `VS_HALTI5_UNK008A0`
+   (0x8A0: `ATTRIB_CACHE_SIZE`, `VERTEX_BATCH_SIZE` and
+   `RESULT_WINDOW_SIZE`, ours 14, 16 and `0x110 / count`), started from Mesa
+   26.2.1. The names are Mesa 26.3's. *Measured for the GC7000UL:* the result
+   window sets how fast a vertex shader with varyings runs, and that part
+   takes a quarter of Mesa 26.2.1's value from two outputs on; the
+   STM32MP257F keeps Mesa 26.2.1's word until it is measured there
+   (`vs_halti5_unk008a0` in `shader.rs`). Our default words still differ from
+   NXP's. NXP's values are in `src/core/gpu/vivante/vs_window.rs`, and a draw
+   writes them only under a test knob that is off by default
+   (`knob_loop_hang`, modes 4, 5 and 8). Both sets of words:
+   docs/notes/gc-vs-output-unk008a0.md.
 7. **How much flushing a draw really needs.** Every draw currently flushes
    colour, depth, texture and shader caches and stalls twice. Getting this
    wrong is the likeliest first class of bug: the picture is right but stale.
