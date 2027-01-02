@@ -3860,6 +3860,9 @@ unsafe fn tex_image_2d(
         c.set_error(GL_INVALID_OPERATION, FUNC); /* ES 3.0 3.8.4 */
         return false;
     }
+    /* a pending clear is of the storage as it is now: drawn after this call
+     * gave the texture new storage, it would clear the upload */
+    flush_clear_into(c, ti);
     note_target_use(c, ti);
     let t = &mut c.objs().textures[ti];
     let layers: u32 = if is_face_target(target) { 6 } else { 1 };
@@ -5161,6 +5164,7 @@ unsafe fn compressed_tex_image(
         c.set_error(GL_INVALID_ENUM, func);
         return;
     };
+    flush_clear_into(c, ti); /* as glTexImage2D: before the storage changes */
     note_target_use(c, ti);
     let mut t = &mut c.objs().textures[ti];
     let layers = dst.layers;
@@ -6980,6 +6984,11 @@ pub(crate) fn texture_attach_external_laid_out(
     } else {
         0
     };
+    /* a pending clear is of the storage the texture leaves, not the image's
+     * (the same storage again: it stays pending) */
+    if c.objs_ref().textures[ti].mem.gpu != mem.gpu {
+        flush_clear_into(c, ti);
+    }
     let t = &mut c.objs().textures[ti];
 
     context::release_storage(&mut t.mem, &mut t.external);
