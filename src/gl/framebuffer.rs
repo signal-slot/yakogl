@@ -4543,6 +4543,29 @@ fn renderbuffer_storage_args_ok(
     true
 }
 
+/// The storage of renderbuffer slot `ri` is about to be replaced: a glClear
+/// still pending on a framebuffer that holds it, bound or not, goes out first,
+/// into the old storage and at the sizes it was recorded for. Left pending, it
+/// was cut to the new size, or lost with a framebuffer the new format made
+/// incomplete. Nothing goes out when the cleared framebuffer does not hold it.
+///
+/// Call it before [`draw::flush_parked_clear`](super::draw::flush_parked_clear):
+/// a full clear of a framebuffer that is not bound may get parked here instead
+/// of emitted, when no other one is parked.
+/// (Within `c`, as `texture::flush_clear_into`.)
+fn flush_clear_of_renderbuffer(c: &mut GlContext, ri: GLuint) {
+    let pc = super::draw::pending_clear_of(c);
+    if !(pc.color || pc.depth || pc.stencil) {
+        return;
+    }
+    let holds = c
+        .framebuffer_ref(pc.fb)
+        .is_some_and(|fb| attachment_points(fb).any(|a| a.type_ == GL_RENDERBUFFER && a.name == ri));
+    if holds {
+        super::draw::flush_bound_clear(c);
+    }
+}
+
 /// `samples` is the count glRenderbufferStorageMultisample stores
 /// ([`msaa::stored_samples`]: 0, 1, or 4 and up on a back end that keeps samples;
 /// 0 from glRenderbufferStorage), kept as
@@ -4561,6 +4584,7 @@ fn renderbuffer_storage(
         return;
     }
     let samples = if crate::REPORT_ES2 { 0 } else { samples };
+    flush_clear_of_renderbuffer(c, c.bound_renderbuffer);
     super::draw::flush_parked_clear(c); /* into the storage it replaces */
 
     let bound = c.bound_renderbuffer;
