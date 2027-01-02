@@ -446,3 +446,49 @@ fn an_assignment_to_an_indexed_structure_has_a_value() {
     let bodies = rows.map(|(d, x, body, want)| (d, format!("{x} int i = int(v.y > v.x); {body}"), want));
     check("#version 300 es\nin vec4 v;\nout vec4 r;\n", &bodies.each_ref().map(|(d, body, want)| (*d, &**body, *want)));
 }
+
+/// A member of an element of an array of structures: the index (`i` is 1) is
+/// evaluated once and before the right side (GLSL ES 3.00, section 5.8),
+/// which sets `i` to 0 or sees the step of it. Element 1 is written, and it
+/// is the value of the assignment.
+#[cfg(not(feature = "report-es2"))] // a report-es2 build refuses GLSL ES 3.00
+#[test]
+fn the_index_of_an_assigned_member_is_evaluated_before_the_value() {
+    const S: &str = "struct S { float a; float b; };\nfloat f(inout int k) { k = 0; return v.y; }";
+    const G: &str =
+        "struct S { float a; float b; };\nint g;\nfloat h() { g = 0; return v.y; }\nfloat f() { return h(); }";
+    const N: &str = "struct T { float x; float y; }; struct S { float c; T t[2]; };";
+    const M: &str = "struct S { mat2 m; float c; };\nmat2 f(inout int k) { k = 0; return mat2(v.wz, v.yx); }";
+    const X: &str = "S x[2] = S[2](S(v.x, v.y), S(v.z, v.w));";
+    const R: &str = "r = vec4(x[0].a, x[1].a, x[0].b, x[1].b);";
+    let rows = [
+        (S, X, "x[i].a = (i = 0, v.y);", R, [1.0, 2.0, 2.0, 4.0]),
+        (S, X, "x[i].a = f(i);", R, [1.0, 2.0, 2.0, 4.0]),
+        (G, X, "g = i; x[g].a = f();", R, [1.0, 2.0, 2.0, 4.0]),
+        (S, X, "x[i].a += (i = 0, v.x);", R, [1.0, 4.0, 2.0, 4.0]),
+        (S, X, "x[i--].a = i == 0 ? v.y : v.w;", R, [1.0, 2.0, 2.0, 4.0]),
+        (S, X, "x[i--].a += i == 0 ? v.x : v.y;", R, [1.0, 4.0, 2.0, 4.0]),
+        (S, X, "x[i--].a += v.x;", "r = vec4(x[0].a, x[1].a, x[1].b, float(i));", [1.0, 4.0, 4.0, 0.0]),
+        (S, X, "x[i] = (i = 0, S(v.y, v.x));", R, [1.0, 2.0, 2.0, 1.0]),
+        (S, X, "float n = (x[i].a = (i = 0, v.y));", "r = vec4(n, x[0].a, x[1].a, x[1].b);", [2.0, 1.0, 2.0, 4.0]),
+        (S, X, "float n = (x[i].a = f(i));", "r = vec4(n, x[0].a, x[1].a, x[1].b);", [2.0, 1.0, 2.0, 4.0]),
+        (S, X, "float n = (x[i--].a = v.y);", "r = vec4(n, x[0].a, x[1].a, float(i));", [2.0, 1.0, 2.0, 0.0]),
+        (S, X, "float n = (x[i--].a += v.x);", "r = vec4(n, x[0].a, x[1].a, float(i));", [4.0, 1.0, 4.0, 0.0]),
+        (
+            N,
+            "S x[2]; for (int k = 0; k < 2; k++) { x[k].t[0] = T(v.x, v.y); x[k].t[1] = T(v.z, v.w); }",
+            "int j = i; x[i].t[j].y = (i = 0, j = 0, v.x);",
+            "r = vec4(x[0].t[0].y, x[0].t[1].y, x[1].t[0].y, x[1].t[1].y);",
+            [2.0, 4.0, 2.0, 1.0],
+        ),
+        (
+            M,
+            "S x[2]; x[0].m = mat2(v.xy, v.zw); x[1].m = mat2(v.xy, v.zw);",
+            "x[i].m = f(i);",
+            "r = vec4(x[0].m[0], x[1].m[0]);",
+            [1.0, 2.0, 4.0, 3.0],
+        ),
+    ];
+    let bodies = rows.map(|(d, x, stmt, r, want)| (d, format!("{x} int i = int(v.y > v.x); {stmt} {r}"), want));
+    check("#version 300 es\nin vec4 v;\nout vec4 r;\n", &bodies.each_ref().map(|(d, body, want)| (*d, &**body, *want)));
+}

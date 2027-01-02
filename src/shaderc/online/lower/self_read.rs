@@ -171,7 +171,7 @@ impl<'a> Lower<'_, 'a> {
 }
 
 /// Whether `f` holds of an expression in the statement `s`.
-fn any_expr<'a>(ast: &Ast<'a>, s: StmtId, f: &mut dyn FnMut(ExprId) -> bool) -> bool {
+pub(super) fn any_expr<'a>(ast: &Ast<'a>, s: StmtId, f: &mut dyn FnMut(ExprId) -> bool) -> bool {
     fn within<'a>(ast: &Ast<'a>, e: ExprId, f: &mut dyn FnMut(ExprId) -> bool, depth: u32) -> bool {
         if depth > DEEP || f(e) {
             return true;
