@@ -493,12 +493,25 @@ copy kept free in the stream. This is not a derived copy of the kind this
 note removed: the resource belongs to one image, has no table, budget or
 eviction, is the target while it is drawn, and the rows are current after
 every kick, so every other reader and writer of the image keeps using the
-rows. What the two copies cannot serve is `GL_FRAMEBUFFER_UNSUPPORTED`
-(`gc_colour_list_ok`, rule 3): an image whose width is not a multiple of 16
-or whose height is not a multiple of 4 (the resolve engine's window, and the
-rows have no padding to widen it into), such an image beside another colour
-target, and linear storage that no EGLImage holds
-(`gl_texture_attach_external`). An EGLImage without a depth or stencil image
+rows.
+
+The resolve engine copies windows of 16 x 4 pixels, and the image's rows
+have no padding to widen one into. An image whose width is not a multiple of
+16 or whose height is not a multiple of 4 (`ExtTarget::direct` false) has
+both copies go through the padded 4x resolve's linear temporary
+(`GcState::ms_pad`), and the CPU moves the image's own rectangle between the
+temporary and the rows; the engine never writes the rows. Out:
+`frame_submit` waits for the kick it just submitted and copies
+(`finish_pad_copy`), before anything else can be recorded, so glFlush,
+glFinish, eglSwapBuffers and every reader find current rows. A draw that
+leaves such an image therefore ends the kick, and glFlush waits for the GPU.
+In: the draw starts a kick, waits for the ones before it and copies the rows
+into the temporary (`ext_load`). A frame that opens with a whole clear needs
+no copy in. An image of an aligned size keeps its direct copies.
+
+What the two copies cannot serve is `GL_FRAMEBUFFER_UNSUPPORTED`
+(`gc_colour_list_ok`, rule 3): such an image beside another colour target,
+and linear storage that no EGLImage holds (`gl_texture_attach_external`). An EGLImage without a depth or stencil image
 is drawn in its rows under SINGLE_BUFFER(1), as before
 (`tests/gc_external_colour_depth.rs`).
 
@@ -574,5 +587,6 @@ and stencil image is `GL_FRAMEBUFFER_UNSUPPORTED`
 - **4x colour of 32 bits a pixel or fewer** (`msaa-fbo`) keeps linear
   storage.
 - **EGLImage sources.** A cube face and an owned renderbuffer are refused.
-- **A linear external image beside depth or stencil** needs a width that is a
-  multiple of 16 and a height that is a multiple of 4.
+- **A linear external image beside depth or stencil** whose width is not a
+  multiple of 16 or whose height is not a multiple of 4 costs a CPU copy and
+  a wait for the GPU in every kick that draws it.

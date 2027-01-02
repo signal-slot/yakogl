@@ -68,9 +68,11 @@ Portable GL ES 2.0 state machine that records into `struct gl_context`
    for colour and depth, and its owned depth is SUPER_TILED, so the draw goes
    into a TILED render resource that the image's owner holds: `target_gpu` is
    that resource, `target_pitch` its row in pixels, `target_tiled` bit 0 is set
-   and `target_cpu` is null. `target_resolve_gpu` is then the address of the
-   image's own rows, `target_h` rows of `target_resolve_pitch` pixels. The back
-   end (only the Vivante one reads the two) copies the rows into the resource
+   and `target_cpu` is the CPU view of the image's own rows, which the back
+   end needs for a size the resolve engine cannot copy. `target_resolve_gpu`
+   is then the address of those rows, `target_h` of them,
+   `target_resolve_pitch` pixels apart. The back end (only the Vivante one
+   reads the two) copies the rows into the resource
    before the first draw that does not clear it whole, and copies the resource
    back wherever it stops drawing into it (another target, the end of the
    kick), so the rows are current when the kick has completed.

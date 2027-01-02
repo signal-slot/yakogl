@@ -1165,11 +1165,23 @@ fn clears_whole_colour(gl: &GlesDraw) -> bool {
 /// etnaviv_state.c `etna_update_render_surface`). It is no cached copy: the
 /// resource is the draw's target, and the rows are current after every
 /// kick.
+///
+/// The resolve engine copies windows of 16 x 4 pixels, and an image's rows
+/// have no padding to widen one into. An image of another size
+/// ([`ExtTarget::direct`]) has both copies go through the linear temporary
+/// of the padded 4x resolve (`GcState::ms_pad`), and the CPU moves the
+/// image's own rectangle between that and the rows: out of it once the
+/// kick's fence has passed ([`PadCopy`], [`finish_pad_copy`]), so leaving
+/// such an image ends the kick; into it before the draw is recorded, with
+/// every earlier kick over ([`ext_load`]), so a draw that needs it starts a
+/// kick of its own. One stream has one user of the temporary at most.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct ExtTarget {
     /// The tiled resource (`target_gpu`) and the image's rows.
     resource: u32,
     rows: u32,
+    /// The CPU view of the image's rows, as an address (0: none).
+    rows_cpu: usize,
     /// Bytes from one of the image's rows to the next.
     pitch: u32,
     w: u32,
@@ -1177,19 +1189,52 @@ struct ExtTarget {
 }
 
 impl ExtTarget {
+    /// Is the image a window of the resolve engine as it is, so that the
+    /// engine reads and writes the rows themselves?
+    fn direct(&self) -> bool {
+        msaa_hw::gc::rs_resolvable(self.w, self.h)
+    }
+
     /// The resolve engine's copy between the two: 32-bit pixels moved as
-    /// they are (A8R8G8B8 on both sides, no exchange of red and blue).
-    fn copy(&self) -> rs_clear::WindowResolve {
+    /// they are (A8R8G8B8 on both sides, no exchange of red and blue). The
+    /// linear side is the image's rows, or the temporary at `pad` with the
+    /// window widened to 16 x 4 pixels ([`ExtTarget::direct`]).
+    fn copy(&self, pad: u32) -> rs_clear::WindowResolve {
+        let (dst_addr, dst_pitch, dst_rows) = if self.direct() {
+            (self.rows, self.pitch, self.h)
+        } else {
+            (pad, msaa_hw::gc::resolve_pad_pitch(self.w, 4), msaa_hw::gc::rs_resolve_extent(self.w, self.h).1)
+        };
         rs_clear::WindowResolve {
             src_addr: self.resource,
-            dst_addr: self.rows,
+            dst_addr,
             width: self.w,
             height: self.h,
             format: GC_RS_FORMAT_A8R8G8B8,
             swap_rb: false,
-            dst_pitch: self.pitch,
-            dst_rows: self.h,
+            dst_pitch,
+            dst_rows,
         }
+    }
+
+    /// The bytes of the temporary of an image that is not
+    /// [`ExtTarget::direct`].
+    fn pad_bytes(&self) -> u32 {
+        msaa_hw::gc::resolve_pad_bytes(self.w, self.h, 4)
+    }
+
+    /// The copy the CPU makes out of the temporary at `pad` once the kick is
+    /// over; `None` for an image the engine writes itself.
+    fn pad_copy(&self, pad: &OsalGpuMem) -> Option<PadCopy> {
+        (!self.direct()).then(|| PadCopy {
+            src: pad.cpu as usize,
+            src_pitch: msaa_hw::gc::resolve_pad_pitch(self.w, 4),
+            src_bytes: self.pad_bytes(),
+            dst: self.rows_cpu,
+            dst_stride: self.pitch,
+            row_bytes: self.w * 4,
+            rows: self.h,
+        })
     }
 }
 
@@ -1200,6 +1245,7 @@ fn ext_target(gl: &GlesDraw) -> Option<ExtTarget> {
     (gl.target_resolve_gpu != 0 && owned_target(gl) && !ms_surface_shape(gl)).then(|| ExtTarget {
         resource: gl.target_gpu as u32,
         rows: gl.target_resolve_gpu as u32,
+        rows_cpu: gl.target_cpu as usize,
         pitch: gl.target_resolve_pitch * 4,
         w: gl.target_w,
         h: gl.target_h,
@@ -1209,7 +1255,8 @@ fn ext_target(gl: &GlesDraw) -> Option<ExtTarget> {
 /// Why a draw through a render resource ([`ext_target`]) cannot be
 /// recorded, or `None`: the two copies are the resolve engine's, which
 /// takes 32-bit pixels in a window of its own alignment that the image's
-/// rows hold (`rs_clear::swap_resolve_window`), at addresses of 32 bits.
+/// rows or the temporary hold (`rs_clear::swap_resolve_window`), at
+/// addresses of 32 bits; the temporary needs a CPU view of the rows.
 /// The GL core answers GL_FRAMEBUFFER_UNSUPPORTED for such an image first
 /// (`framebuffer::gc_colour_list_ok`).
 fn ext_target_refusal(gl: &GlesDraw) -> Option<&'static str> {
@@ -1218,49 +1265,106 @@ fn ext_target_refusal(gl: &GlesDraw) -> Option<&'static str> {
         Some("a linear image drawn through a render resource that is not one 32-bit single-sampled target")
     } else if gl.target_gpu > u64::from(u32::MAX) || gl.target_resolve_gpu > u64::from(u32::MAX) {
         Some("a render resource or its image past the 32-bit addresses")
-    } else if rs_clear::swap_resolve_window(&t.copy()) != Ok((t.w, t.h)) {
-        Some("a linear image whose size the resolve engine cannot copy to and from its render resource (a width that is a multiple of 16 and a height of 4)")
+    } else if rs_clear::swap_resolve_window(&t.copy(0)) != Ok(msaa_hw::gc::rs_resolve_extent(t.w, t.h))
+        || t.pitch < t.w * 4
+    {
+        Some("a linear image whose size or row pitch the resolve engine cannot copy to and from its render resource")
+    } else if !t.direct() && t.rows_cpu == 0 {
+        Some("a linear image whose rows the resolve engine cannot write (16 x 4 pixels) and that has no CPU view")
     } else {
         None
     }
+}
+
+/// The render resource this draw enters with what the image's rows hold:
+/// one the stream owes no copy back yet, in a draw that does not open with
+/// a clear of the whole of it.
+fn ext_enters_loaded(gl: &GlesDraw) -> Option<ExtTarget> {
+    /* a clear covers the colour area; a smaller depth image may limit it */
+    let whole = clears_whole_colour(gl) && gl.ds_w >= gl.target_w && gl.ds_h >= gl.target_h;
+    ext_target(gl).filter(|t| !whole && g().ext_owed != Some(*t))
+}
+
+/// Put the rectangle of an image the resolve engine cannot read
+/// ([`ExtTarget::direct`]) into the temporary, for the copy the stream being
+/// recorded starts with. The rows are what the kicks before this one left:
+/// `draw_one` submitted the stream that was open, and the newest of them is
+/// waited for here. No kick uses the temporary then ([`finish_pad_copy`]
+/// waited for the last that did). Non-zero when that wait failed (counted as
+/// lost GPU work): the rows are not known, and the draw is refused.
+fn ext_load(t: &ExtTarget) -> i32 {
+    let g = g();
+    let rc = wait_frame((g.cur + g.slots - 1) % g.slots);
+    if rc != 0 {
+        crate::backend::note_work_lost("wait for an image's rows", rc);
+        return -1;
+    }
+    let (row_bytes, pad_pitch, pad_bytes) = (t.w * 4, msaa_hw::gc::resolve_pad_pitch(t.w, 4), t.pad_bytes() as usize);
+    let rows_bytes = ((t.h - 1) * t.pitch + row_bytes) as usize;
+    // SAFETY: `rows_cpu` is the CPU view of the image's storage, `h` rows of
+    // `pitch` bytes (`ext_target_refusal`: not null, a pitch that holds a
+    // row), `ms_pad` a live mapping of at least `pad_bytes` (`draw_one`:
+    // `ensure_ms_pad`); they are two allocations, and no kick in flight
+    // writes either.
+    unsafe {
+        osal::cache_invd(t.rows_cpu as *mut c_void, rows_bytes);
+        let from = core::slice::from_raw_parts(t.rows_cpu as *const u8, rows_bytes);
+        let to = core::slice::from_raw_parts_mut(g.ms_pad.cpu as *mut u8, pad_bytes);
+        if !msaa_hw::gc::copy_resolved_rect(
+            from,
+            t.pitch as usize,
+            to,
+            pad_pitch as usize,
+            row_bytes as usize,
+            t.h as usize,
+        ) {
+            return -1;
+        }
+        osal::cache_flush(g.ms_pad.cpu, pad_bytes);
+    }
+    0
 }
 
 /// Before a draw into a render resource the stream has not drawn into yet
 /// ([`ExtTarget`]): the image's rows are copied in, unless the draw opens
 /// with a clear of the whole of it, and the copy back is owed from here on,
 /// its words' room kept free of the draws (`rs_clear::SWAP_RESOLVE_WORDS`).
-fn ext_begin(gl: &GlesDraw) {
+/// Non-zero, with nothing recorded or owed, when the rows cannot be read
+/// ([`ext_load`]).
+fn ext_begin(gl: &GlesDraw) -> i32 {
     let Some(t) = ext_target(gl) else {
-        return;
+        return 0;
     };
     let g = g();
     if g.ext_owed == Some(t) {
-        return;
+        return 0;
     }
-    let w = &mut g.frames[g.cur].w;
-    /* a clear covers the colour area; a smaller depth image may limit it */
-    let whole = clears_whole_colour(gl) && gl.ds_w >= gl.target_w && gl.ds_h >= gl.target_h;
-    if !whole {
-        if let Ok(words) = rs_clear::copy_in(&t.copy()) {
-            w.append(words.as_slice());
+    if ext_enters_loaded(gl).is_some() {
+        if !t.direct() && ext_load(&t) != 0 {
+            return -1;
+        }
+        if let Ok(words) = rs_clear::copy_in(&t.copy(g.ms_pad.gpu as u32)) {
+            g.frames[g.cur].w.append(words.as_slice());
         }
     }
+    let w = &mut g.frames[g.cur].w;
     w.cap = w.cap.saturating_sub(rs_clear::SWAP_RESOLVE_WORDS as u32);
     g.ext_owed = Some(t);
+    0
 }
 
 /// The copy back the stream owes ([`GcState::ext_owed`]): the render
-/// resource into the image's rows, in the room [`ext_begin`] kept.
-fn ext_settle() {
+/// resource into the image's rows, in the room [`ext_begin`] kept. Returns
+/// the copy an image of an unaligned size leaves for after the kick's fence
+/// ([`ExtTarget::pad_copy`]).
+fn ext_settle() -> Option<PadCopy> {
     let g = g();
-    let Some(t) = g.ext_owed.take() else {
-        return;
-    };
+    let t = g.ext_owed.take()?;
     let w = &mut g.frames[g.cur].w;
     w.cap += rs_clear::SWAP_RESOLVE_WORDS as u32;
-    if let Ok(words) = rs_clear::swap_resolve(&t.copy()) {
-        w.append(words.as_slice());
-    }
+    let words = rs_clear::swap_resolve(&t.copy(g.ms_pad.gpu as u32)).ok()?;
+    w.append(words.as_slice());
+    t.pad_copy(&g.ms_pad)
 }
 
 /// Mesa's early-depth rule for a draw into an owned target (`early_z.rs`), or
@@ -2329,6 +2433,8 @@ fn ms_rs_format(surf_format: u8, bpp: u32) -> u32 {
 /// The copy a padded resolve leaves to the CPU (gc-msaa-pad): the target's
 /// own `w` x `h` out of the linear temporary the RS wrote, into the storage,
 /// once the kick that holds the resolve has completed ([`finish_pad_copy`]).
+/// The resolve is a 4x target's, or the copy of a render resource back to
+/// its image ([`ExtTarget`]).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) struct PadCopy {
     /// The temporary's CPU view and row pitch in bytes.
@@ -2427,7 +2533,7 @@ fn emit_resolve(c: &mut GcCmd) {
 fn finish_pad_copy(copy: PadCopy, fence: i64) -> i32 {
     let rc = wait_fence(fence);
     if rc != 0 {
-        glog_once!("yakogl/vivante: the wait for a padded 4x resolve failed; its target is not written");
+        glog_once!("yakogl/vivante: the wait for a padded resolve failed; its target is not written");
         return rc;
     }
     let PadCopy { src, src_pitch, src_bytes, dst, dst_stride, row_bytes, rows } = copy;
@@ -2439,6 +2545,9 @@ fn finish_pad_copy(copy: PadCopy, fence: i64) -> i32 {
     // `src` has completed and nothing else writes either until this returns.
     unsafe {
         osal::cache_invd(src as *mut c_void, src_bytes as usize);
+        /* the storage too: a line the copy writes in part goes back whole,
+         * and what it holds beside the rectangle must be memory's */
+        osal::cache_invd(dst as *mut c_void, dst_bytes);
         let from = core::slice::from_raw_parts(src as *const u8, src_bytes as usize);
         let to = core::slice::from_raw_parts_mut(dst as *mut u8, dst_bytes);
         if !msaa_hw::gc::copy_resolved_rect(
@@ -2449,7 +2558,7 @@ fn finish_pad_copy(copy: PadCopy, fence: i64) -> i32 {
             row_bytes as usize,
             rows as usize,
         ) {
-            glog_once!("yakogl/vivante: a padded 4x resolve does not fit its temporary; its target is not written");
+            glog_once!("yakogl/vivante: a padded resolve does not fit its temporary; its target is not written");
             return 0;
         }
         osal::cache_flush(dst as *mut c_void, dst_bytes);
@@ -4339,7 +4448,7 @@ fn frame_submit() -> i32 {
     oq_suspend(&mut f.w);
     /* a render resource the stream drew into goes back to its image's rows
      * ([`ext_settle`]), so they are current when the kick has completed */
-    ext_settle();
+    let image_copy = ext_settle();
     /* ...and a 4x surface's samples are averaged into its rows
      * ([`ms_surface_settle`]), once a kick */
     let surface_copy = ms_surface_settle();
@@ -4428,9 +4537,10 @@ fn frame_submit() -> i32 {
     #[cfg(feature = "test-knobs")]
     super::kick_log::submitted(g.cur, &g.frames[g.cur]);
     g.cur = (g.cur + 1) % g.slots;
-    /* a padded 4x resolve went into the temporary: its rectangle reaches
-     * the storage now (`emit_resolve`) */
-    pad_copy.or(surface_copy).map_or(0, |copy| finish_pad_copy(copy, fence))
+    /* a padded resolve went into the temporary: its rectangle reaches the
+     * storage now (`emit_resolve`). A stream holds one of the three at most:
+     * a draw that leaves such a target ends it (`draw_one`) */
+    pad_copy.or(surface_copy).or(image_copy).map_or(0, |copy| finish_pad_copy(copy, fence))
 }
 
 /* ---- the clear quad ----------------------------------------------------- */
@@ -5657,16 +5767,22 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
          * the fence ([`finish_pad_copy`]) */
         let leaves_surface = g.ms_surf_owed.is_some_and(|o| !ms_surface(gl) || o != ms_surface_of(gl));
         let leaves_pad = leaves_surface && g.ms_surf_owed.is_some_and(|o| !o.direct());
+        /* ...and so does leaving the render resource of an image the
+         * resolve engine cannot write. A draw that loads such an image
+         * starts a kick: the CPU reads the rows first, which the open
+         * stream may still write ([`ext_load`]) */
+        let image_pad = g.ext_owed.is_some_and(|o| !o.direct() && ext_target(gl) != Some(o))
+            || ext_enters_loaded(gl).is_some_and(|t| !t.direct());
         /* a change continues the stream only with room for the boundary:
          * the draw's own overflow is handled below */
         let room = w.used + TARGET_BOUNDARY_WORDS <= w.cap;
-        if g.recording && (leaves_4x || leaves_pad || retarget && !room || w.overflow || full) {
+        if g.recording && (leaves_4x || leaves_pad || image_pad || retarget && !room || w.overflow || full) {
             submit_counted("submit before a draw");
         } else if g.recording && (retarget || leaves_surface) {
             /* the stream leaves a render resource: its image's rows first,
              * which this draw may sample ([`ext_settle`]); and a 4x
              * surface's rows (no copy is left: the resolve wrote them) */
-            ext_settle();
+            let _ = ext_settle();
             let _ = ms_surface_settle();
             if retarget {
                 let g = self::g();
@@ -5782,6 +5898,19 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         }
     }
 
+    /* an image the resolve engine cannot copy takes the same temporary,
+     * made after the frame decision as a 4x surface's is ([`ExtTarget`]) */
+    if let Some(t) = ext_target(gl).filter(|t| !t.direct()) {
+        if ensure_ms_pad(t.pad_bytes()) != 0 {
+            return -ENOMEM;
+        }
+        let pad = &g().ms_pad;
+        if pad.cpu.is_null() || pad.gpu > u64::from(u32::MAX) {
+            glog_once!("yakogl/vivante: draw refused: no temporary for a linear image the resolve engine cannot copy");
+            return -crate::util::ENOTSUP;
+        }
+    }
+
     /* The stream has no room check before a draw, and a draw's size is not
      * known until it is written (its state, uniforms and descriptors), so a
      * draw that runs out of room is rolled back and recorded again at the
@@ -5803,7 +5932,9 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         }
     };
     let mark = Mark::take();
-    ext_begin(gl);
+    if ext_begin(gl) != 0 {
+        return -1;
+    }
     ms_surface_begin(gl);
     /* the resolve that ends a scratch's stream has its room from here on */
     ms_resolve_reserve();
@@ -5826,7 +5957,9 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         clock.lap(Step::BackFrame);
         mark.restore_ms_dest();
         let again = Mark::take();
-        ext_begin(gl);
+        if ext_begin(gl) != 0 {
+            return -1;
+        }
         ms_surface_begin(gl);
         /* the resolve that ends a scratch's stream has its room from here on */
         ms_resolve_reserve();
