@@ -4,7 +4,7 @@
 //! framebuffer's read buffer into every draw buffer of the DRAW framebuffer,
 //! scaled, flipped and converted on the way.
 //!
-//! It is a CPU copy in the GL core, shared by the three back ends, built on
+//! It is a CPU copy in the GL core, shared by every back end, built on
 //! what glReadPixels and glCopyTex* already rely on: every colour image is
 //! linear memory the CPU can reach (`framebuffer::attachment_storage`), the
 //! GPU work is made idle once (`framebuffer::gpu_idle_for_cpu`), the source
@@ -1219,9 +1219,10 @@ fn texture_plane_id(c: &GlContext, a: &GlAttachment) -> Option<u32> {
 /// surface has no storage for it ([`owned_depth`]: none of an EGL surface's,
 /// nor any the context made for its own surface or for one lent through
 /// gl_context_bind_surface): [`ds_window_id`] of the target, as
-/// `resolve_ds_storage` (gl/draw.rs) names it, one object for both planes.
-/// None for a multisampled window, whose plane no back end reads
-/// single-sampled.
+/// `resolve_ds_identity` (gl/draw.rs) names it, one object for both planes.
+/// None for a multisampled window: the GL core does not ask for its plane,
+/// though `v3d_depth_resolve` (V3D 4.2) and `pvr_backend_depth_resolve` can
+/// read a 4x buffer, one sample a pixel.
 fn window_ds_id(c: &GlContext) -> Option<u32> {
     (c.default_samples <= 1).then_some(ds_window_id(c.default_surface.gpu))
 }
