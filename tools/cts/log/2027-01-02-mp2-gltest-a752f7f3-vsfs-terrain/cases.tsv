@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-mp2-gltest-a752f7f3-vsfs-terrain: one line per boot and repetition of case 262, read from console-boot<n>.txt; the detail has the fastest of three draws of each arm
+case	status	value	detail
+gl_test.262.vsfscost boot=1 rep=01	Pass	-	terrain busy 7614 us rd 29178368 B; terraintex busy 6819 us rd 19678336 B
+gl_test.262.vsfscost boot=1 rep=02	Pass	-	terrain busy 7751 us rd 30238464 B; terraintex busy 6806 us rd 19526272 B
+gl_test.262.vsfscost boot=1 rep=03	Pass	-	terrain busy 7458 us rd 27612672 B; terraintex busy 6776 us rd 19206496 B
+gl_test.262.vsfscost boot=1 rep=04	Pass	-	terrain busy 7563 us rd 28434944 B; terraintex busy 6714 us rd 18601600 B
+gl_test.262.vsfscost boot=1 rep=05	Pass	-	terrain busy 7630 us rd 29068032 B; terraintex busy 6804 us rd 19443584 B
+gl_test.262.vsfscost boot=1 rep=06	Pass	-	terrain busy 7574 us rd 28179712 B; terraintex busy 6904 us rd 20351328 B
+gl_test.262.vsfscost boot=1 rep=07	Pass	-	terrain busy 7820 us rd 31521536 B; terraintex busy 6847 us rd 20004704 B
+gl_test.262.vsfscost boot=1 rep=08	Pass	-	terrain busy 7426 us rd 27303936 B; terraintex busy 6925 us rd 20791136 B
+gl_test.262.vsfscost boot=1 rep=09	Pass	-	terrain busy 7720 us rd 29864192 B; terraintex busy 6731 us rd 19063648 B
+gl_test.262.vsfscost boot=1 rep=10	Pass	-	terrain busy 7714 us rd 30113792 B; terraintex busy 6661 us rd 18297696 B
+gl_test.262.vsfscost boot=1 rep=11	Pass	-	terrain busy 7346 us rd 26404864 B; terraintex busy 6773 us rd 19373664 B
+gl_test.262.vsfscost boot=1 rep=12	Pass	-	terrain busy 7406 us rd 26960384 B; terraintex busy 6697 us rd 18351456 B
+gl_test.262.vsfscost boot=1 rep=13	Pass	-	terrain busy 7735 us rd 30181120 B; terraintex busy 6699 us rd 18682976 B
+gl_test.262.vsfscost boot=1 rep=14	Pass	-	terrain busy 7634 us rd 29444096 B; terraintex busy 6927 us rd 20524416 B
+gl_test.262.vsfscost boot=1 rep=15	Pass	-	terrain busy 7493 us rd 28147712 B; terraintex busy 6961 us rd 20907392 B
+gl_test.262.vsfscost boot=1 rep=16	Pass	-	terrain busy 7558 us rd 28780032 B; terraintex busy 6897 us rd 20413056 B
+gl_test.262.vsfscost boot=2 rep=01	Pass	-	terrain busy 7437 us rd 27207680 B; terraintex busy 6716 us rd 18868096 B
+gl_test.262.vsfscost boot=2 rep=02	Pass	-	terrain busy 7414 us rd 26972160 B; terraintex busy 6792 us rd 19438208 B
+gl_test.262.vsfscost boot=2 rep=03	Pass	-	terrain busy 7618 us rd 28893696 B; terraintex busy 6839 us rd 19821664 B
+gl_test.262.vsfscost boot=2 rep=04	Pass	-	terrain busy 7450 us rd 27259648 B; terraintex busy 6800 us rd 19304800 B
+gl_test.262.vsfscost boot=2 rep=05	Pass	-	terrain busy 7623 us rd 29108992 B; terraintex busy 6822 us rd 19740800 B
+gl_test.262.vsfscost boot=2 rep=06	Pass	-	terrain busy 7501 us rd 28033280 B; terraintex busy 6845 us rd 20117888 B
+gl_test.262.vsfscost boot=2 rep=07	Pass	-	terrain busy 7212 us rd 24958720 B; terraintex busy 6631 us rd 17995360 B
+gl_test.262.vsfscost boot=2 rep=08	Pass	-	terrain busy 7520 us rd 28359168 B; terraintex busy 6731 us rd 18800480 B
+gl_test.262.vsfscost boot=2 rep=09	Pass	-	terrain busy 7571 us rd 28751104 B; terraintex busy 6880 us rd 20448608 B
+gl_test.262.vsfscost boot=2 rep=10	Pass	-	terrain busy 7375 us rd 26545408 B; terraintex busy 6811 us rd 19558496 B
+gl_test.262.vsfscost boot=2 rep=11	Pass	-	terrain busy 7274 us rd 25628160 B; terraintex busy 6818 us rd 19684736 B
+gl_test.262.vsfscost boot=2 rep=12	Pass	-	terrain busy 7578 us rd 28839168 B; terraintex busy 6652 us rd 18206848 B
+gl_test.262.vsfscost boot=2 rep=13	Pass	-	terrain busy 7710 us rd 30341632 B; terraintex busy 6675 us rd 18311008 B
+gl_test.262.vsfscost boot=2 rep=14	Pass	-	terrain busy 7689 us rd 29518592 B; terraintex busy 6766 us rd 19070048 B
+gl_test.262.vsfscost boot=2 rep=15	Pass	-	terrain busy 7512 us rd 28035328 B; terraintex busy 6679 us rd 18439008 B
+gl_test.262.vsfscost boot=2 rep=16	Pass	-	terrain busy 7494 us rd 28222720 B; terraintex busy 6898 us rd 20610688 B
