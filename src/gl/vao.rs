@@ -126,10 +126,9 @@ fn take_name(c: &mut GlContext) -> Option<usize> {
 }
 
 /// A context slot starts with no heap vertex arrays: the chunks a context
-/// that had the slot before took go back to the heap. That context, if it is
-/// only going now, lets go of the deleted buffers it holds.
+/// that had the slot before took go back to the heap. The deleted buffers it
+/// held are freed once it is gone (`context::destroy_with`).
 pub(super) fn reset_context(index: u8) {
-    super::tf::context_gone(index);
     let h = heap(index);
     for chunk in h.chunks.iter_mut().filter(|p| !p.is_null()) {
         // SAFETY: a block `take_name` took from util::calloc, freed once

@@ -427,7 +427,6 @@ pub unsafe extern "C" fn glBindBuffer(target: GLenum, buffer: GLuint) {
         return;
     }
     debug_bind_hist(if target == GL_ELEMENT_ARRAY_BUFFER { 1 } else { 4 }, buffer);
-    super::tf::context_joins(c);
 
     /* the slot the name lives in; a name past the pool borrows one */
     let group = c.group;
@@ -616,7 +615,6 @@ pub unsafe extern "C" fn glDeleteBuffers(n: GLsizei, buffers: *const GLuint) {
     if buffers.is_null() {
         return;
     }
-    super::tf::context_joins(c);
     for i in 0..n as usize {
         // SAFETY: the application passes `n` names (n >= 0 checked above).
         let Some(h) = names::slot_of(c, Kind::Buffer, name_at(buffers, i)) else {
@@ -676,17 +674,17 @@ pub unsafe extern "C" fn glDeleteBuffers(n: GLsizei, buffers: *const GLuint) {
             rec(c, h as usize).target = 0; /* glIsBuffer: false */
             continue;
         }
-        free_buffer_storage(c, h);
+        free_buffer_storage(c.group, h);
     }
 }
 
 /// Give a deleted buffer's storage back and free its slot.
-fn free_buffer_storage(c: &mut GlContext, h: GLuint) {
-    release_retired(c.group, Some(h));
-    if let Some(b) = c.buffer_record(h).filter(|b| !b.mem.impl_.is_null()) {
+fn free_buffer_storage(group: u8, h: GLuint) {
+    release_retired(group, Some(h));
+    if let Some(b) = buffer_table::record(group, h).filter(|b| !b.mem.impl_.is_null()) {
         osal::gpu_free(&mut b.mem);
     }
-    buffer_table::free(c.group, h);
+    buffer_table::free(group, h);
 }
 
 /// The deleted name `h` is bound again while something still holds its
@@ -709,17 +707,17 @@ fn move_orphan(c: &mut GlContext, h: GLuint) {
         }
         None => {
             glog!("buffer {}: no free slot for its orphan; the objects holding it lose it", h);
-            free_buffer_storage(c, h);
+            free_buffer_storage(c.group, h);
             0
         }
     };
     super::tf::orphan_moved(c, h, to);
 }
 
-/// The last holder of a deleted buffer let go of it.
-pub(super) fn free_orphan(c: &mut GlContext, h: GLuint) {
-    if c.buffer(h).is_some() {
-        free_buffer_storage(c, h);
+/// The last holder of a deleted buffer of share group `group` let go of it.
+pub(super) fn free_orphan(group: u8, h: GLuint) {
+    if buffer_table::live(group, h).is_some() {
+        free_buffer_storage(group, h);
     }
 }
 
