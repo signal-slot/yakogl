@@ -2014,7 +2014,8 @@ unsafe fn owned_level_in(t: &GlTexture, l: u32, rows: usize, row: usize, src: *c
 /// 32x4. Laying that out afresh lost level 5 (AM62P 2d_5 and 2d_7 until
 /// 2026-09-25). Only for storage with a CPU view; without one the levels go.
 /// False when the new storage could not be had: refused (too large, out of
-/// GPU memory), the texture is left as it was, its levels and their record
+/// GPU memory), or the heap buffer the kept levels are copied through
+/// refused: the texture is left as it was, its levels and their record
 /// with it (the new storage is allocated before the old one goes, so the
 /// peak holds both); allocated but not cleared, the texture has the new
 /// storage and layout and no level. `npot_chain` as in
@@ -2077,7 +2078,11 @@ fn relayout_keeping_levels(t: &mut GlTexture, w: u32, h: u32, layers: u32, texfm
     // SAFETY: the host heap; freed below on every path.
     let buf = if total > 0 { (unsafe { util::malloc(total) }) as *mut u8 } else { core::ptr::null_mut() };
     if total > 0 && buf.is_null() {
-        n = 0;
+        /* the texture is untouched: only the new storage goes back */
+        if let NewStorage::Given(mut next) = storage {
+            osal::gpu_free(&mut next);
+        }
+        return false;
     }
     let mut at = 0usize;
     let old_faces = t.level_faces;
@@ -2290,7 +2295,8 @@ fn texture_alloc_storage_3d(t: &mut GlTexture, w: u32, h: u32, depth: u32, texfm
 /// A level uploaded before level 0 implies a chain whose 1-long sides could
 /// be any size: the 1x1x1 level 3 of an 8x8x4 chain reads as 8x8x8 until
 /// level 2 (2x2x1) says otherwise. False when the new storage could not be
-/// had.
+/// had, or the heap buffer for the kept levels was refused (the texture is
+/// then left as it was).
 fn relayout_3d_keeping_levels(t: &mut GlTexture, w: u32, h: u32, d: u32, texfmt: u8) -> bool {
     let bpp = t.bpp.max(1) as usize;
     let keep = !t.mem.cpu.is_null() && t.texfmt == texfmt && t.block_bytes == 0 && !t.external;
@@ -2318,7 +2324,7 @@ fn relayout_3d_keeping_levels(t: &mut GlTexture, w: u32, h: u32, d: u32, texfmt:
     // SAFETY: the host heap; freed below on every path.
     let buf = if total > 0 { (unsafe { util::malloc(total) }) as *mut u8 } else { core::ptr::null_mut() };
     if total > 0 && buf.is_null() {
-        n = 0;
+        return false; /* nothing has changed yet */
     }
     if n > 0 {
         // SAFETY: the whole CPU mapping of the allocation.
