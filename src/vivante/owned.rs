@@ -86,11 +86,12 @@ pub const PAD_X: u32 = 16;
 /// array's layers, a 3D texture's depth) and `levels` levels, when its
 /// storage is one this back end owns; `None` for every other texture, whose
 /// storage stays the GL core's linear chain. Steps A and B of
-/// docs/notes/gc-tiled-storage.md section 1, Mesa's rule: every 2D texture,
-/// cube, 2D array and 3D texture of an uncompressed colour format. A 2D
-/// texture the vertex stage samples is therefore read from its own tiles
-/// (the vertex stage reads no linear texture), with no tiled copy made per
-/// draw (docs/notes/gc-terrain-tiled-copy.md).
+/// docs/notes/gc-tiled-storage.md section 1: every 2D texture, cube, 2D
+/// array and 3D texture of an uncompressed colour format, TILED. Mesa's
+/// etnaviv lays none of these out linear either, but makes many of the
+/// formats SUPER_TILED (`etna_resource_create`). A 2D texture the vertex
+/// stage samples is therefore read from its own tiles (the vertex stage
+/// reads no linear texture), with no tiled copy made per draw (docs/notes/gc-terrain-tiled-copy.md).
 ///
 /// Not owned: a block format. A `GLES_TEXFMT_R32F` texture is owned like
 /// any other colour texture: a GL_R32F colour cube, 2D array or 2D texture

@@ -761,8 +761,10 @@ copy.
   - A depth surface used with a linear colour target and with a tiled one
     has two layouts and must be converted between them (change 2).
   - A draw with several colour targets mixing linear and tiled cannot be
-    programmed: `RT_CONFIG` has no tiled bit of its own
-    (`wide_target.rs:44-47`). It keeps the linear path.
+    programmed: `RT_CONFIG` has SUPER_TILED bits (`src/vivante/regs.rs`),
+    which a 4x draw of several targets in place sets (`emit_pe_state`; no
+    board has run them yet), but no bit that tells TILED from LINEAR. The
+    back end refuses such a draw (`owned_target_refusal`).
 - **Super-tiled PE writes have not worked on this board yet** (#8's empty 4x
   scratch). A TILED surface has: gl_test 44 passes with the 64-bit TILED
   shadow. That is why (a) starts TILED and why the probe comes first.

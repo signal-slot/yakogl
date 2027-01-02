@@ -22,10 +22,13 @@ surface: it moves 16-byte pixel pairs inside a row (gl_test case 44, record
 this core, so it never meets it. A 64-bit target therefore must be rendered
 TILED.
 
-**One switch for every target.** The 8-RT bank's `RT_CONFIG` has no tiled
-bit: `PE_LOGIC_OP.SINGLE_BUFFER` switches every target of a draw between
-linear and tiled (Mesa `etnaviv_state.c:532-539`). So a draw with a 64-bit
-target tiles all its targets, the 32-, 16- and 8-bit ones too.
+**One switch for every target.** The 8-RT bank's `RT_CONFIG` has no bit
+that tells TILED from LINEAR: `PE_LOGIC_OP.SINGLE_BUFFER` switches every
+target of a draw between linear and tiled (Mesa `etnaviv_state.c:532-539`).
+So a draw with a 64-bit target tiles all its targets, the 32-, 16- and 8-bit
+ones too. `RT_CONFIG` does have SUPER_TILED bits (`src/vivante/regs.rs`):
+`emit_pe_state` sets them for a 4x draw of several targets in place, and for
+no other draw; no board has run them yet.
 
 ## (2) What a mixed draw needs
 

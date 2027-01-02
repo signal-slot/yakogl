@@ -8,10 +8,12 @@
 //!
 //! The pixel engine writes 64-bit pixels into a LINEAR surface at the wrong
 //! places (gl_test case 44), and PE_LOGIC_OP SINGLE_BUFFER is one switch for
-//! every target of a draw (the 8-RT bank's RT_CONFIG has no tiled bit). The
-//! GL core hands every colour texture level and renderbuffer over as an
-//! owned TILED level (`GlesDraw::target_tiled`, docs/notes/gc-tiled-storage.md),
-//! so such a draw renders every target in place (`backend::owned_mrt`): RT0
+//! every target of a draw (the 8-RT bank's RT_CONFIG has SUPER_TILED bits,
+//! which only a 4x draw in place sets, but none that tells TILED from
+//! LINEAR). The GL core hands every colour texture level and renderbuffer
+//! over as an owned TILED level (`GlesDraw::target_tiled`,
+//! docs/notes/gc-tiled-storage.md), so such a draw renders every target in
+//! place (`backend::owned_mrt`): RT0
 //! through PE_PIPE_COLOR_ADDR and PE_COLOR_STRIDE, RT1.. through the 8-RT
 //! bank's address and RT_CONFIG stride, each stride a row of the 16-padded
 //! width in the target's own pixels, SINGLE_BUFFER 2, or 3 when a target is
