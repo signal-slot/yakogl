@@ -6,6 +6,9 @@ dEQP-GLES2.functional.multisample.depth	No multisample buffers	ns-allowed-multis
 dEQP-GLES2.functional.clip_control.origin	Required extension EXT_clip_control is not supported	ns-allowed-clip-control
 dEQP-GLES2.functional.multisampled_render_to_texture.readpixels	EXT_multisampled_render_to_texture is not supported at es2fMultisampledRenderToTextureTests.cpp:77	ns-allowed-msrtt
 dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_neg_offset	No suitable compressed formats found	ns-allowed-compressedtexsubimage2d
+dEQP-GLES2.functional.fbo.render.stencil.tex2d_rgb_depth_component16_stencil_index8	Not supported	ns-allowed-separate-depth-stencil
+dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb565_depth_component16_stencil_index8		ns-allowed-separate-depth-stencil
+dEQP-GLES2.functional.multisample.depth		ns-allowed-multisample
 dEQP-GLES2.functional.rasterization.interpolation.basic.lines	Interpolation was calculated using projected coordinateds	qw-rasterization-line-interpolation
 dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb888_nicest	Low-quality method used	qw-mipmap-generate-low-quality
 dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_fastest	Low-quality method used	qw-mipmap-generate-low-quality
