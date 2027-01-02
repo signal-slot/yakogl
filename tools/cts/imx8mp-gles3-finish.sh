@@ -9,7 +9,8 @@
 # (Verdin), *-imx8mp-gles3-x2-<SHA8>*-rows* and the older *-x2-gles3-<SHA8>*-rows* (Armadillo-X2); default SHA8: the
 # commit declared in tools/cts/imx8mp-gles3-campaign.txt, its first line that is neither blank nor a '#' comment.
 # --commit is the commit of every step, the report's included, whatever is declared; x2-<SHA8> reads the Armadillo-X2's
-# directories only, as imx8mp-gles3-acceptance.sh does.
+# directories only, as imx8mp-gles3-acceptance.sh does. It takes 8 or more lower-case hex digits (a full hash too), of
+# which the first 8 are used; anything else is refused (exit 2) before OUTDIR is made.
 # The report's date is --date, by default the earliest date that starts the name of a selected slice directory
 # (a slice whose day was not kept gives YYYY-MM alone):
 #   1 check     merge.py --check            -> check.txt (stdout), check-warnings.txt (stderr WARNING lines);
@@ -29,6 +30,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 SHA= DATE= PARTIAL= BOARDONLY=
 OUT=
+usage() { echo "usage: $0 [--partial] [--commit [x2-]SHA8] [--date D] OUTDIR" >&2; exit 2; }
 while [ $# -gt 0 ]; do
   case $1 in
     --partial) PARTIAL=--partial ;;
@@ -47,8 +49,12 @@ if [ -z "$SHA" ]; then  # read as imx8mp-gles3-acceptance.sh reads it
     *) echo "no campaign commit: pass --commit or declare it in tools/cts/imx8mp-gles3-campaign.txt" >&2; exit 2 ;;
   esac
 fi
-[ -n "$OUT" ] || { echo "usage: $0 [--partial] [--commit [x2-]SHA8] [--date D] OUTDIR" >&2; exit 2; }
+[ -n "$OUT" ] || usage
+GIVEN=$SHA
 case $SHA in x2-*) BOARDONLY=x2 SHA=${SHA#x2-} ;; esac  # the steps take the bare hex
+case $SHA in *[!0123456789abcdef]*) SHA= ;; esac
+[ ${#SHA} -ge 8 ] || { echo "not a commit hash: '$GIVEN'" >&2; usage; }
+SHA=$(printf '%.8s' "$SHA")  # the slice directories carry 8 digits
 mkdir -p "$OUT" || exit 2
 OUT=$(cd "$OUT" && pwd)
 cd "$ROOT" || exit 2

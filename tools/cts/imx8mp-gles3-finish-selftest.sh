@@ -60,6 +60,23 @@ B=$(cd "$ROOT" && git status --porcelain docs 2>/dev/null | md5sum)
 BR=$(snap | md5sum)
 sh "$R/tools/cts/imx8mp-gles3-finish.sh" --partial --commit 9bc82915 "$O/out" >"$O/summary.txt" || { cat "$O/summary.txt"; echo "FAIL finish.sh exit"; exit 1; }
 cat "$O/summary.txt"
+# the full hash gives the 8-digit run's result
+sh "$R/tools/cts/imx8mp-gles3-finish.sh" --partial --commit 9bc82915e06367b46e3a62b644dbf2bb659d72ad "$O/full" >"$O/full.txt" 2>&1 ||
+  { cat "$O/full.txt"; echo "FAIL 40-digit commit run"; fail=1; }
+for f in notpass.tsv compare.tsv issue-drafts.md report.md; do
+  ck "a 40-digit --commit gives the same $f" "$O/out/$f" "$O/full/$f"
+done
+# a value that is not a hash is refused by name, and nothing is made
+for v in not-a-hash 9bc8291; do
+  sh "$R/tools/cts/imx8mp-gles3-finish.sh" --partial --commit "$v" "$O/refused" >"$O/refused.txt" 2>&1
+  rc=$?
+  if [ $rc -eq 2 ] && grep -qF "not a commit hash: '$v'" "$O/refused.txt" && grep -q '^usage: ' "$O/refused.txt" &&
+    [ ! -e "$O/refused" ]; then
+    echo "ok   --commit $v is refused"
+  else
+    echo "FAIL --commit $v: rc=$rc"; cat "$O/refused.txt"; fail=1
+  fi
+done
 # no --commit: the default is the declared campaign commit, and compare prints no warning
 DECL=$(grep -v '^[[:space:]]*\(#\|$\)' "$R/tools/cts/imx8mp-gles3-campaign.txt" | head -1 | tr -d '[:space:]' | cut -c1-8)
 sh "$R/tools/cts/imx8mp-gles3-finish.sh" --partial "$O/def" >"$O/def.txt" 2>"$O/def.err" || { echo "FAIL default-commit run"; fail=1; }
@@ -163,6 +180,11 @@ if [ "$got" = "dEQP-GLES3.b.1 dEQP-GLES3.c.1 " ] && grep -qF 'Armadillo-X2' "$O/
 else
   echo "FAIL --commit x2-<SHA8>: '$got'"; cat "$O/x2.txt" "$O/x2-out/report.err"; fail=1
 fi
+sh "$F/tools/cts/imx8mp-gles3-finish.sh" --partial --commit "x2-$BUILT" "$O/x2-full" >"$O/x2-full.txt" 2>&1 ||
+  { cat "$O/x2-full.txt"; echo "FAIL x2- 40-digit commit run"; fail=1; }
+for f in compare.tsv issue-drafts.md report.md; do
+  ck "--commit x2-<40 digits> gives x2-<SHA8>'s $f" "$O/x2-out/$f" "$O/x2-full/$f"
+done
 A=$(cd "$ROOT" && git status --porcelain docs 2>/dev/null | md5sum)
 AR=$(snap | md5sum)
 [ "$A" = "$B" ] && [ "$AR" = "$BR" ] && echo "ok   no committed file changed" || { echo "FAIL docs changed"; fail=1; }
