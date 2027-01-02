@@ -14,15 +14,25 @@ P9): boot the DK's images straight from its own bootloader and sign the board
 off through the common runner `tools/board.sh`, as the other boards are. This
 note is the procedure and the gap list, written on the host from the tree after P9, and
 refreshed against main after the P10 runner steps landed (section 5 says which
-gaps are closed and by which commit). **Status: the sign-off set of step 5 has run through `tools/board.sh`
-on the DK; since then `tree` and the hang trial have run through it too
-(`tools/cts/log/2027-01-02-mp2-gles2-fb43235c-board-tree/`); the other steps
-are not recorded by a slice.**
+gaps are closed and by which commit). **Status: the P10 sign-off through
+`tools/board.sh` is not complete.** Slices record these runs through it on the
+DK: the gl_test set of step 5
+(`tools/cts/log/2026-12-15-mp2-gltest-2f540d98/`); shards 0 to 114 of the
+dEQP-GLES2 list, from that build
+(`tools/cts/log/2026-12-15-mp2-gles2-2f540d98-shards000-022/`, `-shards023-045/`
+and `-shards046-068/`, and
+`tools/cts/log/2026-12-23-mp2-gles2-2f540d98-shards069-091/` and
+`-shards092-114/`); and, from a later build, `status`, `install`, `tree`
+over a part of the shard list, the hang trial and `uninstall`
+(`tools/cts/log/2027-01-02-mp2-gles2-fb43235c-board-tree/`). Shards 115 to 137
+of that first build have no slice.**
 What the board has already shown for the boot paths is cited from its notes,
 and what is not shown is in section 7.
 
-`tools/board.sh`, `tools/board/stm32mp257f-dk.sh` and
-`tools/board-stm32mp2.sh` are cited by function or verb name. Other citations
+`tools/board.sh`, `tools/board/stm32mp257f-dk.sh`, the DK's three runners
+(`tools/board-stm32mp2.sh`, `tools/board-stm32mp2-uboot.sh`,
+`tools/board-stm32mp2-standalone.sh`) and the DK's board.sh self-test are cited
+by function, verb or case name, or by their header comment. Other citations
 are `file:line` on main as of the refresh; they move with the files, so a line
 that no longer resolves is a stale citation, not a finding. The note
 carries no board address, host name, console path or serial: those come from
@@ -52,9 +62,9 @@ the table says which is P10's:
 
 | Path | Armed by | Image on bootfs | Runner | Is it "direct"? |
 |---|---|---|---|---|
-| **typed one-shot** (`BOARD_BOOT=uboot-mmc`, or `uboot-tftp`; no longer board.sh's default for the DK) | nothing stored: the runner types one line at ST's prompt over the console, `mp2z_*` variables in RAM only | `/boot/yakogl/mp2z-<token>.{scr,bin}` | `tools/board-stm32mp2-uboot.sh` (`:5-48`) | no: the console is written to; it is the typed route of `docs/notes/stm32mp257f-dk-uboot-boot.md` |
+| **typed one-shot** (`BOARD_BOOT=uboot-mmc`, or `uboot-tftp`; no longer board.sh's default for the DK) | nothing stored: the runner types one line at ST's prompt over the console, `mp2z_*` variables in RAM only | `/boot/yakogl/mp2z-<token>.{scr,bin}` | `tools/board-stm32mp2-uboot.sh` (its header comment) | no: the console is written to; it is the typed route of `docs/notes/stm32mp257f-dk-uboot-boot.md` |
 | **env-armed one-shot** (`BOARD_BOOT=uboot-sd` in board.sh, its default for the DK; `BOARD_BOOT=standalone` is gone and refused) | `preboot=run yako_hook`, then per run `yako_once` and `yako_file`, in the `u-boot-env` partition, edited from the host by `tools/uboot_env.py` | `/boot/yakogl/once-<token>.bin` | `tools/board-stm32mp2.sh` (its header comment) | **yes, this is P10's sign-off route**: U-Boot's own `preboot` runs before the autoboot countdown, the console is only read, and every run P6-P9 used it |
-| **counted default** | `boot_prefixes` gets `/yakogl/standalone/` in front, plus `mp2s_*` | `/boot/yakogl/standalone/{boot.scr.uimg,default.bin}` | `tools/board-stm32mp2-standalone.sh` (header, `:1-60`); board.sh: `default`, `nodefault` and, with `BOARD_BOOT=sd-default`, `status`, `install`, `uninstall` | **yes, the product form**: runs N boots from power-on with no host (`docs/notes/stm32mp257f-dk-standalone.md`, the stage-5 "standalone boot"), then Linux |
+| **counted default** | `boot_prefixes` gets `/yakogl/standalone/` in front, plus `mp2s_*` | `/boot/yakogl/standalone/{boot.scr.uimg,default.bin}` | `tools/board-stm32mp2-standalone.sh` (its header comment); board.sh: `default`, `nodefault` and, with `BOARD_BOOT=sd-default`, `status`, `install`, `uninstall` | **yes, the product form**: runs N boots from power-on with no host (`docs/notes/stm32mp257f-dk-standalone.md`, the stage-5 "standalone boot"), then Linux |
 
 Decision for P10 (an assumption, section 7), and the one `tools/board.sh`
 now carries: the sign-off *row* is the env-armed one-shot, which is board.sh's
@@ -83,7 +93,7 @@ put back).
 
 These bind every step, here and in the board sessions of section 6. They are
 the runners' own guards (`dev_guard` and `card_check` in
-`tools/board-stm32mp2.sh`; `guard_path` in `tools/board-stm32mp2-standalone.sh:175-200`;
+`tools/board-stm32mp2.sh`; `guard_path` in `tools/board-stm32mp2-standalone.sh`;
 `docs/notes/stm32mp257f-dk-uboot-boot.md` section 10):
 
 - **Never write** the partitions `fsbla1`, `fsbla2`, `metadata1`, `metadata2`,
@@ -167,8 +177,10 @@ any backend. What a P10 row needs on top, in the order of the board.sh steps
 **The verdict line.** board.sh's shape (the header of `tools/board.sh`, "The
 verdict line") is
 `board.sh <board> <name> rc=<rc> verdict=<v> boot=<backend> <row|DEV>
-boot_verdict=<bv> result=<record:KIND|legacy:end line|none> resets=<n|absent>
-record=<w0,w1,w2,w3|absent> back_after=<s>s`. The env-armed runner prints
+boot_verdict=<bv> result=<record:KIND|legacy:end line|none>
+resets=<n|absent|unread> record=<w0,w1,w2,w3|absent> back_after=<s>s`
+(`unread` is that header's word for an X2 run whose console does not cover it;
+the DK's runners print `<n|absent>`). The env-armed runner prints
 `... boot=uboot-sd <row|blind> boot_verdict= result=<record:<KIND>|pass:<prog>|fail:<prog>|none>
 back_after=` and, when the console has a `yk-record:` line, `resets= record=`
 (the header of `tools/board-stm32mp2.sh`; printed by its `verdict_line`), the typed runner
@@ -184,12 +196,12 @@ hang trial only, `watchdog_reset` (rc 0). `returned` (a blind run) and
 `meta.txt` (key=value, the `left=` lines of an undo that was cut off),
 `console.txt`, `INDEX.txt` (build, image sha256 and build line, times, the
 verdict line, every file with its sha256 and line count) and, from the typed
-runner, `verdict.txt` (`tools/board-stm32mp2-uboot.sh:124`).
+runner, `verdict.txt` (the header of `tools/board-stm32mp2-uboot.sh`).
 Copies are redacted (IPv4, MAC, host names and the console path or bridge become
 placeholders; `BOARD_HOST` is never written). For the DK the directory sits
 under the gitignored `records/stm32mp257f-dk/`; no record file is committed
 (CLAUDE.md: findings go into commit messages and notes). The env-armed runner's
-stamp is `HHMM` (`cmd_run` in `tools/board-stm32mp2.sh`), the typed runner's `HHMMSS` (`tools/board-stm32mp2-uboot.sh:927`).
+stamp is `HHMM` (`cmd_run` in `tools/board-stm32mp2.sh`), the typed runner's `HHMMSS` (`cmd_run` in `tools/board-stm32mp2-uboot.sh`).
 
 **The reset, by resource.** No runner and no board.sh code resets a DK that
 does not answer, and none can cut its supply. A board that does not come back is
@@ -222,9 +234,9 @@ one); an open gap is a change to a file that this note does not make.
 | G5 | The counted default has no `run`-like verb: `default <image> N` reboots nothing and reads nothing; the reboot, the N-boot console scan and the come-back check are `tools/mp2s_session.sh`, `tools/mp2s_console_watch.py`, `tools/mp2s_record_check.py` and `tools/mp2s_comeback.sh`, none called from board.sh. Its proof is one session, not a row | `tools/board.sh`, `tools/board-stm32mp2-standalone.sh` | **shown** by one P10 board session: `default <image> 2`, then `mp2s_console_watch.py scan`, `mp2s_record_check.py --count 2`, `mp2s_comeback.sh` and `nodefault` all passed (the session's raw records are under `records/stm32mp257f-dk/`, gitignored). The counted default is still no row and no board.sh verb; its walk stays those tools, in that order |
 | G6 | `not_back` left the board to a person, and the runner's NEEDS A PERSON line did not say what comes next | `tools/board-stm32mp2.sh` | **closed** by `42d93d33a`, its wording corrected by `247e9b9f0`: the line (`needs_person`) names one warm reset through `resource:stm32mp257f-dk-reset` (not a power-cycle), ssh, `disarm`, `status`, BL2's `Reset reason:`, no retry, and a person to unplug the supply if the fault survives |
 | G7 | The runners' headers disagreed on the card's device name; a comment only, the code goes by `device/type` | `tools/board-stm32mp2.sh` | **closed** by `42d93d33a` (the runner's header and the comment above `where_env`), together with a print-only restore |
-| G8 | `tools/board/selftest/stm32mp257f-dk_selftest.sh` covers the DK's dispatch with stubs (`:847-1000`) but no P10 row | `tools/board/selftest/stm32mp257f-dk_selftest.sh` | open for what G5 moves (G4's tally, diff and tree are pinned by it; the sign-off runs showed the stubs' verdict-line shape matches the real one, so no case was found missing for `uboot-sd` `run`); the uboot-sd, sd-default and refusal cases moved with `18d061ecd` (`:923-996`) |
+| G8 | `tools/board/selftest/stm32mp257f-dk_selftest.sh` covers the DK's dispatch with stubs (its `mp2s_case`, `mp2u_case`, `mp2o_case` and `tree_case` cases) but no P10 row | `tools/board/selftest/stm32mp257f-dk_selftest.sh` | open for what G5 moves (G4's tally, diff and tree are pinned by it; the sign-off runs showed the stubs' verdict-line shape matches the real one, so no case was found missing for `uboot-sd` `run`); the uboot-sd, sd-default and refusal cases moved with `18d061ecd` (`mp2o_case`, `mp2s_case` and the refusal checks beside them) |
 | G9 | A `watchdog_reset` run (the hang trial) was not a board.sh flag | `tools/board.sh`, `tools/board/stm32mp257f-dk.sh` | **closed for `uboot-sd`**: `run --expect-watchdog` is forwarded by `mp2_oneshot` to `tools/board-stm32mp2.sh` (verdict `watchdog_reset`) and sets the lease's hold from `WDOG_BOUND`; the self-test pins it (`tools/board/selftest/stm32mp257f-dk_selftest.sh`). The typed route does not carry the flag (the comment in the DK branch of `cmd_run` in `tools/board.sh`): there it stays "call the runner directly". The flag has run on the board through board.sh with the hang build of `mp2_hello`: `verdict=watchdog_reset`, rc 0, and the next boot's BL2 read the IWDG as the reset reason. The README of `tools/cts/log/2027-01-02-mp2-gles2-fb43235c-board-tree/` records it (the runner's console file ended at that line; the lines after it were read by eye and had no PSCI line of the image) |
-| G10 | The env-armed route held no board lease before `18d061ecd`: the runner took its own host lock only, so two hosts could drive the DK. `mp2_oneshot` (`tools/board/stm32mp257f-dk.sh`) takes the lease, gives it back on return and on the EXIT trap; a SIGKILL leaves it until its expiry | `tools/board.sh` | **closed** by `18d061ecd`; the lease's place is the open question in section 7 |
+| G10 | The env-armed route held no board lease before `18d061ecd`: the runner took its own host lock only, so two hosts could drive the DK. `mp2_oneshot` (`tools/board/stm32mp257f-dk.sh`) takes the lease, gives it back on return and on the EXIT trap; a SIGKILL leaves it until its expiry | `tools/board.sh` | **closed** by `18d061ecd`; the lease's place, `/var/tmp`, is on the DK's rootfs, so it survives the runs' reboots (`tools/cts/log/2026-12-23-mp2-gles2-2f540d98-shards092-114/README.md`) |
 | G11 | `tools/board-stm32mp2.sh` had no console-from-file mode (`BOARD_UART=file:<path>`, `BOARD_CONSOLE_LOG`), so on the farm, where the DK's console is a leased serial resource and not a bridge on the host, every DK run was blind (`MP2_NO_CONSOLE=1`) and never a row | `tools/board-stm32mp2.sh` | **closed** by `af8ff04d5` (`console_file_check`, `console_file_start`, `console_from_file`); a fatal-error reset is also no clean end there. Run on the board: the gl_test set and the dEQP-GLES2 shards of step 5 (slices under `tools/cts/log/2026-12-15-mp2-gltest-2f540d98/` and `tools/cts/log/*-mp2-gles2-2f540d98-*`) read the leased console from a file and every shard printed a row (`boot_verdict=complete`, `result=record:...`), none `blind` |
 
 What is still open is in files outside this note (G8 and the typed
@@ -271,38 +283,41 @@ supply (section 4).
 
 ## 7. What is not verified
 
-- **What the first P10 sessions showed, and what they did not.** The sign-off
-  set of step 5 ran through `BOARD_BOOT=uboot-sd tools/board.sh stm32mp257f-dk
-  run`: the gl_test set (`tools/cts/log/2026-12-15-mp2-gltest-2f540d98/`)
-  and the dEQP-GLES2 shards (`tools/cts/log/*-mp2-gles2-2f540d98-*`, one slice
-  per block of shards; the last block of shards has no slice). Every run
-  printed a verdict row with `boot=uboot-sd`, `boot_verdict=complete` and a
-  decoded record, no run ended `not_back`, none needed a person, and no
-  lifetime ended a run. The dEQP failures are shader results (the arithmetic
-  class of `docs/notes/stm32mp257f-dk-p9.md` section 6), not boot or runner
-  failures. A later DK session ran the remaining steps: the counted default
-  (`default <image> 2`, then `mp2s_console_watch.py scan`,
-  `mp2s_record_check.py --count 2`, `mp2s_comeback.sh` and `nodefault`, all
-  passing); then `install` and the env-armed one-shot of mp2_hello,
-  gc_triangle and gl_test case 1 through `tools/board.sh` with
-  `BOARD_BOOT=uboot-sd` and the console read from the farm file, each ending
-  `verdict=done`; then the hang trial with `run --expect-watchdog`, which
-  ended `verdict=watchdog_reset`; then `uninstall`. Its closing `status`
-  matched the preflight `status`. Those steps were shown in a session; its
-  records are under `records/stm32mp257f-dk/` (gitignored), not in a slice.
-  What the sign-off still lacks is the slice of the last block of dEQP-GLES2
-  shards. The env-armed one-shot
-  had run on the board for
-  P6-P9 before (`docs/notes/stm32mp257f-dk-bringup.md`, "Board verdicts";
-  `docs/notes/stm32mp257f-dk-p9.md` section 6), the counted default once
-  (`docs/notes/stm32mp257f-dk-standalone.md`, "Board run", 2026-11-23). Those
-  earlier runs did not go *through* `tools/board.sh`; the step 5 runs did,
-  besides the dispatch's stub tests
-  (`tools/board/selftest/stm32mp257f-dk_selftest.sh`).
-- **`tree` and `run --expect-watchdog` through board.sh** have both run on the
-  board, and the slice `tools/cts/log/2027-01-02-mp2-gles2-fb43235c-board-tree/`
-  records them (G4, G9). The `tree` calls covered a part of the shard list, not
-  the whole tree, and every boot was a warm one.
+- **The whole dEQP-GLES2 list through board.sh.** The sign-off set of step 5
+  ran through `BOARD_BOOT=uboot-sd tools/board.sh stm32mp257f-dk run` for the
+  gl_test set and for shards 0 to 114 (the slices in the status paragraph).
+  Every run of those printed a verdict row with `boot=uboot-sd`,
+  `boot_verdict=complete` and a decoded record, no run ended `not_back`, none
+  needed a person, and no lifetime ended a run. Shards 115 to 137 of that
+  build have no slice. Of that range, `tree` ran shards 118 to 121 and 132 to
+  137 through board.sh at a later build
+  (`tools/cts/log/2027-01-02-mp2-gles2-fb43235c-board-tree/`); shards 115 to
+  117 and 122 to 131 have no slice of a run through board.sh from any build.
+  The slices `tools/cts/log/2027-01-02-mp2-gles2-6c04d9ea-shards000-045/`,
+  `-shards046-091/` and `-shards092-137/` hold the whole list from one build,
+  but they ran `tools/cts/mp2-deqp-sweep.sh` with its default runner,
+  `tools/board-stm32mp2.sh`, not board.sh, so they are not the sign-off.
+- **Steps shown in a session and not in a slice.** A DK session ran the
+  `mp2_hello` return trial and `gc_triangle` of step 2 through `tools/board.sh`
+  with `BOARD_BOOT=uboot-sd` and the console read from the farm file, each
+  ending `verdict=done`; its records are under `records/stm32mp257f-dk/`
+  (gitignored), and no slice holds either run. Slices do record these other
+  steps through board.sh: `gl_test` case 1, as part of the
+  set (`tools/cts/log/2026-12-15-mp2-gltest-2f540d98/`); the hang trial with
+  `run --expect-watchdog`, and the undo walk
+  (`tools/cts/log/2027-01-02-mp2-gles2-fb43235c-board-tree/`: `uninstall`, then
+  `status` reading `install: absent` as the preflight did; the slice does not
+  state that the stock boot files were `same` or compare the environment with
+  the pristine image). A counted default of `mp2_hello` is recorded through
+  `tools/board-stm32mp2-standalone.sh` itself, not through board.sh
+  (`tools/cts/log/2026-12-29-mp2-standalone-b1f028f3/`).
+- **A cold boot.** No runner resets a board that does not answer or cuts its
+  supply, and the reset resource (`resource:stm32mp257f-dk-reset`) is a warm
+  reset over NRST: when it was tried, TF-A read `Pin reset from NRST` and
+  `Warm boot.` (`docs/notes/stm32mp257f-dk-lane-z.md` section 6.6). No boot
+  after a real power-off has been run; it needs a person at the board. The
+  sign-off runs did not need the reset resource, and its effect on the card's
+  state is not recorded.
 - **The decision `uboot-sd` / `sd-default`** (made by `18d061ecd`, not by the
   owner): the env-armed one-shot is the backend `uboot-sd` and board.sh's
   default for the DK; the counted default is `BOARD_BOOT=sd-default` for
@@ -313,15 +328,8 @@ supply (section 4).
   `docs/notes/stm32mp257f-dk-p9.md` section 2, which still describes the old
   default; `BOARD_BOOT=uboot-mmc` keeps the typed route).
   `tools/cts/mp2-deqp-sweep.sh` called directly runs `tools/board-stm32mp2.sh`
-  and is not affected; `tree` gives it board.sh as its runner. If the owner wants the counted default as the row, G5 grows into
-  a board.sh verb.
-- **Is `/var/tmp` on the DK on the rootfs?** The board lease is
-  `/var/tmp/yakogl-board.lease` (`LEASE` in `tools/board.sh`), and every DK run
-  reboots the board. If `/var/tmp` is a tmpfs there, the lease is lost on every
-  reboot and must move; if it is on the rootfs it survives. The X2 and the
-  ok3572-c have their own cases (beside `LEASE`). **Answered:** `findmnt
-  /var/tmp` on the DK printed nothing, so `/var/tmp` is on the rootfs and the
-  lease survives the runs' reboots; nothing needs to move.
+  and is not affected; `tree` gives it board.sh as its runner. If the owner
+  wants the counted default as the row, G5 grows into a board.sh verb.
 - **The typed route** (`tools/board-stm32mp2-uboot.sh`, `BOARD_BOOT=uboot-mmc`)
   has had one board run, `mp2_hello` on 2026-11-25
   (`docs/notes/stm32mp257f-dk-uboot-boot.md`, "Board run"), and the
@@ -329,34 +337,12 @@ supply (section 4).
   routes at all, now that `uboot-sd` is the default and needs no console input,
   or to retire one or both is open (the owner's call); until then they stay and
   are not P10 rows.
-- **The console file** (G11), **answered:** a leased console's bytes, appended
-  by the caller to `BOARD_CONSOLE_LOG` (`tools/console_unescape.py --json`, or
-  the relay `tools/cts/imx8mp-glmark2-console-relay.py`), give the runner
-  enough to print a row, not `blind`, for the gl_test set and every dEQP shard
-  of step 5.
 - Whether a board.sh row for the DK should carry the typed route's `env_diff=`
-  and `boot_diff=` fields is open; the env-armed runner reports the same facts
-  as `meta.txt` lines instead.
-- The DK's `yk-record:` line, **answered:** it survives the console capture
-  and is decoded into the row's `result=record:APP` (dEQP shards) or
-  `result=record:CASE` (gl_test) and `record=` (the image's words in hex), with
-  `resets=absent` when the image saw no reset. A shard with no dEQP Fail
-  reads `verdict=done` (rc 0), one with a Fail reads `verdict=failed` (rc 4).
+  and `boot_diff=` fields is open; the env-armed runner records its bootfs
+  checks as `meta.txt` lines (`bootfs_list`, `stock_files`) and no environment
+  diff.
 - Whether ST's `preboot` runs on every DK software release: it did on the
   card flashed with OpenSTLinux v26.06.10 (U-Boot 2023.10-stm32mp-r3.1);
   another release was not seen.
-- The reset resource (`resource:stm32mp257f-dk-reset`): the step 5 runs did not
-  need it. It is a warm reset over NRST; when it was tried, TF-A read `Pin reset
-  from NRST` and `Warm boot.` (`docs/notes/stm32mp257f-dk-lane-z.md` section
-  6.6). Its effect on the card's state is not recorded, and neither it nor any
-  runner gives a boot after a real power-off. What was recorded from the step 5
-  runs is BL2's reason after their own
-  reboots: `Reset reason: System reset (SYSRST) (0x2074). Warm boot.`
-  (see the commit message of the slice `tools/cts/log/2026-12-23-mp2-gles2-2f540d98-shards069-091/`).
 - The i.MX8MP's netboot shape (`docs/notes/imx8mp-netboot.md`: TFTP, SNVS) has no
   DK counterpart beyond the typed `uboot-tftp` route (above).
-- The residual: P8's display (after P10) needs the same boot path; its
-  timeouts are not part of this note.
-
-Next after P10: P8's display (`docs/notes/stm32mp257f-dk-display.md`), and the
-roadmap's remaining stage-5 items.
