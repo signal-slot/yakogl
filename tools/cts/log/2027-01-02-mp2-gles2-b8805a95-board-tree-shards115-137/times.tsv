@@ -1,0 +1,25 @@
+# one row per shard, measured on the DK; level and mode from the image's 'deqp: lane-z' lines, run_ms the layer's 'PSCI SYSTEM_RESET at <n> ms', back_after_s the runner's reboot-to-ssh time
+index	cases	level	mode	run_ms	back_after_s	pass	fail	notsupported	other	noresult	verdict
+115	125	exact	0	3832	57	125	0	0	0	0	rc=0 verdict=done
+116	125	exact	0	5369	52	125	0	0	0	0	rc=0 verdict=done
+117	125	exact	0	7919	52	125	0	0	0	0	rc=0 verdict=done
+118	125	exact	0	8817	65	125	0	0	0	0	rc=0 verdict=done
+119	125	exact	0	16662	63	111	0	0	14	0	rc=0 verdict=done
+120	125	exact	0	17007	74	125	0	0	0	0	rc=0 verdict=done
+121	125	exact	0	10322	58	125	0	0	0	0	rc=0 verdict=done
+122	125	exact	0	13068	71	125	0	0	0	0	rc=0 verdict=done
+123	125	exact	0	5267	50	125	0	0	0	0	rc=0 verdict=done
+124	125	exact	0	5922	61	125	0	0	0	0	rc=0 verdict=done
+125	125	exact	0	5362	46	125	0	0	0	0	rc=0 verdict=done
+126	125	exact	0	6163	61	125	0	0	0	0	rc=0 verdict=done
+127	125	exact	0	5361	47	125	0	0	0	0	rc=0 verdict=done
+128	125	exact	0	4922	52	125	0	0	0	0	rc=0 verdict=done
+129	125	exact	0	4923	46	125	0	0	0	0	rc=0 verdict=done
+130	125	exact	0	4818	65	125	0	0	0	0	rc=0 verdict=done
+131	125	exact	0	4859	46	125	0	0	0	0	rc=0 verdict=done
+132	125	exact	0	13671	70	125	0	0	0	0	rc=0 verdict=done
+133	125	exact	0	25001	71	125	0	0	0	0	rc=0 verdict=done
+134	125	exact	0	22216	78	125	0	0	0	0	rc=0 verdict=done
+135	125	exact	0	14388	57	125	0	0	0	0	rc=0 verdict=done
+136	125	exact	0	13042	71	125	0	0	0	0	rc=0 verdict=done
+137	40	exact	0	5723	48	40	0	0	0	0	rc=0 verdict=done
