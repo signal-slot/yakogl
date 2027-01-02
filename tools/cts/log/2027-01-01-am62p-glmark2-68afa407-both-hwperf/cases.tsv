@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-am62p-glmark2-68afa407-both-hwperf: one line per case, read from GM.console.txt by tools/cts/slices.py cases
+case	status	value	detail
+glmark2 [terrain] duration=1	Pass	1000.65	
+glmark2 [terrain] duration=150	Pass	56.129	
+glmark2 score	Pass	8	glmark2 Score
