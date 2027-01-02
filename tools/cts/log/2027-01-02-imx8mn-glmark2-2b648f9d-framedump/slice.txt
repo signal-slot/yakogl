@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-imx8mn-glmark2-2b648f9d-framedump: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=imx8mn
+set=glmark2
+commit=2b648f9d928386d76e5a89fb0114ec20d0aa5444
+date=2027-01-02
+result=cases
+value=ms
+variant=framedump
+scope=PARTIAL scene list, not a whole glmark2 run: the three scenes whose picture line disagreed with the imx8mn column in 2027-01-02-imx8mn-glmark2-2b648f9d, two rounds a boot, two boots, 800x600 with CONFIG_GLMARK2_FRAME_DUMP=y on the NXP i.MX 8M Nano EVK (GC7000UL rev 0x6203), the image read from the board's eMMC and started by go at the prompt of U-Boot; by-eye verdicts from the decoded frame dumps

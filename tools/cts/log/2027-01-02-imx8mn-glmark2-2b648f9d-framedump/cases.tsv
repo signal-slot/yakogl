@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-imx8mn-glmark2-2b648f9d-framedump: one line per scene; status is the by-eye verdict of the decoded frame dumps (Pass right, Fail wrong), value the image's glmark2-frame time of boot 2's first round
+case	status	value	detail
+glmark2 [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map	Pass	12.852	by eye: right (boot 2, frames crc32 4c18183b and c3294ef4, 0 of 600 rows lost)
+glmark2 [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map	Pass	11.987	by eye: right (boot 2, frames crc32 bb5eff2a and 0e2967ab, 0 of 600 rows lost)
+glmark2 [jellyfish] <default>	Pass	12.839	by eye: right (boot 2, frames crc32 7b0b040e and 7a57f50a, 0 of 600 rows lost)
