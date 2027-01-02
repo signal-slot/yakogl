@@ -484,7 +484,22 @@
  *               no area, 1/8 px tall (between and over pixel centres), 8x2 px
  *               and 64x64 px; GPU busy time a triangle and PE/SH/RA profile
  *               counters, a log only (gl_test_vsfscost.inc). GC7000UL
- *               (Zephyr) only. Not in the set; by number
+ *               (Zephyr) only. Not in the set; by number.
+ *               VSFSCOST_NXP_WINDOW (off by default) runs each arm twice in
+ *               one boot, first with today's words in VS_HALTI5_OUTPUT_COUNT
+ *               (0x870) and VS_HALTI5_UNK008A0 (0x8A0), then with NXP's
+ *               (the [loop] hang knob's modes 0 and 4; the knob is back at
+ *               its earlier mode when the case ends). Select it when the
+ *               image is built: -DCONFIG_COMPILER_OPT=
+ *               '"-DVSFSCOST_NXP_WINDOW=1"' (needs the library's test knobs,
+ *               on in the gl_test image; GC7000UL only, the STM32MP257F's
+ *               build stops). Every line of the case's arms then starts
+ *               "gl_test: vsfscost words=ours" or "... words=nxp": compare
+ *               the "busy" and "wall" of the two lines with the same <vs>
+ *               r<rows> k<K> <quad>. r<rows> is rows varyings, rows + 1
+ *               vertex outputs: r0, r1, r3 and r7 are 1, 2, 4 and 8
+ *               outputs. No arm has more than 8; the arms of 2 and 4 (r1,
+ *               r3) are zero-area draws with k0 under T and L only
  * 263 voutedge  the PowerVR's vertex output band edge (issue #29942): one
  *               200x200-quad mesh drawn with 22 vertex output dwords (12
  *               instances per vertex task in Mesa's table) and with 23 (8),
