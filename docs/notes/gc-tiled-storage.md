@@ -574,13 +574,16 @@ float (`msaa_fbo::unsupported`).
 - **EGLImage.** A multisampled renderbuffer is no EGLImage source:
   `egl::image_of_renderbuffer` refuses any stored sample count but 0 with
   `EGL_BAD_PARAMETER`, which is what EGL_KHR_gl_renderbuffer_image asks for.
-- **Refused draws.** The back end refuses, at the draw, one image that holds
-  samples on two draw buffers, and a list with an image that holds samples
-  beside one that does not (`backend::ms_in_place_refusal`). The GL core
-  answers `GL_FRAMEBUFFER_UNSUPPORTED` for the second: a multisampled list
-  with a half float is drawn only when every target is a half float of one
-  surface and there is no depth or stencil image (`gc_colour_list_ok`,
-  rule 2). It still calls the first complete.
+- **Refused lists.** The GL core answers `GL_FRAMEBUFFER_UNSUPPORTED`, so
+  that draws and clears give `GL_INVALID_FRAMEBUFFER_OPERATION`, for two
+  lists (`framebuffer::gc_colour_list_ok`). A multisampled list with a half
+  float is drawn only when every target is a half float of one surface and
+  there is no depth or stencil image (rule 2). One renderbuffer that holds
+  samples must not be on two draw buffers (rule 4, `ms_image_twice`); on one
+  draw buffer and on a point that is no draw buffer it is complete and drawn.
+  The back end would refuse, at the draw, that image twice and an image that
+  holds samples beside one that does not (`backend::ms_in_place_refusal`):
+  a guard behind the core's answers.
 
 Tests: `gc_ms_colour_in_place`, `gc_ms_r16f`, `gc_ms_mixed_targets`,
 `gc_ms_resolve_direct`, `es3_msaa_gc` and its `es3_msaa_gc_*` files;
@@ -659,8 +662,9 @@ and stencil image is `GL_FRAMEBUFFER_UNSUPPORTED`
   slot limit is the 4x sample store of `msaa_fbo.rs` (`msaa-fbo` builds):
   its super-tiled scratches hold the samples of 4x pbuffers and lent
   surfaces only. No renderbuffer uses it.
-- **One 4x image on two draw buffers** (`msaa-fbo`): the framebuffer is
-  complete and the back end refuses the draw (`backend::ms_in_place_refusal`).
+- **One 4x image on two draw buffers** (`msaa-fbo`): not drawn. The
+  framebuffer is `GL_FRAMEBUFFER_UNSUPPORTED`
+  (`framebuffer::gc_colour_list_ok`, rule 4; `tests/gc_ms_one_image_twice.rs`).
 - **EGLImage sources.** Colour renderbuffers of the formats in
   `framebuffer::rb_is_image_source` (RGBA8, RGB8, RGBA4, RGB5_A1, RGB565 and
   the RGBA of an image's own renderbuffer), tiled 2D textures and each level-0
