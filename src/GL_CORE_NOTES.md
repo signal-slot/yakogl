@@ -293,7 +293,7 @@ tables plus the per-context program/shader caches keyed by
 `gl_context.index`); `eglMakeCurrent` flushes the previous context's frame
 and swaps `gl_ctx`; contexts do not share objects (`share_context` is
 `EGL_BAD_MATCH`). Images (`EGL_KHR_image_base`, `EGL_KHR_gl_texture_2D_image`,
-`EGL_KHR_image_pixmap` with a `struct gles_native_window` as the "pixmap",
+`EGL_KHR_gl_texture_cubemap_image` (level 0 of a face), `EGL_KHR_image_pixmap` with a `struct gles_native_window` as the "pixmap",
 `GL_OES_EGL_image`): an image is a w x h RGBA8888 (or XRGB8888 / RGB565 native)
 buffer; from a GL texture it takes over the texture's storage and outlives
 the texture, and `glEGLImageTargetTexture2DOES` /
