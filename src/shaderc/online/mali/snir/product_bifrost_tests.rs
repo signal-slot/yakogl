@@ -341,6 +341,20 @@ fn a_matrix_element_is_one_memory() {
     programs_are_mesa_s("matrix_member_es3");
 }
 
+/// tools/mali/testdata/v7/global_statement: a global matrix declared with
+/// no initializer and set from constants by a statement, in a function (of
+/// a function, called twice, in a branch, in a loop) or in `main`, with
+/// other literals before or after it, in either stage; beside one declared
+/// with an initializer.
+///
+/// Revert check: without `local_init_of` in `global_constant` and
+/// `local_constant` (nir/from_ir/mat_ctor.rs, locals.rs) a literal read
+/// before the store in its function has no value (issue #37953).
+#[test]
+fn a_global_matrix_set_by_a_statement_is_mesa_s() {
+    programs_are_mesa_s("global_statement");
+}
+
 /// A callee's `return` is its call's wherever it stands: under a constant
 /// condition, first or last in the body with no value beside it, all that is
 /// left of the body, or in a callee of a callee; and a caller's `return`
