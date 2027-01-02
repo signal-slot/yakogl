@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-x2-glmark2-34313e2d-knob0: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the Armadillo-X2
+board=x2
+set=glmark2
+commit=34313e2d3c8c310b3c649a668d6ed5b862d3fc47
+date=2027-01-02
+result=cases
+value=ms
+variant=knob0
+scope=PARTIAL scene list, not a whole glmark2 run: two [loop] scenes, fragment-steps=5:fragment-loop=false with vertex-steps=1 (48 entries) and with vertex-steps=5 (12 entries), in 12 rounds of 5 whose order changes from round to round, 800x600, on the Armadillo-X2 (i.MX 8M Plus, GC7000UL rev 0x6204), not the Verdin; image built with CONFIG_GLMARK2_GC_LOOP_HANG_MODE_0=y (the stream unchanged, the control) and CONFIG_YAKOGL_DRV_GPU_VIVANTE_COUNTER_CHECK=y; 2 kexec-dev boots of one image
