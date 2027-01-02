@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-mp2-glmark2-c5ed0118-stream-merge: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=c5ed0118463653f96298a9be6faf473ee17e91c9
+date=2027-01-02
+result=cases
+value=ms
+variant=lanezsplit-400x300-kicks
+scope=a partial run, not the 33 scenes: the five refract forms of the slice 2027-01-01-mp2-glmark2-c3d1894e-refract-streams (48 frames each, 400x300 window, lane-z mode 0 arm=off then mode 4 arm=on, per-kick log on), two boots, on a build with one vertex stream for interleaved attributes; cases.tsv lists these alone. Two more boots of the same commit are by-eye looks, in console-look.txt (the same five forms at full length) and console-attr.txt (three scenes in the default 800x600 window). Counted default from the board's own microSD on the STM32MP257F-DK (HDMI connected); README.md has the commands, the verdict lines and the readings
