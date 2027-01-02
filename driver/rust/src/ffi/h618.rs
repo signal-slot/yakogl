@@ -532,6 +532,13 @@ pub(super) mod mali {
         fn write8(&self, addr: usize, val: u8) {
             self.hw.write8(addr, val)
         }
+        // one record, the value's low half in it
+        fn read64(&self, addr: usize) -> u64 {
+            self.around((addr - self.gpu) as u32, 0, || self.hw.read64(addr))
+        }
+        fn write64(&self, addr: usize, val: u64) {
+            self.around((addr - self.gpu) as u32 | 1 << 31, val as u32, || self.hw.write64(addr, val))
+        }
     }
 
     /// Completes the stores before it.

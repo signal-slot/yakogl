@@ -245,6 +245,12 @@ impl Mmio for Port {
     fn write8(&self, a: usize, v: u8) {
         self.with(|m| m.write8(a, v))
     }
+    fn read64(&self, a: usize) -> u64 {
+        self.with(|m| m.read64(a))
+    }
+    fn write64(&self, a: usize, v: u64) {
+        self.with(|m| m.write64(a, v))
+    }
 }
 
 fn ltdc_format(f: u32) -> Result<ltdc::Format, i32> {

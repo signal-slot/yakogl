@@ -257,11 +257,15 @@
 //!   ends the wait with the event still pending; the next wait acknowledges
 //!   it. A group state of 4 to 7 on any read of CSG 0's `ack` ends the wait
 //!   at once as [`SchedRefusal::CsgStateUnknown`].
-//! - 64-bit words go through [`Mmio`] as two 32-bit writes, low half first:
-//!   the ring's words, the input page's `extract` and `insert`. panthor
-//!   stores them with one 64-bit store. Before the doorbell the firmware
-//!   reads `insert` whole, and below 4 GiB of jobs its high half never
-//!   changes. The sync object's `seqno` is read high, low, high, so a carry
+//! - The ring's pointers, the input page's `insert` and `extract` and the
+//!   output page's `extract`, are single 64-bit accesses ([`Mmio::read64`],
+//!   [`Mmio::write64`]), as panthor's are: in two halves, low first, the
+//!   firmware could see `insert` 2^32 too low for the time of one store when
+//!   the ring passes 4 GiB of jobs (issue #29208). The pages are Normal
+//!   non-cacheable for the CPU and page aligned. The other 64-bit words go
+//!   through [`Mmio`] as two 32-bit writes, low half first: the ring's words,
+//!   before `insert` covers them, and the interface's, before their request.
+//!   The sync object's `seqno` is read high, low, high, so a carry
 //!   between the reads is never taken for completion; a high word that
 //!   still moves after [`READ64_TRIES`] reads is
 //!   [`SchedRefusal::Read64Unstable`], and [`WaitRefused::seqno_unstable`]
@@ -759,6 +763,8 @@ pub struct Started {
     pub cs_ack_us: u32,
 }
 
+/// Two 32-bit writes, low half first. Not for the ring's pointers, which the
+/// firmware may read at any time: [`Mmio::write64`].
 fn write64(m: &impl Mmio, addr: usize, v: u64) {
     m.write32(addr, v as u32);
     m.write32(addr + 4, (v >> 32) as u32);
@@ -901,9 +907,9 @@ fn zero_queue_mem(m: &impl Mmio, p: &Placed) {
     write64(m, p.syncobj_cpu + offset_of!(SyncObj64, seqno), 0);
     m.write32(p.syncobj_cpu + offset_of!(SyncObj64, status), 0);
     m.write32(p.syncobj_cpu + offset_of!(SyncObj64, pad), 0);
-    write64(m, p.input_cpu + offset_of!(RingbufInput, insert), 0);
-    write64(m, p.input_cpu + offset_of!(RingbufInput, extract), 0);
-    write64(m, p.output_cpu + offset_of!(RingbufOutput, extract), 0);
+    m.write64(p.input_cpu + offset_of!(RingbufInput, insert), 0);
+    m.write64(p.input_cpu + offset_of!(RingbufInput, extract), 0);
+    m.write64(p.output_cpu + offset_of!(RingbufOutput, extract), 0);
     m.write32(p.output_cpu + offset_of!(RingbufOutput, active), 0);
 }
 
@@ -911,8 +917,8 @@ fn zero_queue_mem(m: &impl Mmio, p: &Placed) {
 fn prog_cs(m: &impl Mmio, cs: &Cs, queue: &Queue, p: &Placed) {
     let i = cs.input;
     // :1061: the input page's extract from the output page's
-    let extract = read64(m, p.output_cpu + offset_of!(RingbufOutput, extract));
-    write64(m, p.input_cpu + offset_of!(RingbufInput, extract), extract);
+    let extract = m.read64(p.output_cpu + offset_of!(RingbufOutput, extract));
+    m.write64(p.input_cpu + offset_of!(RingbufInput, extract), extract);
     // :1064-1067
     write64(m, i + offset_of!(CsInput, ringbuf_base), queue.ring_va);
     m.write32(i + offset_of!(CsInput, ringbuf_size), queue.ring_size);
@@ -1411,8 +1417,8 @@ pub fn submit(
     if seqno <= read64_stable(m, s.syncobj_cpu + offset_of!(SyncObj64, seqno))? {
         return Err((SchedRefusal::JobParams, 5));
     }
-    let insert = read64(m, s.input_cpu + offset_of!(RingbufInput, insert));
-    let extract = read64(m, s.output_cpu + offset_of!(RingbufOutput, extract));
+    let insert = m.read64(s.input_cpu + offset_of!(RingbufInput, insert));
+    let extract = m.read64(s.output_cpu + offset_of!(RingbufOutput, extract));
     if !insert.is_multiple_of(8) {
         return Err((SchedRefusal::RingInsert, insert as u32));
     }
@@ -1425,8 +1431,8 @@ pub fn submit(
         write64(m, s.ring_cpu + off, *w);
     }
     let end = insert + job::JOB_BYTES;
-    write64(m, s.input_cpu + offset_of!(RingbufInput, extract), extract);
-    write64(m, s.input_cpu + offset_of!(RingbufInput, insert), end);
+    m.write64(s.input_cpu + offset_of!(RingbufInput, extract), extract);
+    m.write64(s.input_cpu + offset_of!(RingbufInput, insert), end);
     csf::ring_doorbell(m, gpu, s.doorbell_id);
     Ok(Submitted { seqno, start: insert, end, ring_offset, block })
 }
@@ -1779,7 +1785,7 @@ const _: () = assert!(CS_ACK_WAIT_US.is_multiple_of(JOB_POLL_US));
 /// `extract` polled every [`JOB_POLL_US`] until it equals the input page's
 /// `insert`, within [`CS_ACK_WAIT_US`]; otherwise
 /// [`SchedRefusal::DrainTimeout`] with `extract`'s low 32 bits. Each look
-/// reads `extract` ([`read64_stable`]) and `insert`, then takes the events
+/// reads `extract` and `insert` ([`Mmio::read64`]), then takes the events
 /// as [`poll_job`] does (refusing a progress timeout or a stream event,
 /// acknowledging `cs_irq`, `CSG_SYNC_UPDATE` and `CSG_IDLE` and ringing
 /// the group, refusing a sync object `status`), with the sequence number
@@ -1812,18 +1818,15 @@ pub fn drained(
     let mut d = Drained::default();
     let mut acks = Acks::default();
     loop {
-        let look = read64_stable(m, s.output_cpu + offset_of!(RingbufOutput, extract)).and_then(|extract| {
-            d.extract = extract;
-            let insert = read64(m, s.input_cpu + offset_of!(RingbufInput, insert));
-            let polled = poll_job(m, gpu, iface, csg, cs, s, 0, &mut acks, &mut refuse_tiler_oom);
-            (d.sync_updates, d.cs_irq_acks, d.idle_acks) = (acks.sync_updates, acks.cs_irqs, acks.idles);
-            polled?;
-            Ok(extract == insert)
-        });
-        match look {
-            Ok(true) => return Ok(d),
-            Ok(false) => {}
-            Err(refused) => return Err(DrainRefused { refused, at: d }),
+        d.extract = m.read64(s.output_cpu + offset_of!(RingbufOutput, extract));
+        let insert = m.read64(s.input_cpu + offset_of!(RingbufInput, insert));
+        let polled = poll_job(m, gpu, iface, csg, cs, s, 0, &mut acks, &mut refuse_tiler_oom);
+        (d.sync_updates, d.cs_irq_acks, d.idle_acks) = (acks.sync_updates, acks.cs_irqs, acks.idles);
+        if let Err(refused) = polled {
+            return Err(DrainRefused { refused, at: d });
+        }
+        if d.extract == insert {
+            return Ok(d);
         }
         if d.us >= CS_ACK_WAIT_US {
             return Err(DrainRefused { refused: (SchedRefusal::DrainTimeout, d.extract as u32), at: d });

@@ -649,10 +649,6 @@ impl<M: McuMemory> McuMemory for QueueMcu<'_, M> {
     }
 }
 
-fn read64(m: &impl Mmio, a: usize) -> u64 {
-    u64::from(m.read32(a)) | u64::from(m.read32(a + 4)) << 32
-}
-
 fn write_bytes(m: &impl Mmio, cpu: usize, bytes: &[u8]) {
     if !cpu.is_multiple_of(4) {
         for (i, &b) in bytes.iter().enumerate() {
@@ -1339,7 +1335,7 @@ pub fn submit_up_with(
         Err((why, v)) => {
             o.stopped(STEP_SUBMIT, why as u32, u64::from(v));
             end(&mut o, delay_us);
-            o.extract_at_end = read64(m, s.output_cpu + offset_of!(RingbufOutput, extract));
+            o.extract_at_end = m.read64(s.output_cpu + offset_of!(RingbufOutput, extract));
             return o;
         }
     };
@@ -1359,8 +1355,8 @@ pub fn submit_up_with(
             r.ended
         }
     };
-    o.insert = read64(m, s.input_cpu + offset_of!(RingbufInput, insert));
-    o.extract_at_done = read64(m, s.output_cpu + offset_of!(RingbufOutput, extract));
+    o.insert = m.read64(s.input_cpu + offset_of!(RingbufInput, insert));
+    o.extract_at_done = m.read64(s.output_cpu + offset_of!(RingbufOutput, extract));
     o.sync_status = m.read32(s.syncobj_cpu + offset_of!(SyncObj64, status));
     // the job done: when the firmware publishes extract (issue #4515)
     if o.step == STEP_NONE {
@@ -1388,7 +1384,7 @@ pub fn submit_up_with(
         }
         None => end(&mut o, delay_us),
     }
-    o.extract_at_end = read64(m, s.output_cpu + offset_of!(RingbufOutput, extract));
+    o.extract_at_end = m.read64(s.output_cpu + offset_of!(RingbufOutput, extract));
     o
 }
 
@@ -1588,7 +1584,7 @@ pub(crate) mod tests {
         /// the output page shows only once published. A doorbell runs on
         /// from here, not from the output page, as the board's stream does
         /// not run a job twice while `extract` lags.
-        published: Cell<u64>,
+        pub(crate) published: Cell<u64>,
         /// The late publish raises `CS_FAULT` on CS 0 too (fault word
         /// `EXCEPTION_CS_INHERIT_FAULT`).
         publish_fault: bool,

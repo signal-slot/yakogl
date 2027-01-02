@@ -383,9 +383,9 @@ pub struct GicrFound {
 }
 
 /// A 64-bit GIC register as two 32-bit reads, the low word first, as
-/// Zephyr's AArch32 build reads `GICR_TYPER` (intc_gicv3.c:689-700). The
-/// `Mmio` trait has no 64-bit access; `GICR_TYPER` is read-only, so the two
-/// halves cannot change between the reads.
+/// Zephyr's AArch32 build reads `GICR_TYPER` (intc_gicv3.c:689-700).
+/// `GICR_TYPER` is read-only, so the two halves cannot change between the
+/// reads.
 fn read64_halves<M: crate::mmio::Mmio>(m: &M, addr: usize) -> u64 {
     let lo = m.read32(addr);
     let hi = m.read32(addr + 4);
