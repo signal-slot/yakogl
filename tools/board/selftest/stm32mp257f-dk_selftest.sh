@@ -201,6 +201,100 @@ check "uboot-sd: diff <gl_test rundir> reaches mp2-gltest-diff with the baseline
 check "uboot-sd: diff <gl_test rundir> with the real tool and the in-tree baseline prints the mp2-gltest-diff: line" \
     eval 'mkdir -p "$S/mp2td/g2"; cp "$HERE/cts/log/2026-12-22-mp2-gltest-f2538b20/shard-0000-run1.console.txt" "$S/mp2td/g2/console.txt"
           "$B" stm32mp257f-dk diff "$S/mp2td/g2" > "$S/mp2o.out" 2>&1; grep -q "^mp2-gltest-diff: new" "$S/mp2o.out"'
+# tree (uboot-sd): the real sweep, tools/cts/mp2-deqp-sweep.sh, on a synthetic
+# image (one case slot) and two cases, a shard each, with board.sh as its
+# runner and the stubs below it: an ssh that logs the lease's commands and a
+# one-shot runner. Both write one log, so the order of lease and run shows.
+mkdir -p "$S/tree" "$S/treebin"
+python3 -I - "$S/tree/zephyr.bin" <<'PY'
+import struct, sys
+slot = b"yakogl-deqp-case-slot/1\0" + struct.pack("<IiI", 4096, -1, 0) + bytes(4096)
+open(sys.argv[1], "wb").write(bytes(2048) + slot + bytes(1024))
+PY
+grep -v '^#' "$HERE/cts/gles2-mustpass.txt" | head -2 > "$S/tree/cases.txt"
+cat > "$S/treebin/ssh" <<'STUB'
+#!/bin/sh
+case "$*" in
+*"rm -f /var/tmp/yakogl-board.lease"*) echo release >> "$TREE_LOG" ;;
+*yakogl-board.lease*) echo take >> "$TREE_LOG" ;;
+*) echo "ssh $*" >> "$TREE_LOG" ;;
+esac
+exit 0
+STUB
+cat > "$S/tree/runner.sh" <<'STUB'
+#!/bin/bash
+echo "$1 ${4:-} RUN_BOUND=${RUN_BOUND-unset}" >> "$TREE_LOG"
+if [ "${TREE_STUB_SLOW:-0}" = 1 ]; then
+    trap 'sleep 0.5; echo undone >> "$TREE_LOG"; echo "stub: the undo ran"; exit 143' TERM
+    trap 'sleep 0.5; echo undone >> "$TREE_LOG"; echo "stub: the undo ran"; exit 130' INT
+    echo "slow stub started"
+    i=0
+    while [ "$i" -lt 300 ]; do sleep 0.1; i=$((i + 1)); done
+    exit 0
+fi
+[ "${TREE_STUB_RC:-0}" = 0 ] || exit "$TREE_STUB_RC"
+mkdir -p "$3/stamp-$4"
+python3 -I - "$2" > "$3/stamp-$4/console.txt" <<'PY'
+import sys
+d = open(sys.argv[1], "rb").read()
+at = d.find(b"yakogl-deqp-case-slot/1\0") + 36
+for c in d[at:d.index(b"\0", at)].decode().split(","):
+    print("deqp: Pass " + c)
+PY
+STUB
+chmod +x "$S/treebin/ssh"
+export TREE_LOG=$S/tree/log
+# tree_case OUTDIR [SWEEP OPTION...]: the tree with the stubs; its output in tree.out, its rc in TREE_RC
+tree_case() {
+    local o=$1; shift
+    : > "$TREE_LOG"
+    PATH="$S/treebin:$PATH" MP2_ONESHOT_RUNNER=$S/tree/runner.sh BOARD_HOST=user@board RUN_BOUND=77 \
+        "$B" stm32mp257f-dk tree "$@" --report-only --case-list "$S/tree/cases.txt" --budget-ms 150 "$S/tree/zephyr.bin" "$S/tree/$o" > "$S/tree.out" 2>&1
+    TREE_RC=$?
+}
+check "uboot-sd: --dry-run tree prints the sweep's commands with board.sh as the runner, options forwarded, rc 0; no ssh, no runner, nothing made" \
+    eval ': > "$TREE_LOG"; PATH="$S/treebin:$PATH" MP2_ONESHOT_RUNNER=$S/tree/runner.sh "$B" --dry-run stm32mp257f-dk tree --first 3 --last 4 "$S/tree/zephyr.bin" "$S/tree/dry" > "$S/tree.out" 2>&1; rc=$?
+          [ "$rc" = 0 ] && grep -qF "$B stm32mp257f-dk run $S/tree/dry/slot-NNNN.bin $S/tree/dry/run/shard-NNNN shard-NNNN" "$S/tree.out" &&
+          grep -q "per shard NNNN (from 3 to 4)" "$S/tree.out" && [ ! -s "$TREE_LOG" ] && [ ! -e "$S/tree/dry" ]'
+check "uboot-sd: tree runs every shard under its own lease (take, run, release, in turn), the sweep's environment passed on, its diff run, rc 0" \
+    eval 'tree_case o1; [ "$TREE_RC" = 0 ] && grep -q "^mp2-p9-diff: " "$S/tree.out" &&
+          [ "$(tr "\n" ";" < "$TREE_LOG")" = "take;run shard-0000 RUN_BOUND=77;release;take;run shard-0001 RUN_BOUND=77;release;" ]'
+check "uboot-sd: tree with another MP2_SWEEP_RUNNER in the environment still runs through board.sh, and says so" \
+    eval 'MP2_SWEEP_RUNNER=/bin/false tree_case o2 --last 0; grep -q "MP2_SWEEP_RUNNER from the environment is not used" "$S/tree.out" &&
+          [ "$(tr "\n" ";" < "$TREE_LOG")" = "take;run shard-0000 RUN_BOUND=77;release;" ]'
+check "uboot-sd: tree keeps the sweep's exit 3 (the runner's 5 and 7: the board needs a person), no next shard, the lease given back" \
+    eval 'ok=1; for r in 5 7; do
+              TREE_STUB_RC=$r tree_case "p$r"
+              [ "$TREE_RC" = 3 ] && grep -q "the board needs a person" "$S/tree.out" &&
+                  [ "$(tr "\n" ";" < "$TREE_LOG")" = "take;run shard-0000 RUN_BOUND=77;release;" ] || ok=0; done; [ "$ok" = 1 ]'
+check "uboot-sd: tree without BOARD_HOST stops with the usage code 2, no lease, no run" \
+    eval ': > "$TREE_LOG"; PATH="$S/treebin:$PATH" MP2_ONESHOT_RUNNER=$S/tree/runner.sh "$B" stm32mp257f-dk tree --case-list "$S/tree/cases.txt" "$S/tree/zephyr.bin" "$S/tree/nohost" > "$S/tree.out" 2>&1; rc=$?
+          [ "$rc" = 2 ] && [ ! -s "$TREE_LOG" ] && grep -q "set BOARD_HOST" "$S/tree/nohost/shard-0000.log"'
+# tree_signal NAME RC: the signal to board.sh's pid alone, which is the sweep's
+# after the exec; the runner's undo ends before the lease is given back. The
+# signals' defaults are restored first: an ignored one cannot be trapped.
+tree_signal() {
+    : > "$TREE_LOG"
+    PATH="$S/treebin:$PATH" MP2_ONESHOT_RUNNER=$S/tree/runner.sh BOARD_HOST=user@board RUN_BOUND=77 TREE_STUB_SLOW=1 \
+        python3 -I -c 'import os, signal, sys
+for s in (signal.SIGINT, signal.SIGTERM): signal.signal(s, signal.SIG_DFL)
+os.execv(sys.argv[1], sys.argv[1:])' "$B" stm32mp257f-dk tree --report-only --case-list "$S/tree/cases.txt" --budget-ms 150 \
+        "$S/tree/zephyr.bin" "$S/tree/sig$1" > "$S/tree.out" 2>&1 &
+    local p=$! i=0 r
+    while [ "$i" -lt 200 ] && ! grep -q "slow stub started" "$S/tree/sig$1/shard-0000.log" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
+    kill -s "$1" "$p"
+    wait "$p"; r=$?
+    [ "$r" = "$2" ] && [ "$(tr "\n" ";" < "$TREE_LOG")" = "take;run shard-0000 RUN_BOUND=77;undone;release;" ]
+}
+check "uboot-sd: SIGTERM and SIGINT to a tree reach the runner, its undo ends before the lease is given back, rc 143 and 130" \
+    eval 'tree_signal TERM 143 && tree_signal INT 130'
+check "uboot-mmc and uboot-tftp: tree refused (rc 2) with the pointer to uboot-sd, with and without sweep options, no runner run" \
+    eval 'ok=1; for bt in uboot-mmc uboot-tftp; do for o in "" "--first 1"; do
+              : > "$TREE_LOG"; : > "$MP2O_STUB_LOG"; : > "$MP2U_STUB_LOG"; : > "$MP2S_STUB_LOG"
+              PATH="$S/treebin:$PATH" BOARD_BOOT=$bt "$B" stm32mp257f-dk tree $o "$S/tree/zephyr.bin" "$S/tree/typed" > "$S/tree.out" 2>&1; rc=$?
+              [ "$rc" = 2 ] && grep -q "BOARD_BOOT=uboot-sd tools/board.sh stm32mp257f-dk tree" "$S/tree.out" && [ ! -e "$S/tree/typed" ] &&
+                  [ ! -s "$TREE_LOG" ] && [ ! -s "$MP2O_STUB_LOG" ] && [ ! -s "$MP2U_STUB_LOG" ] && [ ! -s "$MP2S_STUB_LOG" ] || ok=0; done; done; [ "$ok" = 1 ]'
+unset TREE_LOG
 unset MP2_DIFF_TOOL
 unset MP2_ONESHOT_RUNNER MP2O_STUB_LOG
 unset MP2_RUNNER MP2U_STUB_LOG
