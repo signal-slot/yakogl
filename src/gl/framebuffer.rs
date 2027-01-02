@@ -3735,9 +3735,7 @@ pub unsafe extern "C" fn glFramebufferTextureLayer(
         super::texture::chain_back(c, texture as usize);
     }
     widen_colour_texture(c, attachment, texture, FN);
-    if let Some(fb) = c.framebuffer(bound) {
-        set_attachment(fb, attachment, GL_TEXTURE, texture, level, layer);
-    }
+    replace_attachment(c, attachment, GL_TEXTURE, texture, level, layer);
     note_level_attached(c, texture, level);
 }
 
