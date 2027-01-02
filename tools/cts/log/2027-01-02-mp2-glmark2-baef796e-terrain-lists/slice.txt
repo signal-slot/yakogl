@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-mp2-glmark2-baef796e-terrain-lists: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=baef796e4e13997c03071142e77a91a56286c68c
+date=2027-01-02
+result=cases
+value=ms
+variant=terrain-lists
+scope=a partial run, not the 33 scenes: terrain without tilt-shift (and refract) in four scene lists, 800x600 window, per-kick log with addresses (signal set SH0) and frame series on; image L1 runs terrain once for 90 s, L2 four times, L3 terrain, refract, terrain, refract, terrain, L4 refract twice and then terrain twice; the images differ in the list only (L1 also in the size of its kick store); two counted boots each from the board's own microSD on the STM32MP257F-DK (HDMI connected); README.md has the builds, the verdict lines and the readings
