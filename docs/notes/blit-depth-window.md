@@ -54,12 +54,15 @@ Each finding is a hypothesis for the board checks under "Open".
 `GlContext::default_y_up`: `src/gl/framebuffer.rs:1360-1362`; set at
 `src/gl/draw.rs:2839` and `:4566`; asserted by the tests at `:7021` "the window
 surface is stored top-down" and `:7212` "FBO textures are in texel order"). Its
-depth/stencil is `GlesDraw::ds_id = depth_id = stencil_id = 0x8000_0000 |
-(target_gpu >> 12)`, the page number of the colour buffer the context is bound
-to (`resolve_ds_storage`, `src/gl/draw.rs:2699-2711`; the test at `:7111`). It
-is one D24S8 object for both planes, and the id changes with every back buffer
-a swap rebinds (three or four of them, `docs/notes/gc-tiled-window.md`). The
-colour blit already mirrors on the same fact: `Image::flip = !c.default_y_up`
+depth/stencil is `GlesDraw::ds_id = depth_id = stencil_id =
+context::ds_window_id(target_gpu)`, an id made from the address of the colour
+buffer the context is bound to (`resolve_ds_identity`, `src/gl/draw.rs`;
+`context::ds_id_is_window` recognises such an id). The page number of the
+address alone was not enough, because two small surfaces can lie in one 4 KiB
+page and then had one id. It is one D24S8 object for both planes, and the id
+changes with every back buffer a swap rebinds (three or four of them,
+`docs/notes/gc-tiled-window.md`). The colour blit already mirrors on the same
+fact: `Image::flip = !c.default_y_up`
 (`src/gl/blit.rs:154`). `ds_format(fb 0)` gives the window's depth image
 `target_w` x `target_h` (`blit.rs:339-349`).
 
@@ -88,13 +91,13 @@ of its plane is GL row `target_h - 1 - r`. Two caveats, also from the code:
 
 | Need | Window | Today |
 | --- | --- | --- |
-| read depth | `backend::depth_resolve(id, ..)` with `id = 0x8000_0000 \| (default_surface.gpu >> 12) as u32` (the formula of `draw.rs:2707`), `w = target_w`, `h = target_h` | all four accept an id of that form: PowerVR (`b.ds` by `owners[DEPTH] == id`), V3D (`owners[0] == id`, but only while the buffer is `Stored` and not 4x: `ZsKnown::Stored if !b.msaa`), Mali (`planes` by id), GC7000UL (`mine(key.plane(DEPTH))`, scale 1). A multisampled window (`default_samples > 1`) answers 1 on the PowerVR and V3D, so its blit stays refused until #339's resolve covers it. |
+| read depth | `backend::depth_resolve(id, ..)` with `id = context::ds_window_id(default_surface.gpu)`, `w = target_w`, `h = target_h` | all four accept an id of that form: PowerVR (`b.ds` by `owners[DEPTH] == id`), V3D (`owners[0] == id`, but only while the buffer is `Stored` and not 4x: `ZsKnown::Stored if !b.msaa`), Mali (`planes` by id), GC7000UL (`mine(key.plane(DEPTH))`, scale 1). A multisampled window (`default_samples > 1`) answers 1 on the PowerVR and V3D, so its blit stays refused until #339's resolve covers it. |
 | read stencil | `backend::stencil_resolve(id, ..)`, same id (one object for both planes) | the PowerVR and the V3D (`v3d_stencil_resolve`, `582b201c`) |
 | write depth or stencil | `backend::ds_write(id, plane, src, x, y, w, h, pitch)`, same id | the PowerVR and the V3D; `pvr_backend_ds_write` finds the window's buffer by the same `owners` lookup, `v3d_ds_write` by `zs_plane_buf` (the same `owners`; -ENOTSUP for a 4x buffer, so a multisampled window stays refused as unheld) |
 
-No new handle is needed: the GL core builds the id itself. A helper beside
-`resolve_ds_storage` that both call keeps the two from drifting (that is
-`src/gl/draw.rs`, outside this item).
+No new handle is needed: the GL core builds the id itself. The draw path and
+the blit both call `context::ds_window_id` (`src/gl/context.rs`), which keeps
+the two from drifting.
 
 ## Design: the window in `depth_source` and `copy_depth`
 
@@ -160,9 +163,9 @@ D24S8 renderbuffer of the window's size: a quad that covers the target,
 `glDepthRange(0, 1)`, the depth test on with `GL_ALWAYS`, and a vertex z equal
 to the NDC y, so that the depth at GL row `y` is `(y + 0.5) / H` and no two
 rows agree. Then it calls the back end's `depth_resolve` for each plane (the
-FBO's object id; the window's `0x8000_0000 | (surface gpu >> 12)`) before any
-swap, and prints the depth at memory rows 0 and `H - 1` and whether the plane
-is monotonic. The verdict line is `WINDOWDEPTH <backend> fbo_row0=<f>
+FBO's object id; the window's `context::ds_window_id` of its colour buffer)
+before any swap, and prints the depth at memory rows 0 and `H - 1` and whether
+the plane is monotonic. The verdict line is `WINDOWDEPTH <backend> fbo_row0=<f>
 win_row0=<f> order=top-down|bottom-up|none`. `fbo_row0` is about `0.5 / H`.
 The expected line for the design above is `order=top-down` with `win_row0`
 about `1 - 0.5 / H`; `bottom-up` means the window is stored like the FBO and
