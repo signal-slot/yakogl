@@ -236,7 +236,7 @@ Kconfig (`Kconfig`, the STM32MP257F-DK menu):
   `gc_debug_set_lane_z_literals` (`src/core/gpu/vivante/knobs_lane_z.rs`), in the order 0, 5, 6, 0, 8, 0, 9, 0, 10, 0, 11, 0, 13, 0, 7, 0:
   the ST profile's own (arm 0), the dual16 SH_CONFIG (arm 5, `dual16-sh-config`), Mesa's context-init
   PS_MSAA_CONFIG (arm 6, `ps-msaa-config-init`), arm 0 again, one more context-init state each
-  (arm 8, `vs-8b8-init`: VS_HALTI5_UNK008B8 = 0x300; arm 9, `usc-control-init`: GL_USC_CONTROL =
+  (arm 8, `vs-8b8-init`: VS_HALTI5_UNK008B8 = 0x330; arm 9, `usc-control-init`: GL_USC_CONTROL =
   0x20000), the FS dot-product split (arm 10, `fs-dp-split`), the VS z/w split (arm 11, `vs-zw-split`)
   and the VS z/w split that also covers output (varying) registers (arm 13, `vs-out-split`), each of
   arms 8 to 13 followed by arm 0, then galcore's PPU flop-reset job at every
