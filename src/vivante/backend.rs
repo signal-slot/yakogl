@@ -5073,8 +5073,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
      * 64-bit or narrower (RG32I + R8I + RGB8), is drawn when every target
      * of the draw is an owned level ([`owned_mrt`]). What that cannot serve
      * stays refused: a draw bottom-up with a negative stride or through the
-     * 4x scratch of a multisampled framebuffer, two targets that are one
-     * storage. */
+     * 4x scratch of a multisampled framebuffer. */
     let multi_wide = n > 1 && owned_mrt(gl).is_some();
     if hw.list().iter().any(|&HwTarget { slot: s, .. }| {
         let (gpu, f) = if s == 0 {

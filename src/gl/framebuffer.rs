@@ -215,10 +215,9 @@ static WINDOW_DEPTH: Global<[WindowDepth; MAX_CONTEXTS]> = Global::new([WindowDe
 /// depth renderbuffer ([`rb_owned_layout`]), as Mesa's state tracker gives a
 /// window framebuffer a depth/stencil resource of its own beside the window
 /// system's colour (st_manager.c:470-503). `None` where the back end keeps
-/// the plane itself: every other back end, and the GC7000 while
-/// `vivante::owned` is off. A multisampled window's (`samples` above 1, the
-/// 4x config) holds its samples: the level is [`ms_depth_scale`] times the
-/// window's size each way.
+/// the plane itself: every back end but the GC7000's. A multisampled
+/// window's (`samples` above 1, the 4x config) holds its samples: the level
+/// is [`ms_depth_scale`] times the window's size each way.
 pub(super) fn window_depth_layout(w: u32, h: u32, samples: u8) -> Option<super::hooks::OwnedLayout> {
     if w == 0 || h == 0 {
         return None;
@@ -647,11 +646,10 @@ fn rb_depth_question(internalformat: GLenum) -> Option<u8> {
 /// `etna_renderbuffer_alloc_storage` makes one `etna_resource` of the layout
 /// the screen picks. The GC7000's answer is one TILED level, SUPER_TILED
 /// D24S8 for depth and stencil (issue #24,
-/// docs/notes/gc-tiled-storage.md); every other back end answers `None`,
-/// and so does the GC7000 while `vivante::owned` is off. A multisampled
-/// depth or stencil renderbuffer (more than one sample stored) is asked
-/// about at [`ms_depth_scale`] times its size each way: its samples are in
-/// its own storage. A renderbuffer that stores one sample
+/// docs/notes/gc-tiled-storage.md); every other back end answers `None`. A
+/// multisampled depth or stencil renderbuffer (more than one sample stored)
+/// is asked about at [`ms_depth_scale`] times its size each way: its samples
+/// are in its own storage. A renderbuffer that stores one sample
 /// (`GL_RENDERBUFFER_SAMPLES` 1: every multisampled one where the back end
 /// keeps no samples) is one pixel a texel, asked about as one with samples 0
 /// is. A colour one of more samples ([`rb_ms_colour_owned`]) is asked about
