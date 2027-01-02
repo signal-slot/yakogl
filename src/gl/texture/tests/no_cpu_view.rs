@@ -86,6 +86,9 @@ fn a_failing_texture_upload_is_reported() {
     gl.fail_gpu_write_in(1);
     tex_image(0, 2, 2, GL_RGBA, GL_UNSIGNED_BYTE, &ramp(4));
     assert_eq!(gl.error(), GL_OUT_OF_MEMORY, "glTexImage2D");
+    /* the clear failed, so there is no storage to write into yet */
+    tex_image(0, 2, 2, GL_RGBA, GL_UNSIGNED_BYTE, &ramp(4));
+    assert_eq!(gl.error(), GL_NO_ERROR, "glTexImage2D again");
     gl.fail_gpu_write_in(1);
     tex_sub_image(0, 0, 0, 1, 1, GL_RGBA, &ramp(1));
     assert_eq!(gl.error(), GL_OUT_OF_MEMORY, "glTexSubImage2D");

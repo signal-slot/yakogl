@@ -980,8 +980,9 @@ fn deferred_storage_bytes(t: &GlTexture) -> usize {
 /// unallocated (`GlTexture::storage_deferred`) is allocated now, cleared, as
 /// [`texture_alloc_laid_out`] would have at the glTexImage2D -- the same
 /// bytes, the same zero texels, one pass later. False when the platform has
-/// no memory for it (the caller's GL_OUT_OF_MEMORY or no-image branch); the
-/// texture stays deferred. Nothing for any other texture.
+/// no memory for it or the memory could not be cleared (the caller's
+/// GL_OUT_OF_MEMORY or no-image branch); the texture stays deferred. Nothing
+/// for any other texture.
 pub(crate) fn ensure_storage(t: &mut GlTexture) -> bool {
     if !t.storage_deferred {
         return true;
@@ -992,8 +993,15 @@ pub(crate) fn ensure_storage(t: &mut GlTexture) -> bool {
         t.mem = OsalGpuMem::default();
         return false;
     }
+    /* not every caller writes every texel: what the pool held before must
+     * not be what the others read */
+    if !context::clear_storage(&mut t.mem) {
+        glog!("texture {}x{} (depth): its deferred storage could not be cleared", t.width, t.height);
+        osal::gpu_free(&mut t.mem);
+        return false;
+    }
     t.storage_deferred = false;
-    t.cpu_wrote = !context::clear_storage(&mut t.mem);
+    t.cpu_wrote = false;
     /* new texels at a new address: a backend copy of them is made again */
     stamp_texels(t);
     true
@@ -1867,6 +1875,7 @@ pub(crate) fn widen_for_render(c: &mut GlContext, ti: usize) -> bool {
     if !alloc_texels(t, t.width, t.height, t.layers as u32, GLES_TEXFMT_RGBA8, t.chain_levels, bytes, &mut next) {
         return false;
     }
+    /* no clear: the loop below writes all `texels`, or `next` is freed */
     let ops = osal::ops();
     let (gpu_read, gpu_write) = (ops.and_then(|o| o.gpu_read), ops.and_then(|o| o.gpu_write));
     if !t.mem.cpu.is_null() {
@@ -2009,10 +2018,13 @@ fn widen_owned(t: &mut GlTexture) -> bool {
     let old_faces = t.level_faces;
     let (defined, levels, written) = (t.level_defined, t.levels, t.levels_written);
     /* the narrow storage goes as a re-specification frees it (a pending kick
-     * keeps it until it is done); nothing can fail after this but the clear
-     * and a level's write, which leaves the level undefined */
+     * keeps it until it is done); a failed clear of `next` leaves it and the
+     * texture as they are, and after that only a level's write can fail,
+     * which leaves the level undefined */
     let mut ok = texture_alloc_laid_out_ex(t, w, h, layers, GLES_TEXFMT_RGBA8, layout, NewStorage::Given(next)) == 0;
-    t.level_defined = 0;
+    if ok || t.mem.impl_.is_null() {
+        t.level_defined = 0;
+    }
     if ok {
         at = 0;
         let mut lost = 0u16;
@@ -2145,10 +2157,9 @@ fn relayout_choice(
 /// False when the new storage could not be had (too large, out of GPU
 /// memory), the heap refused the small buffer, or a kept level could not be
 /// moved: the texture is left as it was, its levels and their record with
-/// it. False too when no texels were to be copied and the new storage could
-/// not be cleared: the texture then has the new storage and layout and no
-/// level. `npot_chain` as in [`texture_alloc_storage_ex`]
-/// ([`grow_npot_chain`] lays a level 0 that is specified out again this way).
+/// it. The same when the new storage could not be cleared. `npot_chain` as
+/// in [`texture_alloc_storage_ex`] ([`grow_npot_chain`] lays a level 0 that
+/// is specified out again this way).
 fn relayout_keeping_levels(
     t: &mut GlTexture,
     w: u32,
@@ -2182,10 +2193,12 @@ fn relayout_keeping_levels(
             }
             storage = NewStorage::Given(next);
         }
-        /* only the clear can fail here: the new storage and layout are in
-         * place and hold no level */
+        /* only the clear can fail here (the texture is left as it was), or
+         * a heap that ignored the alignment (no storage, so no level) */
         if texture_alloc_laid_out_ex(t, w, h, layers, texfmt, layout, storage) != 0 {
-            t.level_defined = 0;
+            if t.mem.impl_.is_null() {
+                t.level_defined = 0;
+            }
             return false;
         }
     }
@@ -3024,8 +3037,18 @@ fn texture_alloc_laid_out_ex(
     let lvl_align = backend::mip_level_align();
     let (level_off, levels, bytes, chain_pitch) = layout;
     let bytes = bytes as usize;
-    let mut cleared = true;
     let mut fresh = false;
+    /* The caller's storage is cleared before the texture changes at all, so
+     * that a failed clear leaves it as the caller's failed allocation would.
+     * Pool memory holds what its last user left: GL leaves new texels
+     * undefined, but they must not be another object's. */
+    if let NewStorage::Given(mut mem) = storage {
+        if !context::clear_storage(&mut mem) {
+            glog!("texture {}x{} x{} fmt {}: new storage could not be cleared", w, h, layers, texfmt);
+            osal::gpu_free(&mut mem);
+            return -1;
+        }
+    }
     t.level_off = level_off;
     t.chain_pitch = chain_pitch;
     /* the PowerVR's NPOT chain, laid out as its power-of-two extent's
@@ -3047,14 +3070,18 @@ fn texture_alloc_laid_out_ex(
                 if !alloc_texels(t, w, h, layers, texfmt, levels, bytes, &mut mem) {
                     return -1;
                 }
+                /* as for NewStorage::Given above; the whole chain is cleared,
+                 * as no upload that follows writes all of it. A failure
+                 * leaves what a refused allocation does: no storage */
+                if !context::clear_storage(&mut mem) {
+                    glog!("texture {}x{} x{} fmt {}: new storage could not be cleared", w, h, layers, texfmt);
+                    osal::gpu_free(&mut mem);
+                    return -1;
+                }
                 t.mem = mem;
             }
             NewStorage::Alloc | NewStorage::Deferred => {}
         }
-        /* pool memory holds what its last user left: GL leaves new texels
-         * undefined, but they must not be another object's (one pass over
-         * the new storage per allocation) */
-        cleared = t.storage_deferred || context::clear_storage(&mut t.mem);
         fresh = true;
     }
     t.storage_gen = context::respecified(t.serial, true);
@@ -3062,7 +3089,7 @@ fn texture_alloc_laid_out_ex(
     stamp_texels(t);
     /* nothing the CPU wrote is in new, cleared storage yet (the uploads that
      * follow set it again, `texture_write_rect`) */
-    t.cpu_wrote = !(fresh && cleared);
+    t.cpu_wrote = !fresh;
     t.width = w;
     t.height = h;
     t.layers = layers as u16;
@@ -3087,13 +3114,7 @@ fn texture_alloc_laid_out_ex(
         context::release_storage(&mut t.mem, &mut t.external);
         return -1;
     }
-    /* the storage exists and is described; the caller reports the platform's
-     * failed write as an error */
-    if cleared {
-        0
-    } else {
-        -1
-    }
+    0
 }
 
 /// Source row pitch of a (format,type) upload of w texels under the current
@@ -5480,8 +5501,11 @@ unsafe fn compressed_tex_image(
                     c.set_error(GL_OUT_OF_MEMORY, func);
                     return false;
                 }
-                /* see texture_alloc_storage_ex: no earlier user's bytes */
+                /* see texture_alloc_laid_out_ex: no earlier user's bytes. The
+                 * data writes level 0 at most, so the chain is not written
+                 * whole; a failure leaves what a refused allocation does */
                 if !context::clear_storage(&mut t.mem) {
+                    context::release_storage(&mut t.mem, &mut t.external);
                     c.set_error(GL_OUT_OF_MEMORY, func);
                     return false;
                 }

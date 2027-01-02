@@ -807,12 +807,12 @@ fn generate_mipmap_refused_the_chain_keeps_level_0() {
 }
 
 /// A level above 0 uploaded before level 0 that lays the chain out again
-/// (relayout_keeping_levels) tells its two failures apart: a refused
-/// allocation leaves the texture and the level already uploaded as they
-/// were; new storage that could not be cleared (no CPU view, a failed
-/// gpu_write) holds no level, as it may hold another object's bytes.
+/// (relayout_keeping_levels) leaves the texture and the level already
+/// uploaded as they were when the new storage is refused, and when it could
+/// not be cleared (no CPU view, a failed gpu_write): it may hold another
+/// object's bytes.
 #[test]
-fn a_relayout_keeps_its_levels_when_refused_and_drops_them_when_not_cleared() {
+fn a_relayout_keeps_its_levels_when_refused_or_not_cleared() {
     let gl = TestGl::new(4, 4);
     let name = new_tex();
     /* level 1 of 2x2: a 4x4 chain */
@@ -836,12 +836,15 @@ fn a_relayout_keeps_its_levels_when_refused_and_drops_them_when_not_cleared() {
     tex_image(1, 2, 2, GL_RGBA, GL_UNSIGNED_BYTE, &ramp(4));
     assert_eq!(gl.error(), GL_NO_ERROR);
     let gpu = gl.ctx().objs_ref().textures[unmapped as usize].mem.gpu;
+    let before = storage(&gl, unmapped);
+    let allocs = gl.live_allocs();
     gl.fail_gpu_write_in(1);
     tex_image(1, 4, 2, GL_RGBA, GL_UNSIGNED_BYTE, &ramp(8));
     assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
+    assert_eq!(gl.live_allocs(), allocs, "the new storage is returned");
     let t = &gl.ctx().objs_ref().textures[unmapped as usize];
-    assert!(!t.mem.impl_.is_null() && t.mem.gpu != gpu, "the new storage is in place");
-    assert_eq!((t.width, t.height, t.level_defined), (8, 4, 0), "no level over uncleared storage");
+    assert_eq!((t.mem.gpu, t.level_defined, t.width, t.height), (gpu, 0b10, 4, 4), "the texture as it was");
+    assert_eq!(storage(&gl, unmapped), before, "level 1's texels stay");
 }
 
 /// On a backend that holds a NPOT chain (the GC7000's shape here; the

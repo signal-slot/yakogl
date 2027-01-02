@@ -1501,6 +1501,8 @@ unsafe fn map_range(
         } else if access & GL_MAP_INVALIDATE_BUFFER_BIT != 0 {
             /* the contents are undefined after INVALIDATE_BUFFER */
             if from_pool {
+                /* cannot fail: a fresh `next` without a CPU view was refused
+                 * above, and with one `clear_storage` writes it directly */
                 let _ = clear_storage(&mut next);
             }
         } else {
