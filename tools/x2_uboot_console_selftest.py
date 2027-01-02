@@ -99,7 +99,8 @@ class FakeX2:
 
     def _guard(self):
         try:
-            self.srv.settimeout(30)
+            # No time limit: test_cli starts several processes before the one that
+            # connects, and the thread is a daemon, it ends with the self-test.
             c, _ = self.srv.accept()
             self.accepted += 1
             c.settimeout(0.02)
