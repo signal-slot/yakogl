@@ -374,56 +374,61 @@ their symptoms is in the slices of 6.1.
   slow cost. In a slow frame the first kick, the terrain's own pass, draws and
   writes what a fast one does, with the same quads, and reads far more memory;
   the reads account for the extra time
-  (`tools/cts/log/2027-01-01-mp2-glmark2-4bacbf3c-terrain-kicks/`). Where the
-  slow frames come depends on the scene list, the scene's options, the lane-z
-  mode and the boot:
-  - `tools/cts/log/2026-12-30-mp2-glmark2-75c96f25-terrain-series/`, at the
-    profile's compile (mode 0): none with the default options or without
-    bloom; at a regular interval without tilt-shift (in some boots, not in
-    others) and without both passes (in every boot). At mode 2, with no
-    lowering, they come in every variant, at irregular places.
-  - The per-kick slice above, at mode 0: the default scene, which is row 22 of
-    the table, is not free of them. In its scene list the slow frames come at
-    an interval that follows the work done. Ruled out there: a bad stream slot;
-    a conflict of the stream, arena, shader or target addresses
-    (vertex-buffer and texture addresses are not logged); leftover bytes behind
-    the stream, for the default scene and the one without tilt-shift; a lock to
-    the CPU or the display.
-  - `tools/cts/log/2027-01-01-mp2-glmark2-fa7426f5-terrain-phase/`, with
-    another scene list, other scene options and a later commit: no frame's
-    first kick was slow. So the work done does not alone decide that slow
-    frames come.
-    `tools/cts/log/2027-01-01-mp2-glmark2-ad981bff-terrain-list/` ran the first
-    list again on a still later commit, and the slow frames were there. So the
-    code between those two commits did not remove them: the other scene list
-    with its memory layout, or its options, did. A first kick with the same
-    logged addresses was slow in the first list and fast in the other. The
-    commit of the run without them was not built again.
-  - `tools/cts/log/2027-01-01-mp2-glmark2-68afa407-terrain-knobs/`, the first
-    list with experiment options: refuted are the number of stream slots, the
-    first kick's logged addresses (within one scene of one boot, slow and fast
-    kicks have the same ones), and old contents, at a kick's start, of each
-    cache that the invalidate mask names, the MMU's translations included. The
-    interval follows the work done, whatever the slot count. Not ruled out: a
-    cache that misses all through the kick, a state that an invalidation
-    keeps, and the front end's vertex cache.
-  - `tools/cts/log/2027-01-02-mp2-glmark2-bf98472c-program-align/`: with the
-    programs on a 256-byte boundary (P3) the slow frames stay. The programs'
-    place is not the cause.
-  - `tools/cts/log/2027-01-02-mp2-glmark2-6c04d9ea-terrain-usc/`, whether
-    `GL_USC_CONTROL` removes them: undecided. One boot runs the scenes without
-    the word and then with it. No first kick was slow with the word, and none
-    in the second arm of the control image, which does not set it. The word
-    does change what a first kick reads and costs, but this run neither credits
-    nor refutes it as a cure. So do not judge a cure from the second arm of
-    such a boot.
-  - Which GPU client does the extra reads is not known. The per-kick log's
-    module counters (`mc`, `sh`, `tx`) do not count on this part as the image
-    reads them. Clock gating is refuted as the reason for the signal set that
-    was run without it
-    (`tools/cts/log/2027-01-02-mp2-glmark2-0cc782ee-counters/`).
-  - So compare two terrain runs only when their scene lists and options are the
-    same, and compare a slow kick with a slow one.
+  (`tools/cts/log/2027-01-01-mp2-glmark2-4bacbf3c-terrain-kicks/`).
+  - **Which frames are slow** follows the scene list, the scene's options, the
+    lane-z mode and the boot. At the profile's compile (mode 0) one list had
+    none in the default form or without bloom; without tilt-shift, and without
+    both passes, they came at a regular interval
+    (`tools/cts/log/2026-12-30-mp2-glmark2-75c96f25-terrain-series/`, which
+    also has them at irregular places with no lowering, mode 2). The default
+    form is not free of them: it can be slow throughout, and that goes with
+    the number of frames drawn before it
+    (`tools/cts/log/2027-01-02-mp2-glmark2-201012f8-counter-setup/`). Their
+    interval follows the work done (the terrain-kicks slice above). Another
+    list, with other options, had no slow first kick
+    (`tools/cts/log/2027-01-01-mp2-glmark2-fa7426f5-terrain-phase/`), while
+    the first list still had them on a later commit
+    (`tools/cts/log/2027-01-01-mp2-glmark2-ad981bff-terrain-list/`).
+  - **A later place in the boot is enough for them to be absent.** A second
+    pass through the list in the same boot, with no state word changed, has
+    none in any scene. What the later place changes is not known. The render
+    target, command buffer, arena and program addresses alone do not decide it;
+    vertex-buffer and texture addresses are not logged
+    (`tools/cts/log/2027-01-02-mp2-glmark2-a6430a51-terrain-start/`). So judge
+    a cure in the first pass after a GPU reset, against another image's first
+    pass with the same list.
+  - **`GL_USC_CONTROL` does not remove them**, set from the start of the boot
+    (the terrain-start slice); it changes what a first kick reads and costs.
+    The slow frames missing with the word in
+    `tools/cts/log/2027-01-02-mp2-glmark2-6c04d9ea-terrain-usc/` came from that
+    arm's place.
+  - **Ruled out:** a bad stream slot and the number of slots; a conflict of the
+    logged addresses; leftover bytes behind the stream (default form and
+    without tilt-shift); old contents, at a kick's start, of each cache the
+    invalidate mask names, the MMU's translations included; a lock to the CPU
+    or the display (the terrain-kicks slice and
+    `tools/cts/log/2027-01-01-mp2-glmark2-68afa407-terrain-knobs/`); the
+    programs' place
+    (`tools/cts/log/2027-01-02-mp2-glmark2-bf98472c-program-align/`). Not ruled
+    out: a cache that misses all through the kick, a state that an
+    invalidation keeps, and the front end's vertex cache.
+  - **Refetched programs:** enough for a fast kick, not shown for a slow one. A
+    gl_test draw of terrain's shape reads, by exclusion mostly its program,
+    enough bytes an instruction to supply a fast first kick and far too few
+    for a slow one
+    (`tools/cts/log/2027-01-02-mp2-gltest-a752f7f3-vsfs-terrain/`). That does
+    not rule it out: only the fastest of three draws is printed, and the shape
+    is not terrain's own (indexed, fewer quads, no vertex textures, no depth
+    buffer).
+  - **Who reads the extra bytes is not known.** With
+    `CONFIG_YAKOGL_STM32MP2_GC_VENDOR_SETUP=1` the kick log's `sh` and `tx`
+    count. Between slow and fast kicks, fragment and vertex instructions,
+    pixels, quads and texture reads stay level: the slow kick does no extra
+    shading, and the reader is not the texture unit. The one memory-client
+    counter, `mc`, does not count
+    (`tools/cts/log/2027-01-02-mp2-glmark2-201012f8-counter-setup/`). Open:
+    instruction, vertex and constant fetch, depth and colour reads, and the
+    MMU's own.
 - **P3, refract is GPU time that shows up in `swap`, not a present stall**: the
   GPU is almost never idle in the frame. `chain_open_kick` mostly moves the
   wait from `gl` to `swap` and gains a little
@@ -475,6 +480,13 @@ their symptoms is in the slices of 6.1.
   gone with the programs on the boundary (the align slice). In that scene both
   programs had been off it, so this scene alone does not say which of the two
   mattered.
+- **P3, what is open.** Refract still takes longer than a display period and
+  is bound by the GPU
+  (`tools/cts/log/2027-01-02-mp2-glmark2-a6430a51-terrain-start/`). No cause is
+  known for what is left, nor for why the split costs it time. The three
+  changes made on the way (clear layout, program boundary, shared stream) draw
+  correctly in gl_test
+  (`tools/cts/log/2027-01-02-mp2-gltest-dc8a62f8-defaults/`).
 - **The first scene of a boot**: two things that were timed in it are fixed.
   The frame buffer check printed over the serial console inside the first shows
   (4749427a8 keeps a passing check quiet;
