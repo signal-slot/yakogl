@@ -4223,6 +4223,9 @@ unsafe fn tex_image_2d(
      * gave the texture new storage, it would clear the upload */
     flush_clear_into(c, ti);
     note_target_use(c, ti);
+    /* level 0 is there and of this internal format, before this call */
+    let as_level_0 =
+        c.objs_ref().textures[ti].level_defined & 1 != 0 && same_format_as_level_0(c, ti, internalformat as GLenum);
     note_level_format(c, ti, level as u32, internalformat as GLenum);
     let t = &mut c.objs().textures[ti];
     let layers: u32 = if is_face_target(target) { 6 } else { 1 };
@@ -4241,7 +4244,9 @@ unsafe fn tex_image_2d(
             || t.block_bytes != 0
             || t.texfmt != texfmt
             || t.es3_fmt != es3_idx
-            || t.format != format;
+            || t.format != format
+            /* a cube map's faces have one sized format (ES 3.0 3.8.13) */
+            || (layers == 6 && t.level_defined & 1 != 0 && !as_level_0);
         /* an EGLImage's storage is left to its siblings: a cube map takes
          * its other faces and levels along */
         if t.external && !differs && is_face_target(target) && !t.mem.cpu.is_null() {
@@ -4330,6 +4335,9 @@ unsafe fn tex_image_2d(
         t.level_bad &= !u16::from(width != 0 && height != 0);
         if is_face_target(target) {
             t.faces_set |= 1u8 << face;
+        }
+        if !as_level_0 {
+            judge_levels_by_level_0(c, ti);
         }
     } else {
         /* A mip level. ES 2.0 3.7.1 has ONE error for it: without
@@ -4421,17 +4429,25 @@ unsafe fn tex_image_2d(
             fresh = true;
         }
         let t = &mut c.objs().textures[ti];
+        /* Every level of a complete texture has level 0's internal format (ES
+         * 3.0 3.8.13), by its name: GL_RGBA4 beside GL_RGBA8 is the same
+         * storage and another format. An EGLImage names none, and a level 0
+         * still to come is compared when it does (judge_levels_by_level_0). */
+        let same_format =
+            format == t.format && es3_idx == t.es3_fmt && (as_level_0 || t.external || t.level_defined & 1 == 0);
         /* A level of a non-power-of-two image's chain, at that level's size
          * (GL_OES_texture_npot; ES 3.0): the store has one level of such an
          * image and lays the chain out now where the backend holds one
-         * (grow_npot_chain), after the kicks using the texture. */
+         * (grow_npot_chain), after the kicks using the texture. One of
+         * another format is an image too and has its place there; over
+         * texels decoded from blocks it is held nowhere. */
         let npot_level = t.level_defined & 1 != 0
             && t.level_bad & 1 == 0
             && t.chain_levels == 1
             && !(is_pot(t.width) && is_pot(t.height))
             && (level as u32) < u32::from(context::gl_mip_levels(t.width, t.height))
             && (width as u32, height as u32) == level_size(t, level as u32)
-            && t.format == format;
+            && (same_format || t.decoded_from == 0);
         if npot_level && (npot_mip_chains(t.layers as u32) || packed_stack(t)) {
             let unwritten = texels_unwritten(c, ti);
             if !settle_for_read(c, ti) {
@@ -4452,11 +4468,7 @@ unsafe fn tex_image_2d(
          * texels dropped, so the chain is complete and samples its base, as
          * after glGenerateMipmap. */
         if npot_level && t.chain_levels == 1 {
-            t.level_defined |= bit;
-            t.level_bad &= !bit;
-            if let Some(f) = t.level_faces.get_mut(level as usize) {
-                *f |= 1u8 << face;
-            }
+            record_image_level(t, level as u32, face, same_format);
             return true;
         }
         /* a level of another format over a compressed chain: held nowhere */
@@ -4481,16 +4493,7 @@ unsafe fn tex_image_2d(
             }
             return true;
         }
-        t.level_defined |= bit;
-        /* every level of a complete texture has level 0's format; a cube
-         * map's faces each keep their own bit (`level_faces`) */
-        if format != t.format || es3_idx != t.es3_fmt {
-            t.level_bad |= bit;
-            t.level_faces[level as usize] &= !(1u8 << face);
-        } else {
-            t.level_bad &= !bit;
-            t.level_faces[level as usize] |= 1u8 << face;
-        }
+        record_image_level(t, level as u32, face, same_format);
         if level as u32 + 1 > t.levels as u32 {
             t.levels = (level + 1) as u8;
         }
@@ -4628,7 +4631,12 @@ pub unsafe extern "C" fn glTexSubImage2D(
      * format; OES_packed_depth_stencil the same): written as the other kind,
      * the texels became floats in an RGBA8 store or bytes in an R32F one. */
     let tex_format = c.objs_ref().textures[ti].format;
-    if (depth_format || matches!(tex_format, GL_DEPTH_COMPONENT | GL_DEPTH_STENCIL)) && format != tex_format {
+    /* (on the ES 3.0 surface es3_sub_image_check has said so, by the level's
+     * own format, which may not be the texture's) */
+    if crate::REPORT_ES2
+        && (depth_format || matches!(tex_format, GL_DEPTH_COMPONENT | GL_DEPTH_STENCIL))
+        && format != tex_format
+    {
         c.set_error(GL_INVALID_OPERATION, FUNC);
         return;
     }
@@ -5697,7 +5705,7 @@ unsafe fn compressed_tex_image(
             if !past_the_chain {
                 t.level_defined |= bit;
                 t.level_bad |= bit;
-                if let (true, Some(f)) = (dst.face, t.level_faces.get_mut(level as usize)) {
+                if let Some(f) = t.level_faces.get_mut(level as usize) {
                     *f &= !(1u8 << face);
                 }
             }
@@ -7743,6 +7751,22 @@ fn record_array_level(t: &mut GlTexture, level: u32, same_format: bool) {
     }
 }
 
+/// [`record_array_level`] for glTexImage2D: level `level`, face `face` (0 in
+/// a 2D texture). `GlTexture::level_faces` has a cube map's faces of the right
+/// size and format; completeness does not read a 2D texture's, whose bit says
+/// that the size is right ([`judge_levels_by_level_0`]).
+fn record_image_level(t: &mut GlTexture, level: u32, face: u32, same_format: bool) {
+    record_array_level(t, level, same_format);
+    let cube = t.target == GL_TEXTURE_CUBE_MAP;
+    if let Some(f) = t.level_faces.get_mut(level as usize) {
+        if same_format || !cube {
+            *f |= 1u8 << face;
+        } else {
+            *f &= !(1u8 << face);
+        }
+    }
+}
+
 /// Lay 2D array `ti`, whose level 0 is not specified, out for a level 0 of
 /// `w x h` by `layers` in `internalformat`, and record that format as the
 /// chain's. The levels uploaded before stay when they fit the chain
@@ -8735,6 +8759,27 @@ fn note_level_format(c: &GlContext, ti: usize, level: u32, internalformat: GLenu
 fn same_format_as_level_0(c: &GlContext, ti: usize, internalformat: GLenum) -> bool {
     let t = &c.objs_ref().textures[ti];
     t.block_bytes == 0 && level_formats(c.group, ti, t.serial).code[0] == format_code(internalformat).unwrap_or(0)
+}
+
+/// Level 0 of 2D texture or cube map `ti` was just specified, in another
+/// internal format than before or for the first time, and the levels above it
+/// stayed: each is wrong beside it if it is of another format (ES 3.0
+/// 3.8.13), and a 2D one that was wrong for its format alone is right now.
+fn judge_levels_by_level_0(c: &mut GlContext, ti: usize) {
+    let group = c.group;
+    let t = &mut c.objs().textures[ti];
+    let codes = level_formats(group, ti, t.serial).code;
+    let cube = t.target == GL_TEXTURE_CUBE_MAP;
+    for l in (1..CAP_MIP_LEVELS).filter(|&l| t.level_defined >> l & 1 != 0) {
+        if codes[l] != codes[0] {
+            t.level_bad |= 1 << l;
+            if cube {
+                t.level_faces[l] = 0;
+            }
+        } else if !cube && t.level_faces[l] != 0 {
+            t.level_bad &= !(1 << l);
+        }
+    }
 }
 
 /// Every level of texture `ti` is of `internalformat` (glTexStorage*, an
