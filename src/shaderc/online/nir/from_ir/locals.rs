@@ -379,6 +379,17 @@ pub(super) enum Matrix {
     Input(usize),
     /// This uniform (no array).
     Uniform(usize),
+    /// This element of this uniform array of matrices, which is a variable
+    /// of its own ([`own_variable`]).
+    Element(usize, u16),
+}
+
+/// The uniform `d` is a variable, which holds its matrix or its array of
+/// them: no member of a structure, whose reads are its chain's
+/// (struct_uniforms.rs), and no built-in. What has no place of its own
+/// ([`Tx::matrix_place`]) is no [`Matrix::Element`] either ([`column_read`]).
+fn own_variable(d: &ir::UniformDecl<'_>) -> bool {
+    d.inner <= 1 && !d.name.contains('.') && !d.name.starts_with("gl_")
 }
 
 /// The matrix and the column the load `v` reads whole: `None` for any
@@ -402,11 +413,14 @@ fn column_read(m: &Module<'_>, op: Op) -> Option<(Matrix, u8, u8)> {
             let (u, at) = uniform_at(m, dword_off)?;
             let d = m.uniforms[u];
             let (_, rows, cols) = float_type(d.gl_type)?;
-            (cols > 1 && d.array_len <= 1 && at.lane == 0 && comps == rows).then_some((
-                Matrix::Uniform(u),
-                at.col,
-                cols,
-            ))
+            let x = match d.is_array {
+                false => Matrix::Uniform(u),
+                true if own_variable(&d) => Matrix::Element(u, at.elem),
+                /* an element of a member's array: its chain's reads, column
+                 * for column */
+                true => return None,
+            };
+            (cols > 1 && at.lane == 0 && comps == rows).then_some((x, at.col, cols))
         }
         _ => None,
     }
@@ -1073,6 +1087,8 @@ fn lhs_of(m: &Module<'_>, first: usize, n: u8) -> Result<Lhs, PassError> {
 pub(super) enum Place {
     Var(VarId),
     Slot(super::aggregates::Slot),
+    /// This element of an array of matrices.
+    Element(VarId, u16),
 }
 
 impl From<VarId> for Place {
@@ -1324,13 +1340,20 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         match p {
             Place::Var(var) => Ok(self.b.deref_var(var)?),
             Place::Slot(s) => self.matrix_slot_deref(s),
+            Place::Element(var, e) => {
+                let index = self.index(u32::from(e))?;
+                let d = self.b.deref_var(var)?;
+                let i = self.b.sh.deref_array_create(d, index)?;
+                self.b.insert(i)?;
+                Ok(self.b.sh.instr(i).def)
+            }
         }
     }
 
     /// The rows and the columns of the matrix at `p`.
     pub(super) fn place_shape(&self, p: impl Into<Place>) -> (u8, u8) {
         match p.into() {
-            Place::Var(var) => (self.b.sh.var(var).ty.vec, self.b.sh.var(var).ty.cols),
+            Place::Var(var) | Place::Element(var, _) => (self.b.sh.var(var).ty.vec, self.b.sh.var(var).ty.cols),
             Place::Slot(s) => {
                 let l = self.slot_local(s).map_or(usize::MAX, |l| l.0 as usize);
                 let cols = super::aggregates::matrix_member(self.m, l).map_or(0, |(_, x)| x.cols);
@@ -1342,7 +1365,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// The bits of the matrix at `p` (precision.rs).
     pub(super) fn place_bits(&self, p: impl Into<Place>) -> u8 {
         match p.into() {
-            Place::Var(var) => self.var_bits(var),
+            Place::Var(var) | Place::Element(var, _) => self.var_bits(var),
             Place::Slot(s) => self.slot_local(s).map_or(32, |l| self.local_bits(l)),
         }
     }
@@ -1366,25 +1389,28 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
     /// The place of a matrix.
     pub(super) fn matrix_place(&mut self, x: Matrix) -> Result<Place, PassError> {
-        Ok(Place::Var(match x {
-            Matrix::Local(base) => return self.local_place(base),
-            Matrix::Input(k) => self.matrix_input_var(k)?,
-            Matrix::Uniform(u) => {
+        Ok(match x {
+            Matrix::Local(base) => self.local_place(base)?,
+            Matrix::Input(k) => Place::Var(self.matrix_input_var(k)?),
+            Matrix::Uniform(u) | Matrix::Element(u, _) => {
                 let d = self.m.uniforms[u];
                 let (_, rows, cols) = float_type(d.gl_type).ok_or(shape("a uniform of a type other than float"))?;
                 /* a member's matrix has no variable of its own: its
                  * reads are its chain's (struct_uniforms.rs) */
-                if d.inner <= 1 && d.name.contains('.') && !d.name.starts_with("gl_") {
-                    return Err(shape(
-                        "a structure uniform's matrix member copied or converted whole (its chain's copy: not built)",
-                    ));
+                if !own_variable(&d) {
+                    return Err(shape(if d.inner <= 1 && !d.name.starts_with("gl_") {
+                        "a structure uniform's matrix member copied or converted whole (its chain's copy: not built)"
+                    } else {
+                        "a struct or built-in uniform"
+                    }));
                 }
-                if d.inner > 1 || d.name.contains('.') || d.name.starts_with("gl_") {
-                    return Err(shape("a struct or built-in uniform"));
+                let var = self.uniform_var(u, rows, cols, BaseType::Float)?;
+                match x {
+                    Matrix::Element(_, e) => Place::Element(var, e),
+                    _ => Place::Var(var),
                 }
-                self.uniform_var(u, rows, cols, BaseType::Float)?
             }
-        }))
+        })
     }
 
     /// A read of a matrix column outside a matrix assignment (`m[j]`): the
@@ -1392,7 +1418,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// other read (a uniform's column is [`Tx::load`]'s own).
     pub(super) fn matrix_column_read(&mut self, op: Op) -> Result<Option<Val>, PassError> {
         let Some((x, j, _)) = column_read(self.m, op) else { return Ok(None) };
-        if let Matrix::Uniform(_) = x {
+        if let Matrix::Uniform(_) | Matrix::Element(..) = x {
             return Ok(None);
         }
         let var = self.matrix_place(x)?;
@@ -1417,7 +1443,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let mut x0 = None;
         for (j, &c) in cols.iter().enumerate() {
             let Some((x, col, n)) = column_load(self.m, c) else { return Ok(None) };
-            if matches!(x, Matrix::Uniform(_)) || usize::from(col) != j || usize::from(n) != cols.len() {
+            if matches!(x, Matrix::Uniform(_) | Matrix::Element(..))
+                || usize::from(col) != j
+                || usize::from(n) != cols.len()
+            {
                 return Ok(None);
             }
             if x0.is_some_and(|y| y != x) {
@@ -1628,7 +1657,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
              * is no assignment to its member), as a local's is */
             MatRhs::Constructor if super::mat_ctor::global_constant(m, first, n).is_some() => match dst {
                 Place::Var(var) => return self.global_matrix_instruction(var, first, n),
-                Place::Slot(_) => {
+                Place::Slot(_) | Place::Element(..) => {
                     let values = super::mat_ctor::global_constant(m, first, n);
                     self.constant_store(dst, values.ok_or(shape("a matrix constructor of constants"))?, n)?;
                 }

@@ -49,10 +49,6 @@
 //! parameters' stores of the call; the body's column reads are reads of
 //! any matrix local (locals.rs).
 //!
-//! - `u[0]` of a uniform array of one element is the variable's copy
-//!   ([`array_of_one`]): the IR and the translation keep such an array as
-//!   its one element.
-//!
 //! Refused by name: a structure uniform's member read other than column
 //! by column whole, an argument that is none of
 //! these (an expression, which ast_function.cpp first assigns to a
@@ -202,7 +198,7 @@ fn uniform_element_columns(m: &Module<'_>, first: usize, cols: u8) -> Option<(us
         let d = m.uniforms[u];
         let (_, rows, n) = super::vars::float_type(d.gl_type)?;
         let whole = (0..usize::from(rows)).all(|c| usize::from(src.swizzle[c]) == c);
-        if d.array_len <= 1
+        if !d.is_array
             || d.inner > 1
             || d.name.contains('.')
             || d.name.starts_with("gl_")
@@ -218,48 +214,6 @@ fn uniform_element_columns(m: &Module<'_>, first: usize, cols: u8) -> Option<(us
         found = Some((u, at.elem));
     }
     found
-}
-
-/// The argument whose column stores start at `first` (`cols` of them) is
-/// `u[0]` of a float matrix uniform array of one element (no structure's
-/// member, no built-in), each column read whole in its turn. The IR keeps
-/// an array of one as its one element (a [`UniformDecl`] of `array_len`
-/// 1, as a uniform that is no array), and so does the translation
-/// everywhere (vars.rs makes the variable of the element's type): the
-/// element is the whole variable, and the argument its copy
-/// ([`MatRhs::Variable`]), a 16-bit one through its `lowerp`
-/// ([`Tx::matrix_param_lowerp`]). `nir_lower_var_copies` loads and stores
-/// the same columns for `u[0]` of Mesa's `mat3[1]`.
-///
-/// [`UniformDecl`]: crate::shaderc::online::ir::UniformDecl
-pub(super) fn array_of_one(m: &Module<'_>, first: usize, cols: u8) -> bool {
-    let mut found = None;
-    for j in 0..cols {
-        let Some(&Op::StoreLocal { src, index: None, .. }) = m.instrs.get(first + usize::from(j)) else {
-            return false;
-        };
-        let Some(&Op::LoadUniform { dword_off, comps }) = m.def(src.val) else { return false };
-        let Some((u, at)) = super::vars::uniform_at(m, dword_off) else { return false };
-        let d = m.uniforms[u];
-        let Some((_, rows, n)) = super::vars::float_type(d.gl_type) else { return false };
-        let whole = (0..usize::from(rows)).all(|c| usize::from(src.swizzle[c]) == c);
-        if d.array_len > 1
-            || d.inner > 1
-            || d.name.contains('.')
-            || d.name.starts_with("gl_")
-            || n != cols
-            || at.col != j
-            || at.elem != 0
-            || at.lane != 0
-            || comps != rows
-            || !whole
-            || found.is_some_and(|f| f != u)
-        {
-            return false;
-        }
-        found = Some(u);
-    }
-    found.is_some()
 }
 
 /// The element `u[k]` that a call's matrix `param` is assigned (the
@@ -289,12 +243,6 @@ pub(super) fn check_argument(m: &Module<'_>, first: usize) -> Result<(), PassErr
                 .and_then(|(f, n)| (f == first).then_some(n))
                 .and_then(|n| element_columns(m, first, n))
                 .is_some() =>
-        {
-            Ok(())
-        }
-        /* `u[0]` of an array of one: the variable ([`array_of_one`]) */
-        Some(Origin::Column { col: 0, rhs: MatRhs::Expression, .. })
-            if super::locals::assignment_of(m, first).is_some_and(|(f, n)| f == first && array_of_one(m, first, n)) =>
         {
             Ok(())
         }
@@ -424,7 +372,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if self.place_bits(dst) != 32 {
             return Err(shape("a structure uniform's matrix member passed to a 16-bit matrix parameter (not built)"));
         }
-        let elem = (self.m.uniforms[u].array_len > 1).then_some(super::struct_uniforms::ElemIndex::Const(k));
+        let elem = self.m.uniforms[u].is_array.then_some(super::struct_uniforms::ElemIndex::Const(k));
         let dd = self.place_deref(dst)?;
         let sd = self.member_deref(u, elem, None)?;
         self.copy_columns(dd, sd, rows, cols)

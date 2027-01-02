@@ -1765,7 +1765,7 @@ impl Tree<'_, '_, '_> {
                         .ok_or(Reduction::Unknown)?;
                     /* an array element, a matrix column or a struct member is
                      * an `ir_dereference_array`/`_record` (:219-226) */
-                    if u.array_len > 1 || u.inner > 1 || is_matrix(u.gl_type) || u.name.contains(['.', '[']) {
+                    if u.is_array || u.inner > 1 || is_matrix(u.gl_type) || u.name.contains(['.', '[']) {
                         return Err(Reduction::Not);
                     }
                     /* a mediump or lowp float uniform is fp16 storage
@@ -2115,7 +2115,7 @@ impl Tree<'_, '_, '_> {
                         }) else {
                             return Reduction::Unknown;
                         };
-                        if u.array_len > 1 || u.inner > 1 || is_matrix(u.gl_type) || u.name.contains(['.', '[']) {
+                        if u.is_array || u.inner > 1 || is_matrix(u.gl_type) || u.name.contains(['.', '[']) {
                             return Reduction::Not;
                         }
                     }

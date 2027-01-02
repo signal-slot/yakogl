@@ -481,7 +481,7 @@ fn sampler_of(
         let s = member_of(m, k, unit)?;
         return Ok((s.rep, s.elem, ty));
     }
-    let elem = (d.array_len > 1).then(|| unit - d.binding);
+    let elem = d.is_array.then(|| unit - d.binding);
     Ok((k as u16, elem, ty))
 }
 
@@ -893,7 +893,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     fn plain_sampler(&mut self, u: usize) -> Result<(), PassError> {
         let d = self.m.uniforms[u];
         let mut ty = Type::vec(BaseType::Sampler(declared_type(d.gl_type)?), 1);
-        ty.array = if d.array_len > 1 { u32::from(d.array_len) } else { 0 };
+        ty.array = if d.is_array { u32::from(d.array_len) } else { 0 };
         self.uniforms[u] = self.b.sh.var_create(Var {
             mode: mode::UNIFORM,
             ty,

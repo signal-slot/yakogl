@@ -2032,6 +2032,7 @@ const NO_ROW: crate::shaderc::online::ir::UniformDecl<'static> = crate::shaderc:
     binding: 0,
     inner: 0,
     statically_used: false,
+    is_array: false,
 };
 
 /// The module's rows with each plain array uniform cut to the elements the

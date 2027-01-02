@@ -283,6 +283,44 @@ fn an_es3_index_the_right_side_writes_is_read_first() {
     programs_are_mesa_s("es3_index_early");
 }
 
+/// tools/mali/testdata/v7/array_of_one: a uniform array of one element
+/// (`plain`), one that is a structure's member (`member`) and an array of
+/// one structure (`selem`), read at a constant index (`c`), at a loop's
+/// (`l`, `l2`) and at a run-time one (`r`), in the fragment shader (`f`) and
+/// the vertex shader (`v`): an array like any other. glmark2's terrain
+/// declares its lights so (issue #38381).
+#[test]
+fn a_uniform_array_of_one_element_is_an_array() {
+    programs_are_mesa_s("array_of_one");
+}
+
+/// The same in GLSL ES 3.00 (tools/mali/testdata/v7/es3_array_of_one).
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn an_es3_uniform_array_of_one_element_is_an_array() {
+    programs_are_mesa_s("es3_array_of_one");
+}
+
+/// tools/mali/testdata/v7/element_for_matrix: an element of a uniform array of
+/// matrices (`1`: of one element, `2`: of two) where a matrix variable can
+/// stand: `v * u[0]`, `u[0] * v`, both, a compound assignment, a copy to a
+/// local, a product of two matrices, an operation with a scalar, a
+/// constructor and `matrixCompMult` (issue #38381).
+#[test]
+fn an_element_of_a_matrix_array_stands_where_a_matrix_does() {
+    programs_are_mesa_s("element_for_matrix");
+}
+
+/// tools/mali/testdata/v7/es3_member_for_matrix: `matN(s.m[1])` and
+/// `matN(s[1].m[1])`, an element of a matrix array that is a structure's
+/// member, made a matrix of its own or another size: no variable of its own,
+/// so it is no matrix's place (issue #38381).
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn an_element_of_a_member_s_matrix_array_is_converted() {
+    programs_are_mesa_s("es3_member_for_matrix");
+}
+
 /// A matrix constructor of computed arguments, and a function that returns
 /// one.
 #[test]

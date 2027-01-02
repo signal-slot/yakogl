@@ -240,7 +240,7 @@ fn leaf_links<'a>(m: &Module<'a>, e: Src, out: &mut [Link<'a>; MAX_LINKS]) -> Op
     let root = struct_root(d.name)?;
     if d.dword_off == SHC_UNIFORM_NO_BLOCK
         || root.starts_with("gl_")
-        || (d.array_len <= 1 && at.elem != 0)
+        || (!d.is_array && at.elem != 0)
         || at.lane != 0
         || comps != rows
         || width(m, e.val) != rows
@@ -249,7 +249,7 @@ fn leaf_links<'a>(m: &Module<'a>, e: Src, out: &mut [Link<'a>; MAX_LINKS]) -> Op
         return None;
     }
     let mut n = links(&d.name[root.len()..], out)?;
-    let elem = (d.array_len > 1).then_some(at.elem);
+    let elem = d.is_array.then_some(at.elem);
     let col = (cols > 1).then_some(at.col);
     for k in [elem.map(u32::from), col.map(u32::from)].into_iter().flatten() {
         *out.get_mut(n)? = Link::Elem(k);
@@ -279,7 +279,7 @@ fn array_len(m: &Module<'_>, root: &str, l0: &[Link<'_>; MAX_LINKS], at: usize) 
         } else {
             /* the element of a member array's row, the column of a matrix */
             let (_, _, cols, _) = uniform_type(x.gl_type)?;
-            let array = usize::from(x.array_len > 1);
+            let array = usize::from(x.is_array);
             len = len.max(match at - n {
                 k if k < array => usize::from(x.array_len),
                 k if k == array => usize::from(cols),
