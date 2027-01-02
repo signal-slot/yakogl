@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! 4x colour held in the image's own storage (issue #24): where its samples
-//! lie, and the resolve engine (RS) words that average them. Pure functions;
-//! no draw uses them yet.
+//! lie, and the resolve engine (RS) words that average them. Pure functions.
+//! The back end draws one such target in place (`backend.rs` `ms_in_place`);
+//! the GL core allocates none yet.
 //!
 //! Mesa's etnaviv keeps a multisampled renderbuffer as one resource that
 //! holds every sample, with no second copy. This is that resource for 4

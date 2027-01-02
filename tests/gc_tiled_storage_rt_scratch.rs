@@ -26,7 +26,12 @@
 //!   padded row times four, the window the level rounded up to 16x4 in
 //!   target pixels (which the owned layout's 16x4 padding holds), no padded
 //!   temporary and no CPU copy (Mesa's resolve into a tiled resource,
-//!   etnaviv_rs.c).
+//!   etnaviv_rs.c). The hook hands the level over as RGB565 for this: an
+//!   owned 32-bit target of a 4x draw is an image of its own samples, drawn
+//!   in place with no scratch (`backend::ms_in_place`,
+//!   tests/gc_ms_inplace_draw.rs), which a texture level is not. RGB565 is
+//!   the one format the resolve engine averages that has no layout of
+//!   samples (`vivante::ms_colour::layout_of`).
 //!
 //! The host OSAL runs no GPU, so what the PE and RS write is the board's to
 //! show (an X2 session).
@@ -240,7 +245,8 @@ fn writes(words: &[u32]) -> Vec<(u32, u32)> {
 const AS_GIVEN: u8 = 0;
 /// `flip_y` set: the draw needs the y flip.
 const FLIP_Y: u8 = 1;
-/// `samples` 4: the draw goes through the 4x scratch (with `msaa-fbo`).
+/// `samples` 4 and the level taken as RGB565 (the module doc): the draw goes
+/// through the 4x scratch (with `msaa-fbo`).
 #[cfg(feature = "msaa-fbo")]
 const SAMPLES_4: u8 = 2;
 /// `flip_y` set on every draw, owned or not (the linear comparison).
@@ -256,7 +262,11 @@ unsafe extern "C" fn hooked_draw(draw: *const GlesDraw) -> i32 {
         FLIP_Y if owned => d.flip_y = true,
         FLIP_Y_ALL => d.flip_y = true,
         #[cfg(feature = "msaa-fbo")]
-        SAMPLES_4 if owned => d.samples = 4,
+        SAMPLES_4 if owned => {
+            d.samples = 4;
+            d.target_format = yakogl::backend::GLES_SURF_RGB565;
+            d.targets[0].format = yakogl::backend::GLES_SURF_RGB565;
+        }
         _ => {}
     }
     // SAFETY: a copy of the GL core's draw, live for the call.
@@ -593,14 +603,19 @@ fn without_msaa_fbo_a_renderbuffer_blit_into_an_owned_level_is_a_plain_copy() {
 /// A draw into an owned level through the 4x scratch: the PE draws the
 /// supertiled scratch, and the frame's end resolves it with the RS into
 /// the owned level, TILED, over the window rounded up to 16x4 (in the
-/// level's padding), with no temporary and no CPU copy.
+/// level's padding), with no temporary and no CPU copy. The level is drawn
+/// as RGB565 (`SAMPLES_4`), so its row is that of 2-byte pixels, inside the
+/// level's own.
 #[cfg(feature = "msaa-fbo")]
 fn scratch_into(t: &Tex) {
     let layout = t.layout();
     let (name, gpu, size) = make(t);
     let (w, h) = t.size();
-    let lv = layout.level[usize::from(t.level)];
     let at = (gpu + layout.layer_offset(t.level, t.layer) as u64) as u32;
+    /* the level as the draw names it: the same tiles, 2 bytes a pixel */
+    let lv = owned::owned_layout(t.kind, 2, t.w, t.h, t.layers, t.levels, owned::PAD_X).expect("a layout").level
+        [usize::from(t.level)];
+    assert!(lv.pitch <= layout.level[usize::from(t.level)].pitch, "inside the level's own rows");
     assert!(lv.padded_width >= w.next_multiple_of(16) && lv.padded_height >= h.next_multiple_of(4));
     let p = fill_program();
     attach(t, name, GL_FRAMEBUFFER);
