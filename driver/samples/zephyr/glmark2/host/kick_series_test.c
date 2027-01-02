@@ -2,8 +2,8 @@
 /* SPDX-FileCopyrightText: 2026 Signal Slot, Inc. */
 /*
  * kick_series_test.c: the per-kick log (src/gm_kick_series.h) on the host:
- * the signal sets against the register header, an empty scene, the join by
- * fence, a shared interrupt, kicks with no retire record, counter and fence
+ * the signal sets against the register header, an empty scene, the address
+ * sets, the join by fence, a shared interrupt, kicks with no retire record, counter and fence
  * wraps, full stores and short buffers. Exit 1 on a difference.
  */
 #include <stdio.h>
@@ -110,7 +110,13 @@ int main(void)
 		.stream_gpu = 0x80001000u, .stream_bytes = 4096u, .arena_gpu = 0x80100000u,
 		.arena_bytes = 512u, .targets = 2u, .target_gpu = 0x81000000u, .target_w = 800u,
 		.target_h = 600u, .draws = 5u, .clears = 1u, .vs_gpu = 0x82000000u, .vs_insts = 11u,
-		.fs_gpu = 0x82001000u, .fs_insts = 22u,
+		.fs_gpu = 0x82001000u, .fs_insts = 22u, .largest_vertices = 6u,
+		.addrs = {
+			.depth_gpu = 0x83000000u, .index_gpu = 0x84000000u, .num_streams = 2u,
+			.num_vs_textures = 1u, .num_fs_textures = 9u,
+			.stream_gpu = {0x85000000u, 0x85000010u}, .vs_texture_gpu = {0x86000000u},
+			.fs_texture_gpu = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u},
+		},
 	};
 	const uint32_t c[GC_RETIRE_COUNTERS] = {1001u, 1002u, 1003u, 1004u, 1005u, 1006u, 1007u, 1008u};
 
@@ -121,8 +127,48 @@ int main(void)
 	expect_text("one: line", line,
 		    "glmark2-kick: arm=on [terrain] <default>: f=1 n=0 id=9 to=0x81000000/800x600 "
 		    "targets=2 draws=5 clears=1 verts=6000000000 slot=3 cmd=0x80001000+4096 "
-		    "arena=0x80100000+512 ring=77 vs=0x82000000/11 fs=0x82001000/22 sub=20 ret=90 "
-		    "busy=0 cyc=1 idle=2 rd=48 wr=64 mc=5 sh=6 tx=7 ra=8");
+		    "arena=0x80100000+512 ring=77 vs=0x82000000/11 fs=0x82001000/22 ad=0 sub=20 "
+		    "ret=90 busy=0 cyc=1 idle=2 rd=48 wr=64 mc=5 sh=6 tx=7 ra=8");
+	/* nine fragment textures, room for eight: the count says so */
+	expect("one: set", gm_kick_series_set_line(line, sizeof(line), "arm=on [terrain] <default>", &s, 0u) == 1);
+	expect_text("one: set", line,
+		    "glmark2-kick: arm=on [terrain] <default>: ad=0 vb=2:0x85000000,0x85000010 "
+		    "ib=0x84000000 vt=1:0x86000000 ft=9:0x00000001,0x00000002,0x00000003,0x00000004,"
+		    "0x00000005,0x00000006,0x00000007,0x00000008 zs=0x83000000");
+
+	/* sets a, b, a, none, b: three of them, each printed by its first kick;
+	 * what is not an address of the set does not make a new one */
+	struct gc_kick_log b = k;
+	const struct gc_kick_log none = {.fence = 1};
+
+	b.addrs.vs_texture_gpu[0] += 64u;
+	start(0u);
+	gm_kick_series_submit(&s, &k, 0u);
+	expect("sets: none before the join",
+	       gm_kick_series_set_line(line, sizeof(line), "x", &s, 0u) == 0 &&
+		       gm_kick_series_line(line, sizeof(line), "x", &s, 0u) == 0 &&
+		       strstr(line, "ad=") == NULL);
+	gm_kick_series_submit(&s, &b, 0u);
+	struct gc_kick_log again = k;
+
+	again.slot++;
+	again.largest_vertices++;
+	gm_kick_series_submit(&s, &again, 0u);
+	gm_kick_series_submit(&s, &none, 0u);
+	gm_kick_series_submit(&s, &b, 0u);
+	gm_kick_series_join(&s);
+	const uint32_t want_ad[] = {0u, 1u, 0u, 2u, 1u};
+	const int want_line[] = {1, 1, 0, 1, 0};
+
+	for (uint32_t i = 0; i < 5u; i++) {
+		expect("sets: number", s.s[i].ad == want_ad[i]);
+		expect("sets: printed once",
+		       gm_kick_series_set_line(line, sizeof(line), "x", &s, i) == want_line[i]);
+	}
+	gm_kick_series_set_line(line, sizeof(line), "x", &s, 3u);
+	expect_text("sets: no draw", line,
+		    "glmark2-kick: x: ad=2 vb=0 ib=0x00000000 vt=0 ft=0 zs=0x00000000");
+	expect("sets: no such kick", gm_kick_series_set_line(line, sizeof(line), "x", &s, 5u) == -1);
 
 	/* frames and kicks in them; the set-up's kick 10 retires into the scene,
 	 * after kick 11's submit; 12 and 13 share an interrupt (told out of
@@ -157,7 +203,7 @@ int main(void)
 	expect("join: not shared", gm_kick_series_line(line, sizeof(line), "x", &s, 0u) == 0 &&
 					   strstr(line, "shared") == NULL);
 	expect("join: no record", gm_kick_series_line(line, sizeof(line), "x", &s, 3u) == 0 &&
-					  strstr(line, "/0 no retire record") != NULL &&
+					  strstr(line, "/0 ad=0 no retire record") != NULL &&
 					  strstr(line, "cyc=") == NULL);
 
 	/* fences across the 32-bit wrap */
@@ -187,6 +233,8 @@ int main(void)
 	/* the widest values fit a line under a long name */
 	memset(&s.s[0].k, 0xff, sizeof(s.s[0].k));
 	s.s[0].frame = s.s[0].in_frame = s.s[0].ring = UINT32_MAX;
+	s.s[0].ad = UINT32_MAX - 1u;
+	s.s[0].ad_by = 0u;
 	s.t0_ns = 0u;
 	s.r[0].submit_ns = s.r[0].retire_ns = UINT64_MAX;
 	s.r[0].kicks = UINT32_MAX;
@@ -202,6 +250,14 @@ int main(void)
 
 	for (size_t n = 1; n <= whole; n++) {
 		expect("short: refused", gm_kick_series_line(line, n, name, &s, 0u) == -1);
+	}
+	expect("widest: set fits", gm_kick_series_set_line(line, sizeof(line), name, &s, 0u) == 1);
+	const size_t whole_set = strlen(line);
+
+	expect("widest: the set is shorter", whole_set < whole);
+	for (size_t n = 1; n <= whole_set; n++) {
+		expect("short: set refused",
+		       gm_kick_series_set_line(line, n, name, &s, 0u) == -1);
 	}
 	expect("short: no head", gm_kick_series_head(line, 40u, "x", gm_kick_set(0u), &s) == -1);
 

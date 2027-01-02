@@ -4,7 +4,7 @@
 """The glmark2 image's per-kick log (CONFIG_GLMARK2_KICK_SERIES) as one table
 per scene.
 
-  python3 -I tools/cts/gc_kick_table.py [--frames] LOG... | -
+  python3 -I tools/cts/gc_kick_table.py [--frames] [--addresses] LOG... | -
 
 LOG is a console text (- is stdin). The lines read are the "glmark2-kick:"
 lines of driver/samples/zephyr/glmark2/src/gm_kick_series.h and the two
@@ -34,6 +34,14 @@ and its total ("-" when a part of the frame has no reading or may be missing).
 A reading shared by two frames cannot be split: it is counted in the later one,
 the earlier has no total, and the note says so. A frame that holds a shared
 reading one of whose lines may be the missing one has no total either.
+
+With --addresses, one row for each kick number and address set its kicks name
+(the "ad=" lines: what the kick's largest draw read and tested): in how many
+frames, the median/min/max of busy and rd over the own readings, and the
+addresses: vertex streams, index buffer, vertex and fragment textures, depth
+target. "N:" before a list is how many there are; "+K" after it says that the
+image left K of them out. "?" is a set whose own line is not here. A console
+from an image that did not log addresses says so; its other tables are as ever.
 
 A lost console line is found by id: the backend numbers its kicks one by one
 (src/vivante/backend.rs), so a jump in id is that many lines that are not here,
@@ -73,6 +81,14 @@ KICK_FIELDS = (
     ("f", NUM), ("n", NUM), ("id", NUM), ("to", HEX + r"/\d+x\d+"), ("targets", NUM),
     ("draws", NUM), ("clears", NUM), ("verts", NUM), ("slot", NUM), ("cmd", HEX + r"\+\d+"),
     ("arena", HEX + r"\+\d+"), ("ring", NUM), ("vs", HEX + r"/\d+"), ("fs", HEX + r"/\d+"))
+# after fs, from an image that logs the address sets
+SET_FIELD = ("ad", NUM)
+LIST = r"\d+(?::" + HEX + "(?:," + HEX + ")*)?"
+# an address set's line after "NAME: ", and the heads of its columns
+SET_LINE = re.compile(r"ad=(?P<ad>\d+) vb=(?P<vb>%s) ib=(?P<ib>%s) vt=(?P<vt>%s) ft=(?P<ft>%s) zs=(?P<zs>%s)"
+                      % (LIST, HEX, LIST, LIST, HEX), re.A)
+SET_COLUMNS = (("vb", "vertex streams"), ("ib", "index"), ("vt", "vertex textures"),
+               ("ft", "fragment textures"), ("zs", "depth"))
 # absent from a kick with no retire record; "shared" follows them when set
 RETIRE_FIELDS = (
     ("sub", NUM), ("ret", NUM), ("busy", r"[01?]"), ("cyc", NUM), ("idle", NUM), ("rd", NUM),
@@ -98,9 +114,11 @@ def fields(text, ungated):
     bursts = BURST_FIELDS if ungated else ()
     want = list(KICK_FIELDS + (RETIRE_FIELDS + bursts if record else ()))
     got = text.split(" ")
+    if got[len(KICK_FIELDS):] and got[len(KICK_FIELDS)].startswith("ad="):
+        want.insert(len(KICK_FIELDS), SET_FIELD)
     if record and len(got) == len(want) + 1:
         want.append(("shared", NUM))
-    known = {k for k, _ in KICK_FIELDS + RETIRE_FIELDS + bursts} | {"shared"}
+    known = {k for k, _ in KICK_FIELDS + RETIRE_FIELDS + bursts} | {"ad", "shared"}
     out = {}
     for i, word in enumerate(got):
         key, eq, value = word.partition("=")
@@ -117,6 +135,27 @@ def fields(text, ungated):
         raise Broken("broken line: shared=%d" % out["shared"])
     out["busy"] = out["cyc"] - out["idle"]
     return out
+
+
+def address_list(text):
+    """A list of an address set's line, with what the image left out."""
+    count, _, gpu = text.partition(":")
+    left_out = int(count) - len(gpu.split(",") if gpu else [])
+    if left_out < 0 or (left_out and not gpu):
+        raise Broken("broken line at '%s'" % text)
+    return text + ("+%d" % left_out if left_out else "")
+
+
+def address_set(s, text):
+    """Take an address set's line (after "NAME: ") into scene s."""
+    m = SET_LINE.fullmatch(text)
+    if not m:
+        raise Broken("broken line: not a whole address set")
+    ad = int(m["ad"])
+    if s["sets"] and ad <= max(s["sets"]):
+        raise Broken("broken line: ad=%d does not follow ad=%d" % (ad, max(s["sets"])))
+    s["sets"][ad] = tuple(address_list(m[k]) if k in ("vb", "vt", "ft") else m[k]
+                          for k, _ in SET_COLUMNS)
 
 
 def parse(text, source, scenes):
@@ -149,17 +188,25 @@ def parse(text, source, scenes):
                 cur.update({k: int(m[k]) for k in ("kicks", "stored", "lost", "retired", "rlost")})
                 if cur["kicks"] != cur["stored"] + cur["lost"] or cur["rlost"] > cur["retired"]:
                     raise Broken("broken line: the counts do not add up")
-                cur.update(source=source, kicks_total=cur["kicks"], kicks=[], unprinted=0)
+                cur.update(source=source, kicks_total=cur["kicks"], kicks=[], unprinted=0, sets={})
                 scenes.append(cur)
                 continue
             at = line.rfind(": f=")
+            is_set = at < 0 and ": ad=" in line
+            if is_set:
+                at = line.rfind(": ad=")
             if at < 0:
                 raise Broken("broken line: neither a log's first line nor a kick's")
             name = line[len(TAG) + 1:at]
             if cur is None or cur["name"] != name:
                 raise Broken("a kick's line with no log's first line of '%s' before it" % name)
+            if is_set:
+                address_set(cur, line[at + 2:])
+                continue
             kick = fields(line[at + 2:], cur["ungate"])
             last = cur["kicks"][-1] if cur["kicks"] else None
+            if last and ("ad" in kick) != ("ad" in last):
+                raise Broken("broken line: only some of the scene's kicks name an address set")
             if last and (kick["f"], kick["n"]) <= (last["f"], last["n"]):
                 raise Broken("broken line: f=%d n=%d does not follow f=%d n=%d"
                              % (kick["f"], kick["n"], last["f"], last["n"]))
@@ -267,6 +314,12 @@ def table(rows):
     return ["  ".join(c.rjust(w) for c, w in zip(r, width)).rstrip() for r in rows]
 
 
+def spread(got):
+    if not got:
+        return "-"
+    return "/".join(map(number, (statistics.median(got), min(got), max(got))))
+
+
 def kick_table(s):
     kicks = [k for k in s["kicks"] if k["f"] != 0]
     if not kicks:
@@ -281,10 +334,26 @@ def kick_table(s):
         row = [str(n), str(len(at)), str(len(own)), str(shared),
                str(len(at) - len(own) - shared)]
         for v in values(s):
-            got = [k[v] for k in own]
-            row.append("/".join(map(number, (statistics.median(got), min(got), max(got))))
-                       if got else "-")
+            row.append(spread([k[v] for k in own]))
         rows.append(row)
+    return table(rows)
+
+
+def address_table(s):
+    if not any("ad" in k for k in s["kicks"]):
+        return ["no address sets (the image did not log them, or no kick is here)"]
+    groups = {}
+    for k in s["kicks"]:
+        if k["f"] != 0:
+            groups.setdefault((k["n"], k["ad"]), []).append(k)
+    if not groups:
+        return ["no kick after the first frame"]
+    rows = [["n", "ad", "frames", "own", "busy", "rd"] + [head for _, head in SET_COLUMNS]]
+    for (n, ad), at in sorted(groups.items()):
+        own = [k for k in at if "cyc" in k and "shared" not in k]
+        rows.append([str(n), str(ad), str(len(at)), str(len(own))]
+                    + [spread([k[v] for k in own]) for v in ("busy", "rd")]
+                    + list(s["sets"].get(ad, ("?",) * len(SET_COLUMNS))))
     return table(rows)
 
 
@@ -343,7 +412,7 @@ def frame_table(s, groups):
     return table(rows)
 
 
-def render(scenes, nameless, frames):
+def render(scenes, nameless, frames, addresses):
     out = []
     total = {}
     for i, s in enumerate(scenes, 1):
@@ -363,6 +432,10 @@ def render(scenes, nameless, frames):
         if frames:
             out.append("")
             out.extend(frame_table(s, groups))
+        if addresses:
+            out.append("")
+            out.append("by address set of the kick's largest draw:")
+            out.extend(address_table(s))
         out.extend("%s: %d" % kv for kv in c.items())
         out.append("")
     out.append("== all scenes: %d" % len(scenes))
@@ -372,7 +445,7 @@ def render(scenes, nameless, frames):
 
 
 def main(argv):
-    frames = False
+    frames = addresses = False
     paths = []
     for a in argv:
         if a in ("-h", "--help"):
@@ -380,13 +453,15 @@ def main(argv):
             return 0
         if a == "--frames":
             frames = True
+        elif a == "--addresses":
+            addresses = True
         elif a.startswith("-") and a != "-":
             paths = []
             break
         else:
             paths.append(a)
     if not paths:
-        sys.stderr.write("usage: gc_kick_table.py [--frames] LOG... | -\n")
+        sys.stderr.write("usage: gc_kick_table.py [--frames] [--addresses] LOG... | -\n")
         return 2
     scenes = []
     nameless = 0
@@ -401,7 +476,7 @@ def main(argv):
         if not scenes and not nameless:
             sys.stderr.write("gc_kick_table: no '%s' line\n" % TAG)
             return 1
-        print(render(scenes, nameless, frames))
+        print(render(scenes, nameless, frames, addresses))
     except (OSError, Broken) as e:
         sys.stderr.write("gc_kick_table: %s\n" % e)
         return 2

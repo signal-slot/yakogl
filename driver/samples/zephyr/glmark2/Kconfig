@@ -348,6 +348,7 @@ config GLMARK2_KICK_SERIES
 	              arena with its copied vertices and descriptors
 	    ring      the front end's ring position after the submit, in words
 	    vs, fs    code address and instructions of the last draw only
+	    ad        the number of the kick's address set (below)
 	    sub, ret  submit and retire time in microseconds from the scene's
 	              start; busy is 1 when an earlier kick was still running
 	              at the submit, ? when that was not recorded
@@ -355,6 +356,17 @@ config GLMARK2_KICK_SERIES
 	    rd, wr    bytes the whole GPU read and wrote
 	    mc, sh, tx, ra
 	              the module counters of the chosen signal set, raw
+	  An address set has a line of its own, "glmark2-kick: NAME: ad=...",
+	  before the first kick that names it; later kicks with the same
+	  addresses name the same number. It is what the kick's largest draw
+	  (most vertices times instances) read and tested, as GPU addresses:
+	    vb        its vertex streams, at most 4
+	    ib        its index buffer (0: drawn without indices)
+	    vt, ft    base addresses of the textures bound for its vertex
+	              stage, at most 4, and its fragment stage, at most 8
+	    zs        its depth target (0: none)
+	  vb, vt and ft begin with how many there are ("9:"): more than the
+	  addresses behind it means that the rest was left out.
 	  The counters are differences to the interrupt before, so idle time
 	  before a kick is in its cyc. Kicks that one interrupt retired share
 	  one reading: their lines repeat its sum and end in "shared=N".
@@ -398,10 +410,10 @@ config GLMARK2_KICK_SERIES_KICKS
 	default 1024
 	range 64 8192
 	help
-	  The store holds the scene's first kicks, about 180 bytes of RAM each;
+	  The store holds the scene's first kicks, about 270 bytes of RAM each;
 	  the later ones are counted as left out. Terrain makes up to 11 kicks a
 	  frame. A line is about 400 characters: a full default store takes
-	  about 35 s at 115200 baud.
+	  about 35 s at 115200 baud, and up to 25 ms more for each address set.
 
 endif
 

@@ -19,6 +19,25 @@
 extern "C" {
 #endif
 
+/* entries an address list below holds; its num_* counts those left out too */
+#define GC_KICK_LOG_STREAMS     4u
+#define GC_KICK_LOG_VS_TEXTURES 4u
+#define GC_KICK_LOG_FS_TEXTURES 8u
+
+/* The GPU addresses one draw reads and tests, as its command stream names
+ * them; words only, no padding. An unused entry is 0. */
+struct gc_kick_addrs {
+	uint32_t depth_gpu;       /* the depth/stencil target (0: none) */
+	uint32_t index_gpu;       /* the index stream (0: drawn without) */
+	uint32_t num_streams;     /* vertex streams, in the back end's order */
+	uint32_t num_vs_textures; /* textures bound for the vertex stage */
+	uint32_t num_fs_textures; /* and for the fragment stage */
+	uint32_t stream_gpu[GC_KICK_LOG_STREAMS];
+	/* base addresses; an incomplete texture's is the black texel's */
+	uint32_t vs_texture_gpu[GC_KICK_LOG_VS_TEXTURES];
+	uint32_t fs_texture_gpu[GC_KICK_LOG_FS_TEXTURES];
+};
+
 struct gc_kick_log {
 	int64_t  fence;        /* what the OSAL's submit returned */
 	uint64_t vertices;     /* sum of vertices (or indices) times instances */
@@ -40,16 +59,23 @@ struct gc_kick_log {
 	uint32_t vs_insts;
 	uint32_t fs_gpu;
 	uint32_t fs_insts;
+	/* the largest draw with geometry (vertices times instances, the first
+	 * of equals; 0: none): that product, UINT32_MAX when it is larger, and
+	 * the draw's addresses */
+	uint32_t largest_vertices;
+	struct gc_kick_addrs addrs;
 };
 
 #ifdef __cplusplus
-static_assert(sizeof(struct gc_kick_log) == 80, "struct gc_kick_log");
+static_assert(sizeof(struct gc_kick_log) == 168, "struct gc_kick_log");
 static_assert(offsetof(struct gc_kick_log, kick_id) == 16, "gc_kick_log.kick_id");
 static_assert(offsetof(struct gc_kick_log, fs_insts) == 76, "gc_kick_log.fs_insts");
+static_assert(offsetof(struct gc_kick_log, addrs) == 84, "gc_kick_log.addrs");
 #else
-_Static_assert(sizeof(struct gc_kick_log) == 80, "struct gc_kick_log");
+_Static_assert(sizeof(struct gc_kick_log) == 168, "struct gc_kick_log");
 _Static_assert(offsetof(struct gc_kick_log, kick_id) == 16, "gc_kick_log.kick_id");
 _Static_assert(offsetof(struct gc_kick_log, fs_insts) == 76, "gc_kick_log.fs_insts");
+_Static_assert(offsetof(struct gc_kick_log, addrs) == 84, "gc_kick_log.addrs");
 #endif
 
 /* Called on the GL thread right after a kick's submit returned its fence;

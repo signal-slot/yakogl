@@ -6260,6 +6260,8 @@ unsafe fn record(gl: &GlesDraw, clock: &mut Timer) -> i32 {
     }
     clock.lap(Step::BackVertex);
     let rc = emit_draw(f, &d, depth.0, depth.1);
+    #[cfg(feature = "test-knobs")]
+    super::kick_log::recorded(&d, depth.1);
     clock.lap(Step::BackEmit);
     rc
 }

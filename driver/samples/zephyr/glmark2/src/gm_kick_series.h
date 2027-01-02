@@ -26,9 +26,22 @@
  *     left out L, retired R left out M, count C B
  *   glmark2-kick: NAME: f=F n=N id=ID to=ADDR/WxH targets=P draws=D clears=C
  *     verts=V slot=S cmd=ADDR+BYTES arena=ADDR+BYTES ring=WORD vs=ADDR/INSTS
- *     fs=ADDR/INSTS sub=US ret=US busy=0|1|? cyc=.. idle=.. rd=BYTES wr=BYTES
- *     mc=.. sh=.. tx=.. ra=.. [shared=N]
+ *     fs=ADDR/INSTS ad=A sub=US ret=US busy=0|1|? cyc=.. idle=.. rd=BYTES
+ *     wr=BYTES mc=.. sh=.. tx=.. ra=.. [shared=N]
+ *   glmark2-kick: NAME: ad=A vb=N:ADDR,.. ib=ADDR vt=N:ADDR,.. ft=N:ADDR,..
+ *     zs=ADDR
  * (one line each). The option's help in Kconfig says what each field is.
+ *
+ * The last is an address set: what the kick's largest draw (most vertices
+ * times instances, the first of equals) read and tested. vb is its vertex
+ * streams, ib its index buffer (0: drawn without indices), vt and ft the base
+ * addresses of the textures bound for its vertex and its fragment stage, zs
+ * its depth target (0: none). N is how many there are; the addresses are the
+ * first GC_KICK_LOG_STREAMS, _VS_TEXTURES and _FS_TEXTURES of them, so a
+ * longer N says that some were left out. A kick with no draw has a set of
+ * zeros. The scene's sets are numbered from 0 in the order the kicks first use
+ * them, and each is printed once, before the first kick whose ad names it.
+ * Lines without ad are from an image that did not log the addresses.
  * C is GC_HI_COUNT_BYTES, the bytes one step of the GPU's byte counters was
  * taken for when rd and wr were made from them; a first line without it is
  * from an image that used 8.
@@ -40,6 +53,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "gc_kick_log.h"
 #include "gc_render.h" /* GC_HI_COUNT_BYTES */
@@ -98,12 +112,16 @@ static inline const struct gm_kick_set *gm_kick_set(unsigned int i)
 	return &sets[i < GM_KICK_SETS ? i : 0u];
 }
 
+#define GM_KICK_NO_SET UINT32_MAX
+
 struct gm_kick_submit {
 	struct gc_kick_log k;
 	uint32_t frame, in_frame, ring;
 	/* set by gm_kick_series_join() */
 	int32_t retire; /* its retire record, -1: none */
 	char busy;      /* '1', '0', or '?' */
+	uint32_t ad;    /* its address set's number, GM_KICK_NO_SET: not joined */
+	uint32_t ad_by; /* the first record with this set */
 };
 
 struct gm_kick_retire {
@@ -170,6 +188,8 @@ static inline void gm_kick_series_submit(struct gm_kick_series *s, const struct 
 	e->ring = ring;
 	e->retire = -1;
 	e->busy = '?';
+	e->ad = GM_KICK_NO_SET;
+	e->ad_by = 0u;
 }
 
 /* A kick retired, one of `kicks` in this interrupt, whose calls follow each
@@ -202,8 +222,32 @@ static inline void gm_kick_series_retire(struct gm_kick_series *s, uint32_t fenc
 	}
 }
 
-/* Once both sides have stopped: each submit record's retire record, and
- * whether a kick submitted before it was still running at its submit ('?'
+/* Number the address sets of the submit records (gm_kick_series_join). */
+static inline void gm_kick_series_sets(struct gm_kick_series *s)
+{
+	uint32_t sets = 0u;
+
+	for (uint32_t i = 0; i < s->submits; i++) {
+		struct gm_kick_submit *e = &s->s[i];
+
+		e->ad = GM_KICK_NO_SET;
+		/* frames repeat their sets: the latest record with it is near */
+		for (uint32_t j = i; j-- > 0u;) {
+			if (memcmp(&s->s[j].k.addrs, &e->k.addrs, sizeof(e->k.addrs)) == 0) {
+				e->ad = s->s[j].ad;
+				e->ad_by = s->s[j].ad_by;
+				break;
+			}
+		}
+		if (e->ad == GM_KICK_NO_SET) {
+			e->ad = sets++;
+			e->ad_by = i;
+		}
+	}
+}
+
+/* Once both sides have stopped: each submit record's address set and retire
+ * record, and whether a kick submitted before it was still running at its submit ('?'
  * when that, or an earlier kick's end, was not recorded). */
 static inline void gm_kick_series_join(struct gm_kick_series *s)
 {
@@ -211,6 +255,7 @@ static inline void gm_kick_series_join(struct gm_kick_series *s)
 	int unknown = 0;
 	uint32_t at = 0u;
 
+	gm_kick_series_sets(s);
 	for (uint32_t j = 0; s->submits != 0u && j < s->retires; j++) {
 		/* the set-up's kicks, submitted before the scene's first */
 		if ((int32_t)(s->r[j].fence - (uint32_t)s->s[0].k.fence) < 0 &&
@@ -276,6 +321,65 @@ static inline int gm_kick_series_head(char *buf, size_t len, const char *name,
 	return 0;
 }
 
+/* Append `before` and an address at `at`: where the text ends then, or `len`
+ * when it does not fit (and for an `at` of `len`). */
+static inline size_t gm_kick_series_put(char *buf, size_t len, size_t at, const char *before,
+					uint32_t gpu)
+{
+	if (at >= len) {
+		return len;
+	}
+	const int n = snprintf(buf + at, len - at, "%s0x%08" PRIx32, before, gpu);
+
+	return n < 0 || (size_t)n >= len - at ? len : at + (size_t)n;
+}
+
+/* The same for a list: " KEY=N" and the first `cap` of its N addresses. */
+static inline size_t gm_kick_series_list(char *buf, size_t len, size_t at, const char *key,
+					 uint32_t count, const uint32_t *gpu, uint32_t cap)
+{
+	if (at >= len) {
+		return len;
+	}
+	const int n = snprintf(buf + at, len - at, " %s=%" PRIu32, key, count);
+
+	at = n < 0 || (size_t)n >= len - at ? len : at + (size_t)n;
+	for (uint32_t i = 0; i < count && i < cap; i++) {
+		at = gm_kick_series_put(buf, len, at, i == 0u ? ":" : ",", gpu[i]);
+	}
+	return at;
+}
+
+/* The line of the address set of stored kick `i` (after gm_kick_series_join),
+ * without a newline: 1 when it is written, 0 when an earlier kick's line
+ * printed the set, -1 when there is no such kick or `len` is too small (the
+ * widest is shorter than the widest kick line). */
+static inline int gm_kick_series_set_line(char *buf, size_t len, const char *name,
+					  const struct gm_kick_series *s, uint32_t i)
+{
+	if (i >= s->submits) {
+		return -1;
+	}
+	const struct gm_kick_submit *e = &s->s[i];
+	const struct gc_kick_addrs *a = &e->k.addrs;
+
+	if (e->ad == GM_KICK_NO_SET || e->ad_by != i) {
+		return 0;
+	}
+	const int n = snprintf(buf, len, "glmark2-kick: %s: ad=%" PRIu32, name, e->ad);
+	size_t at = n < 0 || (size_t)n >= len ? len : (size_t)n;
+
+	at = gm_kick_series_list(buf, len, at, "vb", a->num_streams, a->stream_gpu,
+				 GC_KICK_LOG_STREAMS);
+	at = gm_kick_series_put(buf, len, at, " ib=", a->index_gpu);
+	at = gm_kick_series_list(buf, len, at, "vt", a->num_vs_textures, a->vs_texture_gpu,
+				 GC_KICK_LOG_VS_TEXTURES);
+	at = gm_kick_series_list(buf, len, at, "ft", a->num_fs_textures, a->fs_texture_gpu,
+				 GC_KICK_LOG_FS_TEXTURES);
+	at = gm_kick_series_put(buf, len, at, " zs=", a->depth_gpu);
+	return at < len ? 1 : -1;
+}
+
 /* The line of stored kick `i` (after gm_kick_series_join), without a newline.
  * -1 when there is none or `len` is too small. */
 static inline int gm_kick_series_line(char *buf, size_t len, const char *name,
@@ -303,6 +407,13 @@ static inline int gm_kick_series_line(char *buf, size_t len, const char *name,
 	}
 	size_t at = (size_t)n;
 
+	if (e->ad != GM_KICK_NO_SET) {
+		n = snprintf(buf + at, len - at, " ad=%" PRIu32, e->ad);
+		if (n < 0 || (size_t)n >= len - at) {
+			return -1;
+		}
+		at += (size_t)n;
+	}
 	if (e->retire < 0) {
 		n = snprintf(buf + at, len - at, " no retire record");
 		return n < 0 || (size_t)n >= len - at ? -1 : 0;

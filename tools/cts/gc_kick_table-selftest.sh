@@ -6,8 +6,8 @@
 # in the shapes of driver/samples/zephyr/glmark2/src/gm_kick_series.h: the two
 # whole lines that host/kick_series_test.c expects, first lines with and
 # without the byte unit (new and old images), a normal scene, shared
-# readings, kicks with no retire record, left-out and unprinted kicks, and the
-# refusals. No board.
+# readings, kicks with no retire record, left-out and unprinted kicks, address
+# sets and a console without them, and the refusals. No board.
 #
 #   tools/cts/gc_kick_table-selftest.sh
 #
@@ -170,6 +170,39 @@ chk "lost line that nothing locates: the last frame" 'row "2 s s 100 8 500 80 60
 lose 2 0 pair
 chk "lost partner in the frame after: neither has a total" 'row "1 100 8 s s 500 80 - - a line of a shared reading may be missing" && row "2 ? ? 100 8 ? ? - - lines may be missing"'
 
+# address sets: the set line and the kick line kick_series_test.c expects, and
+# a scene whose first kicks alternate between two sets, of which one is slow
+{
+	echo "$(head_line 1 1 0 1 0), count 16 B"
+	echo "glmark2-kick: $N: ad=0 vb=2:0x85000000,0x85000010 ib=0x84000000 vt=1:0x86000000 ft=9:0x00000001,0x00000002,0x00000003,0x00000004,0x00000005,0x00000006,0x00000007,0x00000008 zs=0x83000000"
+	echo "glmark2-kick: $N: f=1 n=0 id=9 to=0x81000000/800x600 targets=2 draws=5 clears=1 verts=6000000000 slot=3 cmd=0x80001000+4096 arena=0x80100000+512 ring=77 vs=0x82000000/11 fs=0x82001000/22 ad=0 sub=20 ret=90 busy=0 cyc=1 idle=2 rd=48 wr=64 mc=5 sh=6 tx=7 ra=8"
+} >"$W/set"
+run set --addresses
+chk "sets: every address, and what was left out" '[ $rc = 0 ] && row "0 0 1 1 -1/-1/-1 48/48/48 2:0x85000000,0x85000010 0x84000000 1:0x86000000 9:0x00000001,0x00000002,0x00000003,0x00000004,0x00000005,0x00000006,0x00000007,0x00000008+1 0x83000000"'
+set_line() { echo "glmark2-kick: $N: ad=$1 vb=1:0x8500000$1 ib=0x00000000 vt=1:0x86000000 ft=0 zs=0x00000000"; }
+{
+	head_line 6 6 0 6 0
+	set_line 0
+	echo "$(kick 0 0 1) ad=0$(got 10 9000 0 9000)"
+	echo "$(kick 1 0 2) ad=0$(got 20 100 0 8)"
+	set_line 1
+	echo "$(kick 2 0 3) ad=1$(got 30 900 0 80)"
+	echo "$(kick 3 0 4) ad=0$(got 40 110 0 8)"
+	set_line 2
+	echo "$(kick 4 0 5) ad=2$(got 50 950 0 80 2)"
+	echo "$(kick 5 0 6) ad=1 no retire record"
+} >"$W/sets"
+run sets
+chk "sets: unasked, the table alone" '[ $rc = 0 ] && ! has out "address" && row "0 5 3 1 1 110/100/900 8/8/80 32/32/32 5/5/5 6/6/6 7/7/7 8/8/8"'
+run sets --addresses
+chk "sets: a row a set, without the first frame" 'row "0 0 2 2 105/100/110 8/8/8 1:0x85000000 0x00000000 1:0x86000000 0 0x00000000" && row "0 1 2 1 900/900/900 80/80/80 1:0x85000001 0x00000000 1:0x86000000 0 0x00000000"'
+chk "sets: a shared reading is not the set's" 'row "0 2 1 0 - - 1:0x85000002 0x00000000 1:0x86000000 0 0x00000000"'
+grep -v ": ad=1 " "$W/sets" >"$W/cut"
+run cut --addresses
+chk "sets: a lost set line" '[ $rc = 0 ] && row "0 1 2 1 900/900/900 80/80/80 ? ? ? ? ?"'
+run normal --addresses
+chk "a console without sets: said, and its table as ever" '[ $rc = 0 ] && has out "no address sets" && row "0 3 3 0 0 200/100/300 1600/800/2400 32/32/32 5/5/5 6/6/6 7/7/7 8/8/8"'
+
 # refuse LINE WHY: a log's first line, then LINE, refused as line 2 with WHY
 refuse() {
 	{ head_line 1 1 0 1 0; echo "$1"; } >"$W/bad"
@@ -185,6 +218,12 @@ chk "refused: text after the line" 'refuse "$good [00:01] reset" "broken line"'
 chk "refused: text before the line" 'refuse "uart:~$ $good" "text before"'
 chk "refused: a cut unit" '{ echo "$(head_line 1 1 0 1 0), count 16"; } >"$W/bad"; run bad; [ $rc = 2 ] && has err "line 1: " && has err "neither"'
 chk "refused: no kind of line" 'refuse "glmark2-kick: $N: set SH0" "neither"'
+chk "refused: a cut address set" 'refuse "$(set_line 0 | sed "s/ zs=.*//")" "not a whole address set"'
+chk "refused: more addresses than the set'\''s count" 'refuse "$(set_line 0 | sed s/vb=1:/vb=0:/)" "broken line at"'
+chk "refused: a count with no address" 'refuse "$(set_line 0 | sed s/ft=0/ft=3/)" "broken line at"'
+later() { { head_line 4 4 0 4 0; echo "$1"; echo "$2"; } >"$W/bad"; run bad; [ $rc = 2 ] && has err "line 3: " && has err "$3"; }
+chk "refused: a set number again" 'later "$(set_line 0)" "$(set_line 0)" "does not follow"'
+chk "refused: a kick that lost its set" 'later "$(kick 1 0 1) ad=0$(got 20 50 0 8)" "$(kick 1 1 2)$(got 30 50 0 8)" "only some"'
 jump() { { head_line 4 4 0 4 0; echo "$(kick 1 0 1)$(got 20 50 0 8)"; echo "$1$(got 30 50 0 8)"; } >"$W/bad"; run bad; [ $rc = 2 ] && has err "line 3: " && has err "$2"; }
 chk "refused: id against n" 'jump "$(kick 1 1 3)" "does not follow"'
 chk "refused: id past the stored" 'jump "$(kick 2 0 9)" "is past the 4 kicks"'

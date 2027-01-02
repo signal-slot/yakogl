@@ -1193,6 +1193,11 @@ def self_test():
                 ("a frame time, each column", series + "%s/31695/36115"
                  " 33322/%s/35956 33353/20157/%s" % (num, num, num), 3),
                 ("kick times and a count", kick + tail % (num, num, num), 3),
+                ("a kick's time beside its address set", kick + "ad=12 "
+                 + tail % (num, 2, 3), 1),
+                ("a kick's GPU address", "glmark2-kick: %s: ad=3"
+                 " vb=2:0xa%sc0,0xb0df6300 ib=0x00000000 vt=0 ft=1:0xa%sc0"
+                 " zs=0xb11d6c40" % (name, num, num), 2),
                 ("a shared kick's count",
                  kick + tail % (1, 2, num) + " shared=2", 1)):
             check("allow: %s in a slice's console is dropped" % what,
@@ -1213,6 +1218,9 @@ def self_test():
                   % line.replace(num, "N"),
                   outcome("bridge-port", console, line) == [False])
         for what, line in (("series", frames + " somehost:" + num),
+                           ("set", "glmark2-kick: %s: ad=3 vb=0 ib=0x00000000"
+                            " vt=0 ft=1:0xa%sc0 zs=0xb11d6c40 somehost:%s"
+                            % (name, num, num)),
                            ("kick", kick + tail % (1, num, 3)
                             + " somehost:" + num)):
             check("allow: a %s line joined with a port stays a finding" % what,

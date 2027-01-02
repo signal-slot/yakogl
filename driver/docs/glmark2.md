@@ -777,7 +777,7 @@ all the retirements and those of them left out, and `count 16 B` the bytes one s
 the GPU's byte counters was taken for. Then one line for each stored kick:
 
 ```text
-glmark2-kick: NAME: f=F n=N id=ID to=ADDR/WxH targets=P draws=D clears=C verts=V slot=S cmd=ADDR+BYTES arena=ADDR+BYTES ring=WORD vs=ADDR/INSTS fs=ADDR/INSTS sub=US ret=US busy=0|1|? cyc=.. idle=.. rd=BYTES wr=BYTES mc=.. sh=.. tx=.. ra=.. [shared=N]
+glmark2-kick: NAME: f=F n=N id=ID to=ADDR/WxH targets=P draws=D clears=C verts=V slot=S cmd=ADDR+BYTES arena=ADDR+BYTES ring=WORD vs=ADDR/INSTS fs=ADDR/INSTS ad=A sub=US ret=US busy=0|1|? cyc=.. idle=.. rd=BYTES wr=BYTES mc=.. sh=.. tx=.. ra=.. [shared=N]
 ```
 
 | Field | Meaning |
@@ -790,12 +790,27 @@ glmark2-kick: NAME: f=F n=N id=ID to=ADDR/WxH targets=P draws=D clears=C verts=V
 | `cmd`, `arena` | address and bytes of the command stream, and of the arena (client arrays, descriptors) as far as this kick used it |
 | `ring` | the front end's ring position after the submit, in 32-bit words |
 | `vs`, `fs` | code address and instructions of the **last** draw with geometry only (0: none) |
+| `ad` | the number of the kick's address set (below); absent in a console from an older image |
 | `sub`, `ret` | submit and retire time, us from the scene's start |
 | `busy` | 1: an earlier kick was still running at the submit; 0: none was; `?`: not recorded |
 | `cyc`, `idle` | the GPU's total and idle cycles |
 | `rd`, `wr` | bytes the whole GPU read and wrote (counts x 16) |
 | `mc`, `sh`, `tx`, `ra` | the module counters of the set, raw counts |
 | `shared=N` | see below; only when `N` kicks retired in one interrupt |
+
+An address set is printed once, before the first kick that names it, and its
+number is good within the scene:
+
+```text
+glmark2-kick: NAME: ad=A vb=N:ADDR,.. ib=ADDR vt=N:ADDR,.. ft=N:ADDR,.. zs=ADDR
+```
+
+It holds what the kick's **largest** draw (most vertices times instances, the
+first of equals) read and tested: `vb` its vertex streams, `ib` its index
+buffer (0: drawn without indices), `vt` and `ft` the base addresses of the
+textures bound for its vertex and its fragment stage, `zs` its depth target (0:
+none). `N` is how many there are; at most 4, 4 and 8 addresses are printed, so
+a larger `N` says that the rest was left out.
 
 - **The counters are differences to the interrupt before** (for the first, to
   a reading at the scene's start), so the time the GPU sat idle before a kick
@@ -843,7 +858,7 @@ guess, but no board has shown that this GPU counts there.
 **Reading it:**
 
 ```sh
-python3 -I tools/cts/gc_kick_table.py [--frames] <console log>...   # or - for stdin
+python3 -I tools/cts/gc_kick_table.py [--frames] [--addresses] <console log>...   # or - for stdin
 ```
 
 For each scene and each kick number in a frame it gives the median, minimum and
@@ -851,7 +866,8 @@ maximum over the frames of busy (`cyc - idle`), `rd`, `wr` and the module
 counters, leaving out the first frame. Shared readings are left out of those
 per-kick figures and counted once in their frame. `--frames` adds one row a
 frame with each kick's busy time and `rd` (`s`: shared, `?`: no reading) and
-the frame's totals. It does not rescale `rd` and `wr`: each scene's table says
+the frame's totals; `--addresses` adds one row for each kick number and address
+set, with busy and `rd` over the kicks that used it. It does not rescale `rd` and `wr`: each scene's table says
 at which unit its log made them. A console line that was lost shows as a jump
 in `id`, and the frame it may belong to gets no total.
 
