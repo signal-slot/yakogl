@@ -2865,6 +2865,84 @@ fn detach_from_bound(c: &mut GlContext, type_: GLenum, name: GLuint) {
     }
 }
 
+/// The image `name` of `type_` is about to be deleted and so detached from
+/// the bound framebuffers ([`detach_from_bound`]). A glClear still pending on
+/// one of them loses that image's part, which nothing can read any more, and
+/// keeps the rest: left whole, it landed on the image attached there next, or
+/// raised GL_INVALID_FRAMEBUFFER_OPERATION at a glFinish with nothing
+/// attached. It goes out first, whole, when the image lives on (another
+/// framebuffer, unit or context holds it, or an EGLImage's storage), and what
+/// is left of it goes out first when it would not be the same clear without
+/// the image ([`clears_alike`]).
+fn settle_clear_of_deleted(c: &mut GlContext, type_: GLenum, name: GLuint) {
+    let pc = super::draw::pending_clear_of(c);
+    let (h, read) = (pc.fb, read_framebuffer(c));
+    if !(pc.color || pc.depth || pc.stencil) || h == 0 || (h != c.bound_framebuffer && h != read) {
+        return;
+    }
+    let Some(fb) = c.framebuffer_ref(h) else { return };
+    let deleted = |a: &GlAttachment| a.type_ == type_ && a.name == name;
+    if !attachment_points(fb).any(deleted) {
+        return;
+    }
+    if outlives_delete(c, type_, name) {
+        super::draw::flush_deleted_clear(c, h);
+        return;
+    }
+    let mut after = GlFramebuffer { ..*fb };
+    let (mut gone, mut left) = (0u8, 0u8);
+    for (i, a) in core::iter::once(&mut after.color).chain(after.color_n.iter_mut()).enumerate() {
+        if deleted(a) {
+            *a = NO_ATTACHMENT;
+            gone |= 1 << i;
+        } else if a.type_ != GL_NONE && i < fb.num_draw_buf as usize && fb.draw_buf[i] >= 0 {
+            left |= 1 << i;
+        }
+    }
+    for a in [&mut after.depth, &mut after.stencil] {
+        if deleted(a) {
+            *a = NO_ATTACHMENT;
+        }
+    }
+    let same = clears_alike(c, fb, &after);
+    let (depth, stencil) = (after.depth.type_ != GL_NONE, after.stencil.type_ != GL_NONE);
+    if super::draw::drop_clear_of(c, gone, left, depth, stencil, same) && !same {
+        super::draw::flush_deleted_clear(c, h);
+    }
+}
+
+/// Does the image `name` of `type_` stay once it is deleted and detached from
+/// the bound framebuffers: held by another framebuffer or by a unit or a
+/// binding of `c`, held by another context of the group, or storage an
+/// EGLImage shares?
+fn outlives_delete(c: &GlContext, type_: GLenum, name: GLuint) -> bool {
+    let (draw, read) = (c.bound_framebuffer, read_framebuffer(c));
+    let elsewhere = c.framebuffers.iter().enumerate().any(|(i, fb)| {
+        fb.used
+            && i != draw as usize
+            && i != read as usize
+            && attachment_points(fb).any(|a| a.type_ == type_ && a.name == name)
+    });
+    let mut others = context::contexts_of(c.group, Some(c.index));
+    elsewhere
+        || if type_ == GL_TEXTURE {
+            c.texture_ref(name).is_some_and(|t| t.external)
+                || texture::units_hold(c, name)
+                || others.any(|o| holds_texture(o, name))
+        } else {
+            c.renderbuffer_ref(name).is_some_and(|rb| rb.external)
+                || c.bound_renderbuffer == name
+                || others.any(|o| holds_renderbuffer(o, name))
+        }
+}
+
+/// Does a clear of framebuffer `before` cover the same pixels of the images it
+/// keeps once its attachments are those of `after`: the same size, and still
+/// complete?
+fn clears_alike(c: &GlContext, before: &GlFramebuffer, after: &GlFramebuffer) -> bool {
+    fb_extent(c, before) == fb_extent(c, after) && check_status(c, after) == GL_FRAMEBUFFER_COMPLETE
+}
+
 /// Every attachment point of a framebuffer.
 fn attachment_points(fb: &GlFramebuffer) -> impl Iterator<Item = &GlAttachment> {
     [&fb.color, &fb.depth, &fb.stencil].into_iter().chain(fb.color_n.iter())
@@ -3014,6 +3092,7 @@ fn texture_held(c: &GlContext, ti: GLuint) -> bool {
 /// and must stay an orphan rather than be freed (ES 2.0 3.7.13; the orphan
 /// rule above).
 pub fn texture_deleted(c: &mut GlContext, texture: GLuint) -> bool {
+    settle_clear_of_deleted(c, GL_TEXTURE, texture);
     detach_from_bound(c, GL_TEXTURE, texture);
     let held = texture_held(c, texture);
     if !held {
@@ -3061,6 +3140,7 @@ fn renderbuffer_held(c: &GlContext, ri: GLuint) -> bool {
 /// rule above).
 fn renderbuffer_deleted(c: &mut GlContext, renderbuffer: GLuint) -> bool {
     super::draw::flush_parked_clear(c); /* it may be one of its images */
+    settle_clear_of_deleted(c, GL_RENDERBUFFER, renderbuffer);
     detach_from_bound(c, GL_RENDERBUFFER, renderbuffer);
     renderbuffer_held(c, renderbuffer)
 }
@@ -3158,25 +3238,41 @@ fn held_by(fb: &mut GlFramebuffer, attachment: GLenum) -> [(GLenum, GLuint); 2] 
     }
 }
 
-/// Whether a clear pending on the bound framebuffer writes `attachment`: a
-/// colour clear its draw buffer (`ClearState::target_mask`: 0 every one,
-/// else one bit per draw buffer, and draw buffer i is COLOR_ATTACHMENTi or
-/// GL_NONE, ES 3.0 4.2.1), a depth or stencil clear its point.
-fn bound_clear_writes(c: &GlContext, attachment: GLenum) -> bool {
+/// Whether a clear is pending on the bound framebuffer object that would not
+/// be the same clear with `new` (name 0: nothing) at `attachment`. Any colour
+/// clear counts when the point changes: glClear's names every draw buffer,
+/// the one attached now too.
+fn bound_clear_changes(c: &GlContext, attachment: GLenum, new: GlAttachment) -> bool {
     let pc = super::draw::pending_clear_of(c);
-    if c.bound_framebuffer == 0 || pc.fb != c.bound_framebuffer {
+    let bound = c.bound_framebuffer;
+    if bound == 0 || pc.fb != bound || !(pc.color || pc.depth || pc.stencil) {
         return false;
     }
-    match attachment {
+    let Some(fb) = c.framebuffer_ref(bound) else { return false };
+    let mut after = GlFramebuffer { ..*fb };
+    let empty = held_by(&mut after, attachment).iter().all(|&(_, n)| n == 0);
+    if empty && new.name == 0 {
+        return false; /* nothing there, and nothing comes */
+    }
+    set_attachment(&mut after, attachment, new.type_, new.name, new.level, new.layer);
+    let writes = match attachment {
         GL_DEPTH_ATTACHMENT => pc.depth,
         GL_STENCIL_ATTACHMENT => pc.stencil,
         GL_DEPTH_STENCIL_ATTACHMENT => pc.depth || pc.stencil,
-        a => {
-            let m = pc.state.target_mask;
-            let i = a.wrapping_sub(GL_COLOR_ATTACHMENT0);
-            pc.color && (m == 0 || (i < 7 && m & (1u8 << i) != 0))
-        }
-    }
+        _ => false,
+    };
+    pc.color || (writes && !(empty && undefined_since_delete(c, &new))) || !clears_alike(c, fb, &after)
+}
+
+/// Is `a` a renderbuffer whose storage was made after the pending clear's
+/// depth or stencil image was deleted, and that nothing has written? Its
+/// contents are undefined (ES 3.0 4.4.2.1), so the clear may stay pending and
+/// land there. Another context of the group could have drawn into it.
+fn undefined_since_delete(c: &GlContext, a: &GlAttachment) -> bool {
+    a.type_ == GL_RENDERBUFFER
+        && context::contexts_of(c.group, Some(c.index)).next().is_none()
+        && c.renderbuffer_ref(a.name)
+            .is_some_and(|rb| !rb.external && super::draw::clear_precedes_storage(c, rb.storage_gen))
 }
 
 /// Whether a colour clear is pending on the bound framebuffer (the window
@@ -3231,19 +3327,20 @@ fn replace_attachment(c: &mut GlContext, attachment: GLenum, type_: GLenum, name
         return; /* gl_set_reattach_same_keeps: nothing changes */
     }
     super::draw::flush_parked_clear(c); /* to the images it was recorded for */
-    /* A clear still pending on the bound framebuffer (glClear is lazy) that
-     * writes this point goes out first, to the image the point holds now.
-     * Only the parked clear was flushed until 2026-12-09, so a clear queued
-     * before glFramebufferTexture2D swapped attachment 3 landed on the new
-     * texture and the old one never got it. A pending clear that does not
-     * write the point, or a point that holds nothing (its image deleted
-     * while bound), has no image to carry the clear to: the clear stays
-     * pending, as before (dEQP-GLES2 fbo.render.recreate_*.rebind_*,
-     * tests/mali_rebind_stencil_gl.rs and mali_zs_words.rs: flushing it made
-     * a frame of its own). */
+    /* A clear still pending on the bound framebuffer (glClear is lazy) goes
+     * out first, to the images it was recorded for: left pending, it landed
+     * on the image attached now (an empty point included), was cut to that
+     * image's size, or was lost with an incomplete framebuffer. Deleting an
+     * image has dropped its part already ([`settle_clear_of_deleted`]).
+     *
+     * A depth or stencil clear alone stays pending where that changes no
+     * defined pixel, because sending it out made a frame of its own: when
+     * another point changes and the framebuffer's size does not, or when its
+     * own image was deleted and made anew (dEQP-GLES2
+     * fbo.render.recreate_*.rebind_*; tests/mali_rebind_stencil_gl.rs and
+     * mali_zs_words.rs). */
     let bound = c.bound_framebuffer;
-    let holds = c.framebuffer(bound).is_some_and(|fb| held_by(fb, attachment).iter().any(|&(_, n)| n != 0));
-    if holds && bound_clear_writes(c, attachment) {
+    if bound_clear_changes(c, attachment, GlAttachment { type_, name, level, layer }) {
         super::draw::flush_bound_clear(c);
     }
     let Some(fb) = c.framebuffer(bound) else { return };

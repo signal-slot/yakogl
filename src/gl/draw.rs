@@ -129,6 +129,16 @@ static PENDING: Global<[PendingClear; MAX_CONTEXTS]> = Global::new([PendingClear
 /// (docs/notes/pvr-extra-kick.md, 52 -> 51 kicks a terrain frame).
 static PARKED: Global<[PendingClear; MAX_CONTEXTS]> = Global::new([PendingClear::NONE; MAX_CONTEXTS]);
 
+/// For each context slot, the object stamp (`context::next_object_stamp`) at
+/// which the pending clear lost a depth or stencil image to a delete but kept
+/// that part ([`drop_clear_of`]); 0: it did not.
+static CLEAR_DS_GONE: Global<[u32; MAX_CONTEXTS]> = Global::new([0; MAX_CONTEXTS]);
+
+fn clear_ds_gone(c: &GlContext) -> &'static mut u32 {
+    // SAFETY: as `pending_clear_of`.
+    unsafe { &mut CLEAR_DS_GONE.get()[c.index as usize % MAX_CONTEXTS] }
+}
+
 /// `c`'s pending clear (glClear records it; the next draw fuses it in).
 pub fn pending_clear_of(c: &GlContext) -> &'static mut PendingClear {
     // SAFETY: single-threaded by contract; callers use the reference for a
@@ -148,6 +158,7 @@ pub(super) fn reset_pending_clear(index: u8) {
     unsafe {
         PENDING.get()[index as usize % MAX_CONTEXTS] = PendingClear::NONE;
         PARKED.get()[index as usize % MAX_CONTEXTS] = PendingClear::NONE;
+        CLEAR_DS_GONE.get()[index as usize % MAX_CONTEXTS] = 0;
     }
 }
 
@@ -4779,6 +4790,7 @@ fn park_pending_clear(c: &mut GlContext, d: &mut GlesDraw, reported: &mut u32) {
     let pending = pc.color || pc.depth || pc.stencil;
     if pending && pc.fb != bound && !(pk.color || pk.depth || pk.stencil) && parkable(c, pc) {
         *pk = core::mem::replace(pc, PendingClear::NONE);
+        *clear_ds_gone(c) = 0; /* other framebuffers are drawn before it is back */
     }
     let (pc, pk) = (pending_clear_of(c), parked_clear_of(c));
     if !(pk.color || pk.depth || pk.stencil) {
@@ -4832,11 +4844,52 @@ pub fn flush_parked_clear(c: &mut GlContext) {
     emit_parked_clear(c, &mut st.clear_draw, &mut st.draw_fail_reported);
 }
 
+/// Images of the framebuffer the pending clear was recorded for are about to
+/// be deleted: the clear loses their part. `gone` and `left` are the colour
+/// attachments that go and the ones that stay and are drawn to (bit n:
+/// attachment n), `depth` and `stencil` whether those points stay. Returns
+/// whether an image is left to clear.
+///
+/// With `waits` (the framebuffer can still be drawn without the images) a
+/// depth or stencil part that lost its image is only marked: it clears
+/// nothing while the point is empty, and goes when an image that can have
+/// contents is attached there ([`clear_precedes_storage`]).
+pub(super) fn drop_clear_of(c: &GlContext, gone: u8, left: u8, depth: bool, stencil: bool, waits: bool) -> bool {
+    let pc = pending_clear_of(c);
+    let mask = pc.state.target_mask;
+    if pc.color && (left == 0 || (gone != 0 && (mask == 0 || mask & gone != 0))) {
+        /* 0 names every target, those attached later too */
+        let kept = if mask == 0 { left } else { mask & left };
+        if kept == 0 {
+            pc.color = false; /* the mask stays: a later glClear can join */
+        } else {
+            pc.state.target_mask = kept;
+        }
+    }
+    let alive = pc.color || (pc.depth && depth) || (pc.stencil && stencil);
+    if !waits {
+        pc.depth &= depth;
+        pc.stencil &= stencil;
+    } else if (pc.depth && !depth) || (pc.stencil && !stencil) {
+        *clear_ds_gone(c) = context::next_object_stamp();
+    }
+    alive
+}
+
+/// Was storage of generation `gen` (`GlRenderbuffer::storage_gen`) specified
+/// after the pending clear lost its depth or stencil image? Nothing of `c` is
+/// drawn while a clear pends, so such storage still has undefined contents.
+pub(super) fn clear_precedes_storage(c: &GlContext, gen: u32) -> bool {
+    let gone = *clear_ds_gone(c);
+    gone != 0 && gen > gone
+}
+
 /// Framebuffer object `fb` is about to be deleted. Its images can live on
 /// (a texture, a renderbuffer, an EGLImage's storage) and have to hold the
 /// clear, so one still pending for `fb`, bound or left, goes out now. A
 /// parked one is [`flush_parked_clear`]'s. Quiet: deleting an incomplete
-/// framebuffer raises no error, and its clear goes with it.
+/// framebuffer raises no error, and its clear goes with it. Also for an image
+/// of `fb` about to be deleted (`framebuffer::settle_clear_of_deleted`).
 pub fn flush_deleted_clear(c: &mut GlContext, fb: GLuint) {
     let pc = pending_clear_of(c);
     if !(pc.color || pc.depth || pc.stencil) || pc.fb != fb {
@@ -5010,6 +5063,7 @@ pub fn pending_clear_for(c: &mut GlContext) -> &'static mut PendingClear {
     if !(pc.color || pc.depth || pc.stencil) {
         pc.fb = c.bound_framebuffer;
         pc.state = clear_state(c);
+        *clear_ds_gone(c) = 0;
     }
     pc
 }
