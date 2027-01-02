@@ -912,7 +912,8 @@ pub unsafe extern "C" fn eglQueryString(dpy: EGLDisplay, name: EGLint) -> *const
          * ES 3 context creation asks for the extension by name all the same
          * (egluGLUtil.cpp) and refuses to run a GLES3 case without it. */
         EGL_EXTENSIONS => {
-            c"EGL_KHR_image_base EGL_KHR_gl_texture_2D_image EGL_KHR_image_pixmap EGL_KHR_create_context".as_ptr()
+            c"EGL_KHR_image_base EGL_KHR_gl_texture_2D_image EGL_KHR_gl_texture_cubemap_image EGL_KHR_image_pixmap EGL_KHR_create_context"
+                .as_ptr()
         }
         EGL_CLIENT_APIS => c"OpenGL_ES".as_ptr(),
         _ => {
@@ -3116,34 +3117,36 @@ fn image_of_texture(name: GLuint, face: Option<u32>) -> Option<EglImage> {
      * or kept, the source and its siblings read and render the same
      * tiles. Level 0 starts where the layout puts it for any chain length
      * (`vivante::owned::bind_layout`), so a one-level sibling finds it at
-     * the same place. A face of an owned cube is still refused (a sibling
-     * would need the face's layer offset and the cube's padding): the
-     * error eglCreateImage gives for a texture it cannot make an image of
-     * (EGL_KHR_gl_image "Errors": EGL_BAD_PARAMETER). Nothing of the
-     * texture's storage is touched there. */
+     * the same place. A face of an owned cube is shared the same way: face
+     * f of level 0 is one layer of the layout, padded and aligned (64
+     * bytes) as the one-level 2D layout of its size is, which is what a
+     * sibling asks for. */
     let owned = super::texture::owned_layout_of(t);
-    if owned.is_some() && face.is_some() {
-        glog_once!("yakogl: an EGLImage of a cube face with a back-end-owned tiled layout: refused");
-        return None;
-    }
     let mem_all = t.mem;
     let mut mem = mem_all;
     let mut alloc = OsalGpuMem::ZERO;
     if let Some(f) = face {
-        /* the faces are stacked vertically in one allocation at every
-         * level: face f of level 0 is f * height rows in, at the level's
-         * pair-padded pitch (the arithmetic the framebuffer walks) */
+        /* the faces are stacked in one allocation at every level: face f
+         * of level 0 is f layer strides into an owned layout's level, or
+         * f * height rows in at the level's pair-padded pitch in the
+         * linear chain (the arithmetic the framebuffer walks) */
         if t.layers != 6 {
             return None;
         }
-        let rows = t.height as u64 * t.level_pitch(t.width) as u64 * gles_texfmt_bytes(t.texfmt) as u64;
-        let off = f as u64 * rows + t.level_off[0] as u64;
-        if off + rows > t.mem.size as u64 {
+        let (start, bytes) = match owned {
+            Some(o) => (u64::from(o.level[0].off), u64::from(o.level[0].layer_stride)),
+            None => {
+                let rows = t.height as u64 * t.level_pitch(t.width) as u64 * gles_texfmt_bytes(t.texfmt) as u64;
+                (t.level_off[0] as u64, rows)
+            }
+        };
+        let off = f as u64 * bytes + start;
+        if off + bytes > t.mem.size as u64 {
             return None;
         }
         alloc = t.mem;
         mem.gpu += off;
-        mem.size = rows as usize;
+        mem.size = bytes as usize;
         if !mem.cpu.is_null() {
             mem.cpu = mem.cpu.wrapping_byte_add(off as usize);
         }
@@ -5030,9 +5033,13 @@ mod tests {
         /* what eglCreateImage implements */
         /* ... and EGL_KHR_create_context, which dEQP asks for by name before
          * it makes an ES 3 context. Revert check: drop it from the string. */
-        for want in
-            ["EGL_KHR_image_base", "EGL_KHR_gl_texture_2D_image", "EGL_KHR_image_pixmap", "EGL_KHR_create_context"]
-        {
+        for want in [
+            "EGL_KHR_image_base",
+            "EGL_KHR_gl_texture_2D_image",
+            "EGL_KHR_gl_texture_cubemap_image",
+            "EGL_KHR_image_pixmap",
+            "EGL_KHR_create_context",
+        ] {
             assert!(ext.contains(&want), "{want} missing from {ext:?}");
         }
         assert!(ext.iter().all(|e| e.starts_with("EGL_")), "{ext:?}");

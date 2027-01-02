@@ -23,8 +23,9 @@
 //! - A renderbuffer on the image shares the tiles too: it reads the CPU's
 //!   texels in their colours, sees uploads through the textures, and is drawn
 //!   in place. glTexImage2D on the source leaves the siblings the old texels.
-//! - A face of an owned cube is still refused (EGL_BAD_PARAMETER), its
-//!   storage untouched.
+//! - Each face of an owned cube is a source too: its image is that face's
+//!   tiles, which a texture and a renderbuffer share; a draw into one face
+//!   leaves the others as they were, and the cube's storage is freed once.
 //!
 //! A depth texture and a compressed one are refused as they always were.
 //!
@@ -893,20 +894,127 @@ fn a_renderbuffer_shares_the_tiles_of_a_texture_the_cpu_wrote() {
     }
 }
 
-/// A face of an owned cube is still refused, its storage untouched.
+/// Level 0 of face `f` of cube `t` read back with glReadPixels (RGBA8).
+fn read_face(t: GLuint, f: u32) -> Vec<u8> {
+    let mut fbo: GLuint = 0;
+    // SAFETY: plain GL calls.
+    unsafe {
+        glGenFramebuffers(1, &mut fbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        let target = GL_TEXTURE_CUBE_MAP_POSITIVE_X + f;
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, target, t, 0);
+    }
+    let out = read_fbo(fbo);
+    // SAFETY: plain GL calls.
+    unsafe {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDeleteFramebuffers(1, &fbo);
+    }
+    no_error("face read");
+    out
+}
+
+/// Each face of an owned cube is an image source that shares that face's
+/// tiles: no allocation; a texture and a renderbuffer on the image read the
+/// face; an upload through the cube is seen through them; a draw into one
+/// face's renderbuffer is read through the cube and the texture and leaves
+/// the other five as they were; the cube's storage stays while any sibling
+/// uses it and is freed once.
 #[test]
-fn an_owned_cube_face_is_refused() {
+fn an_owned_cube_face_is_shared_in_place() {
     on_gc7000(|dpy| {
         let before = live();
         let t = make_cube();
         let at = new_alloc(&before);
-        let tiles = storage(at);
-        for f in 0..6u32 {
-            let (img, err) = create(dpy, EGL_GL_TEXTURE_CUBE_MAP_POSITIVE_X as u32 + f, t);
-            assert!(img.is_null(), "an EGLImage of owned cube face {f}");
-            assert_eq!(err, EGL_BAD_PARAMETER, "face {f}");
+        let allocs = live();
+        let l = owned::owned_layout(Kind::Cube, 4, SIZE, SIZE, 6, 1, owned::PAD_X).expect("a layout");
+        let stride = u64::from(l.level[0].layer_stride);
+        let face_at = |f: u32| at + u64::from(f) * stride;
+
+        let images: Vec<EGLImage> = (0..6u32)
+            .map(|f| {
+                let (img, err) = create(dpy, EGL_GL_TEXTURE_CUBE_MAP_POSITIVE_X as u32 + f, t);
+                assert!(!img.is_null(), "an EGLImage of owned cube face {f}: 0x{err:x}");
+                img
+            })
+            .collect();
+        assert_eq!(live(), allocs, "the images allocated nothing");
+        let textures: Vec<GLuint> = images.iter().map(|&img| sibling(img)).collect();
+        let rbs: Vec<(GLuint, GLuint)> = images.iter().map(|&img| renderbuffer_sibling(img)).collect();
+        assert_eq!(live(), allocs, "the siblings allocated nothing");
+
+        let mut now: Vec<Vec<u8>> = (0..6u32).map(|f| rgba_image(10 + f)).collect();
+        for f in 0..6usize {
+            assert_eq!(read_face(t, f as u32), now[f], "face {f} through the cube");
+            assert_eq!(read_back(textures[f]), now[f], "face {f} through the texture");
+            assert_eq!(read_fbo(rbs[f].1), now[f], "face {f} through the renderbuffer");
         }
-        assert_eq!(storage(at), tiles, "the refused images left the storage as it was");
+
+        /* an upload into each face of the cube reaches that face's siblings */
+        for f in 0..6usize {
+            let v = [f as u8, 0x22, 0x33, 0x44];
+            let px: Vec<u8> = (0..12).flat_map(|_| v).collect();
+            // SAFETY: plain GL calls; `px` holds 4x3 RGBA texels.
+            unsafe {
+                glBindTexture(GL_TEXTURE_CUBE_MAP, t);
+                let face = GL_TEXTURE_CUBE_MAP_POSITIVE_X + f as u32;
+                glTexSubImage2D(face, 0, 5, 6, 4, 3, GL_RGBA, GL_UNSIGNED_BYTE, px.as_ptr().cast());
+            }
+            no_error("glTexSubImage2D of a face");
+            now[f] = with_rect(core::mem::take(&mut now[f]), v);
+            assert_eq!(read_back(textures[f]), now[f], "face {f}: the upload, through the texture");
+            assert_eq!(read_fbo(rbs[f].1), now[f], "face {f}: the upload, through the renderbuffer");
+        }
+
+        /* a draw into one face: the pixel engine writes that face's tiles */
+        let fill = program(
+            "#version 300 es\nprecision highp float;\nout vec4 o;\nvoid main() { o = vec4(1.0, 0.5, 0.25, 1.0); }\n",
+        );
+        const DRAWN: usize = 3;
+        let refused = yakogl::vivante::backend::gc_refused_draws();
+        let kicks0 = with_platform(|p| p.kicks.len());
+        // SAFETY: a plain GL call.
+        unsafe { glBindFramebuffer(GL_FRAMEBUFFER, rbs[DRAWN].1) };
+        quad(fill);
+        // SAFETY: a plain GL call.
+        unsafe { glFinish() };
+        no_error("draw into a face");
+        assert_eq!(yakogl::vivante::backend::gc_refused_draws(), refused, "no draw was refused");
+        let w: Vec<(u32, u32)> = with_platform(|p| p.kicks[kicks0..].iter().flat_map(|k| writes(k)).collect());
+        let targets: Vec<u64> =
+            w.iter().filter(|(r, _)| *r == pe_pipe_color_addr(0)).map(|(_, v)| u64::from(*v)).collect();
+        assert!(!targets.is_empty(), "the draw has a colour target");
+        assert!(targets.iter().all(|&a| a == face_at(DRAWN as u32)), "the drawn face only: {targets:x?}");
+        /* the stand-in OSAL runs no GPU: the draw's texels are the board's
+         * to show; every other face is as it was, through all three names */
+        for f in (0..6usize).filter(|&f| f != DRAWN) {
+            assert_eq!(read_face(t, f as u32), now[f], "face {f} through the cube");
+            assert_eq!(read_back(textures[f]), now[f], "face {f} through the texture");
+            assert_eq!(read_fbo(rbs[f].1), now[f], "face {f} through the renderbuffer");
+        }
+
+        /* the cube and the images go, then the siblings one by one */
+        // SAFETY: plain GL and EGL calls with live names.
+        unsafe {
+            glDeleteTextures(1, &t);
+            for &img in &images {
+                assert_eq!(eglDestroyImageKHR(dpy, img), 1);
+            }
+        }
+        no_error("delete the cube and the images");
+        for f in 0..6usize {
+            assert!(live().contains(&at), "face {f}'s siblings still use the storage");
+            assert_eq!(read_back(textures[f]), now[f], "face {f} after the cube is gone");
+            // SAFETY: plain GL calls with live names.
+            unsafe {
+                glDeleteTextures(1, &textures[f]);
+                glDeleteFramebuffers(1, &rbs[f].1);
+                glDeleteRenderbuffers(1, &rbs[f].0);
+            }
+            no_error("delete a face's siblings");
+        }
+        /* a second free is a fault `on_gc7000` reports */
+        assert!(!live().contains(&at), "the last user freed the storage");
     });
 }
 
