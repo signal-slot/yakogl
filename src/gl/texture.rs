@@ -1779,7 +1779,8 @@ fn texture_alloc_storage(t: &mut GlTexture, w: u32, h: u32, layers: u32, texfmt:
 /// block format, a 3D grid or has no CPU view, or the backend keeps one
 /// level -- or the storage could not be had (`oom`). The caller has
 /// settled the texture: no kick still writes the texels copied here.
-fn grow_npot_chain(t: &mut GlTexture, oom: &mut bool) -> bool {
+/// `unwritten` as in [`relayout_keeping_levels`].
+fn grow_npot_chain(t: &mut GlTexture, unwritten: bool, oom: &mut bool) -> bool {
     *oom = false;
     let (w, h) = (t.width, t.height);
     let stacked = packed_stack(t);
@@ -1800,7 +1801,7 @@ fn grow_npot_chain(t: &mut GlTexture, oom: &mut bool) -> bool {
     // SAFETY: the whole CPU mapping of the allocation; the kicks writing it
     // completed (the caller settled it).
     unsafe { osal::cache_invd(t.mem.cpu, t.mem.size) };
-    if !relayout_keeping_levels(t, w, h, t.layers as u32, t.texfmt, NpotChain::from(true, stacked)) {
+    if !relayout_keeping_levels(t, w, h, t.layers as u32, t.texfmt, NpotChain::from(true, stacked), unwritten) {
         *oom = true;
         return false;
     }
@@ -2092,16 +2093,29 @@ fn relayout_choice(
 /// first (read as 32x32), then level 2 as 8x1, which shows the chain is
 /// 32x4. Laying that out afresh lost level 5 (AM62P 2d_5 and 2d_7 until
 /// 2026-09-25). Only for storage with a CPU view; without one the levels go.
-/// False when the new storage could not be had: refused (too large, out of
-/// GPU memory), or the heap buffer the kept levels are copied through
-/// refused: the texture is left as it was, its levels and their record
-/// with it (the new storage is allocated before the old one goes, so the
-/// peak holds both); allocated but not cleared, the texture has the new
-/// storage and layout and no level. `npot_chain` as in
-/// [`texture_alloc_storage_ex`] ([`grow_npot_chain`] lays a level 0 that
-/// is specified out again this way).
-fn relayout_keeping_levels(t: &mut GlTexture, w: u32, h: u32, layers: u32, texfmt: u8, npot_chain: NpotChain) -> bool {
-    let bpp = gles_texfmt_bytes(t.texfmt) as usize;
+///
+/// The texels go from the old storage into the new one a few rows at a time
+/// ([`move_levels`]), so the peak holds both storages and a small heap
+/// buffer, never a level on the heap. `unwritten` ([`texels_unwritten`],
+/// asked before the texture was settled): the kept levels hold the zeros new
+/// storage holds, so only their record is kept and nothing is copied.
+///
+/// False when the new storage could not be had (too large, out of GPU
+/// memory), the heap refused the small buffer, or a kept level could not be
+/// moved: the texture is left as it was, its levels and their record with
+/// it. False too when no texels were to be copied and the new storage could
+/// not be cleared: the texture then has the new storage and layout and no
+/// level. `npot_chain` as in [`texture_alloc_storage_ex`]
+/// ([`grow_npot_chain`] lays a level 0 that is specified out again this way).
+fn relayout_keeping_levels(
+    t: &mut GlTexture,
+    w: u32,
+    h: u32,
+    layers: u32,
+    texfmt: u8,
+    npot_chain: NpotChain,
+    unwritten: bool,
+) -> bool {
     /* the new storage before the texture changes at all: with the old one
      * released first, a refused glGenerateMipmap left the texture without
      * level 0 and every later frame reported
@@ -2109,102 +2123,148 @@ fn relayout_keeping_levels(t: &mut GlTexture, w: u32, h: u32, layers: u32, texfm
     let Some((layout, keeps)) = relayout_choice(t, w, h, layers, texfmt, npot_chain) else {
         return false;
     };
-    let (_, levels, bytes, _) = layout;
-    let mut storage = NewStorage::Alloc;
-    if bytes > 0 && storage_made_anew(t, bytes as usize, texfmt) {
-        let mut next = OsalGpuMem::ZERO;
-        if !alloc_texels(t, w, h, layers, texfmt, levels, bytes as usize, &mut next) {
+    let old_faces = t.level_faces;
+    if keeps != 0 && !unwritten {
+        let new_storage =
+            |t: &mut GlTexture| texture_alloc_laid_out_ex(t, w, h, layers, texfmt, layout, NewStorage::Alloc) == 0;
+        if !move_levels(t, keeps, new_storage) {
             return false;
         }
-        storage = NewStorage::Given(next);
-    }
-    /* (level, offset, pitch bytes, row bytes, rows) of each level that fits */
-    let mut kept: [(u32, usize, usize, usize, usize); CAP_MIP_LEVELS] = [(0, 0, 0, 0, 0); CAP_MIP_LEVELS];
-    let mut n = 0;
-    let mut total = 0usize;
-    for l in (0..CAP_MIP_LEVELS as u32).filter(|l| keeps >> l & 1 != 0) {
-        let (ow, oh) = level_size(t, l);
-        let pitch = t.level_pitch_at(l) as usize * bpp;
-        let rows = oh as usize * layers as usize;
-        kept[n] = (l, t.level_off[l as usize] as usize, pitch, ow as usize * bpp, rows);
-        total += ow as usize * bpp * rows;
-        n += 1;
-    }
-    // SAFETY: the host heap; freed below on every path.
-    let buf = if total > 0 { (unsafe { util::malloc(total) }) as *mut u8 } else { core::ptr::null_mut() };
-    if total > 0 && buf.is_null() {
-        /* the texture is untouched: only the new storage goes back */
-        if let NewStorage::Given(mut next) = storage {
-            osal::gpu_free(&mut next);
-        }
-        return false;
-    }
-    let mut at = 0usize;
-    let old_faces = t.level_faces;
-    /* an owned layout's levels are not rows at `pitch`: untiled through the
-     * back end, layer by layer (docs/notes/gc-tiled-storage.md row 15) */
-    let old_owned = owned_layout_of(t).is_some();
-    for &(l, off, pitch, row, rows) in &kept[..n] {
-        if old_owned {
-            // SAFETY: `buf` holds `total` bytes, `rows` rows of `row` from `at`.
-            unsafe { owned_level_out(t, l, rows, row, buf.add(at)) };
-            at += rows * row;
-            continue;
-        }
-        for r in 0..rows {
-            // SAFETY: the level lies inside the old storage (its layout said
-            // so); `buf` holds `total` bytes.
-            unsafe {
-                core::ptr::copy_nonoverlapping((t.mem.cpu as *const u8).add(off + r * pitch), buf.add(at), row);
+    } else {
+        let (_, levels, bytes, _) = layout;
+        let mut storage = NewStorage::Alloc;
+        if bytes > 0 && storage_made_anew(t, bytes as usize, texfmt) {
+            let mut next = OsalGpuMem::ZERO;
+            if !alloc_texels(t, w, h, layers, texfmt, levels, bytes as usize, &mut next) {
+                return false;
             }
-            at += row;
+            storage = NewStorage::Given(next);
+        }
+        /* only the clear can fail here: the new storage and layout are in
+         * place and hold no level */
+        if texture_alloc_laid_out_ex(t, w, h, layers, texfmt, layout, storage) != 0 {
+            t.level_defined = 0;
+            return false;
         }
     }
-    /* the kept levels' bytes go back as they were: in the pixel engine's
-     * order if the texture was (frontend4's review of ee1d5894) */
-    let pe = t.pe_order;
-    /* only the clear can fail here: the new storage and layout are in place
-     * and hold no level */
-    let ok = texture_alloc_laid_out_ex(t, w, h, layers, texfmt, layout, storage) == 0;
-    t.level_defined = 0;
-    if ok && !t.mem.cpu.is_null() {
-        at = 0;
-        let mut top = 0u32;
-        let new_owned = owned_layout_of(t).is_some();
-        for &(l, _, _, row, rows) in &kept[..n] {
-            let pitch = t.level_pitch_at(l) as usize * bpp;
-            let off = t.level_off[l as usize] as usize;
-            if new_owned {
-                // SAFETY: `buf` holds `rows` rows of `row` from `at`.
-                unsafe { owned_level_in(t, l, rows, row, buf.add(at)) };
-                at += rows * row;
-            }
-            for r in (0..rows).filter(|_| !new_owned) {
-                // SAFETY: the level lies inside the new storage (same size
-                // in the new chain); `buf` holds `total` bytes.
-                unsafe {
-                    core::ptr::copy_nonoverlapping(buf.add(at), (t.mem.cpu as *mut u8).add(off + r * pitch), row);
-                }
-                at += row;
-            }
-            t.level_defined |= 1u16 << l;
-            t.level_faces[l as usize] = old_faces[l as usize];
-            top = top.max(l + 1);
-        }
-        t.levels = (top as u8).max(1);
-        t.levels_written = t.levels;
-        if n > 0 {
-            t.pe_order = pe;
-            t.cpu_wrote = true;
-        }
-        // SAFETY: the whole allocation.
-        unsafe { osal::cache_flush(t.mem.cpu, t.mem.size) };
+    t.level_defined = keeps;
+    for l in (0..CAP_MIP_LEVELS).filter(|l| keeps >> l & 1 != 0) {
+        t.level_faces[l] = old_faces[l];
+        t.levels = t.levels.max(l as u8 + 1);
     }
+    t.levels_written = t.levels;
+    true
+}
+
+/// Rows [`move_levels`] moves at a time: one row of 4x4 tiles, the least an
+/// owned layout is read by without reading a tile twice.
+const BOUNCE_ROWS: u32 = 4;
+
+/// Give `t` new storage and the layout that goes with it (`new_storage`,
+/// false when it could not) and copy the texels of its levels `keeps` (bit
+/// `l` is level `l`, the same size in both layouts) into it, through a heap
+/// buffer of [`BOUNCE_ROWS`] rows of the widest. The texels' bytes stay as
+/// they were, in the pixel engine's order if the texture was; the caller
+/// keeps the levels' record. `t` holds no storage while `new_storage` runs, so
+/// that always allocates and the old storage is there to copy from.
+///
+/// False when the buffer or the storage was refused or a level could not be
+/// read: the new storage is released and `t` is as it was, all of it.
+fn move_levels(t: &mut GlTexture, keeps: u16, new_storage: impl FnOnce(&mut GlTexture) -> bool) -> bool {
+    let kept = || (0..CAP_MIP_LEVELS as u32).filter(|l| keeps >> l & 1 != 0);
+    let bounce_bytes = |l: u32| {
+        let (lw, lh) = level_size(t, l);
+        lw as usize * lh.min(BOUNCE_ROWS) as usize * gles_texfmt_bytes(t.texfmt) as usize
+    };
+    let bytes = kept().map(bounce_bytes).max().unwrap_or(0);
+    let mut buf = core::ptr::null_mut();
+    if bytes > 0 {
+        // SAFETY: the host heap; freed below.
+        buf = unsafe { util::malloc(bytes) } as *mut u8;
+        if buf.is_null() {
+            return false; /* nothing has changed yet */
+        }
+    }
+    // SAFETY: a GlTexture is plain data without a destructor. The storage has
+    // one owner at any time: `old` from here, and `t` has none until
+    // `new_storage` gives it its own or `old` is put back.
+    let mut old = unsafe { core::ptr::read(t) };
+    t.mem = OsalGpuMem::ZERO;
+    t.external = false;
+    let ok = new_storage(t)
+        /* SAFETY: `buf` holds BOUNCE_ROWS rows of every kept level, which has
+         * the same size in both textures. */
+        && kept().all(|l| unsafe { move_level(&old, t, l, buf) });
     if !buf.is_null() {
         // SAFETY: from util::malloc above.
         unsafe { util::free(buf as *mut c_void) };
     }
-    ok
+    if !ok {
+        context::release_storage(&mut t.mem, &mut t.external);
+        *t = old;
+        return false;
+    }
+    if keeps != 0 {
+        t.pe_order = old.pe_order;
+        t.cpu_wrote = true;
+        // SAFETY: the whole CPU mapping of the new allocation.
+        unsafe { osal::cache_flush(t.mem.cpu, t.mem.size) };
+    }
+    context::release_storage(&mut old.mem, &mut old.external);
+    true
+}
+
+/// Copy level `l` of `old` into level `l` of `new`, [`BOUNCE_ROWS`] rows at a
+/// time through `buf`: an owned layout's texels through the back end's hooks
+/// (docs/notes/gc-tiled-storage.md row 15), a linear one's row by row. False
+/// when a side has no CPU view or the back end could not read its texels.
+///
+/// # Safety
+/// The level has the same size, layers and format in both, each with live
+/// storage of its layout that no kick uses; `buf` holds [`BOUNCE_ROWS`] of
+/// the level's rows, or all of them when it has fewer.
+unsafe fn move_level(old: &GlTexture, new: &GlTexture, l: u32, buf: *mut u8) -> bool {
+    if old.mem.cpu.is_null() || new.mem.cpu.is_null() {
+        return false;
+    }
+    let (w, h) = level_size(old, l);
+    let layers = if old.target == GL_TEXTURE_3D { depth_at(old, l) } else { u32::from(old.layers.max(1)) };
+    let row = w as usize * gles_texfmt_bytes(old.texfmt) as usize;
+    let (from, to) = (owned_layout_of(old).map(|_| owned_bind(old)), owned_layout_of(new).map(|_| owned_bind(new)));
+    for layer in 0..layers {
+        for y in (0..h).step_by(BOUNCE_ROWS as usize) {
+            let rows = (h - y).min(BOUNCE_ROWS);
+            let r = TexelRect { level: l as u8, layer, x: 0, y, w, h: rows, ..Default::default() };
+            if let Some(b) = &from {
+                // SAFETY: `buf` holds the rectangle's rows.
+                if !unsafe { hooks::read_texels(b, &r, buf, row as u32) } {
+                    return false;
+                }
+            } else {
+                for i in 0..rows {
+                    // SAFETY: the row lies inside the old storage (its layout
+                    // said so) and row `i` inside `buf`.
+                    unsafe {
+                        let src = (old.mem.cpu as *const u8).add(texel_offset_3d(old, l, 0, y + i, layer));
+                        core::ptr::copy_nonoverlapping(src, buf.add(i as usize * row), row);
+                    }
+                }
+            }
+            if let Some(b) = &to {
+                // SAFETY: `buf` holds the rectangle's rows, just read.
+                unsafe { hooks::write_texels(b, &r, buf, row as u32) };
+            } else {
+                for i in 0..rows {
+                    // SAFETY: as above, inside the new storage.
+                    unsafe {
+                        let dst = (new.mem.cpu as *mut u8).add(texel_offset_3d(new, l, 0, y + i, layer));
+                        core::ptr::copy_nonoverlapping(buf.add(i as usize * row), dst, row);
+                    }
+                }
+            }
+        }
+    }
+    true
 }
 
 /// The grid a 3D texture's slices are tiled in (`GlTexture::grid_cols`).
@@ -2366,104 +2426,28 @@ fn relayout_3d_keeps(t: &GlTexture, w: u32, h: u32, d: u32, texfmt: u8) -> u16 {
 /// chain (their texels copied across, slice by slice, and their record).
 /// A level uploaded before level 0 implies a chain whose 1-long sides could
 /// be any size: the 1x1x1 level 3 of an 8x8x4 chain reads as 8x8x8 until
-/// level 2 (2x2x1) says otherwise. False when the new storage could not be
-/// had, or the heap buffer for the kept levels was refused (the texture is
-/// then left as it was).
-fn relayout_3d_keeping_levels(t: &mut GlTexture, w: u32, h: u32, d: u32, texfmt: u8) -> bool {
-    let bpp = t.bpp.max(1) as usize;
-    let keeps = relayout_3d_keeps(t, w, h, d, texfmt);
-    /* (level, row bytes, rows) of each level that fits the new chain */
-    let mut kept: [(u32, usize, u32, u32); CAP_MIP_LEVELS] = [(0, 0, 0, 0); CAP_MIP_LEVELS];
-    let mut n = 0;
-    let mut total = 0usize;
-    for l in (0..CAP_MIP_LEVELS as u32).filter(|l| keeps >> l & 1 != 0) {
-        let (lw, lh) = level_size(t, l);
-        let ld = depth_at(t, l);
-        kept[n] = (l, lw as usize * bpp, lh, ld);
-        total += lw as usize * bpp * (lh * ld) as usize;
-        n += 1;
-    }
-    // SAFETY: the host heap; freed below on every path.
-    let buf = if total > 0 { (unsafe { util::malloc(total) }) as *mut u8 } else { core::ptr::null_mut() };
-    if total > 0 && buf.is_null() {
-        return false; /* nothing has changed yet */
-    }
-    if n > 0 {
+/// level 2 (2x2x1) says otherwise. `unwritten` as there. False when the new
+/// storage or the small heap buffer could not be had: the texture is then
+/// left as it was, whether or not a level was to be kept.
+fn relayout_3d_keeping_levels(t: &mut GlTexture, w: u32, h: u32, d: u32, texfmt: u8, unwritten: bool) -> bool {
+    /* an image with a zero side has no storage to keep a level in */
+    let keeps = if w == 0 || h == 0 || d == 0 { 0 } else { relayout_3d_keeps(t, w, h, d, texfmt) };
+    let moved = if unwritten { 0 } else { keeps };
+    if moved != 0 {
         // SAFETY: the whole CPU mapping of the allocation.
         unsafe { osal::cache_invd(t.mem.cpu, t.mem.size) };
     }
-    let mut at = 0usize;
-    /* an owned layout's slices are untiled through the back end (row 15) */
-    let old_owned = owned_layout_of(t).is_some();
-    for &(l, row, lh, ld) in &kept[..n] {
-        if old_owned {
-            let rows = (lh * ld) as usize;
-            // SAFETY: `buf` holds `total` bytes, `rows` rows of `row` from `at`.
-            unsafe { owned_level_out(t, l, rows, row, buf.add(at)) };
-            at += rows * row;
-            continue;
-        }
-        for z in 0..ld {
-            for y in 0..lh {
-                // SAFETY: the row lies inside the old storage (its layout said
-                // so); `buf` holds `total` bytes.
-                unsafe {
-                    core::ptr::copy_nonoverlapping(
-                        (t.mem.cpu as *const u8).add(texel_offset_3d(t, l, 0, y, z)),
-                        buf.add(at),
-                        row,
-                    );
-                }
-                at += row;
-            }
+    if !move_levels(t, moved, |t| texture_alloc_storage_3d(t, w, h, d, texfmt) == 0) {
+        return false;
+    }
+    t.level_defined = keeps;
+    if t.grid_cols == 0 {
+        for l in (0..CAP_MIP_LEVELS).filter(|l| keeps >> l & 1 != 0) {
+            t.levels = t.levels.max(l as u8 + 1);
+            t.levels_written = t.levels_written.max(l as u8 + 1);
         }
     }
-    /* the kept levels' bytes go back as they were (relayout_keeping_levels) */
-    let pe = t.pe_order;
-    let ok = texture_alloc_storage_3d(t, w, h, d, texfmt) == 0;
-    t.level_defined = 0;
-    if ok && !t.mem.cpu.is_null() {
-        at = 0;
-        let new_owned = owned_layout_of(t).is_some();
-        for &(l, row, lh, ld) in &kept[..n] {
-            if new_owned {
-                let rows = (lh * ld) as usize;
-                // SAFETY: `buf` holds `rows` rows of `row` from `at`.
-                unsafe { owned_level_in(t, l, rows, row, buf.add(at)) };
-                at += rows * row;
-            }
-            for z in (0..ld).filter(|_| !new_owned) {
-                for y in 0..lh {
-                    // SAFETY: the level lies inside the new storage (same size
-                    // in the new chain); `buf` holds `total` bytes.
-                    unsafe {
-                        core::ptr::copy_nonoverlapping(
-                            buf.add(at),
-                            (t.mem.cpu as *mut u8).add(texel_offset_3d(t, l, 0, y, z)),
-                            row,
-                        );
-                    }
-                    at += row;
-                }
-            }
-            t.level_defined |= 1u16 << l;
-            if t.grid_cols == 0 {
-                t.levels = t.levels.max(l as u8 + 1);
-                t.levels_written = t.levels_written.max(l as u8 + 1);
-            }
-        }
-        if n > 0 {
-            t.pe_order = pe;
-            t.cpu_wrote = true;
-        }
-        // SAFETY: the whole allocation.
-        unsafe { osal::cache_flush(t.mem.cpu, t.mem.size) };
-    }
-    if !buf.is_null() {
-        // SAFETY: from util::malloc above.
-        unsafe { util::free(buf as *mut c_void) };
-    }
-    ok
+    true
 }
 
 /// Does the store hold the texels of level `level` of `t`: a level of its
@@ -4014,12 +3998,13 @@ unsafe fn tex_image_2d(
             let relayout = t.level_defined & 1 == 0 && !t.mem.impl_.is_null() && t.format == format;
             let (rw, rh, chain) = (width as u32, height as u32, NpotChain::from(false, false));
             /* the kept levels are read on the CPU: after the renders into them */
-            if relayout
-                && relayout_choice(t, rw, rh, layers, texfmt, chain).is_some_and(|(_, keeps)| keeps != 0)
-                && !settle_texture(c, ti)
-            {
-                c.set_error(GL_OUT_OF_MEMORY, FUNC);
-                return false;
+            let mut unwritten = false;
+            if relayout && relayout_choice(t, rw, rh, layers, texfmt, chain).is_some_and(|(_, keeps)| keeps != 0) {
+                unwritten = texels_unwritten(c, ti);
+                if !settle_texture(c, ti) {
+                    c.set_error(GL_OUT_OF_MEMORY, FUNC);
+                    return false;
+                }
             }
             let t = &mut c.objs().textures[ti];
             let before = t.mem;
@@ -4038,7 +4023,7 @@ unsafe fn tex_image_2d(
              * RGBA storage was no difference at all). */
             let had_faces = t.faces_set;
             let ok = if relayout {
-                relayout_keeping_levels(t, rw, rh, layers, texfmt, chain)
+                relayout_keeping_levels(t, rw, rh, layers, texfmt, chain, unwritten)
             } else if defers_storage(target, format, texfmt, width as u32, height as u32, pixels) {
                 /* a shadow map: laid out, its storage left to ensure_storage */
                 t.format = format; /* the layout asks whether it is depth (owned_or) */
@@ -4136,14 +4121,16 @@ unsafe fn tex_image_2d(
             && h0 <= MAX_TEXTURE_SIZE as u32
         {
             let (texfmt, chain) = (texfmt_of(internalformat, t.render_wide), NpotChain::from(false, false));
-            if relayout_choice(t, w0, h0, layers, texfmt, chain).is_some_and(|(_, keeps)| keeps != 0)
-                && !settle_texture(c, ti)
-            {
-                c.set_error(GL_OUT_OF_MEMORY, FUNC);
-                return false;
+            let mut unwritten = false;
+            if relayout_choice(t, w0, h0, layers, texfmt, chain).is_some_and(|(_, keeps)| keeps != 0) {
+                unwritten = texels_unwritten(c, ti);
+                if !settle_texture(c, ti) {
+                    c.set_error(GL_OUT_OF_MEMORY, FUNC);
+                    return false;
+                }
             }
             let t = &mut c.objs().textures[ti];
-            if !relayout_keeping_levels(t, w0, h0, layers, texfmt, chain) {
+            if !relayout_keeping_levels(t, w0, h0, layers, texfmt, chain, unwritten) {
                 c.set_error(GL_OUT_OF_MEMORY, FUNC);
                 return false;
             }
@@ -4162,12 +4149,13 @@ unsafe fn tex_image_2d(
             && (width as u32, height as u32) == level_size(t, level as u32)
             && t.format == format;
         if npot_level && (npot_mip_chains(t.layers as u32) || packed_stack(t)) {
+            let unwritten = texels_unwritten(c, ti);
             if !settle_texture(c, ti) {
                 c.set_error(GL_OUT_OF_MEMORY, FUNC);
                 return false;
             }
             let mut oom = false;
-            fresh = grow_npot_chain(&mut c.objs().textures[ti], &mut oom);
+            fresh = grow_npot_chain(&mut c.objs().textures[ti], unwritten, &mut oom);
             if oom {
                 c.set_error(GL_OUT_OF_MEMORY, FUNC);
                 return false;
@@ -6361,7 +6349,7 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
             return;
         }
         let mut oom = false;
-        grow_npot_chain(&mut c.objs().textures[ti], &mut oom);
+        grow_npot_chain(&mut c.objs().textures[ti], unwritten, &mut oom);
         if oom {
             /* a failed clear of the new chain leaves the flag true */
             c.set_error(GL_OUT_OF_MEMORY, FUNC);
@@ -7347,13 +7335,17 @@ fn tex_image_3d_level(
             && !t.immutable
             && same_format(t);
         /* the kept levels are read on the CPU: after the renders into them */
-        if !laid_out_for_it && before_it && relayout_3d_keeps(t, w, h, d, texfmt) != 0 && !settle_texture(c, ti) {
-            return false;
+        let mut unwritten = false;
+        if !laid_out_for_it && before_it && relayout_3d_keeps(t, w, h, d, texfmt) != 0 {
+            unwritten = texels_unwritten(c, ti);
+            if !settle_texture(c, ti) {
+                return false;
+            }
         }
         let t = &mut c.objs().textures[ti];
         if !laid_out_for_it {
             let ok = if before_it {
-                relayout_3d_keeping_levels(t, w, h, d, texfmt)
+                relayout_3d_keeping_levels(t, w, h, d, texfmt, unwritten)
             } else {
                 texture_alloc_storage_3d(t, w, h, d, texfmt) == 0
             };
@@ -7398,10 +7390,14 @@ fn tex_image_3d_level(
         /* a later level before level 0 that does not fit the chain the first
          * one implied: the chain is the one THIS level implies, keeping the
          * levels that fit it too */
-        if relayout_3d_keeps(t, w0, h0, d0, texfmt) != 0 && !settle_texture(c, ti) {
-            return false;
+        let mut unwritten = false;
+        if relayout_3d_keeps(t, w0, h0, d0, texfmt) != 0 {
+            unwritten = texels_unwritten(c, ti);
+            if !settle_texture(c, ti) {
+                return false;
+            }
         }
-        if !relayout_3d_keeping_levels(&mut c.objs().textures[ti], w0, h0, d0, texfmt) {
+        if !relayout_3d_keeping_levels(&mut c.objs().textures[ti], w0, h0, d0, texfmt, unwritten) {
             return false;
         }
     }
@@ -7592,12 +7588,13 @@ unsafe fn tex_image_3d(
             && (width as u32, height as u32, depth as u32) == (lw, lh, t.layers as u32)
             && t.format == format;
         if npot_level && (npot_mip_chains(t.layers as u32) || stacked_decoded_array(t)) {
+            let unwritten = texels_unwritten(c, ti);
             if !settle_texture(c, ti) {
                 c.set_error(GL_OUT_OF_MEMORY, FUNC);
                 return false;
             }
             let mut oom = false;
-            grow_npot_chain(&mut c.objs().textures[ti], &mut oom);
+            grow_npot_chain(&mut c.objs().textures[ti], unwritten, &mut oom);
             if oom {
                 c.set_error(GL_OUT_OF_MEMORY, FUNC);
                 return false;

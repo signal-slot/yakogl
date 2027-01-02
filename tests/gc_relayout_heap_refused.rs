@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000UL (i.MX8MP; host only, not measured on a board): a texture that is
-//! laid out again copies the levels it keeps through a buffer on the C heap.
-//! When the heap refuses that buffer the call gives GL_OUT_OF_MEMORY and the
-//! texture stays as it was: its shape, its storage, its record and every
-//! level's texels (issue #24). It used to carry on with no level kept and no
-//! error. The four ways in are here:
+//! laid out again copies the levels it keeps through a small buffer on the C
+//! heap, four rows (a row of tiles) of the widest kept level. When the heap
+//! refuses that buffer the call gives GL_OUT_OF_MEMORY and the texture stays
+//! as it was: its shape, its storage, its record and every level's texels
+//! (issue #24). It used to carry on with no level kept and no error.
+//! gc_relayout_bounce.rs has the heap that refuses anything larger. The four
+//! ways in are here:
 //!
 //! - a 2D level 1 uploaded before level 0, then a level 0 of another chain
 //!   (`relayout_keeping_levels`);
@@ -72,6 +74,11 @@ pub unsafe extern "C" fn malloc(size: usize) -> *mut c_void {
     }
     // SAFETY: a plain call of the C library's allocator.
     unsafe { __libc_malloc(size) }
+}
+
+/// The copy buffer of a kept RGBA8 level `w` texels wide: four rows.
+const fn copy_buffer(w: usize) -> usize {
+    w * 4 * 4
 }
 
 /// Run `f` with the heap refusing the request of a `bytes` buffer; the buffer
@@ -331,7 +338,7 @@ fn a_2d_relayout() {
          * holds it */
         let (one, zero) = (texels(1, 16 * 8), texels(2, 33 * 17));
         image_2d(1, 16, 8, &one);
-        refused(name, GLES_TEXTYPE_2D, 16 * 8 * 4, 1, &one, || image_2d(0, 33, 17, &zero));
+        refused(name, GLES_TEXTYPE_2D, copy_buffer(16), 1, &one, || image_2d(0, 33, 17, &zero));
         image_2d(0, 33, 17, &zero);
         carried(name, GLES_TEXTYPE_2D, 1, &one);
         assert_eq!(level_texels(name, GLES_TEXTYPE_2D, 0), zero);
@@ -348,7 +355,7 @@ fn a_3d_relayout() {
         /* 11x7x3 at level 1 is a 22x14x6 chain; a 23x14x6 level 0 holds it */
         let (one, zero) = (texels(3, 11 * 7 * 3), texels(4, 23 * 14 * 6));
         image_3d(1, (11, 7, 3), &one);
-        refused(name, GLES_TEXTYPE_3D, 11 * 7 * 3 * 4, 1, &one, || image_3d(0, (23, 14, 6), &zero));
+        refused(name, GLES_TEXTYPE_3D, copy_buffer(11), 1, &one, || image_3d(0, (23, 14, 6), &zero));
         image_3d(0, (23, 14, 6), &zero);
         carried(name, GLES_TEXTYPE_3D, 1, &one);
         assert_eq!(level_texels(name, GLES_TEXTYPE_3D, 0), zero);
@@ -361,7 +368,7 @@ fn an_npot_upload_of_a_level_above_0() {
         let name = new_texture(GL_TEXTURE_2D);
         let (zero, one) = (texels(5, 13 * 9), texels(6, 6 * 4));
         image_2d(0, 13, 9, &zero);
-        refused(name, GLES_TEXTYPE_2D, 13 * 9 * 4, 0, &zero, || image_2d(1, 6, 4, &one));
+        refused(name, GLES_TEXTYPE_2D, copy_buffer(13), 0, &zero, || image_2d(1, 6, 4, &one));
         image_2d(1, 6, 4, &one);
         carried(name, GLES_TEXTYPE_2D, 0, &zero);
         assert_eq!(level_texels(name, GLES_TEXTYPE_2D, 1), one);
@@ -376,7 +383,7 @@ fn an_npot_generate_mipmap() {
         image_2d(0, 13, 9, &zero);
         // SAFETY: plain GL calls.
         let generate = || unsafe { glGenerateMipmap(GL_TEXTURE_2D) };
-        refused(name, GLES_TEXTYPE_2D, 13 * 9 * 4, 0, &zero, generate);
+        refused(name, GLES_TEXTYPE_2D, copy_buffer(13), 0, &zero, generate);
         generate();
         carried(name, GLES_TEXTYPE_2D, 0, &zero);
         assert_eq!(record(name).chain_levels, 4, "13x9 has its chain now");
