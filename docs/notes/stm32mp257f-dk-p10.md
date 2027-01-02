@@ -14,20 +14,19 @@ P9): boot the DK's images straight from its own bootloader and sign the board
 off through the common runner `tools/board.sh`, as the other boards are. This
 note is the procedure and the gap list, written on the host from the tree after P9, and
 refreshed against main after the P10 runner steps landed (section 5 says which
-gaps are closed and by which commit). **Status: the P10 sign-off through
-`tools/board.sh` is not complete.** Slices record these runs through it on the
-DK: the gl_test set of step 5
-(`tools/cts/log/2026-12-15-mp2-gltest-2f540d98/`); shards 0 to 114 of the
-dEQP-GLES2 list, from that build
+gaps are closed and by which commit). **Status: the sign-off set of section 6
+step 5 is recorded through `tools/board.sh`, from two builds.** The gl_test
+set (`tools/cts/log/2026-12-15-mp2-gltest-2f540d98/`) and shards 0 to 114 of the
+dEQP-GLES2 list
 (`tools/cts/log/2026-12-15-mp2-gles2-2f540d98-shards000-022/`, `-shards023-045/`
 and `-shards046-068/`, and
 `tools/cts/log/2026-12-23-mp2-gles2-2f540d98-shards069-091/` and
-`-shards092-114/`); and, from a later build, `status`, `install`, `tree`
-over a part of the shard list, the hang trial and `uninstall`
-(`tools/cts/log/2027-01-02-mp2-gles2-fb43235c-board-tree/`). Shards 115 to 137
-of that first build have no slice.**
-What the board has already shown for the boot paths is cited from its notes,
-and what is not shown is in section 7.
+`-shards092-114/`) are from an earlier build; shards 115 to 137 are from a later
+one
+(`tools/cts/log/2027-01-02-mp2-gles2-b8805a95-board-tree-shards115-137/`, which
+also records the `mp2_hello` return trial and `gc_triangle` of step 2). What the
+board has already shown for the boot paths is cited from its notes, and what is
+not shown is in section 7.
 
 `tools/board.sh`, `tools/board/stm32mp257f-dk.sh`, the DK's three runners
 (`tools/board-stm32mp2.sh`, `tools/board-stm32mp2-uboot.sh`,
@@ -72,7 +71,8 @@ backend `uboot-sd` and its default for the DK (the counted default is
 `sd-default`; the typed route is named with `BOARD_BOOT=uboot-mmc|uboot-tftp`),
  because it is what P6-P9 ran, it needs no console input,
 and its undo is a single variable set; the counted default is run once with the
-P10 image as the product-form proof (`default <image> 2` as on 2026-11-23,
+P10 image as the product-form proof (`default <image> 2` as in the
+slice `tools/cts/log/2026-12-29-mp2-standalone-b1f028f3/`,
 `docs/notes/stm32mp257f-dk-standalone.md`, "Board run"), not as a row.
 `forever` is never used without a person (`BOARD_PERSON_PRESENT=1`).
 
@@ -170,7 +170,7 @@ any backend. What a P10 row needs on top, in the order of the board.sh steps
 | 5 console capture | `BOARD_UART` read only (the typed route also writes it); `BOARD_UART=file:<path>` or `BOARD_CONSOLE_LOG` for a console the farm leases (`console_file_check`, `console_file_start` and `console_from_file` in `tools/board-stm32mp2.sh`) | the runner's |
 | 6 boot | `BOARD_BOOT=uboot-sd`: the armed one-shot; `run` arms it itself, `install` puts the hook | wired, under the lease |
 | 7 wait for the end | `END_RE` above, bound `RUN_BOUND` + `RETURN_BOUND` | the runner's |
-| 8 read the records | the DK's image prints `yk-record:` lines (`driver/zephyr/lib/board/stm32mp2/board_stm32mp2.c:37`) | decoded by both runners (`result=record:<KIND>`, `resets=`, `record=`); the fallback `result=` is the image's final PASS/FAIL line |
+| 8 read the records | the DK's image prints `yk-record:` lines (`print_line` in `driver/zephyr/lib/board/common/record.c`) | decoded by both runners (`result=record:<KIND>`, `resets=`, `record=`); the fallback `result=` is the image's final PASS/FAIL line |
 | 9 the verdict line | board.sh's format, section below | the DK runners print shorter variants |
 | 10 clean up | one-shot gone, staged image removed | the runner's |
 
@@ -283,34 +283,34 @@ supply (section 4).
 
 ## 7. What is not verified
 
-- **The whole dEQP-GLES2 list through board.sh.** The sign-off set of step 5
-  ran through `BOARD_BOOT=uboot-sd tools/board.sh stm32mp257f-dk run` for the
-  gl_test set and for shards 0 to 114 (the slices in the status paragraph).
+- **The whole dEQP-GLES2 list through board.sh from one build.** The sign-off
+  set of step 5 ran through `BOARD_BOOT=uboot-sd tools/board.sh stm32mp257f-dk`,
+  by `run` or by `tree`, from two builds: the gl_test set and shards 0 to 114
+  from an earlier one (the `2026-12-15` and `2026-12-23` slices in the status
+  paragraph), shards 115 to 137 from a later one
+  (`tools/cts/log/2027-01-02-mp2-gles2-b8805a95-board-tree-shards115-137/`).
   Every run of those printed a verdict row with `boot=uboot-sd`,
   `boot_verdict=complete` and a decoded record, no run ended `not_back`, none
-  needed a person, and no lifetime ended a run. Shards 115 to 137 of that
-  build have no slice. Of that range, `tree` ran shards 118 to 121 and 132 to
-  137 through board.sh at a later build
-  (`tools/cts/log/2027-01-02-mp2-gles2-fb43235c-board-tree/`); shards 115 to
-  117 and 122 to 131 have no slice of a run through board.sh from any build.
-  The slices `tools/cts/log/2027-01-02-mp2-gles2-6c04d9ea-shards000-045/`,
+  needed a person, and no lifetime ended a run. The slices
+  `tools/cts/log/2027-01-02-mp2-gles2-6c04d9ea-shards000-045/`,
   `-shards046-091/` and `-shards092-137/` hold the whole list from one build,
   but they ran `tools/cts/mp2-deqp-sweep.sh` with its default runner,
   `tools/board-stm32mp2.sh`, not board.sh, so they are not the sign-off.
-- **Steps shown in a session and not in a slice.** A DK session ran the
-  `mp2_hello` return trial and `gc_triangle` of step 2 through `tools/board.sh`
-  with `BOARD_BOOT=uboot-sd` and the console read from the farm file, each
-  ending `verdict=done`; its records are under `records/stm32mp257f-dk/`
-  (gitignored), and no slice holds either run. Slices do record these other
-  steps through board.sh: `gl_test` case 1, as part of the
-  set (`tools/cts/log/2026-12-15-mp2-gltest-2f540d98/`); the hang trial with
-  `run --expect-watchdog`, and the undo walk
-  (`tools/cts/log/2027-01-02-mp2-gles2-fb43235c-board-tree/`: `uninstall`, then
-  `status` reading `install: absent` as the preflight did; the slice does not
-  state that the stock boot files were `same` or compare the environment with
-  the pristine image). A counted default of `mp2_hello` is recorded through
-  `tools/board-stm32mp2-standalone.sh` itself, not through board.sh
-  (`tools/cts/log/2026-12-29-mp2-standalone-b1f028f3/`).
+- **What the slices of the other steps do not show.** Slices record these steps
+  through board.sh: the `mp2_hello` return trial and `gc_triangle` of step 2
+  (`tools/cts/log/2027-01-02-mp2-gles2-b8805a95-board-tree-shards115-137/`;
+  `mp2_hello` with `MP2_NO_WATCHDOG=1`, its image arms no watchdog); `gl_test`
+  case 1, as part of the set
+  (`tools/cts/log/2026-12-15-mp2-gltest-2f540d98/`); the hang trial with
+  `run --expect-watchdog`
+  (`tools/cts/log/2027-01-02-mp2-gles2-fb43235c-board-tree/`); and the undo walk
+  (both of those `2027-01-02` slices: `uninstall`, then `status` reading
+  `install: absent`). The later of the two records that `uninstall` found the
+  stock boot files unchanged since `install`, with no `preboot` of the runner's
+  and no `yako_*` variable left; neither records a comparison of the environment
+  with the pristine image. The counted default of step 4 is recorded with
+  `mp2_hello` through `tools/board-stm32mp2-standalone.sh` itself, not through
+  board.sh (`tools/cts/log/2026-12-29-mp2-standalone-b1f028f3/`).
 - **A cold boot.** No runner resets a board that does not answer or cuts its
   supply, and the reset resource (`resource:stm32mp257f-dk-reset`) is a warm
   reset over NRST: when it was tried, TF-A read `Pin reset from NRST` and
@@ -325,8 +325,8 @@ supply (section 4).
   backend; `BOARD_BOOT=standalone` is refused. Anything that calls
   `bash tools/board.sh stm32mp257f-dk` without `BOARD_BOOT` therefore gets the
   env-armed runner, not the typed route (this includes `MP2_SWEEP_RUNNER`,
-  `docs/notes/stm32mp257f-dk-p9.md` section 2, which still describes the old
-  default; `BOARD_BOOT=uboot-mmc` keeps the typed route).
+  `docs/notes/stm32mp257f-dk-p9.md` section 2; `BOARD_BOOT=uboot-mmc` keeps the
+  typed route).
   `tools/cts/mp2-deqp-sweep.sh` called directly runs `tools/board-stm32mp2.sh`
   and is not affected; `tree` gives it board.sh as its runner. If the owner
   wants the counted default as the row, G5 grows into a board.sh verb.
