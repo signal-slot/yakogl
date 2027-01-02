@@ -914,16 +914,17 @@ board, through the runner.
   same way: a case skipped there is the i.MX8MP's skip, a case failing in any
   of them is flaky); the regression set is the runner's `SET_ORDER`; `--expected` defaults to
   `mp2-gltest-expected.txt` (one case number per line, then a `#` reason: the
-  DK's expected differences, currently the Q11 wide-line cases on its
-  WIDELINE_TRIANGLE_EMU core). Classes `new`, `flaky`, `expected`, `stale`
+  DK's expected differences; it has no entries now). Classes `new`, `flaky`, `expected`, `stale`
   (expected but passing), `skipped` and `missing`; last line
   `mp2-gltest-diff: new N, flaky F, expected E, missing M`; exit 1 when `new`
   or `missing` is nonzero, unless `--report-only`. `mp2_gltest_diff_selftest.sh`
   checks every class on synthetic logs. No board.
-- `mp2-deqp-shards.py` splits a case list into shards that fit the 20 s
-  lifetime: `python3 -I tools/cts/mp2-deqp-shards.py <cases> --out DIR
-  [--times times.tsv] [--budget-ms 15000] [--default-ms 100] [--overhead-ms 0]`
-  writes `shard-NNNN.txt` (case names, one per line, in input order) and
+- `mp2-deqp-shards.py` splits a case list into shards by a time budget (a
+  shard's estimate is `--overhead-ms` plus its cases' ms, a case without a
+  time costing `--default-ms`) and, with `--max-bytes`, by the length of the
+  shard's comma-joined filter: `python3 -I tools/cts/mp2-deqp-shards.py
+  <cases> --out DIR [--times times.tsv] [--budget-ms 15000] [--default-ms 100]
+  [--overhead-ms 0] [--max-bytes N]` writes `shard-NNNN.txt` (case names, one per line, in input order) and
   `manifest.tsv` (a header line, then `index`, `cases`, `est_ms` and `file`
   per shard). Shards are greedy consecutive slices, so the split is stable:
   the same inputs give the same bytes; a case that cannot fit the budget alone
@@ -948,8 +949,10 @@ board, through the runner.
   `mp2-deqp-list-check.sh` reads them) to `OUT/cases.txt`, splits it with
   `mp2-deqp-shards.py`, writes each shard's list into a copy of the image with
   `mp2-deqp-slot.py` and runs that through `MP2_SWEEP_RUNNER` (default
-  `tools/board-stm32mp2.sh`; `RUN_BOUND=600` or more is the caller's to set
-  for deqp), skips a shard only when its log already has a result line for
+  `tools/board-stm32mp2.sh`; a `RUN_BOUND` the caller set is kept, and left
+  unset the sweep sets it to `CONFIG_YAKOGL_STM32MP2_LIFETIME_S` of the DK's
+  dEQP board conf plus 100 s and prints it), skips a shard only when its log
+  already has a result line for
   every case of the shard (a log that stops part way, as a lifetime end leaves
   one, is run again; `--first` / `--last` resume or split a sweep), and ends
   with `mp2-p9-diff.py` over all the shard logs, given `--exclude` of the exclude file in use (`--exclude`,

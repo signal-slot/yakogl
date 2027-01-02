@@ -198,7 +198,7 @@ if [ "$DRY" = 1 ]; then
     echo "mkdir -p $OUT"
     echo "expand $LIST minus $XF > $CASES"
     echo "$PY -I $HERE/mp2-deqp-shards.py $CASES ${SARGS[*]}"
-    echo "per shard NNNN (from $FIRST to ${LAST:-the last}), unless $OUT/shard-NNNN.log already holds a 'deqp: <Status> <case>' line:"
+    echo "per shard NNNN (from $FIRST to ${LAST:-the last}), unless $OUT/shard-NNNN.log already holds a 'deqp: <Status> <case>' result line for every case of the shard:"
     echo "$PY -I $HERE/mp2-deqp-slot.py write $BIN --case-list $SH/shard-NNNN.txt -o $OUT/slot-NNNN.bin"
     if [ "$SDLOG" = 1 ]; then
         echo "MP2_SDLOG=1 $RUNNER run $OUT/slot-NNNN.bin $OUT/run/shard-NNNN shard-NNNN > $OUT/shard-NNNN.log 2>&1"
