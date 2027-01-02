@@ -109,23 +109,24 @@ const TERRAIN_LAG: Counts =
 const TERRAIN_DONE: Counts =
     Counts { kicks: 11, waits_other: 0, finishes_other: 0, tiled_copies: 0, resolves: 0, waits_swap: 0 };
 
-/// shadow, `Lag` (ceilings are the measured knob-off counts, kicks 2, waits 0,
-/// resolves 0). Kicks 3 originally: the canvas clear (K1), the 1600x1200 depth pass
-/// (K2, submitted when the ground's draw resolves the depth it samples), the
-/// window's ground and lit horse (K3, at the swap). gc-frames-ring takes them
-/// to 2 (K1 and K2 share a stream); depth-sample-gc with C9 to 1.
-/// Waits outside the swap 1: the depth resolve's `wait_kick` for K2
-/// (`texture.rs` `resolve_depth`; resolve-own-kick made it that kick alone,
-/// where it was a `finish()` of every slot: finish 1 -> 0; the harness's
-/// lag count was 1.7).
-/// depth-sample-gc (the texture unit samples the D24S8 surface, no CPU
-/// resolve) takes it to 0.
-/// One CPU depth resolve (1600x1200, 7.6 MB read): depth-sample-gc takes it
-/// to 0; resolve-wide makes it cheaper, not fewer.
+/// shadow, `Lag` (the ceilings are the measured knob-off counts: kicks 1, waits
+/// 0, resolves 0). The one kick holds the canvas clear, the 1600x1200 depth
+/// pass and the window's ground and lit horse, and is submitted at the swap.
+/// What holds it at one: the depth texture is owned D24S8 storage, so the
+/// ground's draw samples the very surface the depth pass wrote, with no submit,
+/// no wait and no CPU resolve (`src/gl/texture.rs` `depth_for_draw`); and the
+/// change back to the window does not end the kick: the back end writes the
+/// flushes and a stall into the same stream (`src/vivante/backend.rs`
+/// `emit_target_boundary`). A second kick here means one of the two was lost.
+/// Before: 3 kicks (the clear, the depth pass submitted for its CPU resolve,
+/// the window), then 2.
+/// No wait outside the swap, no `finish()` and no CPU depth resolve, for the
+/// same reason (each was 1).
 const SHADOW_LAG: Counts =
-    Counts { kicks: 2, waits_other: 0, finishes_other: 0, tiled_copies: 0, resolves: 0, waits_swap: 1 };
+    Counts { kicks: 1, waits_other: 0, finishes_other: 0, tiled_copies: 0, resolves: 0, waits_swap: 1 };
+/// shadow, `Done`: the same one kick, for the same reasons, and no waits.
 const SHADOW_DONE: Counts =
-    Counts { kicks: 2, waits_other: 0, finishes_other: 0, tiled_copies: 0, resolves: 0, waits_swap: 0 };
+    Counts { kicks: 1, waits_other: 0, finishes_other: 0, tiled_copies: 0, resolves: 0, waits_swap: 0 };
 
 /// refract, `Lag` (ceilings are the measured knob-off counts, kicks 3, waits 2,
 /// resolves 0). Kicks 4 originally: the canvas clear (K1), the 1600x1200 pass (K2),
