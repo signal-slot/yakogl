@@ -53,8 +53,8 @@ use core::sync::atomic::{AtomicU64, Ordering};
 
 use crate::backend::{
     gles_texfmt_bytes, GlesAttrib, GlesDraw, GlesDrawTarget, GlesTextureBind, GLES_ATTRIBF_FLOAT32, GLES_CMP_ALWAYS,
-    GLES_CULL_NONE, GLES_PRIM_TRI_STRIP, GLES_SURF_RGBA8888, GLES_TEXFMT_A8, GLES_TEXFMT_L8, GLES_TEXFMT_LA8,
-    GLES_TEXFMT_R8, GLES_TEXFMT_RG8, GLES_TEXFMT_RGBA8, GLES_TEXTYPE_2D, GLES_WRAP_CLAMP_TO_EDGE,
+    GLES_CULL_NONE, GLES_PRIM_TRI_STRIP, GLES_SURF_RGBA8888, GLES_TEXFMT_RGBA8, GLES_TEXTYPE_2D,
+    GLES_WRAP_CLAMP_TO_EDGE,
 };
 use crate::gl::context::CAP_MIP_LEVELS;
 use crate::util::Global;
@@ -64,7 +64,6 @@ use super::internal::{GC_INTERNAL_MIPGEN_PS, GC_INTERNAL_TABLE};
 use super::layout::{self, Layout};
 use super::owned::{self, Layout as OwnedLayout};
 use super::regs::{texdesc_halign, GC_TEXDESC_LOD_ALIGN, GC_TEXTURE_HALIGN_SIXTEEN};
-use crate::osal;
 
 /// Bytes per RGBA8 texel.
 const RGBA8_BYTES: u32 = 4;
@@ -315,7 +314,7 @@ fn chain_gpu(t: &GlesTextureBind, levels: u32) -> Result<(), &'static str> {
      * after it, and no state group is forgotten (the words are compared
      * anyway; a level's new target still makes its kick boundary). */
     let open_kick = backend::chain_open_kick_on();
-    chain_open(open_kick);
+    let lost = chain_open(open_kick);
     g().chain_stream = true;
     for l in 1..n {
         let src = LevelSurf::linear(t.base_gpu, t.stride_texels, &lv[l - 1]);
@@ -324,34 +323,39 @@ fn chain_gpu(t: &GlesTextureBind, levels: u32) -> Result<(), &'static str> {
             g().chain_stream = false;
             /* the levels recorded so far may be in flight, and the CPU
              * filter is about to rewrite them: wait them out first */
-            finish_refused_chain();
+            finish_refused_chain(lost);
             return Err("a level's draw was refused");
         }
     }
     g().chain_stream = false;
-    chain_close(open_kick, t.base_gpu)
+    chain_close(open_kick, t.base_gpu, lost)
 }
 
 /// Before a chain's levels are recorded ([`chain_gpu`], [`gc_owned_chain`]):
 /// the frame still open is submitted and every state group forgotten,
 /// unless the chain stays in the open kick (`gc_chain_open_kick`). That frame
 /// is the application's (its render of level 0, say), so a refused submit is
-/// counted as lost GPU work; the chain is drawn all the same.
-fn chain_open(open_kick: bool) {
+/// counted as lost GPU work; the chain is drawn all the same. Returns the
+/// count after that submit, for [`finish_refused_chain`].
+fn chain_open(open_kick: bool) -> u32 {
     if !open_kick {
         backend::submit_counted("submit before a mipmap chain");
         super::dedup::invalidate();
     }
+    crate::backend::gpu_work_lost()
 }
 
 /// The GPU refused a chain part of the way: every kick is waited for before
 /// the CPU filters the levels. The wait also meets kicks that are not the
 /// chain's (the application's, before it) and is told of a lost one only once
 /// (`backend::fence_outcome`), and no wrapper of the GL core sees it: a
-/// failure is counted as lost GPU work here.
-fn finish_refused_chain() {
+/// failure is counted as lost GPU work here, and glGenerateMipmap reads the
+/// count. `lost` is [`chain_open`]'s: when a level's draw has counted a loss
+/// since (its wait for a stream slot failed), this wait fails for the same one,
+/// which is not counted again.
+fn finish_refused_chain(lost: u32) {
     let rc = backend::gc_finish();
-    if rc != 0 {
+    if rc != 0 && crate::backend::gpu_work_lost() == lost {
         crate::backend::note_work_lost("finish after a refused mipmap chain", rc);
     }
 }
@@ -359,8 +363,10 @@ fn finish_refused_chain() {
 /// After a chain's last level is recorded: the kick that holds it noted for
 /// [`gc_return_mipmap_chain`] (the open kick's id with `gc_chain_open_kick`
 /// on; else the chain's last kick submitted and its fence), and the chain of
-/// the storage at `base` for [`chain_kick_pending`].
-fn chain_close(open_kick: bool, base: u64) -> Result<(), &'static str> {
+/// the storage at `base` for [`chain_kick_pending`]. `lost`: [`chain_open`]'s.
+/// A refused kick holds the chain alone, which the CPU then makes: it is no
+/// loss of its own.
+fn chain_close(open_kick: bool, base: u64, lost: u32) -> Result<(), &'static str> {
     if open_kick {
         /* the open kick holds the chain's last level; a chain before it,
          * by kick or by fence, is in this kick or an earlier one */
@@ -371,7 +377,7 @@ fn chain_close(open_kick: bool, base: u64) -> Result<(), &'static str> {
         return Ok(());
     }
     if backend::gc_flush() != 0 {
-        finish_refused_chain();
+        finish_refused_chain(lost);
         return Err("the chain's last kick did not submit");
     }
     super::dedup::invalidate();
@@ -502,7 +508,7 @@ pub fn gc_owned_chain(base: u64, layout: &OwnedLayout, layer: u32, levels: u32) 
     }
     let chain = OwnedChain { base, layout: *layout, layer, levels };
     let open_kick = backend::chain_open_kick_on();
-    chain_open(open_kick);
+    let lost = chain_open(open_kick);
     *owned_chain() = Some(chain);
     g().chain_stream = true;
     for l in 1..levels as usize {
@@ -510,21 +516,13 @@ pub fn gc_owned_chain(base: u64, layout: &OwnedLayout, layer: u32, levels: u32) 
             g().chain_stream = false;
             *owned_chain() = None;
             /* the levels recorded so far may be in flight */
-            finish_refused_chain();
+            finish_refused_chain(lost);
             return Err("a level's draw was refused");
         }
     }
     g().chain_stream = false;
     *owned_chain() = None;
-    chain_close(open_kick, base)
-}
-
-/// How [`chain_owned`] made the chain of an owned binding.
-enum OwnedMade {
-    /// On the GPU, one [`gc_owned_chain`] a layer.
-    Gpu,
-    /// By [`owned_cpu_chain`], after the GPU refused it for this reason.
-    Cpu(&'static str),
+    chain_close(open_kick, base, lost)
 }
 
 /// [`gc_generate_mipmap`] of a binding the GL core says is owned
@@ -536,108 +534,18 @@ enum OwnedMade {
 /// the call (the GL core runs none of them): a render of level 0 still in
 /// flight is before the chain in kick order, as for the linear chain.
 ///
-/// When the GPU refuses (another format, no mipmap program, a pitch or base
-/// it does not render, a level's draw refused), [`owned_cpu_chain`] filters
-/// the levels in the resource itself. Err only when neither can (a 3D
-/// texture, a format that filter does not average, no CPU view of the whole
-/// resource): the chain is then left to the GL core, whose glGenerateMipmap
-/// (gl/texture.rs) goes on to `owned_generate_mipmap` for owned storage,
-/// which untiles each level, filters it and tiles it back.
-fn chain_owned(t: &GlesTextureBind, levels: u32) -> Result<OwnedMade, &'static str> {
+/// Err when the GPU refuses (another format, a 3D texture, no mipmap program,
+/// a pitch or base it does not render, a level's draw refused): the chain is
+/// left to the GL core, whose glGenerateMipmap (gl/texture.rs) goes on to
+/// `owned_generate_mipmap` for owned storage, which untiles each level,
+/// filters it and tiles it back.
+fn chain_owned(t: &GlesTextureBind, levels: u32) -> Result<(), &'static str> {
     let n = u8::try_from(levels).ok().filter(|&n| n >= 2).ok_or("a level count outside the layout")?;
     let layout = owned::bind_layout(t, n).ok_or("an owned binding no owned layout describes")?;
     if layout.kind == owned::Kind::Tex3D {
         return Err("an owned 3D texture (its slices halve: no per-layer chain)");
     }
-    let mut refused = None;
-    for layer in 0..layout.level[0].layers {
-        if let Err(why) = gc_owned_chain(t.base_gpu, &layout, layer, levels) {
-            refused = Some(why);
-            break;
-        }
-    }
-    let Some(why) = refused else { return Ok(OwnedMade::Gpu) };
-    owned_cpu_chain(t, &layout, levels).map(|()| OwnedMade::Cpu(why))
-}
-
-/// Formats [`owned_cpu_chain`] averages: one unsigned normalised byte a
-/// channel, the GL core's `csize == 1` box (not sRGB, not integer or snorm).
-fn owned_box_format(texfmt: u8) -> bool {
-    matches!(
-        texfmt,
-        GLES_TEXFMT_RGBA8 | GLES_TEXFMT_L8 | GLES_TEXFMT_A8 | GLES_TEXFMT_LA8 | GLES_TEXFMT_R8 | GLES_TEXFMT_RG8
-    )
-}
-
-/// Destination texels [`owned_cpu_chain`] filters at a time: the source
-/// rows of a span fit a stack buffer (no heap on the bare-metal build).
-const OWNED_SPAN: u32 = 64;
-
-/// The CPU chain of an owned 2D, cube or array texture, in the resource:
-/// every kick waited for first (a render of level 0 or a refused GPU
-/// chain's levels may still be in flight), then for each layer and level
-/// `l`, spans of a row of level `l` filtered from level `l - 1` untiled
-/// ([`owned::read_rect`]) with the GL core's 2x2 box (round half up; a side
-/// already 1 long is not halved) and tiled back ([`owned::write_rect`]),
-/// the whole resource invalidated before and flushed after. When that wait
-/// fails the loss is counted and no texel is read or written. The GL core's
-/// single-layer NPOT odd step samples bilinearly instead
-/// (`mip_step_gpu_sample`); this fallback keeps the box there.
-fn owned_cpu_chain(t: &GlesTextureBind, layout: &OwnedLayout, levels: u32) -> Result<(), &'static str> {
-    if !owned_box_format(t.format) || layout.bpp > 4 {
-        return Err("a format the owned CPU filter does not average");
-    }
-    if t.cpu.is_null() || t.bytes < layout.bytes {
-        return Err("no CPU view of the whole owned resource");
-    }
-    let rc = backend::gc_finish();
-    if rc != 0 {
-        /* no wrapper of the GL core sees this wait */
-        crate::backend::note_work_lost("finish before the CPU filters an owned mipmap chain", rc);
-        return Err("the kicks before the CPU filter did not complete");
-    }
-    let bytes = layout.bytes as usize;
-    let bpp = layout.bpp as usize;
-    // SAFETY: the binding's CPU view holds `t.bytes` (checked above to cover
-    // the layout) of the texture's storage, which no kick uses any more
-    // (`gc_finish`) and nothing else refers to during the call.
-    let storage = unsafe { core::slice::from_raw_parts_mut(t.cpu as *mut u8, bytes) };
-    // SAFETY: the storage's CPU view, whole.
-    unsafe { osal::cache_invd(storage.as_mut_ptr() as *mut c_void, bytes) };
-    let mut src = [0u8; (OWNED_SPAN as usize * 2) * 2 * 4];
-    let mut dst = [0u8; OWNED_SPAN as usize * 4];
-    for layer in 0..layout.level[0].layers {
-        for l in 1..levels as u8 {
-            let (s, d) = (layout.level[usize::from(l) - 1], layout.level[usize::from(l)]);
-            let (sx, sy) = (if s.width > 1 { 2 } else { 1 }, if s.height > 1 { 2 } else { 1 });
-            for y in 0..d.height {
-                let mut x0 = 0;
-                while x0 < d.width {
-                    let n = OWNED_SPAN.min(d.width - x0);
-                    let sw = n * sx;
-                    let spitch = sw as usize * bpp;
-                    owned::read_rect(layout, storage, l - 1, layer, x0 * sx, y * sy, sw, sy, &mut src, spitch);
-                    for x in 0..n as usize {
-                        for ch in 0..bpp {
-                            let mut sum = 0u32;
-                            for j in 0..sy as usize {
-                                for i in 0..sx as usize {
-                                    sum += u32::from(src[j * spitch + (x * sx as usize + i) * bpp + ch]);
-                                }
-                            }
-                            let k = sx * sy;
-                            dst[x * bpp + ch] = ((sum + k / 2) / k) as u8;
-                        }
-                    }
-                    owned::write_rect(layout, storage, l, layer, x0, y, n, 1, &dst, n as usize * bpp);
-                    x0 += n;
-                }
-            }
-        }
-    }
-    // SAFETY: as above.
-    unsafe { osal::cache_flush(storage.as_mut_ptr() as *mut c_void, bytes) };
-    Ok(())
+    (0..layout.level[0].layers).try_for_each(|layer| gc_owned_chain(t.base_gpu, &layout, layer, levels))
 }
 
 /// glGenerateMipmap on the 2D texture `b` describes, whose storage holds a
@@ -654,8 +562,7 @@ fn owned_cpu_chain(t: &GlesTextureBind, layout: &OwnedLayout, levels: u32) -> Re
 /// levels), or a backend that is not running. Logged once with the reason,
 /// and counted ([`gc_backend_mip_chains`]). A binding whose storage this
 /// back end owns (`GlesTextureBind::owned`) takes [`chain_owned`] instead:
-/// the levels drawn in place into the TILED resource, or filtered there by
-/// the CPU when the GPU refuses, and 1.
+/// the levels drawn in place into the TILED resource.
 ///
 /// # Safety
 /// `b` is null or points at a binding that outlives the call.
@@ -704,13 +611,12 @@ pub unsafe extern "C" fn gc_generate_mipmap(b: *const GlesTextureBind, levels: u
 }
 
 /// [`gc_generate_mipmap`] of an owned binding: [`chain_owned`], counted as
-/// the linear arm counts. A GPU chain is a made chain; the back end's CPU
-/// filter is a refused one and a CPU call, and both answer 1; 0 only when
-/// neither ran, and the GL core filters the chain.
+/// the linear arm counts: 1 for a chain the GPU made, 0 for a refused one,
+/// which the GL core filters.
 fn generate_owned(t: &GlesTextureBind, levels: u32) -> i32 {
     let g = g();
     match chain_owned(t, levels) {
-        Ok(OwnedMade::Gpu) => {
+        Ok(()) => {
             FALLBACK.gpu_mip_chains.fetch_add(1, Ordering::Relaxed);
             g.mip_chains = g.mip_chains.wrapping_add(1);
             if g.mip_chains == 1 {
@@ -719,22 +625,6 @@ fn generate_owned(t: &GlesTextureBind, levels: u32) -> i32 {
                     levels,
                     t.width,
                     t.height
-                );
-            }
-            1
-        }
-        Ok(OwnedMade::Cpu(why)) => {
-            FALLBACK.cpu_mip_calls.fetch_add(1, Ordering::Relaxed);
-            FALLBACK.carveout_cpu_bytes.fetch_add(cpu_filter_bytes(t, levels), Ordering::Relaxed);
-            g.mip_chains_refused = g.mip_chains_refused.wrapping_add(1);
-            if g.mip_chains_refused == 1 {
-                glog!(
-                    "yakogl/vivante: the {}-level chain of a {}x{} owned texture (format {}) is filtered by the CPU in place: {}",
-                    levels,
-                    t.width,
-                    t.height,
-                    t.format,
-                    why
                 );
             }
             1
@@ -833,9 +723,7 @@ pub(crate) struct FallbackCounters {
     /// glGenerateMipmap chains drawn on the GPU ([`gc_generate_mipmap`] 1).
     pub gpu_mip_chains: AtomicU64,
     /// glGenerateMipmap calls left to the GL core's CPU filter
-    /// ([`gc_generate_mipmap`] 0 with the backend running), and those of an
-    /// owned texture the back end filtered on the CPU itself
-    /// ([`owned_cpu_chain`]).
+    /// ([`gc_generate_mipmap`] 0 with the backend running).
     pub cpu_mip_calls: AtomicU64,
     /// CPU waits for the GPU outside the swap. Nothing adds to it yet: 0.
     pub gpu_waits: AtomicU64,

@@ -6554,6 +6554,7 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
             bind.type_ = backend::GLES_TEXTYPE_CUBE;
             bind.layers = 6;
         }
+        let lost = backend::gpu_work_lost();
         match backend::generate_mipmap(&bind, t.chain_levels as u32) {
             backend::MipChain::Whole => {
                 let t = &mut c.objs().textures[ti];
@@ -6564,6 +6565,13 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
             /* nothing of the chain is the backend's any more: no
              * chain_in_backend, and the CPU path below finds no kick */
             backend::MipChain::Prefix(n) => (first, gpu_sample) = (n as usize + 1, true),
+            /* the backend lost GPU work on the way, level 0's render perhaps.
+             * It has counted that, and no later wait need fail for it: the
+             * CPU must not filter a level 0 that was never drawn */
+            backend::MipChain::None if backend::gpu_work_lost() != lost => {
+                c.set_error(GL_OUT_OF_MEMORY, FUNC);
+                return;
+            }
             backend::MipChain::None => {}
         }
     }

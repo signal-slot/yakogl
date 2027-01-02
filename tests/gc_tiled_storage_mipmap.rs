@@ -19,9 +19,10 @@
 //!   `gc_return_mipmap_chain` of the binding then submits nothing, kicks no
 //!   RS and allocates nothing (the wait alone); level 0 is as uploaded;
 //! - a narrow cube (L8) and an LA8 array, which the GPU chain refuses: the
-//!   answer is 1 with no draw and no allocation, and every level of every
-//!   layer read back through `read_texels` is the 2x2 box (round half up) of
-//!   the level before it, filtered by the back end in the resource;
+//!   answer is 0 with no draw, no allocation and no level written. After
+//!   glGenerateMipmap of such textures every level of every layer read back
+//!   through `read_texels` is the 2x2 box (round half up) of the level before
+//!   it, filtered by the GL core;
 //! - through the GL core, with GL_TEXTURE_BASE_LEVEL 2 (ES 3.0.6 3.8.10.5): the
 //!   back end is not asked, levels 0 to 2 of every layer keep the uploaded
 //!   texels and the levels after follow level 2 (2D, cube, 2D array, 3D).
@@ -352,6 +353,7 @@ impl Tex {
 
 /// The GL core's 2x2 box of a level (round half up; a side already 1 long
 /// is not halved), `bpp` one-byte channels a texel.
+#[cfg(not(feature = "report-es2"))]
 fn box_down(src: &[u8], w: u32, h: u32, bpp: usize) -> Vec<u8> {
     let (dw, dh) = ((w / 2).max(1), (h / 2).max(1));
     let (sx, sy) = (if w > 1 { 2 } else { 1 }, if h > 1 { 2 } else { 1 });
@@ -481,27 +483,93 @@ fn an_owned_rgba8_chain_is_drawn_into_the_resource_with_no_copy() {
     });
 }
 
-/// A narrow cube and an LA8 array, which the GPU chain does not draw, are
-/// filtered by the back end in the resource: every level reads back through
-/// `read_texels` as the box of the level before it.
+/// A narrow cube and an LA8 array, which the GPU chain does not draw, are left
+/// to the GL core: answer 0, nothing recorded and nothing written.
 #[test]
-fn an_owned_chain_the_gpu_refuses_is_filtered_in_the_resource() {
+fn an_owned_chain_the_gpu_refuses_is_left_to_the_gl_core() {
     on_gc7000(|| {
         let cube = owned_tex(GLES_TEXTYPE_CUBE, GLES_TEXFMT_L8, 8, 8, 1, 4, 3);
         let array = owned_tex(GLES_TEXTYPE_2D_ARRAY, GLES_TEXFMT_LA8, 20, 6, 2, 5, 4);
-        /* a 160-texel row: more than one span of the back end's filter */
-        let wide = owned_tex(GLES_TEXTYPE_2D_ARRAY, GLES_TEXFMT_L8, 320, 4, 1, 3, 5);
-        for t in [&cube, &array, &wide] {
-            let before = mip_chains();
+        for t in [&cube, &array] {
+            let all = || (0..t.levels() as usize).flat_map(|l| (0..t.layers()).map(move |k| t.read(l, k)));
+            let (before, texels) = (mip_chains(), all().collect::<Vec<_>>());
             let r = generate(t);
-            assert_eq!(r.answer, 1, "the back end made the chain: the GL core filters nothing");
+            assert_eq!(r.answer, 0, "the GL core filters the chain");
             assert!(r.draws.is_empty() && r.rs_kicks == 0, "no draw and no RS operation");
             assert_eq!(r.allocs, 0, "no GPU allocation");
             assert_eq!(mip_chains(), (before.0, before.1 + 1), "counted as a refused GPU chain");
-            for layer in 0..t.layers() {
-                for l in 1..t.levels() as usize {
+            assert!(all().eq(texels), "no level is written");
+        }
+    });
+}
+
+/// The current context's texture `name` as [`Tex`]: a binding that spans its
+/// `levels` levels.
+#[cfg(not(feature = "report-es2"))]
+fn gl_tex(name: u32, type_: u8, levels: u8) -> Tex {
+    let c = yakogl::gl::context::current().expect("the context");
+    let t = &c.objs_ref().textures[name as usize];
+    let layout =
+        owned::layout_of(type_, t.texfmt, t.width, t.height, u32::from(t.layers), levels).expect("an owned class");
+    let bind = GlesTextureBind {
+        type_,
+        layers: t.layers,
+        mip_levels: levels,
+        bytes: layout.bytes,
+        ..yakogl::gl::draw::texture_bind_2d(t)
+    };
+    assert_eq!(bind.owned, 1, "the back end owns the storage");
+    Tex { bind, layout, bpp: layout.bpp as usize }
+}
+
+/// glGenerateMipmap of a narrow cube and narrow arrays: every level reads back
+/// through `read_texels` as the box of the level before it.
+#[cfg(not(feature = "report-es2"))]
+#[test]
+fn a_narrow_owned_chain_is_filtered_by_the_gl_core() {
+    use yakogl::gl::{consts::*, state::*, texture::*, types::*};
+    on_gc7000(|| {
+        for (target, type_, format, bpp, (w, h, layers), levels) in [
+            (GL_TEXTURE_CUBE_MAP, GLES_TEXTYPE_CUBE, GL_LUMINANCE, 1usize, (8, 8, 6), 4),
+            (GL_TEXTURE_2D_ARRAY, GLES_TEXTYPE_2D_ARRAY, GL_LUMINANCE_ALPHA, 2, (20, 6, 2), 5),
+            (GL_TEXTURE_2D_ARRAY, GLES_TEXTYPE_2D_ARRAY, GL_LUMINANCE, 1, (320, 4, 1), 9),
+        ] {
+            let image = (w * h) as usize * bpp;
+            let texels: Vec<u8> =
+                (0..image as u32 * layers).map(|i| (i.wrapping_mul(2654435761) >> 13) as u8).collect();
+            let mut name: GLuint = 0;
+            // SAFETY: plain GL calls; `texels` holds every layer's image.
+            unsafe {
+                glGenTextures(1, &mut name);
+                glBindTexture(target, name);
+                glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+                let ifmt = format as GLint;
+                if target == GL_TEXTURE_CUBE_MAP {
+                    for (f, face) in texels.chunks(image).enumerate() {
+                        let face_target = GL_TEXTURE_CUBE_MAP_POSITIVE_X + f as GLenum;
+                        glTexImage2D(face_target, 0, ifmt, w, h, 0, format, GL_UNSIGNED_BYTE, face.as_ptr().cast());
+                    }
+                } else {
+                    let (d, p) = (layers as GLsizei, texels.as_ptr().cast());
+                    glTexImage3D(target, 0, ifmt, w, h, d, 0, format, GL_UNSIGNED_BYTE, p);
+                }
+            }
+            let r = recorded(|| {
+                // SAFETY: plain GL calls.
+                unsafe {
+                    glGenerateMipmap(target);
+                    glGetError() as i32
+                }
+            });
+            assert_eq!(r.answer, GL_NO_ERROR as i32, "{target:#x}");
+            assert!(r.draws.is_empty() && r.rs_kicks == 0, "no draw and no RS operation");
+            let t = gl_tex(name, type_, levels);
+            assert_eq!((t.layers(), t.bpp), (layers, bpp));
+            for layer in 0..layers {
+                assert_eq!(t.read(0, layer), texels[layer as usize * image..][..image], "level 0 of layer {layer}");
+                for l in 1..usize::from(levels) {
                     let s = &t.layout.level[l - 1];
-                    let want = box_down(&t.read(l - 1, layer), s.width, s.height, t.bpp);
+                    let want = box_down(&t.read(l - 1, layer), s.width, s.height, bpp);
                     assert_eq!(t.read(l, layer), want, "level {l} of layer {layer} is the box of level {}", l - 1);
                 }
             }
@@ -558,19 +626,7 @@ fn a_base_level_above_0_keeps_the_levels_up_to_it() {
             });
             assert_eq!(r.answer, GL_NO_ERROR as i32, "{target:#x}");
             assert!(r.draws.is_empty() && r.rs_kicks == 0, "{target:#x}: the back end made no chain");
-            let c = yakogl::gl::context::current().expect("the context");
-            let t = &c.objs_ref().textures[name as usize];
-            let layers = u32::from(t.layers);
-            let layout = owned::layout_of(type_, t.texfmt, 16, 16, layers, LEVELS as u8).expect("an owned class");
-            let bind = GlesTextureBind {
-                type_,
-                layers: t.layers,
-                mip_levels: LEVELS as u8,
-                bytes: layout.bytes,
-                ..yakogl::gl::draw::texture_bind_2d(t)
-            };
-            assert_eq!(bind.owned, 1, "{target:#x}: the back end owns the storage");
-            let tex = Tex { bind, layout, bpp: 4 };
+            let tex = gl_tex(name, type_, LEVELS as u8);
             for l in 0..LEVELS {
                 let from = l.min(BASE);
                 for layer in 0..tex.layout.level[l].layers {

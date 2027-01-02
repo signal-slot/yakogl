@@ -10,16 +10,19 @@
 //! - `Hang`: every wait fails and the fence never completes;
 //! - `Reset`: the wait fails once, and the fence then reads as complete.
 //!
-//! Two callers are checked, each with a control that loses nothing.
+//! glGenerateMipmap of an owned RGBA8 texture must then raise
+//! GL_OUT_OF_MEMORY, write no level and count the loss once in
+//! `backend::gpu_work_lost`, wherever the loss is met:
 //!
-//! - The back end's filter, asked through its hook for a tiled L8 cube, whose
-//!   chain the GPU does not draw: it answers 0, writes no level and counts the
-//!   loss once in `backend::gpu_work_lost`.
-//! - glGenerateMipmap of an owned RGBA8 texture whose chain the GPU refuses
-//!   (its address is off its layout's alignment): GL_OUT_OF_MEMORY, no level
-//!   written, the loss counted once. Here the back end's filter turns the
-//!   binding down before it waits (the binding's `bytes` is level 0's alone),
-//!   and the GL core's own wait before its filter meets the loss.
+//! - the GPU refuses the chain before it starts (its address is off its
+//!   layout's alignment): by the GL core's own wait before its filter;
+//! - the GPU starts the chain and gives it up: by the submit before the chain,
+//!   by the wait for every kick after the chain's refused kick, or by the wait
+//!   for a stream slot under a refused level. No later wait fails for it.
+//!
+//! The controls lose nothing, and the CPU filters the levels. The back end
+//! has no filter of its own: asked through its hook for a tiled L8 cube, whose
+//! chain the GPU does not draw, it answers 0 and touches nothing.
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online
 //!
@@ -50,6 +53,10 @@ enum Loss {
     Refused,
     Hang,
     Reset,
+    /// This many more submits go through, and the ones after fail.
+    RefusedAfter(usize),
+    /// As `RefusedAfter`, and the first wait then fails as `Reset`'s does.
+    RefusedAfterAndReset(usize),
 }
 
 #[derive(Default)]
@@ -62,6 +69,9 @@ struct Platform {
     loss: Loss,
     /// Submits and waits that failed.
     failed: usize,
+    /// The fences a reset threw away: after the first, up to the second.
+    /// Each reads as complete, and every wait for it fails, as the driver's.
+    thrown: (i64, i64),
 }
 
 static PLATFORM: Mutex<Option<Platform>> = Mutex::new(None);
@@ -102,9 +112,13 @@ unsafe extern "C" fn p_cache(_cpu: *mut c_void, _n: usize) {}
 
 unsafe extern "C" fn p_submit(_kick: *const c_void, _len: usize) -> i64 {
     with_platform(|p| {
-        if p.loss == Loss::Refused {
-            p.failed += 1;
-            return -5;
+        match &mut p.loss {
+            Loss::Refused | Loss::RefusedAfter(0) | Loss::RefusedAfterAndReset(0) => {
+                p.failed += 1;
+                return -5;
+            }
+            Loss::RefusedAfter(n) | Loss::RefusedAfterAndReset(n) => *n -= 1,
+            Loss::None | Loss::Hang | Loss::Reset => {}
         }
         p.fence += 1;
         p.fence
@@ -113,17 +127,19 @@ unsafe extern "C" fn p_submit(_kick: *const c_void, _len: usize) -> i64 {
 
 unsafe extern "C" fn p_wait(fence: i64, _timeout_us: i64) -> i32 {
     with_platform(|p| match p.loss {
+        _ if p.thrown.0 < fence && fence <= p.thrown.1 => -125,
         Loss::Hang => {
             p.failed += 1;
             -110
         }
-        Loss::Reset => {
-            /* every kick submitted so far is thrown away and reads as done */
+        Loss::Reset | Loss::RefusedAfterAndReset(_) => {
+            /* every kick in flight is thrown away and reads as done */
+            p.thrown = (p.done, p.fence);
             (p.done, p.loss) = (p.fence, Loss::None);
             p.failed += 1;
             -125
         }
-        Loss::None | Loss::Refused => {
+        Loss::None | Loss::Refused | Loss::RefusedAfter(_) => {
             p.done = p.done.max(fence);
             0
         }
@@ -210,8 +226,8 @@ fn stored(tex: GLuint) -> Vec<u8> {
 }
 
 /// A bound 16x16 RGBA8 texture with a colour of its own in every level, and a
-/// glClear of its level 0 not submitted yet.
-fn texture_with_an_unsubmitted_clear() -> GLuint {
+/// glClear of its level 0 not submitted yet; and the framebuffer it is in.
+fn texture_with_an_unsubmitted_clear() -> (GLuint, GLuint) {
     let (mut tex, mut fb) = (0, 0);
     // SAFETY: plain GL calls; each upload's texels outlive it.
     unsafe {
@@ -234,10 +250,10 @@ fn texture_with_an_unsubmitted_clear() -> GLuint {
         glClear(GL_COLOR_BUFFER_BIT);
     }
     assert_eq!(err(), GL_NO_ERROR);
-    tex
+    (tex, fb)
 }
 
-/* ---- the back end's filter ------------------------------------------------ */
+/* ---- the back end's hook -------------------------------------------------- */
 
 /// Records the pending glClear in the open kick without submitting it: a clear
 /// of another framebuffer takes its place as the pending one.
@@ -285,33 +301,20 @@ fn hook_after(loss: Loss) {
         with_platform(|p| p.loss = loss);
         // SAFETY: a live binding.
         let answer = unsafe { gc_generate_mipmap(&b, 4) };
-        if loss == Loss::None {
-            assert_eq!(answer, 1, "the control");
-            assert!(bytes() != before, "the levels follow level 0");
-            assert_eq!(gpu_work_lost(), lost);
-            return;
-        }
-        assert_eq!(with_platform(|p| p.failed), 1, "{loss:?}: the filter's finish met the loss");
         assert_eq!(answer, 0, "{loss:?}");
         assert!(bytes() == before, "{loss:?}: a level was written");
-        assert_eq!(gpu_work_lost().wrapping_sub(lost), 1, "{loss:?}: counted once");
+        assert_eq!(with_platform(|p| p.failed), 0, "{loss:?}: a submit or a wait was made");
+        assert_eq!(gpu_work_lost(), lost, "{loss:?}");
     });
 }
 
+/// The back end filters no level on the CPU: a chain the GPU does not draw is
+/// the GL core's, asked with a render still unsubmitted or not.
 #[test]
-fn the_back_end_s_filter_stops_after_a_refused_submit() {
-    hook_after(Loss::Refused);
-}
-
-#[test]
-fn the_back_end_s_filter_stops_after_a_failed_wait() {
-    hook_after(Loss::Hang);
-    hook_after(Loss::Reset);
-}
-
-#[test]
-fn the_back_end_s_filter_runs_when_nothing_is_lost() {
-    hook_after(Loss::None);
+fn the_back_end_leaves_a_chain_the_gpu_does_not_draw_alone() {
+    for loss in [Loss::None, Loss::Refused, Loss::Hang, Loss::Reset] {
+        hook_after(loss);
+    }
 }
 
 /* ---- glGenerateMipmap ------------------------------------------------------ */
@@ -319,7 +322,7 @@ fn the_back_end_s_filter_runs_when_nothing_is_lost() {
 /// [`texture_with_an_unsubmitted_clear`], its address then moved off what the
 /// pixel engine renders a level from: the GPU refuses the chain.
 fn texture_the_gpu_refuses() -> GLuint {
-    let tex = texture_with_an_unsubmitted_clear();
+    let (tex, _) = texture_with_an_unsubmitted_clear();
     let c = yakogl::gl::context::current().expect("the context");
     c.objs().textures[tex as usize].mem.gpu += 32;
     tex
@@ -365,6 +368,86 @@ fn generate_mipmap_of_a_completed_clear_filters_the_chain() {
         assert_eq!(generate(), GL_NO_ERROR);
         assert_eq!(chains(), (made, refused + 1), "the GPU made no chain");
         assert!(with_platform(|p| p.fence == 2 && p.done == p.fence), "the second clear was submitted and waited for");
+        assert!(stored(tex) != before, "the levels follow level 0");
+        assert_eq!(gpu_work_lost(), lost);
+    });
+}
+
+/* ---- a chain the GPU gives up part of the way ------------------------------- */
+
+/// glGenerateMipmap of `tex`, whose chain the GPU starts and gives up. A loss
+/// met on the way: GL_OUT_OF_MEMORY, no level written, one loss counted.
+fn generate_gives_up(tex: GLuint, loss: Loss) {
+    let (before, lost, (made, refused)) = (stored(tex), gpu_work_lost(), chains());
+    with_platform(|p| p.loss = loss);
+    let e = generate();
+    assert_eq!(chains(), (made, refused + 1), "{loss:?}: the GPU made no chain");
+    assert!(stored(tex) == before, "{loss:?}: a level was filtered from a level 0 never drawn");
+    assert_eq!(e, GL_OUT_OF_MEMORY, "{loss:?}");
+    assert_eq!(gpu_work_lost().wrapping_sub(lost), 1, "{loss:?}: counted once");
+}
+
+/// The submit before the chain, which holds level 0's render, is refused, and
+/// so is the chain's own. The waits after them find nothing wrong.
+#[test]
+fn a_render_lost_by_the_submit_before_a_refused_chain_is_out_of_memory() {
+    on_gc7000(|| {
+        let (tex, _) = texture_with_an_unsubmitted_clear();
+        generate_gives_up(tex, Loss::Refused);
+    });
+}
+
+/// Level 0's render is submitted, the chain's kick is refused, and the wait
+/// for every kick then finds the render thrown away by a reset.
+#[test]
+fn a_render_lost_by_the_wait_after_a_refused_chain_kick_is_out_of_memory() {
+    on_gc7000(|| {
+        let (tex, _) = texture_with_an_unsubmitted_clear();
+        generate_gives_up(tex, Loss::RefusedAfterAndReset(1));
+    });
+}
+
+/// Every stream slot holds a kick in flight, level 0's render in the newest:
+/// the chain's first draw waits for a slot, the wait fails and the draw is
+/// refused. The wait for every kick after it meets the same loss again.
+#[test]
+fn a_render_lost_under_a_refused_level_is_out_of_memory() {
+    for loss in [Loss::Reset, Loss::Hang] {
+        on_gc7000(|| {
+            let (tex, fb) = texture_with_an_unsubmitted_clear();
+            record_the_clear();
+            // SAFETY: plain GL calls.
+            unsafe {
+                let mut other = 0;
+                glGetIntegerv(GL_FRAMEBUFFER_BINDING, &mut other);
+                for _ in 0..8 {
+                    glClear(GL_COLOR_BUFFER_BIT);
+                    glFlush();
+                }
+                glBindFramebuffer(GL_FRAMEBUFFER, fb);
+                glClear(GL_COLOR_BUFFER_BIT);
+                /* recorded, as in `record_the_clear` */
+                glBindFramebuffer(GL_FRAMEBUFFER, other as GLuint);
+                glClear(GL_COLOR_BUFFER_BIT);
+                glBindTexture(GL_TEXTURE_2D, tex);
+            }
+            assert_eq!(err(), GL_NO_ERROR);
+            generate_gives_up(tex, loss);
+        });
+    }
+}
+
+/// The control: the chain's kick alone is refused. Level 0's render is
+/// complete, nothing is lost, and the CPU filters the levels from it.
+#[test]
+fn a_refused_chain_kick_alone_loses_nothing() {
+    on_gc7000(|| {
+        let (tex, _) = texture_with_an_unsubmitted_clear();
+        let (before, lost, (made, refused)) = (stored(tex), gpu_work_lost(), chains());
+        with_platform(|p| p.loss = Loss::RefusedAfter(1));
+        assert_eq!(generate(), GL_NO_ERROR);
+        assert_eq!(chains(), (made, refused + 1), "the GPU made no chain");
+        assert_eq!(with_platform(|p| p.failed), 1, "the chain's submit");
         assert!(stored(tex) != before, "the levels follow level 0");
         assert_eq!(gpu_work_lost(), lost);
     });

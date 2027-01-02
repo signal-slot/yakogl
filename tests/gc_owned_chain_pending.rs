@@ -13,10 +13,9 @@
 //! - an RGBA8 chain, then level 1 read with no render named (`target_kick` 0):
 //!   the chain's texels;
 //! - chains of textures A and B, then A read first: A's texels;
-//! - a chain the GPU refuses before drawing (LA8), with the write of level 0
-//!   still in the open kick: level 1 is filtered from the written texels. LA8
-//!   is not colour-renderable in GL, so the "render" here is the stand-in's,
-//!   carried by a kick of the back end;
+//! - a chain the CPU filters (level 1 is attached to a framebuffer, so the GPU
+//!   is not asked), with a render of level 0 still in the open kick: level 1 is
+//!   filtered from the rendered texels;
 //! - a failed wait, for a colour chain, a 128-bit render and a depth render:
 //!   `read_texels` answers false and leaves the destination as it was.
 //!
@@ -33,16 +32,22 @@ use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::sync::Mutex;
 use yakogl::backend::{
-    read_texels, write_texels, GlesTextureBind, TexelAspect, TexelRect, GLES_TEXBIND_OWNED, GLES_TEXBIND_OWNED_DEPTH,
-    GLES_TEXFMT_D24S8, GLES_TEXFMT_LA8, GLES_TEXFMT_R32F, GLES_TEXFMT_RGBA32F, GLES_TEXFMT_RGBA8, GLES_TEXTYPE_2D,
+    read_texels, GlesTextureBind, TexelAspect, TexelRect, GLES_TEXBIND_OWNED, GLES_TEXBIND_OWNED_DEPTH,
+    GLES_TEXFMT_D24S8, GLES_TEXFMT_R32F, GLES_TEXFMT_RGBA32F, GLES_TEXFMT_RGBA8, GLES_TEXTYPE_2D,
 };
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::glDrawArrays;
+#[cfg(not(feature = "report-es2"))]
+use yakogl::gl::framebuffer::{glBindFramebuffer, glFramebufferTexture2D, glGenFramebuffers};
 use yakogl::gl::program::{
     glAttachShader, glBindAttribLocation, glCreateProgram, glGetProgramiv, glLinkProgram, glUseProgram,
 };
 use yakogl::gl::shader::{glCompileShader, glCreateShader, glGetShaderiv, glShaderSource};
+#[cfg(not(feature = "report-es2"))]
+use yakogl::gl::state::glFinish;
 use yakogl::gl::state::glGetError;
+#[cfg(not(feature = "report-es2"))]
+use yakogl::gl::texture::{glBindTexture, glGenTextures, glGenerateMipmap, glTexImage2D};
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::{glEnableVertexAttribArray, glVertexAttribPointer};
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
@@ -413,23 +418,49 @@ fn an_older_chain_is_still_waited_for() {
     });
 }
 
-/// A chain the GPU refuses before drawing (LA8), while the write of level 0
-/// is in the open kick: the CPU filter waits for it and level 1 is filtered
-/// from the written texels.
+/// A chain the CPU filters, since level 1 is attached to a framebuffer, while
+/// a render of level 0 is in the open kick: glGenerateMipmap waits for it and
+/// level 1 is filtered from the rendered texels.
+#[cfg(not(feature = "report-es2"))]
 #[test]
 fn a_cpu_chain_waits_for_the_render_into_level_0() {
     on_gc7000(|| {
-        let t = owned_tex(GLES_TEXFMT_LA8, 5, 0x10);
-        let texels = vec![0x10u8; (SIDE * SIDE * 2) as usize];
-        let r = TexelRect { level: 0, layer: 0, x: 0, y: 0, w: SIDE, h: SIDE, ..Default::default() };
-        // SAFETY: `texels` holds the rectangle's rows; the binding's CPU view is the resource.
-        unsafe { write_texels(&t.bind, &r, texels.as_ptr(), SIDE * 2) };
-        t.arm(0, 0xc4);
+        let (mut name, mut fbs) = (0, [0; 2]);
+        let side = SIDE as GLsizei;
+        // SAFETY: plain GL calls; no texels are passed.
+        unsafe {
+            glGenTextures(1, &mut name);
+            glBindTexture(GL_TEXTURE_2D, name);
+            let rgba = GL_RGBA as GLint;
+            glTexImage2D(GL_TEXTURE_2D, 0, rgba, side, side, 0, GL_RGBA, GL_UNSIGNED_BYTE, core::ptr::null());
+            glGenerateMipmap(GL_TEXTURE_2D);
+            glGenFramebuffers(2, fbs.as_mut_ptr());
+            for (level, &fb) in fbs.iter().enumerate().rev() {
+                glBindFramebuffer(GL_FRAMEBUFFER, fb);
+                let at = GL_COLOR_ATTACHMENT0;
+                glFramebufferTexture2D(GL_FRAMEBUFFER, at, GL_TEXTURE_2D, name, level as GLint);
+            }
+            assert_eq!(glGetError(), GL_NO_ERROR);
+        }
+        /* level 0 is bound: a first render, so the one that counts converts
+         * no texel on the CPU */
         open_kick();
-        let (made, refused) = mip_chains();
-        t.generate();
-        assert_eq!(mip_chains(), (made, refused + 1), "the GPU chain is refused: the CPU filtered it");
-        let (ok, got) = t.read(1, 2, TexelAspect::default());
+        // SAFETY: a plain GL call.
+        unsafe { glFinish() };
+        let t = &yakogl::gl::context::current().expect("the context").objs_ref().textures[name as usize];
+        let layout = owned::layout_of(GLES_TEXTYPE_2D, GLES_TEXFMT_RGBA8, SIDE, SIDE, 1, 5).expect("an owned class");
+        let bind = GlesTextureBind { bytes: layout.bytes, mip_levels: 5, ..yakogl::gl::draw::texture_bind_2d(t) };
+        let t = Tex { bind, layout };
+        open_kick();
+        t.arm(0, 0xc4);
+        let chains = mip_chains();
+        // SAFETY: plain GL calls.
+        unsafe {
+            glGenerateMipmap(GL_TEXTURE_2D);
+            assert_eq!(glGetError(), GL_NO_ERROR);
+        }
+        assert_eq!(mip_chains(), chains, "the GPU is not asked: the CPU filtered it");
+        let (ok, got) = t.read(1, 4, TexelAspect::default());
         assert!(ok && all(&got, 0xc4), "level 1 from the rendered level 0: {ok} {:02x?}", &got[..4]);
     });
 }
