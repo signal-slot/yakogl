@@ -520,7 +520,10 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
 /// outputs (the position, the varyings and the point size, as
 /// `VS_OUTPUT_COUNT`), for the part the library is built for.
 ///
-/// Fields A (0xe) and B (0x10) are Mesa etnaviv 26.2.1's
+/// Mesa 26.3 names the word `VS_VERTEX_CACHE_CONFIG`. Its fields are A,
+/// `ATTRIB_CACHE_SIZE` (bits 0-5); B, `VERTEX_BATCH_SIZE` (bits 12-18); and
+/// C, `RESULT_WINDOW_SIZE` (bits 20-28), the vertex shader's result window.
+/// A (0xe) and B (0x10) are Mesa etnaviv 26.2.1's
 /// (`etnaviv_emit.c:140`, `0x0001000e | ((0x110/vs_output_count) << 20)`).
 /// On the i.MX8MP's GC7000UL field C is Mesa's `0x110 / count` for one
 /// output only; from two outputs on it is `0x44 / count` (at least 1), a
@@ -530,8 +533,8 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
 /// [`knob_vs_out_quarter`](super::knob_vs_out_quarter) (off by default) asks
 /// for the quarter there, for a board A/B.
 ///
-/// What the field means is not known; what it does on the GC7000UL was
-/// measured (docs/notes/gc-vs-output-unk008a0.md, gl_test case 262 on the
+/// What C does on the GC7000UL was measured
+/// (docs/notes/gc-vs-output-unk008a0.md, gl_test case 262 on the
 /// Armadillo-X2). With Mesa's value a vertex shader with 7 varyings ran at
 /// less than half the speed of the same shader with none, with or without
 /// fragments, and for every shader length tried; with a quarter of it the
@@ -539,6 +542,12 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
 /// gained nothing more. VS_LOAD_BALANCING set to the one-output word changed
 /// nothing. With one output a smaller C gained nothing in the vertex stage
 /// and cost a fragment-heavy draw 1 to 2 %, so one output keeps Mesa's.
+///
+/// These default words still differ from NXP's: for one output NXP's driver
+/// writes A 5, B 8 and C 16, and half our `SIZE` in
+/// `VS_HALTI5_OUTPUT_COUNT` (the note has both). NXP's values are in
+/// src/core/gpu/vivante/vs_window.rs, and a draw writes them only under a
+/// test knob that is off by default (`knob_loop_hang`, modes 4, 5 and 8).
 pub fn vs_halti5_unk008a0(vs_output_count: u32) -> u32 {
     unk008a0_word(vs_output_count, !cfg!(feature = "vivante-st") || super::knob_vs_out_quarter::on())
 }
