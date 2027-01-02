@@ -168,7 +168,8 @@ Today's code stops at 4 in three places, each separate:
   `[u8; 8]` slots plus a per-slot "plane" tag (0 = R,G or an ordinary
   target, 1 = B,A half) and the plane offset
   (`etna_resource_level_second_plane_offset`, `etnaviv_resource.h:91-94`;
-  ours `tiled_copy.rs` `second_plane_offset`). The hardware targets of a draw
+  ours was `tiled_copy.rs` `second_plane_offset`, deleted since, now
+  `vivante::owned::Layout::second_plane_offset`). The hardware targets of a draw
   are then the ordinary targets plus one per 128-bit attachment, in Mesa's
   order: user slots first, planes appended (`etnaviv_state.c:140,156-160`).
 - `GlesDraw::num_targets`, `DRAW_TARGETS` and the GL core's arrays count

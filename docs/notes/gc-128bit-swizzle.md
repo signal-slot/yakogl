@@ -100,9 +100,10 @@ of plane 1's descriptor, not its A field).
   570-577`) and written to the binding's slot and, unchanged, to the
   companion (`:592-594`, `write_sampler`). Whatever item gc-swizzle makes the
   W field (`wwrap`), the companion gets the same word: nothing to add for
-  planes. 3D RGBA32 textures use TYPE_3D descriptors whose plane layout is
-  `second_plane_offset(t, l) = layers * ...` (`tiled_copy.rs`), already per
-  volume; the wrap logic is plane-blind.
+  planes. 3D RGBA32 textures use TYPE_3D descriptors whose second plane is
+  placed per volume (`vivante::owned::Layout::second_plane_offset`; it was
+  `second_plane_offset` of `tiled_copy.rs`, deleted since); the wrap logic is
+  plane-blind.
 - **Integer samplers.** `wide128::split_planes` runs **before**
   `int_tex::float_typed_lookups` (`int_tex.rs:27-45`), which only retypes
   `Op::Tex` results `I32/U32 -> F32` (the register holds the integers

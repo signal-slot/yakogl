@@ -294,7 +294,8 @@ _b(s[2]) | _a(s[3]) | ...`. Three notes:
   by then; add it with the shadow item.
 * No other file changes: `build_descriptor` calls `format_words`
   (`texture.rs:~300`), the companion plane is a copy, and the tiled copy path
-  (`tiled_copy.rs`) moves texels, not channels. `gc_texfmt` and the
+  of that day (history: `tiled_copy.rs`, deleted; owned storage,
+  `vivante::owned`, has its place) moves texels, not channels. `gc_texfmt` and the
   `GcTexfmt` struct are unchanged unless the narrow R8/RG8 items add `swz`.
 
 ### 5.2 Wrap R: `src/vivante/texture.rs`, `emit_slot` (`:539-575`)

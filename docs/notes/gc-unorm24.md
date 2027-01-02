@@ -9,8 +9,10 @@
 > (`gc-tiled-storage.md` section 6). What this note says of `ds_cache` is
 > history.
 
-`docs/notes/gc-depth-resolve.md` leaves one cost in the CPU depth resolve
-(`ds_cache::resolve_depth`, once a frame in glmark2 shadow and refract): the
+`docs/notes/gc-depth-resolve.md` left one cost in the CPU depth resolve
+(history: `ds_cache::resolve_depth`, deleted since, once a frame in glmark2
+shadow and refract; the GC7000UL's CPU readers of an owned depth texture now
+convert with `vivante::owned::z32_of`, a reciprocal multiply too): the
 f64 divide per texel in `ds_retention::unorm24_depth`,
 `((word & 0xff_ffff) as f64 / 16_777_215.0) as f32`. A replacement must give
 the same bits for every input, because the depth texture's floats feed
