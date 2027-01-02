@@ -105,6 +105,9 @@ pub struct Platform {
     /// the padding of a real scratch may hold, which no resolve may carry
     /// into the target.
     pub pad_garbage: Option<[u8; 4]>,
+    /// The test resolves an XRGB8888 surface: the RS format may be X8R8G8B8
+    /// as well (the average is the same, byte by byte).
+    pub xrgb_resolves: bool,
 }
 
 static PLATFORM: Mutex<Option<Platform>> = Mutex::new(None);
@@ -370,7 +373,11 @@ pub fn run_model(words: &[u32], p: &mut Platform) {
                     continue; /* not a resolve: not modelled */
                 }
                 assert_ne!(config & GC_RS_SOURCE_TILED, 0, "a resolve reads the supertiled scratch");
-                assert_eq!(config & 0x1f, GC_RS_FORMAT_A8R8G8B8, "RGBA8 and sRGB resolve as A8R8G8B8");
+                let format = config & 0x1f;
+                assert!(
+                    format == GC_RS_FORMAT_A8R8G8B8 || p.xrgb_resolves && format == GC_RS_FORMAT_X8R8G8B8,
+                    "RGBA8 and sRGB resolve as A8R8G8B8 (format {format:#x})"
+                );
                 let src = u64::from(r(&m, rs_pipe_source_addr(0)));
                 let dst = u64::from(r(&m, rs_pipe_dest_addr(0)));
                 let sstride = (r(&m, GC_RS_SOURCE_STRIDE) & !(0x8000_0000 | 0x0800_0000)) >> 2;
@@ -583,6 +590,7 @@ pub fn on_gc7000(case: impl FnOnce()) {
         p.resolves.clear();
         p.extent = None;
         p.pad_garbage = None;
+        p.xrgb_resolves = false;
     });
     if let Err(e) = r {
         std::panic::resume_unwind(e);
