@@ -750,9 +750,9 @@
  *               GPU. Not in the set; by number
  * 285 vidarms   why does a draw with only constant attributes and
  *               gl_VertexID hang the GC7000UL (issue #24)? Case 241's
- *               'highp +' program into a 4x4 target in five arms, each with
+ *               'highp +' program into a 4x4 target in eight arms, each with
  *               its own PASS/FAIL line and GPU reset count, run in the order
- *               C, D, E, B, A (README.md, "Case 285"). An arm that hangs
+ *               C, D, F, G, H, E, B, A (README.md, "Case 285"). An arm that hangs
  *               costs a fence timeout and a GPU reset; the next arm still
  *               runs. Every GPU; an ES 2.0 library FAILs at the link. Not in
  *               the set; by number
@@ -23232,13 +23232,18 @@ static int case_tearbars(void)
  * gl_VertexID (no vertex stream has a stride), into a 128-bit integer target.
  * Each part passes alone in other cases. This draws case 241's 'highp int +'
  * program (1234567 + -89, case 241's clear, draw and glReadPixels) with one
- * part changed per arm. The likely hangs run last (C, D, E, B, A). README.md,
- * "Case 285". */
+ * part changed per arm. The likely hangs run last (C, D, F, G, H, E, B, A).
+ * README.md, "Case 285". */
 enum va_pos {
 	VA_ID_INT,   /* the position from gl_VertexID, by shift and and: case 241's */
 	VA_ARRAY,    /* the position from an array; no gl_VertexID */
 	VA_ID_ARRAY, /* VA_ID_INT plus a per-vertex array of zeros added to it */
 	VA_ID_FLOAT, /* the position from float(gl_VertexID): no shift, no and */
+	VA_ID_ARRAY3, /* VA_ID_ARRAY with the array at location 3, declared last:
+		       * elements and streams follow the declarations, so the
+		       * array leaves stream 0 as well as register r0 */
+	VA_ID_CONST,  /* VA_ID_ARRAY's program, location 0 a constant (stride 0) */
+	VA_ID_ALONE,  /* VA_ID_INT with no attribute: the two addends are literals */
 };
 
 static const struct va_arm {
@@ -23249,6 +23254,9 @@ static const struct va_arm {
 } va_arms[] = {
 	{ 'C', "array + constants, no gl_VertexID, RGBA32I", VA_ARRAY, GL_RGBA32I },
 	{ 'D', "constants + gl_VertexID + a read array, RGBA32I", VA_ID_ARRAY, GL_RGBA32I },
+	{ 'F', "constants + gl_VertexID + a read array at location 3, RGBA32I", VA_ID_ARRAY3, GL_RGBA32I },
+	{ 'G', "constants + gl_VertexID + a read constant at location 0, RGBA32I", VA_ID_CONST, GL_RGBA32I },
+	{ 'H', "gl_VertexID, no attributes, RGBA32I", VA_ID_ALONE, GL_RGBA32I },
 	{ 'E', "constants + float(gl_VertexID), RGBA32I", VA_ID_FLOAT, GL_RGBA32I },
 	{ 'B', "constants + gl_VertexID, R32I", VA_ID_INT, GL_R32I },
 	{ 'A', "constants + gl_VertexID, RGBA32I (control)", VA_ID_INT, GL_RGBA32I },
@@ -23265,6 +23273,9 @@ static bool va_arm_run(const struct va_arm *arm, bool *hung)
 		[VA_ARRAY] = "layout(location = 0) in highp vec2 a_pos;\n",
 		[VA_ID_ARRAY] = "layout(location = 0) in highp vec2 a_off;\n",
 		[VA_ID_FLOAT] = "",
+		[VA_ID_ARRAY3] = "layout(location = 3) in highp vec2 a_off;\n",
+		[VA_ID_CONST] = "layout(location = 0) in highp vec2 a_off;\n",
+		[VA_ID_ALONE] = "",
 	};
 	static const char *const pos_main[] = {
 		[VA_ID_INT] = "    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n"
@@ -23276,12 +23287,21 @@ static bool va_arm_run(const struct va_arm *arm, bool *hung)
 		[VA_ID_FLOAT] = "    float f = float(gl_VertexID);\n"
 				"    gl_Position = vec4(4.0 * max(1.0 - abs(f - 1.0), 0.0) - 1.0,\n"
 				"                       4.0 * max(f - 1.0, 0.0) - 1.0, 0.0, 1.0);\n",
+		[VA_ID_ARRAY3] = "    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n"
+				 "    gl_Position = vec4(p * 2.0 - 1.0 + a_off, 0.0, 1.0);\n",
+		[VA_ID_CONST] = "    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n"
+				"    gl_Position = vec4(p * 2.0 - 1.0 + a_off, 0.0, 1.0);\n",
+		[VA_ID_ALONE] = "    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n"
+				"    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n",
 	};
 	static const float tri[6] = { -1.0f, -1.0f, 3.0f, -1.0f, -1.0f, 3.0f };
 	static const float zeros[6] = { 0.0f };
 	static const GLint clr[4] = { 0x5eadbee, 0, 0, 0 };
 	static const GLint px_at[3][2] = { { 0, 0 }, { 2, 1 }, { 3, 3 } };
-	const bool array = arm->pos == VA_ARRAY || arm->pos == VA_ID_ARRAY;
+	const bool array = arm->pos == VA_ARRAY || arm->pos == VA_ID_ARRAY || arm->pos == VA_ID_ARRAY3;
+	const GLuint array_at = arm->pos == VA_ID_ARRAY3 ? 3 : 0;
+	const bool alone = arm->pos == VA_ID_ALONE;
+	const bool last = arm->pos == VA_ID_ARRAY3;
 	GLuint rb = 0, fbo = 0, vbo = 0, prog;
 	char vs[768], fs[256], what[48], count[24];
 	uint32_t resets, lost, t0, ms, bad = 0;
@@ -23295,17 +23315,25 @@ static bool va_arm_run(const struct va_arm *arm, bool *hung)
 	snprintf(vs, sizeof(vs),
 		 "#version 300 es\n"
 		 "%s"
-		 "layout(location = 1) in highp int a_in0;\n"
-		 "layout(location = 2) in highp int a_in1;\n"
+		 "%s"
+		 "%s"
 		 "flat out highp int v_in0;\n"
 		 "flat out highp int v_in1;\n"
 		 "void main()\n"
 		 "{\n"
 		 "%s"
-		 "    v_in0 = a_in0;\n"
-		 "    v_in1 = a_in1;\n"
+		 "%s"
 		 "}\n",
-		 pos_decl[arm->pos], pos_main[arm->pos]);
+		 last ? "" : pos_decl[arm->pos],
+		 alone ? ""
+		       : "layout(location = 1) in highp int a_in0;\n"
+			 "layout(location = 2) in highp int a_in1;\n",
+		 last ? pos_decl[arm->pos] : "",
+		 pos_main[arm->pos],
+		 alone ? "    v_in0 = 1234567;\n"
+			 "    v_in1 = -89;\n"
+		       : "    v_in0 = a_in0;\n"
+			 "    v_in1 = a_in1;\n");
 	snprintf(fs, sizeof(fs),
 		 "#version 300 es\n"
 		 "flat in highp int v_in0;\n"
@@ -23334,8 +23362,11 @@ static bool va_arm_run(const struct va_arm *arm, bool *hung)
 		glGenBuffers(1, &vbo);
 		glBindBuffer(GL_ARRAY_BUFFER, vbo);
 		glBufferData(GL_ARRAY_BUFFER, sizeof(tri), arm->pos == VA_ARRAY ? tri : zeros, GL_STATIC_DRAW);
-		glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, (const void *)0);
-		glEnableVertexAttribArray(0);
+		glVertexAttribPointer(array_at, 2, GL_FLOAT, GL_FALSE, 0, (const void *)0);
+		glEnableVertexAttribArray(array_at);
+	} else if (arm->pos == VA_ID_CONST) {
+		glDisableVertexAttribArray(0);
+		glVertexAttrib2f(0, 0.0f, 0.0f);
 	}
 	/* a loss an earlier case or arm left unread is not this arm's: the
 	 * first read after a loss is withheld */
@@ -23375,7 +23406,7 @@ static bool va_arm_run(const struct va_arm *arm, bool *hung)
 		arm->name, arm->what, ok ? "PASS" : "FAIL", count, (unsigned)lost, (int)px[0], (unsigned)VA_WANT,
 		(unsigned)bad, (unsigned)err, (unsigned)ms);
 out:
-	glDisableVertexAttribArray(0);
+	glDisableVertexAttribArray(array_at);
 	glBindBuffer(GL_ARRAY_BUFFER, 0);
 	glDeleteBuffers(1, &vbo);
 	glUseProgram(0);
@@ -23392,7 +23423,7 @@ static int case_vidarms(void)
 	bool pass[sizeof(va_arms) / sizeof(va_arms[0])], hung[sizeof(va_arms) / sizeof(va_arms[0])];
 	bool ok = true, meant = false;
 	/* the rows of va_arms */
-	enum { C, D, E, B, A };
+	enum { C, D, F, G, H, E, B, A };
 
 	free_all_objects();
 	for (unsigned i = 0; i < sizeof(va_arms) / sizeof(va_arms[0]); i++) {
@@ -23410,8 +23441,27 @@ static int case_vidarms(void)
 		pr_info("gl_test: vidarms: meaning: C hangs without gl_VertexID: the ID is not needed for the hang\n");
 		meant = true;
 	}
-	if (pass[D] && hung[B]) {
-		pr_info("gl_test: vidarms: meaning: D passes while A and B hang: the missing per-vertex stream\n");
+	/* D against A changes three things at once: a stream gets a stride,
+	 * register r0 is filled and stream 0 is the strided one. F has only the
+	 * first, G only the second. Each of F, G and H has to pass or hang: a
+	 * wrong picture without a hang names nothing. */
+	if (pass[D] && hung[B] && (pass[F] || hung[F]) && (pass[G] || hung[G]) && (pass[H] || hung[H])) {
+		if (pass[F] && hung[G])
+			pr_info("gl_test: vidarms: meaning: F passes and G hangs: no strided stream\n");
+		else if (hung[F] && pass[G])
+			pr_info("gl_test: vidarms: meaning: F hangs and G passes: r0 not filled\n");
+		else if (hung[F])
+			pr_info("gl_test: vidarms: meaning: F and G hang while D passes: stream 0 not strided\n");
+		else
+			pr_info("gl_test: vidarms: meaning: F and G pass: r0 not filled and no strided stream, "
+				"only together\n");
+		/* H: no attribute, the back end's stride-0 dummy, the ID in r0 */
+		if (hung[H])
+			pr_info("gl_test: vidarms: meaning: H hangs: the dummy element of a draw with no attributes "
+				"does not avoid the hang\n");
+		else
+			pr_info("gl_test: vidarms: meaning: H passes: a draw with no attributes does not hang, "
+				"without a strided stream\n");
 		meant = true;
 	}
 	if (pass[E] && !pass[D] && !pass[B]) {
