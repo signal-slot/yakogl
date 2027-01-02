@@ -205,6 +205,14 @@ pub(crate) struct GcState {
     /// ([`draw_one`]).
     ms_depth_open: bool,
     ms_pad_copy: Option<PadCopy>,
+    /// The room of the scratch's resolve ([`RS_BLIT_WORDS`]) is kept free in
+    /// the stream being recorded ([`ms_resolve_reserve`]).
+    ms_room: bool,
+    /// The 4x surface the stream being recorded has drawn into and not yet
+    /// averaged into its rows ([`MsSurface`]): the resolve is written where
+    /// the stream leaves the surface (`draw_one`) or ends (`frame_submit`),
+    /// and its room is kept free until then.
+    ms_surf_owed: Option<MsSurface>,
 
     /* the clear quad's two shaders, uploaded once; the mipmap quad draws
      * with the same vertex shader (mipmap.rs) */
@@ -281,6 +289,8 @@ impl GcState {
         ms_pad_bytes: 0,
         ms_depth_open: false,
         ms_pad_copy: None,
+        ms_room: false,
+        ms_surf_owed: None,
         clear_vs_code: OsalGpuMem::ZERO,
         clear_ps_code: OsalGpuMem::ZERO,
         mipgen_ps_code: OsalGpuMem::ZERO,
@@ -867,7 +877,7 @@ fn flat_shade_model(fs: &ShcShader) -> bool {
 /// (PS_INPUT_COUNT_MSAA, PS_TEMP_REGISTER_CONTROL_MSAA: "MSAA adds another
 /// input", etnaviv_shader.c). Mesa, MIT; read and transcribed.
 pub fn msaa_extras(gl: &GlesDraw) -> bool {
-    ms_scale(gl) > 1 && (msaa_bits() & 2 != 0 || fbo_draw(gl))
+    ms_scale(gl) > 1 && (msaa_bits() & 2 != 0 || fbo_draw(gl) || ms_surface(gl))
 }
 
 /// Hardware target `rt`'s place from the draw's attachments (`bound`, one
@@ -1185,7 +1195,9 @@ impl ExtTarget {
 
 /// The [`ExtTarget`] of a draw, when its colour target is one.
 fn ext_target(gl: &GlesDraw) -> Option<ExtTarget> {
-    (gl.target_resolve_gpu != 0 && owned_target(gl)).then(|| ExtTarget {
+    /* with more than one sample the two addresses are a 4x surface's
+     * samples and rows ([`MsSurface`]), never a render resource */
+    (gl.target_resolve_gpu != 0 && owned_target(gl) && !ms_surface_shape(gl)).then(|| ExtTarget {
         resource: gl.target_gpu as u32,
         rows: gl.target_resolve_gpu as u32,
         pitch: gl.target_resolve_pitch * 4,
@@ -1447,7 +1459,7 @@ fn single_buffer(gl: &GlesDraw, wide: bool) -> u32 {
         3
     } else if wide {
         2
-    } else if ms_scale(gl) > 1 && (msaa_bits() & 16 != 0 || fbo_draw(gl)) {
+    } else if ms_scale(gl) > 1 && (msaa_bits() & 16 != 0 || fbo_draw(gl) || ms_surface(gl)) {
         if gles_surf_bytes_per_pixel(gl.target_format) <= 2 {
             3
         } else {
@@ -1646,7 +1658,9 @@ fn ms_via_scratch(gl: &GlesDraw) -> bool {
     if fbo_draw(gl) {
         return !ms_in_place(gl) && fbo_4x(gl);
     }
-    msaa_on() && gl.samples > 1 && ms_resolvable(gl)
+    /* a 4x surface drawn in its own samples has no scratch either, top-down
+     * (a window, which the knob's rule would take) or not ([`ms_surface`]) */
+    !ms_surface(gl) && msaa_on() && gl.samples > 1 && ms_resolvable(gl)
 }
 
 /// "Drawn in place": is every colour target of this draw a 4x image that
@@ -1673,8 +1687,12 @@ fn ms_via_scratch(gl: &GlesDraw) -> bool {
 /// has no samples. [`ms_in_place_refusal`] has the lists of several targets
 /// that are not drawn. Host-tested only (tests/gc_ms_inplace_draw.rs,
 /// tests/gc_ms_inplace_mrt.rs).
+///
+/// A 4x surface that owns its samples ([`ms_surface`]) is such a draw as
+/// well, in both row orientations, and is the one kind that is resolved: its
+/// samples are averaged into the surface's rows ([`MsSurface`]).
 fn ms_in_place(gl: &GlesDraw) -> bool {
-    fbo_draw(gl) && ms_sample_image(gl, 0) && ms_in_place_refusal(gl).is_none()
+    ms_surface(gl) || fbo_draw(gl) && ms_sample_image(gl, 0) && ms_in_place_refusal(gl).is_none()
 }
 
 /// Is GL slot `slot` of the draw an owned image whose size and format have a
@@ -1713,6 +1731,229 @@ fn ms_in_place_refusal(gl: &GlesDraw) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+/// Has the draw the shape of a 4x surface that owns its samples: more than
+/// one sample and rows to resolve into (`GlesDraw::target_resolve_gpu`)?
+fn ms_surface_shape(gl: &GlesDraw) -> bool {
+    gl.samples > 1 && gl.target_resolve_gpu != 0
+}
+
+/// A 4x surface that owns its samples (an EGL window, pbuffer or lent
+/// surface; issue #24), as one of its draws names it with no field of its
+/// own: `target_gpu` is the image of its samples ([`super::ms_colour`]: one
+/// SUPER_TILED level of 2 x 2 samples a pixel, `target_tiled` bit 0),
+/// `target_resolve_gpu` and `target_resolve_pitch` are the rows the surface
+/// shows, reads and swaps, and `target_cpu` is the CPU view of those rows.
+///
+/// The pixel engine draws the samples in place ([`ms_in_place`]), top-down
+/// (`flip_y`, the mirrored viewport: [`mirrors`]) or not, always with the
+/// whole of the measured 4x state ([`msaa_extras`], [`single_buffer`]). The
+/// resolve engine averages them 2 x 2 into the rows wherever the stream
+/// stops drawing into the surface: before a draw into another target
+/// (`draw_one`) and at the end of every kick (`frame_submit`), so a read, a
+/// blit, a swap and glFinish find current rows once the kick has completed.
+/// The room of that resolve is kept free from the surface's first draw in a
+/// stream ([`ms_surface_begin`]). The samples are never stale, so nothing
+/// is loaded back into them: there is no reload draw and no kept-sample
+/// slot, as Mesa's etnaviv keeps a multisampled resource and resolves it
+/// into the single-sampled one (etnaviv_rs.c `etna_try_rs_blit`).
+///
+/// The resolve engine writes windows of 16 x 4 pixels at an address of 64
+/// bytes ([`MsSurface::direct`]). Rows it cannot write that way take the
+/// padded temporary and the CPU copy of the rectangle ([`PadCopy`],
+/// [`finish_pad_copy`]), which runs after the kick's fence: so leaving such
+/// a surface ends the kick.
+///
+/// The GL core hands no such draw over yet. Host-tested only
+/// (tests/gc_ms_surface_draw.rs); XRGB8888's resolve format and a top-down
+/// surface's picture are a board's to show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct MsSurface {
+    /// The image of the samples and the surface's rows.
+    samples: u32,
+    rows: u32,
+    /// The CPU view of the rows, as an address (0: none).
+    rows_cpu: usize,
+    /// Bytes from one of the rows to the next.
+    pitch: u32,
+    w: u32,
+    h: u32,
+    /// The `GLES_SURF_*` format of both.
+    format: u8,
+}
+
+impl MsSurface {
+    /// Does the resolve engine write the rows themselves: a window of its
+    /// own alignment, which is then exactly the surface, at an address of
+    /// its alignment?
+    fn direct(&self) -> bool {
+        msaa_hw::gc::rs_resolvable(self.w, self.h) && self.rows.is_multiple_of(super::ms_colour::DEST_ALIGN)
+    }
+
+    /// The bytes of the padded temporary of a surface that is not
+    /// [`MsSurface::direct`].
+    fn pad_bytes(&self) -> u32 {
+        msaa_hw::gc::resolve_pad_bytes(self.w, self.h, super::ms_colour::BPP)
+    }
+
+    /// The resolve of the whole surface and the copy it leaves to the CPU:
+    /// into the rows with none, or into the temporary at `pad` with the
+    /// copy of the surface's rectangle. `None` when the resolve engine
+    /// cannot do it ([`super::ms_colour::resolve_words`]).
+    fn resolve(&self, pad: &OsalGpuMem) -> Option<(RsBlit, Option<PadCopy>)> {
+        use super::ms_colour::{self, Dest, DestLayout, Rect};
+        let l = ms_colour::layout_of(self.w, self.h, self.format)?;
+        let win = ms_colour::window(&l, Rect { x: 0, y: 0, w: self.w, h: self.h })?;
+        let (words, copy) = if self.direct() {
+            let dst = Dest { gpu: self.rows, layout: DestLayout::Linear, pitch: self.pitch, rows: self.h };
+            (ms_colour::resolve_words(&l, self.samples, win, &dst)?, None)
+        } else {
+            let pad_pitch = win.w * ms_colour::BPP;
+            let pad_bytes = pad_pitch.checked_mul(win.h)?;
+            if pad.cpu.is_null() || pad.gpu > u64::from(u32::MAX) || pad.size < pad_bytes as usize || self.rows_cpu == 0
+            {
+                return None;
+            }
+            let copy = PadCopy {
+                src: pad.cpu as usize,
+                src_pitch: pad_pitch,
+                src_bytes: pad_bytes,
+                dst: self.rows_cpu,
+                dst_stride: self.pitch,
+                row_bytes: self.w * ms_colour::BPP,
+                rows: self.h,
+            };
+            (ms_colour::window_words(&l, self.samples, win, pad.gpu as u32)?, Some(copy))
+        };
+        let blit = RsBlit {
+            config: words.config,
+            src: words.src,
+            src_stride: words.src_stride,
+            dst: words.dst,
+            dst_stride: words.dst_stride,
+            w: words.window & 0xffff,
+            h: words.window >> 16,
+        };
+        Some((blit, copy))
+    }
+}
+
+/// Why a draw with the shape of a 4x surface ([`ms_surface_shape`]) cannot
+/// be drawn in the surface's samples and resolved, or `None`. Such a draw is
+/// refused, never drawn another way: every other path would write one sample
+/// a pixel over the samples, or take the rows for a render resource's image.
+fn ms_surface_refusal(gl: &GlesDraw) -> Option<&'static str> {
+    use super::ms_colour;
+    if !ms_surface_shape(gl) {
+        return None;
+    }
+    if !super::msaa_fbo::ON {
+        return Some("a 4x surface with samples of its own in a build without 4x framebuffers (msaa-fbo)");
+    }
+    if !one_target(gl) || !slot_owned(gl, 0) {
+        return Some("a 4x surface whose samples are not one owned image");
+    }
+    let Some(l) = ms_colour::layout_of(gl.target_w, gl.target_h, gl.target_format) else {
+        return Some("a 4x surface whose size or format has no sample layout");
+    };
+    if gl.target_gpu > u64::from(u32::MAX)
+        || gl.target_resolve_gpu > u64::from(u32::MAX)
+        || !gl.target_gpu.is_multiple_of(u64::from(l.align))
+    {
+        return Some("a 4x surface whose samples or rows the engines cannot address");
+    }
+    if gl.target_resolve_pitch < gl.target_w || gl.target_resolve_pitch > ms_colour::RS_STRIDE_MAX / ms_colour::BPP {
+        return Some("a 4x surface whose row pitch does not hold its width or fit the resolve engine");
+    }
+    let t = ms_surface_of(gl);
+    if t.direct() {
+        /* the temporary is not looked at */
+        if t.resolve(&OsalGpuMem::ZERO).is_none() {
+            return Some("a 4x surface the resolve engine cannot average into its rows");
+        }
+    } else if t.rows_cpu == 0 {
+        return Some("a 4x surface whose rows the resolve engine cannot write (16 x 4 pixels at 64 bytes) and that has no CPU view");
+    }
+    None
+}
+
+/// The [`MsSurface`] a draw of that shape names.
+fn ms_surface_of(gl: &GlesDraw) -> MsSurface {
+    MsSurface {
+        samples: gl.target_gpu as u32,
+        rows: gl.target_resolve_gpu as u32,
+        rows_cpu: gl.target_cpu as usize,
+        pitch: gl.target_resolve_pitch * super::ms_colour::BPP,
+        w: gl.target_w,
+        h: gl.target_h,
+        format: gl.target_format,
+    }
+}
+
+/// Is this a draw into a 4x surface that owns its samples ([`MsSurface`])?
+fn ms_surface(gl: &GlesDraw) -> bool {
+    ms_surface_shape(gl) && ms_surface_refusal(gl).is_none()
+}
+
+/// Before a draw into a 4x surface the stream has not drawn into since its
+/// last resolve ([`MsSurface`]): the resolve is owed from here on, and its
+/// words' room is kept free of the draws ([`RS_BLIT_WORDS`]), as the query's
+/// suspend and the render resource's copy back keep theirs.
+fn ms_surface_begin(gl: &GlesDraw) {
+    if !ms_surface(gl) {
+        return;
+    }
+    let t = ms_surface_of(gl);
+    let g = g();
+    if g.ms_surf_owed == Some(t) {
+        return;
+    }
+    debug_assert!(g.ms_surf_owed.is_none(), "the surface before was left: `draw_one` resolved it");
+    let w = &mut g.frames[g.cur].w;
+    w.cap = w.cap.saturating_sub(RS_BLIT_WORDS);
+    g.ms_surf_owed = Some(t);
+}
+
+/// The resolve the stream owes ([`GcState::ms_surf_owed`]): the surface's
+/// samples averaged into its rows, in the room [`ms_surface_begin`] kept.
+/// Returns the copy a padded resolve leaves for after the kick's fence.
+fn ms_surface_settle() -> Option<PadCopy> {
+    let g = g();
+    let t = g.ms_surf_owed.take()?;
+    let w = &mut g.frames[g.cur].w;
+    w.cap += RS_BLIT_WORDS;
+    let Some((blit, copy)) = t.resolve(&g.ms_pad) else {
+        /* the draw checked both (`ms_surface_refusal`, `draw_one`) */
+        glog_once!("yakogl/vivante: a 4x surface's resolve has no words or no temporary; its rows are not written");
+        return None;
+    };
+    let at = w.used;
+    emit_rs(w, &blit);
+    debug_assert!(w.used - at == RS_BLIT_WORDS, "the resolve took the room kept for it");
+    copy
+}
+
+/// Keep the room of the scratch's resolve ([`emit_resolve`], one
+/// [`RS_BLIT_WORDS`]) free in the stream being recorded, once, from the
+/// first draw into a 4x target with a scratch: `frame_submit` gives it back
+/// before it writes the resolve. Without it the draws could fill the stream,
+/// and the resolve was then cut short with nothing but a log line.
+///
+/// Called inside the draw's [`Mark`], as [`ext_begin`] and
+/// [`ms_surface_begin`] are: the stream may hold less than this room when a
+/// 4x target is entered from another one (the boundary asks for
+/// [`TARGET_BOUNDARY_WORDS`] only). The draw then does not fit, and taking it
+/// back gives the room back with it, so the kick that ends there keeps what
+/// the stream owed before (an armed query's suspend).
+fn ms_resolve_reserve() {
+    let g = g();
+    if g.ms_dest_gpu == 0 || g.ms_room || !g.recording {
+        return;
+    }
+    let w = &mut g.frames[g.cur].w;
+    w.cap = w.cap.saturating_sub(RS_BLIT_WORDS);
+    g.ms_room = true;
 }
 
 /// Is the colour surface the pixel engine draws the super-tiled image of a
@@ -2011,6 +2252,10 @@ pub(super) struct RsBlit {
     pub w: u32,
     pub h: u32,
 }
+
+/// The words [`emit_rs`] writes: twenty-two one-register LOAD_STATEs of two
+/// words each, the stall's two tokens among them.
+const RS_BLIT_WORDS: u32 = 22 * 2;
 
 /// Record `b`: the colour and depth caches flushed and the PE drained first,
 /// so what the PE wrote before is in memory when the RS reads it
@@ -3974,6 +4219,7 @@ fn frame_open(target_gpu: u64, w: u32, h: u32) -> i32 {
     }
     f.w.cap = ((f.cmd.size - GC_KICK_TAIL_BYTES as usize) / 4) as u32;
     f.w.overflow = false;
+    g.ms_room = false; /* a new stream: no room kept */
     oq().on = 0; /* a new stream: nothing armed */
     /* ...and no state group known: the first draw writes every one */
     dedup::invalidate();
@@ -4044,6 +4290,9 @@ fn frame_submit() -> i32 {
     /* a render resource the stream drew into goes back to its image's rows
      * ([`ext_settle`]), so they are current when the kick has completed */
     ext_settle();
+    /* ...and a 4x surface's samples are averaged into its rows
+     * ([`ms_surface_settle`]), once a kick */
+    let surface_copy = ms_surface_settle();
     let f = &mut g.frames[g.cur];
     if f.w.overflow {
         glog_once!("yakogl/vivante: command buffer full; the frame is truncated");
@@ -4057,6 +4306,10 @@ fn frame_submit() -> i32 {
     let mut pad_copy = None;
     let mut resolved = 0;
     if g.ms_dest_gpu != 0 {
+        /* in the room kept since the target's first draw ([`ms_resolve_reserve`]) */
+        if core::mem::take(&mut g.ms_room) {
+            f.w.cap += RS_BLIT_WORDS;
+        }
         emit_resolve(&mut f.w);
         pad_copy = g.ms_pad_copy.take();
         resolved = core::mem::take(&mut g.ms_dest_gpu);
@@ -4124,7 +4377,7 @@ fn frame_submit() -> i32 {
     g.cur = (g.cur + 1) % g.slots;
     /* a padded 4x resolve went into the temporary: its rectangle reaches
      * the storage now (`emit_resolve`) */
-    pad_copy.map_or(0, |copy| finish_pad_copy(copy, fence))
+    pad_copy.or(surface_copy).map_or(0, |copy| finish_pad_copy(copy, fence))
 }
 
 /* ---- the clear quad ----------------------------------------------------- */
@@ -5197,6 +5450,10 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         glog_once!("yakogl/vivante: draw refused: {}", why);
         return -crate::util::ENOTSUP;
     }
+    if let Some(why) = ms_surface_refusal(gl) {
+        glog_once!("yakogl/vivante: draw refused: {}", why);
+        return -crate::util::ENOTSUP;
+    }
     if owned_one(gl) {
         g().owned_rt = gl.target_gpu;
     }
@@ -5338,20 +5595,31 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
          * ([`ms_no_scratch`]) that is not one itself: a single-sampled draw
          * does not write PS_MSAA_CONFIG ([`emit_msaa_state`]) */
         let leaves_4x = leaves_4x || g.ms_depth_open && !ms_no_scratch(gl);
+        /* the stream leaves a 4x surface it drew into ([`MsSurface`]: other
+         * samples, or other rows for the same ones). Its rows are averaged
+         * here, in the stream; a surface resolved through the padded
+         * temporary ends the kick, since the CPU copies its rectangle after
+         * the fence ([`finish_pad_copy`]) */
+        let leaves_surface = g.ms_surf_owed.is_some_and(|o| !ms_surface(gl) || o != ms_surface_of(gl));
+        let leaves_pad = leaves_surface && g.ms_surf_owed.is_some_and(|o| !o.direct());
         /* a change continues the stream only with room for the boundary:
          * the draw's own overflow is handled below */
         let room = w.used + TARGET_BOUNDARY_WORDS <= w.cap;
-        if g.recording && (leaves_4x || retarget && !room || w.overflow || full) {
+        if g.recording && (leaves_4x || leaves_pad || retarget && !room || w.overflow || full) {
             submit_counted("submit before a draw");
-        } else if g.recording && retarget {
+        } else if g.recording && (retarget || leaves_surface) {
             /* the stream leaves a render resource: its image's rows first,
-             * which this draw may sample ([`ext_settle`]) */
+             * which this draw may sample ([`ext_settle`]); and a 4x
+             * surface's rows (no copy is left: the resolve wrote them) */
             ext_settle();
-            let g = self::g();
-            /* the same stream, behind the flushes a kick's end and start
-             * would have made; the state groups stay known (the PE's key
-             * holds the target, so its words are written again) */
-            emit_target_boundary(&mut g.frames[g.cur].w);
+            let _ = ms_surface_settle();
+            if retarget {
+                let g = self::g();
+                /* the same stream, behind the flushes a kick's end and start
+                 * would have made; the state groups stay known (the PE's key
+                 * holds the target, so its words are written again) */
+                emit_target_boundary(&mut g.frames[g.cur].w);
+            }
         }
     }
     if !g().recording && frame_open(gl.target_gpu, gl.target_w, gl.target_h) != 0 {
@@ -5433,6 +5701,22 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         g.ms_dest_stride = if owned { owned_stride(gl) } else { crate::backend::draw_pitch(gl) * bpp };
         g.ms_dest_scratch = scratch;
         g.ms_dest_owned = owned;
+    } else if ms_surface(gl) {
+        /* rows the resolve engine cannot write take the padded temporary:
+         * made here, after the frame decision, which ended the kick of any
+         * surface that used it before ([`MsSurface`]) */
+        let t = ms_surface_of(gl);
+        if !t.direct() {
+            if ensure_ms_pad(t.pad_bytes()) != 0 {
+                return -ENOMEM;
+            }
+            if t.resolve(&g().ms_pad).is_none() {
+                glog_once!(
+                    "yakogl/vivante: draw refused: a 4x surface the resolve engine cannot average into its temporary"
+                );
+                return -crate::util::ENOTSUP;
+            }
+        }
     } else if !ms_in_place(gl) {
         /* written without its samples: what a 4x target kept of them no
          * longer matches its storage (msaa_fbo.rs). A target drawn in its
@@ -5465,6 +5749,9 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
     };
     let mark = Mark::take();
     ext_begin(gl);
+    ms_surface_begin(gl);
+    /* the resolve that ends a scratch's stream has its room from here on */
+    ms_resolve_reserve();
     let mut rc = record_ms(&mut clock);
     if g().frames[g().cur].w.overflow {
         mark.restore();
@@ -5485,6 +5772,9 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         mark.restore_ms_dest();
         let again = Mark::take();
         ext_begin(gl);
+        ms_surface_begin(gl);
+        /* the resolve that ends a scratch's stream has its room from here on */
+        ms_resolve_reserve();
         rc = record_ms(&mut clock);
         if g().frames[g().cur].w.overflow {
             again.restore();
@@ -5553,6 +5843,11 @@ struct Mark {
     cap: u32,
     /// The copy back the stream owed before the draw ([`ext_begin`]).
     ext_owed: Option<ExtTarget>,
+    /// The 4x surface resolve it owed ([`ms_surface_begin`]).
+    ms_surf_owed: Option<MsSurface>,
+    /// Whether the scratch's resolve had its room ([`ms_resolve_reserve`]);
+    /// the room itself is in `cap`.
+    ms_room: bool,
 }
 
 impl Mark {
@@ -5578,6 +5873,8 @@ impl Mark {
             oq: *oq(),
             cap: f.w.cap,
             ext_owed: g.ext_owed,
+            ms_surf_owed: g.ms_surf_owed,
+            ms_room: g.ms_room,
         }
     }
 
@@ -5592,6 +5889,8 @@ impl Mark {
         f.w.cap = self.cap;
         g.component_use_marked = self.component_use_marked;
         g.ext_owed = self.ext_owed;
+        g.ms_surf_owed = self.ms_surf_owed;
+        g.ms_room = self.ms_room;
         *oq() = self.oq;
         /* the groups the draw kept are no longer in the stream */
         dedup::invalidate();

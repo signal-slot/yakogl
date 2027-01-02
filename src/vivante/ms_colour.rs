@@ -3,7 +3,8 @@
 //! 4x colour held in the image's own storage (issue #24): where its samples
 //! lie, and the resolve engine (RS) words that average them. Pure functions.
 //! The back end draws one or several such targets in place (`backend.rs`
-//! `ms_in_place`); the GL core allocates none yet.
+//! `ms_in_place`), and a 4x surface's samples with the resolve into its rows
+//! (`backend.rs` `MsSurface`); the GL core allocates none yet.
 //!
 //! Mesa's etnaviv keeps a multisampled renderbuffer as one resource that
 //! holds every sample, with no second copy. This is that resource for 4

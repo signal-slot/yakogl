@@ -625,7 +625,15 @@ struct gles_draw {
 	 * the rows in before the first draw that does not clear the resource
 	 * whole and copies the resource back wherever it stops drawing into it,
 	 * so the rows are current whenever the kick has completed. 0 for every
-	 * other target. After target_resolve_pitch. */
+	 * other target. After target_resolve_pitch.
+	 *
+	 * With samples above 1 the two addresses are a 4x surface that owns its
+	 * samples (no GL path sets it yet): target_gpu is the image of the
+	 * samples in the back end's own layout, this is the address of the rows
+	 * the surface shows, reads and swaps, and target_cpu is the CPU view of
+	 * those rows. The back end draws the samples in place, top-down (flip_y)
+	 * or not, and averages them into the rows wherever it stops drawing into
+	 * the surface; nothing is copied in. */
 	uint64_t target_resolve_gpu;
 };
 
