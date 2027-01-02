@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-x2-gltest-7ea663fb-noderived: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the Armadillo-X2
+board=x2
+set=gltest
+commit=7ea663fb0377cb9c3474428ead22c1bef4e25f27
+date=2027-01-02
+result=cases
+scope=gl_test, the default case list and the sweeps from 0, 48, 96, 144, 192 and 240 (prj_sweep.conf, SEL=256), one boot each, default options, without src/vivante/wide_target.rs, tiled_rt.rs, depth_sample.rs and ds_cache.rs (issue #24); on the Armadillo-X2, not the Verdin i.MX8MP

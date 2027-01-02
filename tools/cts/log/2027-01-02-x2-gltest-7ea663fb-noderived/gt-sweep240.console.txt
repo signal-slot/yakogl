@@ -1,0 +1,1475 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-x2-gltest-7ea663fb-noderived: console of gt-sweep240, measured on the Armadillo-X2
+[   39.457818] sysrq: Trigger a crash
+[   39.465172] Kernel panic - not syncing: sysrq triggered crash
+[   39.474793] CPU: 0 UID: 0 PID: 1911 Comm: kexec_zephyr Kdump: loaded Not tainted 6.12.105-0-at #1-Alpine
+[   39.488219] Hardware name: Atmark-Techno Armadillo-X2 Board (DT)
+[   39.498155] Call trace:
+[   39.504484]  dump_backtrace.part.0+0xcc/0xe0
+[   39.512641]  show_stack+0x18/0x30
+[   39.519784]  dump_stack_lvl+0x60/0x80
+[   39.527224]  dump_stack+0x18/0x24
+[   39.534249]  panic+0x154/0x34c
+[   39.540911]  sysrq_reset_seq_param_set+0x0/0x9c
+[   39.548975]  __handle_sysrq+0xac/0x1dc
+[   39.556187]  write_sysrq_trigger+0xb0/0xe0
+[   39.563691]  proc_reg_write+0x88/0xe4
+[   39.570726]  vfs_write+0xd0/0x414
+[   39.577388]  ksys_write+0x68/0x104
+[   39.584130]  __arm64_sys_write+0x18/0x24
+[   39.591405]  invoke_syscall.constprop.0+0x40/0xe0
+[   39.599467]  el0_svc_common.constprop.0+0x38/0xe0
+[   39.607477]  do_el0_svc+0x1c/0x28
+[   39.614058]  el0_svc+0x24/0x68
+[   39.620346]  el0t_64_sync_handler+0xc8/0xdc
+[   39.627739]  el0t_64_sync+0x174/0x178
+[   39.634834] Starting crashdump kernel...
+[   39.641890] Bye!
+x2 display: adopt (LCDIF3 scanning a frame buffer), 1920x1080 32 bpp pitch 7680 at 0xb0100000
+I: GPC: gpu-share-logic on
+I: GPC: gpu-3d on
+gc_power: rev6204 gating diagnosis: gpipe-cg-off off
+I: identity 0x14010000: GC7000 rev 0x6204 product 0x70003 customer 0x11 eco 0 (built 20181228 13363800)
+I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+I: GC7000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0x80000000+128M)
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+Secondary CPU core 1 (MPID:0x1) is up
+Secondary CPU core 2 (MPID:0x2) is up
+Secondary CPU core 3 (MPID:0x3) is up
+I: the LCDIF runs 1920x1080 inside the 1920x1200 buffer: cropped
+I: adopting the LCDIF: 1920x1080, 32 bpp, pitch 7680 at 0xb0100000, scan-out kept
+I: gc_gl_test: case 7 on the GC7000UL, skipping 25,26,39
+I: carveout: 0x80000000 (128 MiB) at 0x68000000
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: MTLB at 0x80000000, carveout 0x80000000+131072K identity-mapped in 32 slave tables
+I: irq 35 connected
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+I: render service up: 30 events, pool 130688 KiB free
+gl_test: start (case=-1 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+I: osal(gc): ready
+gl_test:   ivec4 w: sample 0            (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 1]
+gl_test:   ivec4 w: sample 1            (20,44) = 0xff00ff00  want 0xff00ff00  ok  [check 2]
+gl_test:   ivec4 w: sample 2            ( 4, 4) = 0xff000000  want 0xff000000  ok  [check 3]
+gl_test: case 240 drawrandom_intw: PASS
+E: fence 2 did not complete in 2000 ms (completed 1)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 3, completed 1; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff6 AXI_STATUS 0x000000d5 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE SH (0x7ffffff6; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030000 MODULE_STATUS 0x002000f4 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x800440c0 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x800440c0 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff6
+E: ring: 0x80044000, pos 52 dwords, idle-loop WAIT at 48
+E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop, 0 words past its WAIT
+E: gc_gl_test: a kick did not complete in case 241
+E:   ring[44] 0x48000000
+E:   ring[45] 0x00000701
+E:   ring[46] 0x08010e01
+E:   ring[47] 0x00000040
+E:   ring[48] 0x38005f5e  <- FE
+E:   ring[49] 0x00000000
+E:   ring[50] 0x40000002
+E:   ring[51] 0x800440c0
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 1 times
+E: counter: vertex shader instructions 0 then 0 after 5005 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5012 us: constant
+E: counter: pixels drawn 1 then 1 after 5012 us: constant
+E:   event 0 in flight for fence 2
+E: === 1 events in flight ===
+E: recovering the GPU (fence timeout): fences 2..2 abandoned, 1 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+E: recover: GPU reset and re-initialised (reset 1); fences through 2 report a lost context
+I: yakogl: GPU work lost: backend finish returned -140; results that depended on it are withheld (yakogl_gpu_work_lost counts every loss)
+gl_test:   int highp +            (0,0) R = 0  want 1234478  MISMATCH  [check 1]
+gl_test:   int highp +            (2,1) R = 0  want 1234478  MISMATCH  [check 2]
+gl_test:   int highp +            (3,3) R = 0  want 1234478  MISMATCH  [check 3]
+E: fence 3 did not complete in 2000 ms (completed 2)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 4, completed 2; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff6 AXI_STATUS 0x000000d5 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE SH (0x7ffffff6; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030000 MODULE_STATUS 0x002000f4 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x80044060 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff6
+E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop, 0 words past its WAIT
+E:   ring[20] 0x48000000
+E:   ring[21] 0x00000701
+E:   ring[22] 0x08010e01
+E:   ring[23] 0x00000040
+E:   ring[24] 0x38005f5e  <- FE
+E:   ring[25] 0x00000000
+E:   ring[26] 0x40000002
+E:   ring[27] 0x80044060
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 1 times
+E: counter: vertex shader instructions 0 then 0 after 5019 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5013 us: constant
+E: counter: pixels drawn 1 then 1 after 5013 us: constant
+E:   event 0 in flight for fence 3
+E: === 1 events in flight ===
+E: recovering the GPU (fence timeout): fences 3..3 abandoned, 2 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+E: recover: GPU reset and re-initialised (reset 2); fences through 3 report a lost context
+gl_test:   int highp -            (0,0) R = 0  want 1234656  MISMATCH  [check 4]
+gl_test:   int highp -            (2,1) R = 0  want 1234656  MISMATCH  [check 5]
+gl_test:   int highp -            (3,3) R = 0  want 1234656  MISMATCH  [check 6]
+E: fence 4 did not complete in 2001 ms (completed 3)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 5, completed 3; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff6 AXI_STATUS 0x000000d5 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE SH (0x7ffffff6; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030000 MODULE_STATUS 0x002000f4 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x80044060 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff6
+E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop, 0 words past its WAIT
+E:   ring[20] 0x48000000
+E:   ring[21] 0x00000701
+E:   ring[22] 0x08010e01
+E:   ring[23] 0x00000040
+E:   ring[24] 0x38005f5e  <- FE
+E:   ring[25] 0x00000000
+E:   ring[26] 0x40000002
+E:   ring[27] 0x80044060
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 1 times
+E: counter: vertex shader instructions 0 then 0 after 5018 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5013 us: constant
+E: counter: pixels drawn 1 then 1 after 5013 us: constant
+E:   event 0 in flight for fence 4
+E: === 1 events in flight ===
+E: recovering the GPU (fence timeout): fences 4..4 abandoned, 3 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+E: recover: GPU reset and re-initialised (reset 3); fences through 4 report a lost context
+gl_test:   int highp *            (0,0) R = 0  want -109876463  MISMATCH  [check 7]
+gl_test:   int highp *            (2,1) R = 0  want -109876463  MISMATCH  [check 8]
+gl_test:   int highp *            (3,3) R = 0  want -109876463  MISMATCH  [check 9]
+E: fence 5 did not complete in 2000 ms (completed 4)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 6, completed 4; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff6 AXI_STATUS 0x000000d5 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE SH (0x7ffffff6; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030000 MODULE_STATUS 0x002000f4 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x80044060 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff6
+E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop, 0 words past its WAIT
+E:   ring[20] 0x48000000
+E:   ring[21] 0x00000701
+E:   ring[22] 0x08010e01
+E:   ring[23] 0x00000040
+E:   ring[24] 0x38005f5e  <- FE
+E:   ring[25] 0x00000000
+E:   ring[26] 0x40000002
+E:   ring[27] 0x80044060
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 1 times
+E: counter: vertex shader instructions 0 then 0 after 5022 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5009 us: constant
+E: counter: pixels drawn 1 then 1 after 5009 us: constant
+E:   event 0 in flight for fence 5
+E: === 1 events in flight ===
+E: recovering the GPU (fence timeout): fences 5..5 abandoned, 4 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+E: recover: GPU reset and re-initialised (reset 4); fences through 5 report a lost context
+gl_test:   int mediump +          (0,0) R = 0  want 2993  MISMATCH  [check 10]
+gl_test:   int mediump +          (2,1) R = 0  want 2993  MISMATCH  [check 11]
+gl_test:   int mediump +          (3,3) R = 0  want 2993  MISMATCH  [check 12]
+E: fence 6 did not complete in 2000 ms (completed 5)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 7, completed 5; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff6 AXI_STATUS 0x000000d5 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE SH (0x7ffffff6; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030000 MODULE_STATUS 0x002000f4 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x80044060 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff6
+E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop, 0 words past its WAIT
+E:   ring[20] 0x48000000
+E:   ring[21] 0x00000701
+E:   ring[22] 0x08010e01
+E:   ring[23] 0x00000040
+E:   ring[24] 0x38005f5e  <- FE
+E:   ring[25] 0x00000000
+E:   ring[26] 0x40000002
+E:   ring[27] 0x80044060
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 1 times
+E: counter: vertex shader instructions 0 then 0 after 5021 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5013 us: constant
+E: counter: pixels drawn 1 then 1 after 5013 us: constant
+E:   event 0 in flight for fence 6
+E: === 1 events in flight ===
+E: recovering the GPU (fence timeout): fences 6..6 abandoned, 5 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+E: recover: GPU reset and re-initialised (reset 5); fences through 6 report a lost context
+gl_test:   int mediump -          (0,0) R = 0  want 3007  MISMATCH  [check 13]
+gl_test:   int mediump -          (2,1) R = 0  want 3007  MISMATCH  [check 14]
+gl_test:   int mediump -          (3,3) R = 0  want 3007  MISMATCH  [check 15]
+E: fence 7 did not complete in 2000 ms (completed 6)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 8, completed 6; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff6 AXI_STATUS 0x000000d5 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE SH (0x7ffffff6; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030000 MODULE_STATUS 0x002000f4 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x80044060 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff6
+E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop, 0 words past its WAIT
+E:   ring[20] 0x48000000
+E:   ring[21] 0x00000701
+E:   ring[22] 0x08010e01
+E:   ring[23] 0x00000040
+E:   ring[24] 0x38005f5e  <- FE
+E:   ring[25] 0x00000000
+E:   ring[26] 0x40000002
+E:   ring[27] 0x80044060
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 1 times
+E: counter: vertex shader instructions 0 then 0 after 5021 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5013 us: constant
+E: counter: pixels drawn 1 then 1 after 5013 us: constant
+E:   event 0 in flight for fence 7
+E: === 1 events in flight ===
+E: recovering the GPU (fence timeout): fences 7..7 abandoned, 6 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+E: recover: GPU reset and re-initialised (reset 6); fences through 7 report a lost context
+gl_test:   int mediump *          (0,0) R = 0  want -21000  MISMATCH  [check 16]
+gl_test:   int mediump *          (2,1) R = 0  want -21000  MISMATCH  [check 17]
+gl_test:   int mediump *          (3,3) R = 0  want -21000  MISMATCH  [check 18]
+E: fence 8 did not complete in 2001 ms (completed 7)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 9, completed 7; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff6 AXI_STATUS 0x000000d5 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE SH (0x7ffffff6; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030000 MODULE_STATUS 0x002000f4 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x80044060 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff6
+E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop, 0 words past its WAIT
+E:   ring[20] 0x48000000
+E:   ring[21] 0x00000701
+E:   ring[22] 0x08010e01
+E:   ring[23] 0x00000040
+E:   ring[24] 0x38005f5e  <- FE
+E:   ring[25] 0x00000000
+E:   ring[26] 0x40000002
+E:   ring[27] 0x80044060
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 1 times
+E: counter: vertex shader instructions 0 then 0 after 5021 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5013 us: constant
+E: counter: pixels drawn 1 then 1 after 5013 us: constant
+E:   event 0 in flight for fence 8
+E: === 1 events in flight ===
+E: recovering the GPU (fence timeout): fences 8..8 abandoned, 7 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+E: recover: GPU reset and re-initialised (reset 7); fences through 8 report a lost context
+gl_test:   int lowp +             (0,0) R = 0  want 4  MISMATCH  [check 19]
+gl_test:   int lowp +             (2,1) R = 0  want 4  MISMATCH  [check 20]
+gl_test:   int lowp +             (3,3) R = 0  want 4  MISMATCH  [check 21]
+E: fence 9 did not complete in 2000 ms (completed 8)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 10, completed 8; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff6 AXI_STATUS 0x000000d5 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE SH (0x7ffffff6; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030000 MODULE_STATUS 0x002000f4 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x80044060 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff6
+E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop, 0 words past its WAIT
+E:   ring[20] 0x48000000
+E:   ring[21] 0x00000701
+E:   ring[22] 0x08010e01
+E:   ring[23] 0x00000040
+E:   ring[24] 0x38005f5e  <- FE
+E:   ring[25] 0x00000000
+E:   ring[26] 0x40000002
+E:   ring[27] 0x80044060
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 1 times
+E: counter: vertex shader instructions 0 then 0 after 5032 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5013 us: constant
+E: counter: pixels drawn 1 then 1 after 5013 us: constant
+E:   event 0 in flight for fence 9
+E: === 1 events in flight ===
+E: recovering the GPU (fence timeout): fences 9..9 abandoned, 8 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+E: recover: GPU reset and re-initialised (reset 8); fences through 9 report a lost context
+gl_test:   int lowp -             (0,0) R = 0  want 18  MISMATCH  [check 22]
+gl_test:   int lowp -             (2,1) R = 0  want 18  MISMATCH  [check 23]
+gl_test:   int lowp -             (3,3) R = 0  want 18  MISMATCH  [check 24]
+E: fence 10 did not complete in 2000 ms (completed 9)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 11, completed 9; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff6 AXI_STATUS 0x000000d5 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE SH (0x7ffffff6; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030000 MODULE_STATUS 0x002000f4 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x80044060 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff6
+E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop, 0 words past its WAIT
+E:   ring[20] 0x48000000
+E:   ring[21] 0x00000701
+E:   ring[22] 0x08010e01
+E:   ring[23] 0x00000040
+E:   ring[24] 0x38005f5e  <- FE
+E:   ring[25] 0x00000000
+E:   ring[26] 0x40000002
+E:   ring[27] 0x80044060
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 1 times
+E: counter: vertex shader instructions 0 then 0 after 5048 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5013 us: constant
+E: counter: pixels drawn 1 then 1 after 5013 us: constant
+E:   event 0 in flight for fence 10
+E: === 1 events in flight ===
+E: recovering the GPU (fence timeout): fences 10..10 abandoned, 9 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+E: recover: GPU reset and re-initialised (reset 9); fences through 10 report a lost context
+gl_test:   int lowp *             (0,0) R = 0  want -77  MISMATCH  [check 25]
+gl_test:   int lowp *             (2,1) R = 0  want -77  MISMATCH  [check 26]
+gl_test:   int lowp *             (3,3) R = 0  want -77  MISMATCH  [check 27]
+gl_test: case 241 es3_precision_int: FAIL
+E: fence 11 did not complete in 2000 ms (completed 10)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 12, completed 10; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff6 AXI_STATUS 0x000000d5 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE SH (0x7ffffff6; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030000 MODULE_STATUS 0x002000f4 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x80044060 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff6
+E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop, 0 words past its WAIT
+E:   ring[20] 0x48000000
+E:   ring[21] 0x00000701
+E:   ring[22] 0x08010e01
+E:   ring[23] 0x00000040
+E:   ring[24] 0x38005f5e  <- FE
+E:   ring[25] 0x00000000
+E:   ring[26] 0x40000002
+E:   ring[27] 0x80044060
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 1 times
+E: counter: vertex shader instructions 0 then 0 after 5074 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5012 us: constant
+E: counter: pixels drawn 1 then 1 after 5012 us: constant
+E:   event 0 in flight for fence 11
+E: === 1 events in flight ===
+E: recovering the GPU (fence timeout): fences 11..11 abandoned, 10 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+E: recover: GPU reset and re-initialised (reset 10); fences through 11 report a lost context
+gl_test:   uint highp +           (0,0) R = 0  want 4000000009  MISMATCH  [check 1]
+gl_test:   uint highp +           (2,1) R = 0  want 4000000009  MISMATCH  [check 2]
+gl_test:   uint highp +           (3,3) R = 0  want 4000000009  MISMATCH  [check 3]
+E: fence 12 did not complete in 2000 ms (completed 11)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 13, completed 11; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff6 AXI_STATUS 0x000000d5 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE SH (0x7ffffff6; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030000 MODULE_STATUS 0x002000f4 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x80044060 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff6
+E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop, 0 words past its WAIT
+E:   ring[20] 0x48000000
+E:   ring[21] 0x00000701
+E:   ring[22] 0x08010e01
+E:   ring[23] 0x00000040
+E:   ring[24] 0x38005f5e  <- FE
+E:   ring[25] 0x00000000
+E:   ring[26] 0x40000002
+E:   ring[27] 0x80044060
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 1 times
+E: counter: vertex shader instructions 0 then 0 after 5072 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5012 us: constant
+E: counter: pixels drawn 1 then 1 after 5012 us: constant
+E:   event 0 in flight for fence 12
+E: === 1 events in flight ===
+E: recovering the GPU (fence timeout): fences 12..12 abandoned, 11 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+E: recover: GPU reset and re-initialised (reset 11); fences through 12 report a lost context
+gl_test:   uint highp -           (0,0) R = 0  want 3999999991  MISMATCH  [check 4]
+gl_test:   uint highp -           (2,1) R = 0  want 3999999991  MISMATCH  [check 5]
+gl_test:   uint highp -           (3,3) R = 0  want 3999999991  MISMATCH  [check 6]
+E: fence 13 did not complete in 2001 ms (completed 12)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 14, completed 12; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff6 AXI_STATUS 0x000000d5 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE SH (0x7ffffff6; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030000 MODULE_STATUS 0x002000f4 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x80044060 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff6
+E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop, 0 words past its WAIT
+E:   ring[20] 0x48000000
+E:   ring[21] 0x00000701
+E:   ring[22] 0x08010e01
+E:   ring[23] 0x00000040
+E:   ring[24] 0x38005f5e  <- FE
+E:   ring[25] 0x00000000
+E:   ring[26] 0x40000002
+E:   ring[27] 0x80044060
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 1 times
+E: counter: vertex shader instructions 0 then 0 after 5074 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5012 us: constant
+E: counter: pixels drawn 1 then 1 after 5012 us: constant
+E:   event 0 in flight for fence 13
+E: === 1 events in flight ===
+E: recovering the GPU (fence timeout): fences 13..13 abandoned, 12 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+E: recover: GPU reset and re-initialised (reset 12); fences through 13 report a lost context
+gl_test:   uint highp *           (0,0) R = 0  want 1640261632  MISMATCH  [check 7]
+gl_test:   uint highp *           (2,1) R = 0  want 1640261632  MISMATCH  [check 8]
+gl_test:   uint highp *           (3,3) R = 0  want 1640261632  MISMATCH  [check 9]
+E: fence 14 did not complete in 2000 ms (completed 13)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 15, completed 13; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff6 AXI_STATUS 0x000000d5 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE SH (0x7ffffff6; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030000 MODULE_STATUS 0x002000f4 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x80044060 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff6
+E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop, 0 words past its WAIT
+E:   ring[20] 0x48000000
+E:   ring[21] 0x00000701
+E:   ring[22] 0x08010e01
+E:   ring[23] 0x00000040
+E:   ring[24] 0x38005f5e  <- FE
+E:   ring[25] 0x00000000
+E:   ring[26] 0x40000002
+E:   ring[27] 0x80044060
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 1 times
+E: counter: vertex shader instructions 0 then 0 after 5072 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5013 us: constant
+E: counter: pixels drawn 1 then 1 after 5013 us: constant
+E:   event 0 in flight for fence 14
+E: === 1 events in flight ===
+E: recovering the GPU (fence timeout): fences 14..14 abandoned, 13 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+E: recover: GPU reset and re-initialised (reset 13); fences through 14 report a lost context
+gl_test:   uint mediump +         (0,0) R = 0  want 3007  MISMATCH  [check 10]
+gl_test:   uint mediump +         (2,1) R = 0  want 3007  MISMATCH  [check 11]
+gl_test:   uint mediump +         (3,3) R = 0  want 3007  MISMATCH  [check 12]
+E: fence 15 did not complete in 2000 ms (completed 14)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 16, completed 14; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff6 AXI_STATUS 0x000000d5 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE SH (0x7ffffff6; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030000 MODULE_STATUS 0x002000f4 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x80044060 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff6
+E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop, 0 words past its WAIT
+E:   ring[20] 0x48000000
+E:   ring[21] 0x00000701
+E:   ring[22] 0x08010e01
+E:   ring[23] 0x00000040
+E:   ring[24] 0x38005f5e  <- FE
+E:   ring[25] 0x00000000
+E:   ring[26] 0x40000002
+E:   ring[27] 0x80044060
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 1 times
+E: counter: vertex shader instructions 0 then 0 after 5073 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5013 us: constant
+E: counter: pixels drawn 1 then 1 after 5013 us: constant
+E:   event 0 in flight for fence 15
+E: === 1 events in flight ===
+E: recovering the GPU (fence timeout): fences 15..15 abandoned, 14 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+E: recover: GPU reset and re-initialised (reset 14); fences through 15 report a lost context
+gl_test:   uint mediump -         (0,0) R = 0  want 2993  MISMATCH  [check 13]
+gl_test:   uint mediump -         (2,1) R = 0  want 2993  MISMATCH  [check 14]
+gl_test:   uint mediump -         (3,3) R = 0  want 2993  MISMATCH  [check 15]
+E: fence 16 did not complete in 2000 ms (completed 15)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 17, completed 15; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff6 AXI_STATUS 0x000000d5 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE SH (0x7ffffff6; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030000 MODULE_STATUS 0x002000f4 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x80044060 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff6
+E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop, 0 words past its WAIT
+E:   ring[20] 0x48000000
+E:   ring[21] 0x00000701
+E:   ring[22] 0x08010e01
+E:   ring[23] 0x00000040
+E:   ring[24] 0x38005f5e  <- FE
+E:   ring[25] 0x00000000
+E:   ring[26] 0x40000002
+E:   ring[27] 0x80044060
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 1 times
+E: counter: vertex shader instructions 0 then 0 after 5074 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5012 us: constant
+E: counter: pixels drawn 1 then 1 after 5012 us: constant
+E:   event 0 in flight for fence 16
+E: === 1 events in flight ===
+E: recovering the GPU (fence timeout): fences 16..16 abandoned, 15 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+E: recover: GPU reset and re-initialised (reset 15); fences through 16 report a lost context
+gl_test:   uint mediump *         (0,0) R = 0  want 21000  MISMATCH  [check 16]
+gl_test:   uint mediump *         (2,1) R = 0  want 21000  MISMATCH  [check 17]
+gl_test:   uint mediump *         (3,3) R = 0  want 21000  MISMATCH  [check 18]
+E: fence 17 did not complete in 2000 ms (completed 16)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 18, completed 16; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff6 AXI_STATUS 0x000000d5 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE SH (0x7ffffff6; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030000 MODULE_STATUS 0x002000f4 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x80044060 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff6
+E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop, 0 words past its WAIT
+E:   ring[20] 0x48000000
+E:   ring[21] 0x00000701
+E:   ring[22] 0x08010e01
+E:   ring[23] 0x00000040
+E:   ring[24] 0x38005f5e  <- FE
+E:   ring[25] 0x00000000
+E:   ring[26] 0x40000002
+E:   ring[27] 0x80044060
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 1 times
+E: counter: vertex shader instructions 0 then 0 after 5074 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5009 us: constant
+E: counter: pixels drawn 1 then 1 after 5009 us: constant
+E:   event 0 in flight for fence 17
+E: === 1 events in flight ===
+E: recovering the GPU (fence timeout): fences 17..17 abandoned, 16 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+E: recover: GPU reset and re-initialised (reset 16); fences through 17 report a lost context
+gl_test:   uint lowp +            (0,0) R = 0  want 95  MISMATCH  [check 19]
+gl_test:   uint lowp +            (2,1) R = 0  want 95  MISMATCH  [check 20]
+gl_test:   uint lowp +            (3,3) R = 0  want 95  MISMATCH  [check 21]
+E: fence 18 did not complete in 2000 ms (completed 17)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 19, completed 17; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff6 AXI_STATUS 0x000000d5 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE SH (0x7ffffff6; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030000 MODULE_STATUS 0x002000f4 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x80044060 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff6
+E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop, 0 words past its WAIT
+E:   ring[20] 0x48000000
+E:   ring[21] 0x00000701
+E:   ring[22] 0x08010e01
+E:   ring[23] 0x00000040
+E:   ring[24] 0x38005f5e  <- FE
+E:   ring[25] 0x00000000
+E:   ring[26] 0x40000002
+E:   ring[27] 0x80044060
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 1 times
+E: counter: vertex shader instructions 0 then 0 after 5073 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5012 us: constant
+E: counter: pixels drawn 1 then 1 after 5012 us: constant
+E:   event 0 in flight for fence 18
+E: === 1 events in flight ===
+E: recovering the GPU (fence timeout): fences 18..18 abandoned, 17 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+E: recover: GPU reset and re-initialised (reset 17); fences through 18 report a lost context
+gl_test:   uint lowp -            (0,0) R = 0  want 85  MISMATCH  [check 22]
+gl_test:   uint lowp -            (2,1) R = 0  want 85  MISMATCH  [check 23]
+gl_test:   uint lowp -            (3,3) R = 0  want 85  MISMATCH  [check 24]
+E: fence 19 did not complete in 2000 ms (completed 18)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 20, completed 18; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff6 AXI_STATUS 0x000000d5 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE SH (0x7ffffff6; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030000 MODULE_STATUS 0x002000f4 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x80044060 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff6
+E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop, 0 words past its WAIT
+E:   ring[20] 0x48000000
+E:   ring[21] 0x00000701
+E:   ring[22] 0x08010e01
+E:   ring[23] 0x00000040
+E:   ring[24] 0x38005f5e  <- FE
+E:   ring[25] 0x00000000
+E:   ring[26] 0x40000002
+E:   ring[27] 0x80044060
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 1 times
+E: counter: vertex shader instructions 0 then 0 after 5074 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5012 us: constant
+E: counter: pixels drawn 1 then 1 after 5012 us: constant
+E:   event 0 in flight for fence 19
+E: === 1 events in flight ===
+E: recovering the GPU (fence timeout): fences 19..19 abandoned, 18 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+E: recover: GPU reset and re-initialised (reset 18); fences through 19 report a lost context
+gl_test:   uint lowp *            (0,0) R = 0  want 450  MISMATCH  [check 25]
+gl_test:   uint lowp *            (2,1) R = 0  want 450  MISMATCH  [check 26]
+gl_test:   uint lowp *            (3,3) R = 0  want 450  MISMATCH  [check 27]
+gl_test: case 242 es3_precision_uint: FAIL
+gl_test:   arrays: instance 0           ( 8,53) = 0xff280000  want 0xff280000  ok  [check 1]
+gl_test:   arrays: instance 1           (24,53) = 0xff280000  want 0xff280000  ok  [check 2]
+gl_test:   arrays: instance 2           (40,53) = 0xff280033  want 0xff280033  ok  [check 3]
+gl_test:   arrays: instance 3           (56,53) = 0xff285533  want 0xff285533  ok  [check 4]
+gl_test:   arrays: instance 4           ( 8,31) = 0xff785566  want 0xff785566  ok  [check 5]
+gl_test:   arrays: instance 5           (24,31) = 0xff785566  want 0xff785566  ok  [check 6]
+gl_test:   arrays: instance 6           (40,31) = 0xff78aa99  want 0xff78aa99  ok  [check 7]
+gl_test:   arrays: instance 7           (56,31) = 0xff78aa99  want 0xff78aa99  ok  [check 8]
+gl_test:   arrays: instance 8           ( 8,10) = 0xffc8aacc  want 0xffc8aacc  ok  [check 9]
+gl_test:   arrays: instance 9           (24,10) = 0xffc8ffcc  want 0xffc8ffcc  ok  [check 10]
+gl_test:   arrays: instance 10          (40,10) = 0xffc8ffff  want 0xffc8ffff  ok  [check 11]
+gl_test:   arrays: instance 11          (56,10) = 0xffc8ffff  want 0xffc8ffff  ok  [check 12]
+gl_test:   elements: instance 0         ( 8,53) = 0xff280000  want 0xff280000  ok  [check 13]
+gl_test:   elements: instance 1         (24,53) = 0xff280000  want 0xff280000  ok  [check 14]
+gl_test:   elements: instance 2         (40,53) = 0xff280033  want 0xff280033  ok  [check 15]
+gl_test:   elements: instance 3         (56,53) = 0xff285533  want 0xff285533  ok  [check 16]
+gl_test:   elements: instance 4         ( 8,31) = 0xff785566  want 0xff785566  ok  [check 17]
+gl_test:   elements: instance 5         (24,31) = 0xff785566  want 0xff785566  ok  [check 18]
+gl_test:   elements: instance 6         (40,31) = 0xff78aa99  want 0xff78aa99  ok  [check 19]
+gl_test:   elements: instance 7         (56,31) = 0xff78aa99  want 0xff78aa99  ok  [check 20]
+gl_test:   elements: instance 8         ( 8,10) = 0xffc8aacc  want 0xffc8aacc  ok  [check 21]
+gl_test:   elements: instance 9         (24,10) = 0xffc8ffcc  want 0xffc8ffcc  ok  [check 22]
+gl_test:   elements: instance 10        (40,10) = 0xffc8ffff  want 0xffc8ffff  ok  [check 23]
+gl_test:   elements: instance 11        (56,10) = 0xffc8ffff  want 0xffc8ffff  ok  [check 24]
+gl_test: divmix: 24 of 24 instances ok
+gl_test: case 243 divmix: PASS
+gl_test: w128tex: rgba32f sampler2D: PASS (16 of 16 texels)
+gl_test: w128tex: rgba32ui usampler2D: PASS (16 of 16 texels)
+gl_test: w128tex: rgba32i isampler2D: PASS (16 of 16 texels)
+gl_test: w128tex: rgb32f sampler2D, alpha 1.0: PASS (16 of 16 texels)
+I: yakogl: a draw was refused: its texture swizzle is not joined by the 128-bit planes (key 0x0); yakogl_draws_refused counts every one
+gl_test: w128tex: swizzle refused: PASS (0 of 4096 pixels changed, GL_NO_ERROR 0x0)
+gl_test: w128tex: 5 of 5 sub-checks pass
+gl_test: case 244 w128tex: PASS
+gl_test:   mrt4 clear attachment 0 = 0xff808080  want 0xff808080
+gl_test:   mrt4 clear attachment 1 = 0xff8080ff  want 0xff8080ff
+gl_test:   mrt4 clear attachment 2 = 0xff80ff80  want 0xff80ff80
+gl_test:   mrt4 clear attachment 3 = 0xffff8080  want 0xffff8080
+gl_test:   mrt4 draw attachment 0 = 0xff0000ff  want 0xff0000ff
+gl_test:   mrt4 draw attachment 1 = 0xff00ff00  want 0xff00ff00
+gl_test:   mrt4 draw attachment 2 = 0xffff0000  want 0xffff0000
+gl_test:   mrt4 draw attachment 3 = 0xff00ffff  want 0xff00ffff
+gl_test:   mrt4 none-slot draw attachment 0 = 0xff0000ff  want 0xff0000ff
+gl_test:   mrt4 none-slot draw attachment 1 = 0xff8080ff  want 0xff8080ff
+gl_test:   mrt4 none-slot draw attachment 2 = 0xffff0000  want 0xffff0000
+gl_test:   mrt4 none-slot draw attachment 3 = 0xff00ffff  want 0xff00ffff
+gl_test:   mrt4 scissor clear attachment 3 inside = 0xffff00ff  want 0xffff00ff
+gl_test:   mrt4 scissor clear attachment 3 outside = 0xff00ffff  want 0xff00ffff
+gl_test:   mrt4 scissor clear attachment 0 = 0xff0000ff  want 0xff0000ff
+gl_test:   mrt4 pair 16F+8+8 status = 0x8cd5  want 0x8cd5
+gl_test:   mrt4 pair 16F+8+8 attachment 0 = 0xff0000ff  want 0xff0000ff
+gl_test:   mrt4 pair 16F+8+8 attachment 1 = 0xff00ff00  want 0xff00ff00
+gl_test:   mrt4 pair 16F+8+8 attachment 2 = 0xffff0000  want 0xffff0000
+gl_test:   mrt4 over-budget 16F+16F+8+8: not checked (renderer "Vivante GC7000UL (YakoGL)")
+gl_test:   mrt4 fail mask (0-3 clear, 4-7 draw, 8-11 none slot, 12-14 scissor, 15-23 register budget) = 0  want 0  ok  [check 1]
+gl_test: case 245 mrt4: PASS
+gl_test: case 246 tsprobe: SKIP (needs CONFIG_YAKOGL_TEST_KNOBS and CONFIG_GL_TEST_GC_TS_PROBE)
+gl_test: case 247 dlayout: SKIP (retired: the depth surface's layout is measured)
+gl_test:   tearbars: program linked     = 0x00000001  want 0x00000001  ok  [check 1]
+gl_test:   tearbars: bar pixel black    = 0xff000000  want 0xff000000  ok  [check 2]
+gl_test:   tearbars: background pixel white = 0xffffffff  want 0xffffffff  ok  [check 3]
+gl_test:   tearbars: every swap returned EGL_TRUE = 0x00000001  want 0x00000001  ok  [check 4]
+gl_test:   tearbars: error after the frames = 0x00000000  want 0x00000000  ok  [check 5]
+gl_test: tear: frames 600, ms 940, swaps 600, display_busy waits n/a
+gl_test: case 248 tearbars: PASS
+gl_test: linewidth: GL_ALIASED_LINE_WIDTH_RANGE 1.00 16.00
+gl_test: linewidth: req 1 h 1 v 1
+gl_test: linewidth: req 2 h 2 v 2
+gl_test: linewidth: req 3 h 3 v 3
+gl_test: linewidth: req 4 h 4 v 4
+gl_test: linewidth: req 5 h 5 v 5
+gl_test: linewidth: req 6 h 6 v 6
+gl_test: linewidth: req 8 h 8 v 8
+gl_test: linewidth: req 16 h 16 v 16
+gl_test: case 249 linewidth: PASS
+gl_test:   miplevels: program linked    = 0x00000001  want 0x00000001  ok  [check 1]
+I: yakogl/vivante: the GPU made the 10-level chain of a 800x600 owned texture in place
+gl_test:   miplevels: framebuffers complete = 0x00000007  want 0x00000007  ok  [check 2]
+I: GL error 0x502 in glGenerateMipmap
+I: a texture on unit 0 is incomplete and samples (0,0,0,1): level 0 has no image, or one with a zero side (target 0xde1, 800x600, levels 10 of 10, min filter 0x2700, wrap 0x812f/0x812f)
+gl_test: miplevel 800x600 L0: differ 1912666, max |d| 255, ties-even 0, ties-up 0
+gl_test:   miplevel 800x600 L0: first at (0, 0) got 0xff000000 up 0x38ec0e43 even 0x38ec0e43
+gl_test: miplevel 800x600 L1: differ 0, max |d| 0, ties-even 0, ties-up 0
+gl_test: miplevel 800x600 L2: differ 0, max |d| 0, ties-even 0, ties-up 0
+gl_test: miplevel 800x600 L3: differ 0, max |d| 0, ties-even 0, ties-up 0
+gl_test: miplevel 800x600 L4: differ 0, max |d| 0, ties-even 0, ties-up 0
+gl_test: miplevel 800x600 L5: differ 0, max |d| 0, ties-even 0, ties-up 0
+gl_test: miplevel 800x600 L6: differ 0, max |d| 0, ties-even 0, ties-up 0
+gl_test: miplevel 800x600 L7: differ 0, max |d| 0, ties-even 0, ties-up 0
+gl_test: miplevel 800x600 L8: differ 0, max |d| 0, ties-even 0, ties-up 0
+gl_test: miplevel 800x600 L9: differ 0, max |d| 0, ties-even 0, ties-up 0
+gl_test: miplevels 800x600: levels 10, differ 1912666, max |d| 255, ties-even 0, ties-up 0
+gl_test: miplevel 256x256 L0: differ 0, max |d| 0, ties-even 0, ties-up 0
+gl_test: miplevel 256x256 L1: differ 24512, max |d| 1, ties-even 0, ties-up 8254
+gl_test: miplevel 256x256 L2: differ 6177, max |d| 1, ties-even 0, ties-up 2117
+gl_test: miplevel 256x256 L3: differ 1521, max |d| 1, ties-even 0, ties-up 505
+gl_test: miplevel 256x256 L4: differ 372, max |d| 1, ties-even 0, ties-up 134
+gl_test: miplevel 256x256 L5: differ 95, max |d| 1, ties-even 0, ties-up 39
+gl_test: miplevel 256x256 L6: differ 26, max |d| 1, ties-even 0, ties-up 9
+gl_test: miplevel 256x256 L7: differ 6, max |d| 1, ties-even 0, ties-up 0
+gl_test: miplevel 256x256 L8: differ 3, max |d| 1, ties-even 0, ties-up 1
+gl_test: miplevels 256x256: levels 9, differ 32712, max |d| 1, ties-even 0, ties-up 11059
+gl_test:   miplevels: error after the read-backs = 0x00000502  want 0x00000000  MISMATCH  [check 3]
+gl_test: case 250 miplevels: FAIL
+gl_test: case 251 spillprobe: SKIP (the PowerVR's tile-buffer spill)
+gl_test: case 252 tqprobe: SKIP (no transfer knob: CONFIG_GL_TEST_PVR_TQ on a PowerVR image with the test knobs)
+gl_test: no case 253
+gl_test: no case 254
+gl_test: rt128probe: PASS 192/192 pixels bit-exact (pixel (0,0) of draw A)
+gl_test:   px(0,0) plane0 got 80000000 ffffffff want 80000000 ffffffff
+gl_test:   px(0,0) plane1 got 01000001 deadbeef want 01000001 deadbeef
+gl_test: case 255 rt128probe: PASS
+gl_test:   tar: program linked          = 0x00000001  want 0x00000001  ok  [check 1]
+gl_test:   tar: framebuffer complete    = 0x00008cd5  want 0x00008cd5  ok  [check 2]
+gl_test:   tar: error after the setup   = 0x00000000  want 0x00000000  ok  [check 3]
+gl_test: tar_elem30 frame 0: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 16 ms
+gl_test: tar_elem30 frame 1: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 16 ms
+gl_test: tar_elem30 frame 2: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 16 ms
+gl_test: tar_elem30 frame 3: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 16 ms
+gl_test: tar_elem30 frame 4: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 16 ms
+gl_test: tar_elem30 frame 5: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 16 ms
+gl_test: tar_elem30 frame 6: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 16 ms
+gl_test: tar_elem30 frame 7: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 16 ms
+gl_test:   tar: error after the frames  = 0x00000000  want 0x00000000  ok  [check 4]
+gl_test: tar_elem30: glDrawElements u16, 30 output dwords, 325500 indices a frame (108500 triangles, 108810 distinct vertices, 5 draws), 8 frames, 0 kicks: TA busy median 0 us (0.00 ns an index, 0.00 ns a distinct vertex), 3D busy median 0 us, wall median 16 ms
+gl_test:   tar: first draw, strip 0     = 0xff00ff00  want 0xff00ff00  ok  [check 5]
+gl_test:   tar: between strips 0 and 1  = 0xff000000  want 0xff000000  ok  [check 6]
+gl_test:   tar: last draw, last strip   = 0xff00ff00  want 0xff00ff00  ok  [check 7]
+gl_test:   tar: right of the strips     = 0xff000000  want 0xff000000  ok  [check 8]
+gl_test: case 256 tar_elem30: PASS
+gl_test:   tar: program linked          = 0x00000001  want 0x00000001  ok  [check 1]
+gl_test:   tar: framebuffer complete    = 0x00008cd5  want 0x00008cd5  ok  [check 2]
+gl_test:   tar: error after the setup   = 0x00000000  want 0x00000000  ok  [check 3]
+gl_test: tar_arr30 frame 0: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 16 ms
+gl_test: tar_arr30 frame 1: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 16 ms
+gl_test: tar_arr30 frame 2: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 16 ms
+gl_test: tar_arr30 frame 3: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 16 ms
+gl_test: tar_arr30 frame 4: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 16 ms
+gl_test: tar_arr30 frame 5: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 16 ms
+gl_test: tar_arr30 frame 6: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 16 ms
+gl_test: tar_arr30 frame 7: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 16 ms
+gl_test:   tar: error after the frames  = 0x00000000  want 0x00000000  ok  [check 4]
+gl_test: tar_arr30: glDrawArrays, 30 output dwords, 325500 indices a frame (108500 triangles, 325500 distinct vertices, 5 draws), 8 frames, 0 kicks: TA busy median 0 us (0.00 ns an index, 0.00 ns a distinct vertex), 3D busy median 0 us, wall median 16 ms
+gl_test:   tar: first draw, strip 0     = 0xff00ff00  want 0xff00ff00  ok  [check 5]
+gl_test:   tar: between strips 0 and 1  = 0xff000000  want 0xff000000  ok  [check 6]
+gl_test:   tar: last draw, last strip   = 0xff00ff00  want 0xff00ff00  ok  [check 7]
+gl_test:   tar: right of the strips     = 0xff000000  want 0xff000000  ok  [check 8]
+gl_test: case 257 tar_arr30: PASS
+gl_test:   tar: program linked          = 0x00000001  want 0x00000001  ok  [check 1]
+gl_test:   tar: framebuffer complete    = 0x00008cd5  want 0x00008cd5  ok  [check 2]
+gl_test:   tar: error after the setup   = 0x00000000  want 0x00000000  ok  [check 3]
+gl_test: tar_elem4 frame 0: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 2 ms
+gl_test: tar_elem4 frame 1: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 3 ms
+gl_test: tar_elem4 frame 2: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 2 ms
+gl_test: tar_elem4 frame 3: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 2 ms
+gl_test: tar_elem4 frame 4: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 2 ms
+gl_test: tar_elem4 frame 5: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 2 ms
+gl_test: tar_elem4 frame 6: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 2 ms
+gl_test: tar_elem4 frame 7: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 2 ms
+gl_test:   tar: error after the frames  = 0x00000000  want 0x00000000  ok  [check 4]
+gl_test: tar_elem4: glDrawElements u16, 4 output dwords, 325500 indices a frame (108500 triangles, 108810 distinct vertices, 5 draws), 8 frames, 0 kicks: TA busy median 0 us (0.00 ns an index, 0.00 ns a distinct vertex), 3D busy median 0 us, wall median 2 ms
+gl_test:   tar: first draw, strip 0     = 0xff00ff00  want 0xff00ff00  ok  [check 5]
+gl_test:   tar: between strips 0 and 1  = 0xff000000  want 0xff000000  ok  [check 6]
+gl_test:   tar: last draw, last strip   = 0xff00ff00  want 0xff00ff00  ok  [check 7]
+gl_test:   tar: right of the strips     = 0xff000000  want 0xff000000  ok  [check 8]
+gl_test: case 258 tar_elem4: PASS
+gl_test:   tar: program linked          = 0x00000001  want 0x00000001  ok  [check 1]
+gl_test:   tar: framebuffer complete    = 0x00008cd5  want 0x00008cd5  ok  [check 2]
+gl_test:   tar: error after the setup   = 0x00000000  want 0x00000000  ok  [check 3]
+gl_test: tar_arr4 frame 0: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 3 ms
+gl_test: tar_arr4 frame 1: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 3 ms
+gl_test: tar_arr4 frame 2: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 2 ms
+gl_test: tar_arr4 frame 3: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 2 ms
+gl_test: tar_arr4 frame 4: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 2 ms
+gl_test: tar_arr4 frame 5: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 2 ms
+gl_test: tar_arr4 frame 6: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 2 ms
+gl_test: tar_arr4 frame 7: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 2 ms
+gl_test:   tar: error after the frames  = 0x00000000  want 0x00000000  ok  [check 4]
+gl_test: tar_arr4: glDrawArrays, 4 output dwords, 325500 indices a frame (108500 triangles, 325500 distinct vertices, 5 draws), 8 frames, 0 kicks: TA busy median 0 us (0.00 ns an index, 0.00 ns a distinct vertex), 3D busy median 0 us, wall median 2 ms
+gl_test:   tar: first draw, strip 0     = 0xff00ff00  want 0xff00ff00  ok  [check 5]
+gl_test:   tar: between strips 0 and 1  = 0xff000000  want 0xff000000  ok  [check 6]
+gl_test:   tar: last draw, last strip   = 0xff00ff00  want 0xff00ff00  ok  [check 7]
+gl_test:   tar: right of the strips     = 0xff000000  want 0xff000000  ok  [check 8]
+gl_test: case 259 tar_arr4: PASS
+gl_test:   midclear: both clears reach every pixel 0 of 4096 pixels wrong  ok
+gl_test:   midclear: left, under A      (16,32) = 0xffff0000  want 0xffff0000  ok  [check 2]
+gl_test:   midclear: right, under D     (48,32) = 0xffff0000  want 0xffff0000  ok  [check 3]
+gl_test: case 260 midclear: PASS
+I: yakogl: program 4 has no uniform 'u_m'
+I: yakogl: program 2 has no uniform 'u_z'
+I: yakogl: program 2 has no uniform 'u_t'
+I: yakogl: program 4 has no uniform 'u_m'
+I: yakogl: program 4 has no uniform 'u_z'
+I: yakogl: program 4 has no uniform 'u_t'
+I: yakogl: program 6 has no uniform 'u_t'
+I: yakogl: program 8 has no uniform 'u_t'
+I: yakogl: program 10 has no uniform 'u_t'
+I: yakogl: program 12 has no uniform 'u_t'
+I: yakogl: program 14 has no uniform 'u_t'
+I: yakogl: program 16 has no uniform 'u_z'
+I: yakogl: program 16 has no uniform 'u_t'
+I: yakogl: program 18 has no uniform 'u_z'
+I: yakogl: program 20 has no uniform 'u_z'
+gl_test: ferate tiny_e1_quad: cpu us/draw: sum 20.4 | gl_prog 2.1 gl_uni 0.7 gl_attr 0.7 gl_tex 0.6 gl_state 0.5 be_rest 0.8 be_ds 0.1 be_tex 0.0 be_frame 1.3 be_uni 0.8 be_vtx 0.7 be_emit 11.7 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate tiny_e1_quad: 6 idx, 1 draws, 1 arrays, busy 25 us min, 4312.50 ns/idx, 237.33 cyc/idx, rd 180.00 B/idx, kicks 1, wall 0 ms
+gl_test: ferate tiny_e1_quad: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 0 | fe_process 48984
+gl_test: ferate e1_quad: cpu us/draw: sum 19.2 | gl_prog 2.0 gl_uni 0.5 gl_attr 0.7 gl_tex 0.4 gl_state 0.5 be_rest 0.8 be_ds 0.1 be_tex 0.0 be_frame 1.3 be_uni 0.8 be_vtx 0.7 be_emit 11.1 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate e1_quad: 300000 idx, 1 draws, 1 arrays, busy 613 us min, 2.04 ns/idx, 1.58 cyc/idx, rd 3.67 B/idx, kicks 1, wall 0 ms
+gl_test: ferate e1_quad: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 100513 | fe_process 516696
+gl_test: ferate e1_seq: cpu us/draw: sum 18.8 | gl_prog 1.9 gl_uni 0.6 gl_attr 0.6 gl_tex 0.5 gl_state 0.5 be_rest 0.8 be_ds 0.1 be_tex 0.0 be_frame 1.2 be_uni 0.7 be_vtx 0.7 be_emit 10.8 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate e1_seq: 300000 idx, 1 draws, 1 arrays, busy 921 us min, 3.07 ns/idx, 2.37 cyc/idx, rd 5.00 B/idx, kicks 1, wall 1 ms
+gl_test: ferate e1_seq: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 151034 | fe_process 761896
+gl_test: ferate a1_arrays: cpu us/draw: sum 19.5 | gl_prog 2.0 gl_uni 0.6 gl_attr 0.7 gl_tex 0.5 gl_state 0.4 be_rest 0.9 be_ds 0.1 be_tex 0.1 be_frame 1.3 be_uni 0.8 be_vtx 0.7 be_emit 11.0 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate a1_arrays: 300000 idx, 1 draws, 1 arrays, busy 920 us min, 3.06 ns/idx, 2.37 cyc/idx, rd 4.00 B/idx, kicks 1, wall 1 ms
+gl_test: ferate a1_arrays: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 159281 | fe_process 761696
+gl_test: ferate e1p_quad: cpu us/draw: sum 18.7 | gl_prog 1.9 gl_uni 0.5 gl_attr 0.6 gl_tex 0.5 gl_state 0.4 be_rest 0.8 be_ds 0.1 be_tex 0.1 be_frame 1.2 be_uni 0.7 be_vtx 0.6 be_emit 10.8 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate e1p_quad: 300000 idx, 1 draws, 1 arrays, busy 613 us min, 2.04 ns/idx, 1.57 cyc/idx, rd 3.67 B/idx, kicks 1, wall 0 ms
+gl_test: ferate e1p_quad: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 94110 | fe_process 516848
+gl_test: ferate e2_sep_quad: cpu us/draw: sum 19.8 | gl_prog 1.9 gl_uni 0.6 gl_attr 1.0 gl_tex 0.5 gl_state 0.4 be_rest 0.8 be_ds 0.1 be_tex 0.0 be_frame 1.3 be_uni 0.8 be_vtx 0.8 be_emit 11.3 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate e2_sep_quad: 300000 idx, 1 draws, 2 arrays, busy 1136 us min, 3.78 ns/idx, 2.99 cyc/idx, rd 6.33 B/idx, kicks 1, wall 1 ms
+gl_test: ferate e2_sep_quad: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 0 | fe_process 935222
+gl_test: ferate e2_ilv_quad: cpu us/draw: sum 19.9 | gl_prog 1.9 gl_uni 0.6 gl_attr 1.0 gl_tex 0.5 gl_state 0.4 be_rest 0.8 be_ds 0.1 be_tex 0.0 be_frame 1.3 be_uni 0.8 be_vtx 0.8 be_emit 11.3 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate e2_ilv_quad: 300000 idx, 1 draws, 2 arrays, busy 1102 us min, 3.67 ns/idx, 2.92 cyc/idx, rd 6.33 B/idx, kicks 1, wall 1 ms
+gl_test: ferate e2_ilv_quad: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 0 | fe_process 908304
+gl_test: ferate e7_sep_quad: cpu us/draw: sum 22.6 | gl_prog 1.9 gl_uni 0.6 gl_attr 2.6 gl_tex 0.5 gl_state 0.5 be_rest 0.8 be_ds 0.1 be_tex 0.0 be_frame 1.3 be_uni 0.8 be_vtx 1.2 be_emit 11.9 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate e7_sep_quad: 300000 idx, 1 draws, 7 arrays, busy 5761 us min, 19.20 ns/idx, 15.29 cyc/idx, rd 19.68 B/idx, kicks 1, wall 5 ms
+gl_test: ferate e7_sep_quad: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 0 | fe_process 4644992
+gl_test: ferate e7_ilv_quad: cpu us/draw: sum 22.1 | gl_prog 1.9 gl_uni 0.6 gl_attr 2.3 gl_tex 0.5 gl_state 0.4 be_rest 0.8 be_ds 0.1 be_tex 0.1 be_frame 1.3 be_uni 0.8 be_vtx 1.2 be_emit 11.8 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate e7_ilv_quad: 300000 idx, 1 draws, 7 arrays, busy 3852 us min, 12.84 ns/idx, 10.20 cyc/idx, rd 19.69 B/idx, kicks 1, wall 3 ms
+gl_test: ferate e7_ilv_quad: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 0 | fe_process 3110264
+gl_test: ferate mb_ilv8_quad: cpu us/draw: sum 19.8 | gl_prog 2.0 gl_uni 0.6 gl_attr 1.0 gl_tex 0.5 gl_state 0.4 be_rest 0.8 be_ds 0.1 be_tex 0.1 be_frame 1.2 be_uni 0.8 be_vtx 0.8 be_emit 11.2 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate mb_ilv8_quad: 300000 idx, 1 draws, 2 arrays, busy 1072 us min, 3.57 ns/idx, 2.84 cyc/idx, rd 3.67 B/idx, kicks 1, wall 1 ms
+gl_test: ferate mb_ilv8_quad: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 0 | fe_process 884824
+gl_test: ferate mb_tight_quad: cpu us/draw: sum 19.8 | gl_prog 1.9 gl_uni 0.6 gl_attr 1.0 gl_tex 0.5 gl_state 0.4 be_rest 0.9 be_ds 0.1 be_tex 0.0 be_frame 1.3 be_uni 0.9 be_vtx 0.6 be_emit 11.2 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate mb_tight_quad: 300000 idx, 1 draws, 2 arrays, busy 1105 us min, 3.68 ns/idx, 2.89 cyc/idx, rd 3.67 B/idx, kicks 1, wall 1 ms
+gl_test: ferate mb_tight_quad: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 0 | fe_process 911176
+gl_test: ferate mbf_ilv12_quad: cpu us/draw: sum 19.8 | gl_prog 1.9 gl_uni 0.6 gl_attr 1.0 gl_tex 0.5 gl_state 0.4 be_rest 0.8 be_ds 0.1 be_tex 0.0 be_frame 1.2 be_uni 0.8 be_vtx 0.8 be_emit 11.2 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate mbf_ilv12_quad: 300000 idx, 1 draws, 2 arrays, busy 1134 us min, 3.78 ns/idx, 2.97 cyc/idx, rd 5.00 B/idx, kicks 1, wall 1 ms
+gl_test: ferate mbf_ilv12_quad: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 0 | fe_process 933432
+gl_test: ferate mb7_quad: cpu us/draw: sum 22.8 | gl_prog 2.0 gl_uni 0.6 gl_attr 2.6 gl_tex 0.5 gl_state 0.4 be_rest 0.8 be_ds 0.1 be_tex 0.1 be_frame 1.3 be_uni 0.9 be_vtx 1.2 be_emit 12.0 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate mb7_quad: 300000 idx, 1 draws, 7 arrays, busy 4699 us min, 15.66 ns/idx, 12.46 cyc/idx, rd 17.00 B/idx, kicks 1, wall 4 ms
+gl_test: ferate mb7_quad: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 0 | fe_process 3787424
+gl_test: ferate e1_quad_d6000: cpu us/draw: sum 8.9 | gl_prog 1.5 gl_uni 0.3 gl_attr 0.5 gl_tex 0.4 gl_state 0.3 be_rest 0.7 be_ds 0.0 be_tex 0.0 be_frame 0.2 be_uni 0.5 be_vtx 0.5 be_emit 3.3 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate e1_quad_d6000: 300000 idx, 50 draws, 1 arrays, busy 659 us min, 2.19 ns/idx, 1.68 cyc/idx, rd 3.68 B/idx, kicks 1, wall 1 ms
+gl_test: ferate e1_quad_d6000: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 86191 | fe_process 1030784
+gl_test: ferate e1_quad_d1000: cpu us/draw: sum 8.6 | gl_prog 1.5 gl_uni 0.3 gl_attr 0.5 gl_tex 0.4 gl_state 0.3 be_rest 0.7 be_ds 0.0 be_tex 0.0 be_frame 0.2 be_uni 0.5 be_vtx 0.5 be_emit 3.1 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate e1_quad_d1000: 300000 idx, 300 draws, 1 arrays, busy 913 us min, 3.04 ns/idx, 2.16 cyc/idx, rd 3.78 B/idx, kicks 1, wall 4 ms
+gl_test: ferate e1_quad_d1000: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 30373 | fe_process 3646272
+gl_test: ferate mb7_quad_d6000: cpu us/draw: sum 11.8 | gl_prog 1.4 gl_uni 0.4 gl_attr 2.5 gl_tex 0.4 gl_state 0.3 be_rest 0.7 be_ds 0.1 be_tex 0.0 be_frame 0.2 be_uni 0.5 be_vtx 1.0 be_emit 3.8 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate mb7_quad_d6000: 300000 idx, 50 draws, 7 arrays, busy 4762 us min, 15.87 ns/idx, 12.57 cyc/idx, rd 17.02 B/idx, kicks 1, wall 5 ms
+gl_test: ferate mb7_quad_d6000: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 0 | fe_process 4443450
+gl_test: ferate e7_sep_quad_d6000: cpu us/draw: sum 11.8 | gl_prog 1.5 gl_uni 0.4 gl_attr 2.5 gl_tex 0.4 gl_state 0.3 be_rest 0.7 be_ds 0.0 be_tex 0.0 be_frame 0.2 be_uni 0.5 be_vtx 0.9 be_emit 3.8 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate e7_sep_quad_d6000: 300000 idx, 50 draws, 7 arrays, busy 5806 us min, 19.35 ns/idx, 15.40 cyc/idx, rd 19.69 B/idx, kicks 1, wall 6 ms
+gl_test: ferate e7_sep_quad_d6000: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 0 | fe_process 5278824
+gl_test: ferate e1_seq_d6000: cpu us/draw: sum 8.9 | gl_prog 1.5 gl_uni 0.3 gl_attr 0.5 gl_tex 0.4 gl_state 0.3 be_rest 0.7 be_ds 0.0 be_tex 0.0 be_frame 0.2 be_uni 0.5 be_vtx 0.5 be_emit 3.3 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate e1_seq_d6000: 300000 idx, 50 draws, 1 arrays, busy 957 us min, 3.19 ns/idx, 2.47 cyc/idx, rd 5.01 B/idx, kicks 1, wall 1 ms
+gl_test: ferate e1_seq_d6000: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 134469 | fe_process 1267984
+gl_test: ferate e1_quad_d1000_uni: cpu us/draw: sum 10.5 | gl_prog 1.6 gl_uni 0.3 gl_attr 0.6 gl_tex 0.4 gl_state 0.4 be_rest 0.7 be_ds 0.1 be_tex 0.0 be_frame 0.2 be_uni 0.5 be_vtx 0.5 be_emit 4.8 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate e1_quad_d1000_uni: 300000 idx, 300 draws, 1 arrays, busy 943 us min, 3.14 ns/idx, 2.23 cyc/idx, rd 3.87 B/idx, kicks 1, wall 5 ms
+gl_test: ferate e1_quad_d1000_uni: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 29815 | fe_process 4336088
+gl_test: ferate e1_quad_d1000_respec: cpu us/draw: sum 9.2 | gl_prog 1.6 gl_uni 0.4 gl_attr 0.6 gl_tex 0.4 gl_state 0.4 be_rest 0.7 be_ds 0.0 be_tex 0.0 be_frame 0.2 be_uni 0.5 be_vtx 0.5 be_emit 3.3 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate e1_quad_d1000_respec: 300000 idx, 300 draws, 1 arrays, busy 925 us min, 3.08 ns/idx, 2.15 cyc/idx, rd 3.78 B/idx, kicks 1, wall 6 ms
+gl_test: ferate e1_quad_d1000_respec: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 31400 | fe_process 4959216
+gl_test: ferate e1_quad_d1000_prog: cpu us/draw: sum 14.6 | gl_prog 1.8 gl_uni 0.5 gl_attr 0.6 gl_tex 0.4 gl_state 0.4 be_rest 0.7 be_ds 0.1 be_tex 0.0 be_frame 0.3 be_uni 0.5 be_vtx 0.6 be_emit 8.3 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate e1_quad_d1000_prog: 300000 idx, 300 draws, 1 arrays, busy 945 us min, 3.15 ns/idx, 2.23 cyc/idx, rd 3.87 B/idx, kicks 1, wall 8 ms
+gl_test: ferate e1_quad_d1000_prog: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 30227 | fe_process 6438992
+gl_test: ferate e1t_quad_d1000: cpu us/draw: sum 12.8 | gl_prog 1.8 gl_uni 0.4 gl_attr 0.6 gl_tex 3.4 gl_state 0.4 be_rest 0.7 be_ds 0.0 be_tex 0.0 be_frame 0.2 be_uni 0.5 be_vtx 0.5 be_emit 3.7 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate e1t_quad_d1000: 300000 idx, 300 draws, 1 arrays, busy 913 us min, 3.04 ns/idx, 2.11 cyc/idx, rd 3.78 B/idx, kicks 1, wall 6 ms
+gl_test: ferate e1t_quad_d1000: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 30317 | fe_process 4727416
+gl_test: ferate e1_quad_d1000_ds: cpu us/draw: sum 8.6 | gl_prog 1.5 gl_uni 0.3 gl_attr 0.5 gl_tex 0.4 gl_state 0.3 be_rest 0.7 be_ds 0.0 be_tex 0.0 be_frame 0.1 be_uni 0.5 be_vtx 0.5 be_emit 3.1 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate e1_quad_d1000_ds: 300000 idx, 300 draws, 1 arrays, busy 929 us min, 3.09 ns/idx, 2.17 cyc/idx, rd 3.78 B/idx, kicks 1, wall 4 ms
+gl_test: ferate e1_quad_d1000_ds: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 29699 | fe_process 3620592
+gl_test: ferate e1t_quad_d1000_all: cpu us/draw: sum 22.2 | gl_prog 1.9 gl_uni 0.5 gl_attr 0.7 gl_tex 4.0 gl_state 0.4 be_rest 0.8 be_ds 0.1 be_tex 0.0 be_frame 0.3 be_uni 0.6 be_vtx 0.6 be_emit 11.7 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate e1t_quad_d1000_all: 300000 idx, 300 draws, 1 arrays, busy 944 us min, 3.14 ns/idx, 2.25 cyc/idx, rd 3.88 B/idx, kicks 1, wall 10 ms
+gl_test: ferate e1t_quad_d1000_all: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 29810 | fe_process 8639072
+gl_test: ferate mb7t_quad_d6000_all: cpu us/draw: sum 26.0 | gl_prog 1.9 gl_uni 0.5 gl_attr 2.7 gl_tex 4.1 gl_state 0.4 be_rest 0.8 be_ds 0.1 be_tex 0.0 be_frame 0.4 be_uni 0.7 be_vtx 1.2 be_emit 12.7 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate mb7t_quad_d6000_all: 300000 idx, 50 draws, 7 arrays, busy 4758 us min, 15.86 ns/idx, 12.62 cyc/idx, rd 17.04 B/idx, kicks 1, wall 6 ms
+gl_test: ferate mb7t_quad_d6000_all: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 0 | fe_process 5565208
+gl_test: ferate mb7t_quad_d1000_all: cpu us/draw: sum 25.8 | gl_prog 1.9 gl_uni 0.5 gl_attr 2.6 gl_tex 4.1 gl_state 0.4 be_rest 0.8 be_ds 0.1 be_tex 0.0 be_frame 0.4 be_uni 0.6 be_vtx 1.1 be_emit 12.6 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate mb7t_quad_d1000_all: 300000 idx, 300 draws, 7 arrays, busy 5083 us min, 16.94 ns/idx, 13.22 cyc/idx, rd 17.33 B/idx, kicks 1, wall 18 ms
+gl_test: ferate mb7t_quad_d1000_all: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 0 | fe_process 14544448
+gl_test: ferate mb7t_quad_all: cpu us/draw: sum 29.8 | gl_prog 2.0 gl_uni 0.6 gl_attr 2.6 gl_tex 4.2 gl_state 0.5 be_rest 0.8 be_ds 0.1 be_tex 0.0 be_frame 1.4 be_uni 0.8 be_vtx 1.2 be_emit 15.1 map 0.0 unmap 0.0 buf_data 0.0
+gl_test: ferate mb7t_quad_all: 300000 idx, 1 draws, 7 arrays, busy 4693 us min, 15.64 ns/idx, 12.46 cyc/idx, rd 17.01 B/idx, kicks 1, wall 4 ms
+gl_test: ferate mb7t_quad_all: fe_out_vtx 0 sh_vtx 0 | fe_cache_miss 0 sh_vs_inst 0 | fe_cache_lk 0 sh_cycles 0 | fe_stall 0 | fe_process 3795104
+gl_test: case 261 ferate: PASS
+gl_test: vsfscost: 72 arms, 8192 quads a draw, target 512x512 RGBA8 texture
+gl_test: vsfscost T r0 k0 zero: 16384 tris, 0 px, busy 194 us min, 11.86 ns/tri, 149206 cyc, wall 0 ms, rd 246880 B
+gl_test: vsfscost T r0 k0 zero: pe_drawn 2091841 sh_px 0 ra_px 0 | pe_killed 4292875455 sh_ps_inst 0 ra_quads 0 | pe_depth 33816578 sh_vs_inst 0 ra_prims 0
+gl_test: vsfscost T r0 k0 thin0: 16384 tris, 0 px, busy 202 us min, 12.35 ns/tri, 149044 cyc, wall 0 ms, rd 246880 B
+gl_test: vsfscost T r0 k0 thin0: pe_drawn 4263242559 sh_px 0 ra_px 0 | pe_killed 4292875455 sh_ps_inst 0 ra_quads 0 | pe_depth 33816578 sh_vs_inst 0 ra_prims 0
+gl_test: vsfscost T r0 k0 thin1: 16384 tris, 65536 px, busy 357 us min, 21.84 ns/tri, 278144 cyc, wall 0 ms, rd 247528 B
+gl_test: vsfscost T r0 k0 thin1: pe_drawn 4263242559 sh_px 0 ra_px 65536 | pe_killed 4292875455 sh_ps_inst 0 ra_quads 32768 | pe_depth 33816578 sh_vs_inst 0 ra_prims 16384
+gl_test: vsfscost T r0 k0 wide2: 16384 tris, 131072 px, busy 387 us min, 23.65 ns/tri, 294822 cyc, wall 0 ms, rd 247496 B
+gl_test: vsfscost T r0 k0 wide2: pe_drawn 4263242559 sh_px 0 ra_px 131072 | pe_killed 4292875455 sh_ps_inst 0 ra_quads 49152 | pe_depth 33816578 sh_vs_inst 0 ra_prims 16384
+gl_test: vsfscost T r0 k0 big: 64 tris, 131072 px, busy 173 us min, 2712.89 ns/tri, 137418 cyc, wall 0 ms, rd 2072 B
+gl_test: vsfscost T r0 k0 big: pe_drawn 4263242559 sh_px 0 ra_px 131072 | pe_killed 4292875455 sh_ps_inst 0 ra_quads 33792 | pe_depth 33816578 sh_vs_inst 0 ra_prims 64
+gl_test: vsfscost T r0 k3 zero: 16384 tris, 0 px, busy 198 us min, 12.09 ns/tri, 149224 cyc, wall 0 ms, rd 246880 B
+gl_test: vsfscost T r0 k3 thin0: 16384 tris, 0 px, busy 201 us min, 12.29 ns/tri, 149060 cyc, wall 0 ms, rd 246880 B
+gl_test: vsfscost T r0 k3 thin1: 16384 tris, 65536 px, busy 2980 us min, 181.92 ns/tri, 2377400 cyc, wall 3 ms, rd 248368 B
+gl_test: vsfscost T r0 k3 wide2: 16384 tris, 131072 px, busy 4390 us min, 267.99 ns/tri, 3491658 cyc, wall 4 ms, rd 248344 B
+gl_test: vsfscost T r0 k3 big: 64 tris, 131072 px, busy 2903 us min, 45365.23 ns/tri, 2300056 cyc, wall 2 ms, rd 3168 B
+gl_test: vsfscost T r0 k10 zero: 16384 tris, 0 px, busy 197 us min, 12.03 ns/tri, 149226 cyc, wall 0 ms, rd 246880 B
+gl_test: vsfscost T r0 k10 thin0: 16384 tris, 0 px, busy 201 us min, 12.26 ns/tri, 149106 cyc, wall 0 ms, rd 246880 B
+gl_test: vsfscost T r0 k10 thin1: 16384 tris, 65536 px, busy 9302 us min, 567.75 ns/tri, 7423772 cyc, wall 9 ms, rd 248808 B
+gl_test: vsfscost T r0 k10 wide2: 16384 tris, 131072 px, busy 13830 us min, 844.16 ns/tri, 11061154 cyc, wall 14 ms, rd 248784 B
+gl_test: vsfscost T r0 k10 big: 64 tris, 131072 px, busy 9386 us min, 146664.06 ns/tri, 7504042 cyc, wall 9 ms, rd 5240 B
+gl_test: vsfscost T r0 k20 zero: 16384 tris, 0 px, busy 195 us min, 11.90 ns/tri, 149192 cyc, wall 0 ms, rd 246880 B
+gl_test: vsfscost T r0 k20 thin0: 16384 tris, 0 px, busy 201 us min, 12.29 ns/tri, 149088 cyc, wall 0 ms, rd 246880 B
+gl_test: vsfscost T r0 k20 thin1: 16384 tris, 65536 px, busy 18318 us min, 1118.08 ns/tri, 14632966 cyc, wall 18 ms, rd 249736 B
+gl_test: vsfscost T r0 k20 wide2: 16384 tris, 131072 px, busy 27366 us min, 1670.34 ns/tri, 21874658 cyc, wall 27 ms, rd 249728 B
+gl_test: vsfscost T r0 k20 big: 64 tris, 131072 px, busy 18679 us min, 291863.28 ns/tri, 14938362 cyc, wall 18 ms, rd 8544 B
+gl_test: vsfscost L r0 k0 zero: 16384 tris, 0 px, busy 7839 us min, 478.50 ns/tri, 6262570 cyc, wall 7 ms, rd 10277408 B
+gl_test: vsfscost L r0 k0 thin0: 16384 tris, 0 px, busy 7845 us min, 478.83 ns/tri, 6261212 cyc, wall 7 ms, rd 10241832 B
+gl_test: vsfscost L r0 k0 thin1: 16384 tris, 65536 px, busy 7941 us min, 484.68 ns/tri, 6339528 cyc, wall 8 ms, rd 5496712 B
+gl_test: vsfscost L r0 k0 wide2: 16384 tris, 131072 px, busy 7982 us min, 487.19 ns/tri, 6373116 cyc, wall 8 ms, rd 6081512 B
+gl_test: vsfscost L r0 k0 big: 64 tris, 131072 px, busy 227 us min, 3560.54 ns/tri, 158502 cyc, wall 0 ms, rd 20864 B
+gl_test: vsfscost L r0 k3 zero: 16384 tris, 0 px, busy 7841 us min, 478.61 ns/tri, 6261444 cyc, wall 7 ms, rd 10162216 B
+gl_test: vsfscost L r0 k3 thin0: 16384 tris, 0 px, busy 7843 us min, 478.75 ns/tri, 6261280 cyc, wall 8 ms, rd 10376488 B
+gl_test: vsfscost L r0 k3 thin1: 16384 tris, 65536 px, busy 10639 us min, 649.38 ns/tri, 8489392 cyc, wall 10 ms, rd 4961040 B
+gl_test: vsfscost L r0 k3 wide2: 16384 tris, 131072 px, busy 12016 us min, 733.40 ns/tri, 9603544 cyc, wall 12 ms, rd 4904560 B
+gl_test: vsfscost L r0 k3 big: 64 tris, 131072 px, busy 2931 us min, 45804.68 ns/tri, 2323946 cyc, wall 3 ms, rd 28096 B
+gl_test: vsfscost L r0 k10 zero: 16384 tris, 0 px, busy 7843 us min, 478.69 ns/tri, 6261960 cyc, wall 8 ms, rd 10296488 B
+gl_test: vsfscost L r0 k10 thin0: 16384 tris, 0 px, busy 7845 us min, 478.86 ns/tri, 6261510 cyc, wall 8 ms, rd 10379944 B
+gl_test: vsfscost L r0 k10 thin1: 16384 tris, 65536 px, busy 16931 us min, 1033.38 ns/tri, 13538080 cyc, wall 17 ms, rd 5757344 B
+gl_test: vsfscost L r0 k10 wide2: 16384 tris, 131072 px, busy 21494 us min, 1311.88 ns/tri, 17176740 cyc, wall 21 ms, rd 5844496 B
+gl_test: vsfscost L r0 k10 big: 64 tris, 131072 px, busy 9416 us min, 147130.85 ns/tri, 7527902 cyc, wall 9 ms, rd 38488 B
+gl_test: vsfscost L r0 k20 zero: 16384 tris, 0 px, busy 7835 us min, 478.23 ns/tri, 6261722 cyc, wall 8 ms, rd 10277032 B
+gl_test: vsfscost L r0 k20 thin0: 16384 tris, 0 px, busy 7845 us min, 478.84 ns/tri, 6261738 cyc, wall 8 ms, rd 10336168 B
+gl_test: vsfscost L r0 k20 thin1: 16384 tris, 65536 px, busy 25957 us min, 1584.29 ns/tri, 20751938 cyc, wall 26 ms, rd 10480440 B
+gl_test: vsfscost L r0 k20 wide2: 16384 tris, 131072 px, busy 35018 us min, 2137.32 ns/tri, 28002910 cyc, wall 35 ms, rd 10548408 B
+gl_test: vsfscost L r0 k20 big: 64 tris, 131072 px, busy 18707 us min, 292304.68 ns/tri, 14962258 cyc, wall 18 ms, rd 35008 B
+gl_test: vsfscost T r7 k0 zero: 16384 tris, 0 px, busy 745 us min, 45.50 ns/tri, 591890 cyc, wall 0 ms, rd 247304 B
+gl_test: vsfscost T r7 k0 wide2: 16384 tris, 131072 px, busy 2469 us min, 150.71 ns/tri, 1969220 cyc, wall 2 ms, rd 248352 B
+gl_test: vsfscost T r7 k10 zero: 16384 tris, 0 px, busy 746 us min, 45.57 ns/tri, 591698 cyc, wall 0 ms, rd 247304 B
+gl_test: vsfscost T r7 k10 wide2: 16384 tris, 131072 px, busy 15015 us min, 916.49 ns/tri, 11995718 cyc, wall 15 ms, rd 249296 B
+gl_test: vsfscost L r7 k0 zero: 16384 tris, 0 px, busy 9000 us min, 549.36 ns/tri, 7182914 cyc, wall 9 ms, rd 8647352 B
+gl_test: vsfscost L r7 k0 wide2: 16384 tris, 131072 px, busy 9729 us min, 593.85 ns/tri, 7768116 cyc, wall 10 ms, rd 9329656 B
+gl_test: vsfscost L r7 k10 zero: 16384 tris, 0 px, busy 8993 us min, 548.91 ns/tri, 7177074 cyc, wall 9 ms, rd 8604600 B
+gl_test: vsfscost L r7 k10 wide2: 16384 tris, 131072 px, busy 22730 us min, 1387.35 ns/tri, 18178118 cyc, wall 23 ms, rd 21748864 B
+gl_test: vsfscost T r1 k0 zero: 16384 tris, 0 px, busy 255 us min, 15.61 ns/tri, 198106 cyc, wall 0 ms, rd 246904 B
+gl_test: vsfscost T r3 k0 zero: 16384 tris, 0 px, busy 376 us min, 22.99 ns/tri, 296386 cyc, wall 0 ms, rd 247168 B
+gl_test: vsfscost L r1 k0 zero: 16384 tris, 0 px, busy 7899 us min, 482.13 ns/tri, 6310586 cyc, wall 7 ms, rd 10996136 B
+gl_test: vsfscost L r3 k0 zero: 16384 tris, 0 px, busy 8047 us min, 491.14 ns/tri, 6427910 cyc, wall 8 ms, rd 6077104 B
+gl_test: vsfscost C40 r7 k0 zero: 16384 tris, 0 px, busy 10062 us min, 614.18 ns/tri, 8035850 cyc, wall 10 ms, rd 11871688 B
+gl_test: vsfscost C40 r7 k10 wide2: 16384 tris, 131072 px, busy 24140 us min, 1473.44 ns/tri, 19305400 cyc, wall 24 ms, rd 25842352 B
+gl_test: vsfscost C10 r0 k0 zero: 16384 tris, 0 px, busy 2441 us min, 149.03 ns/tri, 1951202 cyc, wall 2 ms, rd 248392 B
+gl_test: vsfscost C10 r0 k0 wide2: 16384 tris, 131072 px, busy 2568 us min, 156.76 ns/tri, 2050154 cyc, wall 2 ms, rd 248968 B
+gl_test: vsfscost C10 r0 k10 zero: 16384 tris, 0 px, busy 2442 us min, 149.10 ns/tri, 1951298 cyc, wall 2 ms, rd 248392 B
+gl_test: vsfscost C10 r0 k10 wide2: 16384 tris, 131072 px, busy 16081 us min, 981.52 ns/tri, 12863226 cyc, wall 16 ms, rd 250192 B
+gl_test: vsfscost C10 r0 k20 zero: 16384 tris, 0 px, busy 2446 us min, 149.31 ns/tri, 1951310 cyc, wall 2 ms, rd 248392 B
+gl_test: vsfscost C10 r0 k20 wide2: 16384 tris, 131072 px, busy 29622 us min, 1807.99 ns/tri, 23681696 cyc, wall 29 ms, rd 1849824 B
+gl_test: vsfscost C20 r0 k0 zero: 16384 tris, 0 px, busy 4716 us min, 287.84 ns/tri, 3753638 cyc, wall 4 ms, rd 249168 B
+gl_test: vsfscost C20 r0 k0 wide2: 16384 tris, 131072 px, busy 4819 us min, 294.14 ns/tri, 3852486 cyc, wall 5 ms, rd 780520 B
+gl_test: vsfscost C20 r0 k10 zero: 16384 tris, 0 px, busy 4713 us min, 287.71 ns/tri, 3753642 cyc, wall 4 ms, rd 249168 B
+gl_test: vsfscost C20 r0 k10 wide2: 16384 tris, 131072 px, busy 18359 us min, 1120.59 ns/tri, 14665598 cyc, wall 18 ms, rd 2923576 B
+gl_test: vsfscost C20 r0 k20 zero: 16384 tris, 0 px, busy 4711 us min, 287.57 ns/tri, 3753710 cyc, wall 4 ms, rd 249296 B
+gl_test: vsfscost C20 r0 k20 wide2: 16384 tris, 131072 px, busy 31867 us min, 1945.01 ns/tri, 25478978 cyc, wall 31 ms, rd 4017632 B
+gl_test: vsfscost C40 r0 k0 zero: 16384 tris, 0 px, busy 9202 us min, 561.69 ns/tri, 7358516 cyc, wall 9 ms, rd 3951824 B
+gl_test: vsfscost C40 r0 k0 wide2: 16384 tris, 131072 px, busy 9335 us min, 569.79 ns/tri, 7457294 cyc, wall 9 ms, rd 13603728 B
+gl_test: vsfscost C40 r0 k10 zero: 16384 tris, 0 px, busy 9205 us min, 561.82 ns/tri, 7358276 cyc, wall 9 ms, rd 3996112 B
+gl_test: vsfscost C40 r0 k10 wide2: 16384 tris, 131072 px, busy 22864 us min, 1395.52 ns/tri, 18273480 cyc, wall 23 ms, rd 8782264 B
+gl_test: vsfscost C40 r0 k20 zero: 16384 tris, 0 px, busy 9206 us min, 561.90 ns/tri, 7360394 cyc, wall 9 ms, rd 3954128 B
+gl_test: vsfscost C40 r0 k20 wide2: 16384 tris, 131072 px, busy 36394 us min, 2221.33 ns/tri, 29107332 cyc, wall 36 ms, rd 14171232 B
+gl_test: case 262 vsfscost: PASS
+gl_test:   voutedge: programs linked    = 0x00000002  want 0x00000002  ok  [check 1]
+gl_test: voutedge: arm 0 22 dwords: 6 frames, 3.33 ms a frame, TA busy 0 us, 3D busy 0 us
+gl_test:   voutedge 22 centre           (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 2]
+gl_test:   voutedge 22 corner           ( 1, 1) = 0xff00ff00  want 0xff00ff00  ok  [check 3]
+gl_test: voutedge: arm 1 23 dwords: 6 frames, 3.66 ms a frame, TA busy 0 us, 3D busy 0 us
+gl_test:   voutedge 23 centre           (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 4]
+gl_test:   voutedge 23 corner           ( 1, 1) = 0xff00ff00  want 0xff00ff00  ok  [check 5]
+gl_test: voutedge: arm 2 22 dwords: 6 frames, 3.33 ms a frame, TA busy 0 us, 3D busy 0 us
+gl_test:   voutedge 22 centre           (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 6]
+gl_test:   voutedge 22 corner           ( 1, 1) = 0xff00ff00  want 0xff00ff00  ok  [check 7]
+gl_test: voutedge: arm 3 23 dwords: 6 frames, 3.50 ms a frame, TA busy 0 us, 3D busy 0 us
+gl_test:   voutedge 23 centre           (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 8]
+gl_test:   voutedge 23 corner           ( 1, 1) = 0xff00ff00  want 0xff00ff00  ok  [check 9]
+gl_test: case 263 voutedge: PASS
+gl_test:   no sample state: z, w, z*w+0.25 (16,16) = 0xff9f80bf  want 0xff9f80bf  ok  [check 1]
+gl_test:   no sample state, lower row   (17,49) = 0xff9f80bf  want 0xff9f80bf  ok  [check 2]
+gl_test:   coverage 1.0 + alpha-to-coverage: z, w, z*w+0.25 (48,16) = 0xff9f80bf  want 0xff9f80bf  ok  [check 3]
+gl_test:   coverage 1.0 + alpha-to-coverage, lower row (49,49) = 0xff9f80bf  want 0xff9f80bf  ok  [check 4]
+gl_test: case 264 dual16zw: PASS
+I: yakogl: program 4 has no uniform 'u_kill'
+I: yakogl: program 6 has no uniform 'u_tex'
+I: yakogl: program 6 has no uniform 'u_mode'
+I: yakogl: program 6 has no uniform 'u_opacity'
+I: yakogl: program 6 has no uniform 'u_blur'
+I: yakogl: program 6 has no uniform 'u_tint'
+I: yakogl: program 6 has no uniform 'u_dash'
+I: yakogl: program 6 has no uniform 'u_fade'
+I: yakogl: program 8 has no uniform 'u_kill'
+I: yakogl: program 8 has no uniform 'u_tex'
+I: yakogl: program 8 has no uniform 'u_mode'
+I: yakogl: program 8 has no uniform 'u_opacity'
+I: yakogl: program 8 has no uniform 'u_blur'
+I: yakogl: program 8 has no uniform 'u_tint'
+I: yakogl: program 8 has no uniform 'u_dash'
+I: yakogl: program 8 has no uniform 'u_fade'
+gl_test:   ptcost: programs linked      = 0x00000004  want 0x00000004  ok  [check 1]
+gl_test:   ptcost: framebuffer complete = 0x00008cd5  want 0x00008cd5  ok  [check 2]
+gl_test:   ptcost: error after the setup = 0x00000000  want 0x00000000  ok  [check 3]
+gl_test: ptcost: 5 arms, target 704x504 RGBA8 + DEPTH24_STENCIL8, 4 draws a frame, 6 frames an arm
+gl_test: ptcost arm A frame 0: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 36 ms
+gl_test: ptcost arm A frame 1: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 36 ms
+gl_test: ptcost arm A frame 2: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 36 ms
+gl_test: ptcost arm A frame 3: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 36 ms
+gl_test: ptcost arm A frame 4: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 36 ms
+gl_test: ptcost arm A frame 5: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 36 ms
+gl_test: ptcost arm A (rich, discard not reachable, pass TRANSLUCENT): 118272 tris, 354816 px, 4 draws, 6 frames, 0 kicks: TA busy median 0 us, 3D busy median 0 us, TA a kick 0 us, 3D a kick 0 us, 0.00 ns 3D a fragment, wall median 36 ms
+gl_test:   ptcost: error after the arm  = 0x00000000  want 0x00000000  ok  [check 4]
+gl_test: ptcost arm B frame 0: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 36 ms
+gl_test: ptcost arm B frame 1: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 35 ms
+gl_test: ptcost arm B frame 2: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 35 ms
+gl_test: ptcost arm B frame 3: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 35 ms
+gl_test: ptcost arm B frame 4: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 35 ms
+gl_test: ptcost arm B frame 5: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 35 ms
+gl_test: ptcost arm B (rich, no discard, pass TRANSLUCENT): 118272 tris, 354816 px, 4 draws, 6 frames, 0 kicks: TA busy median 0 us, 3D busy median 0 us, TA a kick 0 us, 3D a kick 0 us, 0.00 ns 3D a fragment, wall median 35 ms
+gl_test:   ptcost: error after the arm  = 0x00000000  want 0x00000000  ok  [check 5]
+gl_test: ptcost arm C frame 0: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 6 ms
+gl_test: ptcost arm C frame 1: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 7 ms
+gl_test: ptcost arm C frame 2: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 7 ms
+gl_test: ptcost arm C frame 3: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 7 ms
+gl_test: ptcost arm C frame 4: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 6 ms
+gl_test: ptcost arm C frame 5: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 6 ms
+gl_test: ptcost arm C (trivial, discard not reachable, pass TRANSLUCENT): 118272 tris, 354816 px, 4 draws, 6 frames, 0 kicks: TA busy median 0 us, 3D busy median 0 us, TA a kick 0 us, 3D a kick 0 us, 0.00 ns 3D a fragment, wall median 7 ms
+gl_test:   ptcost: error after the arm  = 0x00000000  want 0x00000000  ok  [check 6]
+gl_test: ptcost arm D frame 0: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 5 ms
+gl_test: ptcost arm D frame 1: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 5 ms
+gl_test: ptcost arm D frame 2: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 6 ms
+gl_test: ptcost arm D frame 3: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 6 ms
+gl_test: ptcost arm D frame 4: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 6 ms
+gl_test: ptcost arm D frame 5: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 5 ms
+gl_test: ptcost arm D (trivial, no discard, pass TRANSLUCENT): 118272 tris, 354816 px, 4 draws, 6 frames, 0 kicks: TA busy median 0 us, 3D busy median 0 us, TA a kick 0 us, 3D a kick 0 us, 0.00 ns 3D a fragment, wall median 6 ms
+gl_test:   ptcost: error after the arm  = 0x00000000  want 0x00000000  ok  [check 7]
+gl_test: ptcost arm E frame 0: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 22 ms
+gl_test: ptcost arm E frame 1: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 22 ms
+gl_test: ptcost arm E frame 2: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 21 ms
+gl_test: ptcost arm E frame 3: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 22 ms
+gl_test: ptcost arm E frame 4: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 22 ms
+gl_test: ptcost arm E frame 5: TA busy 0 us, 3D busy 0 us, 0 kicks, wall 22 ms
+gl_test: ptcost arm E (rich, no discard, 4x larger triangles, pass TRANSLUCENT): 29568 tris, 354816 px, 4 draws, 6 frames, 0 kicks: TA busy median 0 us, 3D busy median 0 us, TA a kick 0 us, 3D a kick 0 us, 0.00 ns 3D a fragment, wall median 22 ms
+gl_test:   ptcost: error after the arm  = 0x00000000  want 0x00000000  ok  [check 8]
+gl_test: ptcost: A = B pixel (352,252): 00000000 00000000
+gl_test: ptcost: A = B pixel (11,7): 00000000 00000000
+gl_test: ptcost: A = B pixel (690,497): 00000000 00000000
+gl_test:   ptcost: A = B                = 0x00000001  want 0x00000001  ok  [check 9]
+gl_test: ptcost: C = D pixel (352,252): 00000000 00000000
+gl_test: ptcost: C = D pixel (11,7): 00000000 00000000
+gl_test: ptcost: C = D pixel (690,497): 00000000 00000000
+gl_test:   ptcost: C = D                = 0x00000001  want 0x00000001  ok  [check 10]
+gl_test: case 265 ptcost: PASS
+gl_test:   offscreen800: program linked = 0x00000001  want 0x00000001  ok  [check 1]
+gl_test:   offscreen800: framebuffer complete = 0x00008cd5  want 0x00008cd5  ok  [check 2]
+gl_test:   offscreen800: error after the draws = 0x00000000  want 0x00000000  ok  [check 3]
+gl_test: offscreen800: compared clear 387925, texture 39137, colour 41737, mask 153736 px, not compared 17465 px, worst channel difference 1
+gl_test:   offscreen800: pixels off     = 0x00000000  want 0x00000000  ok  [check 4]
+gl_test:   offscreen800: reference compares nearly all = 0x00000001  want 0x00000001  ok  [check 5]
+gl_test:   offscreen800: all four regions compared = 0x00000001  want 0x00000001  ok  [check 6]
+gl_test: case 266 offscreen800: PASS
+gl_test:   ta3d: A's program linked     = 0x00000001  want 0x00000001  ok  [check 1]
+gl_test:   ta3d: A's framebuffer complete = 0x00008cd5  want 0x00008cd5  ok  [check 2]
+gl_test: ta3d: A 2816 visible quads and 2 culled draws (64768 tris): TA busy 0 us, 3D busy 0 us, 0 kicks a frame
+gl_test: ta3d: A 2816 visible quads and 6 culled draws (183040 tris): TA busy 0 us, 3D busy 0 us, 0 kicks a frame
+gl_test: ta3d: A 2816 visible quads and 6 culled draws (183040 tris): TA busy 0 us, 3D busy 0 us, 0 kicks a frame
+gl_test:   ta3d: error after A's setup  = 0x00000000  want 0x00000000  ok  [check 3]
+gl_test:   ta3d: B's programs linked    = 0x00000002  want 0x00000002  ok  [check 4]
+gl_test:   ta3d: B's framebuffer complete = 0x00008cd5  want 0x00008cd5  ok  [check 5]
+gl_test:   ta3d: B's framebuffer complete = 0x00008cd5  want 0x00008cd5  ok  [check 6]
+gl_test:   ta3d: B's framebuffer complete = 0x00008cd5  want 0x00008cd5  ok  [check 7]
+gl_test: ta3d: B tex: 3D busy 0 us at 2 layers, 0 us at 8: 0 us a layer + 0 us
+gl_test: ta3d: B math: 3D busy 0 us at 2 layers, 0 us at 8: 0 us a layer + 0 us
+gl_test:   ta3d: error after B's setup  = 0x00000000  want 0x00000000  ok  [check 8]
+gl_test: ta3d variant none begin: 0 B frames (tex) of 0, 0, 0 thousandths of a layer, lead 0 us, 2 jobs
+gl_test: ta3d variant none busy: 2 jobs, TA busy us median 0 p10 0 p90 0 min 0 max 0, 3D busy us median 0, wall us median 9609, reposts 0
+gl_test:   ta3d: error after the variant (A) = 0x00000000  want 0x00000000  ok  [check 9]
+gl_test: ta3d variant cover begin: 1 B frames (tex) of 34500, 0, 0 thousandths of a layer, lead 1500 us, 2 jobs
+gl_test: ta3d variant cover busy: 2 jobs, TA busy us median 0 p10 0 p90 0 min 0 max 0, 3D busy us median 0, wall us median 35883, reposts 0
+gl_test:   ta3d: error after the variant (A) = 0x00000000  want 0x00000000  ok  [check 10]
+gl_test: ta3d variant endstart begin: 2 B frames (tex) of 16100, 34500, 0 thousandths of a layer, lead 0 us, 2 jobs
+gl_test: ta3d variant endstart busy: 2 jobs, TA busy us median 0 p10 0 p90 0 min 0 max 0, 3D busy us median 0, wall us median 47747, reposts 0
+gl_test:   ta3d: error after the variant (A) = 0x00000000  want 0x00000000  ok  [check 11]
+gl_test: ta3d variant end45 begin: 1 B frames (tex) of 5175, 0, 0 thousandths of a layer, lead 1000 us, 2 jobs
+gl_test: ta3d variant end45 busy: 2 jobs, TA busy us median 0 p10 0 p90 0 min 0 max 0, 3D busy us median 0, wall us median 13956, reposts 0
+gl_test:   ta3d: error after the variant (A) = 0x00000000  want 0x00000000  ok  [check 12]
+gl_test: ta3d variant end80 begin: 1 B frames (tex) of 9200, 0, 0 thousandths of a layer, lead 1000 us, 2 jobs
+gl_test: ta3d variant end80 busy: 2 jobs, TA busy us median 0 p10 0 p90 0 min 0 max 0, 3D busy us median 0, wall us median 16950, reposts 0
+gl_test:   ta3d: error after the variant (A) = 0x00000000  want 0x00000000  ok  [check 13]
+gl_test: ta3d variant short3 begin: 3 B frames (tex) of 1725, 1725, 1725 thousandths of a layer, lead 0 us, 2 jobs
+gl_test: ta3d variant short3 busy: 2 jobs, TA busy us median 0 p10 0 p90 0 min 0 max 0, 3D busy us median 0, wall us median 14997, reposts 0
+gl_test:   ta3d: error after the variant (A) = 0x00000000  want 0x00000000  ok  [check 14]
+gl_test: ta3d variant coverm begin: 1 B frames (math) of 57500, 0, 0 thousandths of a layer, lead 1500 us, 2 jobs
+gl_test: ta3d variant coverm busy: 2 jobs, TA busy us median 0 p10 0 p90 0 min 0 max 0, 3D busy us median 0, wall us median 305533, reposts 0
+gl_test:   ta3d: error after the variant (A) = 0x00000000  want 0x00000000  ok  [check 15]
+gl_test: ta3d variant end45m begin: 1 B frames (math) of 5175, 0, 0 thousandths of a layer, lead 1000 us, 2 jobs
+gl_test: ta3d variant end45m busy: 2 jobs, TA busy us median 0 p10 0 p90 0 min 0 max 0, 3D busy us median 0, wall us median 36682, reposts 0
+gl_test:   ta3d: error after the variant (A) = 0x00000000  want 0x00000000  ok  [check 16]
+gl_test: ta3d variant covermq begin: 1 B frames (math) of 57500, 0, 0 thousandths of a layer, lead 1500 us, 2 jobs
+gl_test: ta3d variant covermq busy: 2 jobs, TA busy us median 0 p10 0 p90 0 min 0 max 0, 3D busy us median 0, wall us median 305544, reposts 0
+gl_test:   ta3d: error after the variant (A) = 0x00000000  want 0x00000000  ok  [check 17]
+gl_test:   ta3d: jobs whose frames were not one kick each = 0x00000000  want 0x00000000  ok  [check 18]
+gl_test:   ta3d: error at the end (B)   = 0x00000000  want 0x00000000  ok  [check 19]
+gl_test: case 267 ta3d: PASS
+gl_test: no case 268
+gl_test:   texstream: program linked    = 0x00000001  want 0x00000001  ok  [check 1]
+gl_test:   texstream: framebuffer complete = 0x00008cd5  want 0x00008cd5  ok  [check 2]
+gl_test: texstream: atlas-32: 60 frames, cpu 130 us/frame, gpu wait 21 us/frame (60 waits), frame 152 us
+gl_test:   texstream: GL error          = 0x00000000  want 0x00000000  ok  [check 3]
+gl_test:   texstream: last frame bad    = 0x00000000  want 0x00000000  ok  [check 4]
+gl_test:   texstream: updates lost      = 0x00000000  want 0x00000000  ok  [check 5]
+gl_test: texstream: full-512: 60 frames, cpu 9517 us/frame, gpu wait 29 us/frame (60 waits), frame 9546 us
+gl_test:   texstream: GL error          = 0x00000000  want 0x00000000  ok  [check 6]
+gl_test:   texstream: last frame bad    = 0x00000000  want 0x00000000  ok  [check 7]
+gl_test:   texstream: updates lost      = 0x00000000  want 0x00000000  ok  [check 8]
+gl_test: texstream: atlas-midframe: 60 frames, cpu 177 us/frame, gpu wait 67 us/frame (120 waits), frame 244 us
+gl_test:   texstream: GL error          = 0x00000000  want 0x00000000  ok  [check 9]
+gl_test:   texstream: last frame bad    = 0x00000000  want 0x00000000  ok  [check 10]
+gl_test:   texstream: updates lost      = 0x00000000  want 0x00000000  ok  [check 11]
+gl_test: case 269 texstream: PASS
+gl_test: no case 270
+gl_test: no case 271
+gl_test: no case 272
+gl_test: vtxorder: slow pass: 8 layers, 194 ms alone
+gl_test: vtxorder: one map: PASS: 0 of 1966080 pixels wrong, 0 of them the previous frame's (30 frames)
+gl_test: vtxorder: two maps: PASS: 0 of 1966080 pixels wrong, 0 of them the previous frame's (30 frames)
+gl_test: vtxorder: mipmapped map: PASS: 0 of 1966080 pixels wrong, 0 of them the previous frame's (30 frames)
+gl_test: case 273 vtxorder: PASS
+gl_test: no case 274
+gl_test: case 275 ms3live: SKIP (GL_MAX_SAMPLES 1 < 4: 4x FBOs are off in this build, cargo feature msaa-fbo)
+gl_test: case 276 msmrt: SKIP (GL_MAX_SAMPLES 1 < 4: 4x FBOs are off in this build, cargo feature msaa-fbo)
+gl_test:   image from native buffer     = 1  want 1  ok  [check 1]
+gl_test:   imgdepth image + depth       status 0x8cd5  want 0x8cd5  ok  [check 2]
+gl_test:   imgdepth sample target       status 0x8cd5  want 0x8cd5  ok  [check 3]
+gl_test:   imgdepth: x ramp (  1,  1) =   5  want   1
+gl_test:   imgdepth: x ramp ( 67,  5) =  39  want  67
+gl_test:   imgdepth: x ramp (130,130) =  10  want 130
+gl_test:   imgdepth: x ramp (  5,197) =  53  want   5
+gl_test:   imgdepth: x ramp (250,250) = 202  want 250
+gl_test:   imgdepth: x ramp: 64512 of 65536 pixels off by more than 2; first at (4,0) from the bottom left: 16, want 4
+gl_test:   imgdepth: x ramp sampled from the depth texture  MISMATCH  [check 6]
+gl_test:   imgdepth: y ramp (  1,  1) =   0  want   1
+gl_test:   imgdepth: y ramp ( 67,  5) =  16  want   5
+gl_test:   imgdepth: y ramp (130,130) = 160  want 130
+gl_test:   imgdepth: y ramp (  5,197) = 192  want 197
+gl_test:   imgdepth: y ramp (250,250) = 254  want 250
+gl_test:   imgdepth: y ramp: 60400 of 65536 pixels off by more than 2; first at (32,0) from the bottom left: 4, want 0
+gl_test:   imgdepth: y ramp sampled from the depth texture  MISMATCH  [check 8]
+gl_test: case 277 imgdepth: FAIL
+gl_test:   streams16: program linked    = 0x00000001  want 0x00000001  ok  [check 1]
+gl_test:   streams16: buffers: wrong pixels = 0x00000000  want 0x00000000  ok  [check 2]
+gl_test:   streams16: constants: wrong pixels = 0x00000000  want 0x00000000  ok  [check 3]
+gl_test:   streams16: error after the draws = 0x00000000  want 0x00000000  ok  [check 4]
+gl_test: case 278 streams16: PASS
+gl_test: case 279 msdepth: SKIP (GL_MAX_SAMPLES 1 < 4: 4x FBOs are off in this build, cargo feature msaa-fbo)
+gl_test:   loopstress: framebuffer complete = 0x00008cd5  want 0x00008cd5  ok  [check 1]
+gl_test:   loopstress: framebuffer complete = 0x00008cd5  want 0x00008cd5  ok  [check 2]
+gl_test:   loopstress: program linked   = 0x00000001  want 0x00000001  ok  [check 3]
+gl_test: loopstress: loop: frame 1000 of 20000, GPU resets 0, lost work 0, 4151 ms
+gl_test: loopstress: loop: frame 2000 of 20000, GPU resets 0, lost work 0, 8301 ms
+gl_test: loopstress: loop: frame 3000 of 20000, GPU resets 0, lost work 0, 12454 ms
+gl_test: loopstress: loop: frame 4000 of 20000, GPU resets 0, lost work 0, 16603 ms
+gl_test: loopstress: loop: frame 5000 of 20000, GPU resets 0, lost work 0, 20750 ms
+gl_test: loopstress: loop: frame 6000 of 20000, GPU resets 0, lost work 0, 24898 ms
+gl_test: loopstress: loop: frame 7000 of 20000, GPU resets 0, lost work 0, 29051 ms
+gl_test: loopstress: loop: frame 8000 of 20000, GPU resets 0, lost work 0, 33202 ms
+gl_test: loopstress: loop: frame 9000 of 20000, GPU resets 0, lost work 0, 37349 ms
+gl_test: loopstress: loop: frame 10000 of 20000, GPU resets 0, lost work 0, 41497 ms
+gl_test: loopstress: loop: frame 11000 of 20000, GPU resets 0, lost work 0, 45648 ms
+gl_test: loopstress: loop: frame 12000 of 20000, GPU resets 0, lost work 0, 49801 ms
+gl_test: loopstress: loop: frame 13000 of 20000, GPU resets 0, lost work 0, 53949 ms
+gl_test: loopstress: loop: frame 14000 of 20000, GPU resets 0, lost work 0, 58097 ms
+gl_test: loopstress: loop: frame 15000 of 20000, GPU resets 0, lost work 0, 62245 ms
+gl_test: loopstress: loop: frame 16000 of 20000, GPU resets 0, lost work 0, 66398 ms
+gl_test: loopstress: loop: frame 17000 of 20000, GPU resets 0, lost work 0, 70549 ms
+gl_test: loopstress: loop: frame 18000 of 20000, GPU resets 0, lost work 0, 74696 ms
+gl_test: loopstress: loop: frame 19000 of 20000, GPU resets 0, lost work 0, 78843 ms
+gl_test: loopstress: loop: frame 20000 of 20000, GPU resets 0, lost work 0, 82999 ms
+gl_test: loopstress: loop: VERDICT clean: 20000 frames, GPU resets 0, lost work 0, 0 px differ from frame 1 (207168 px drawn), 83006 ms
+gl_test:   loopstress: GPU resets       = 0x00000000  want 0x00000000  ok  [check 4]
+gl_test:   loopstress: lost work        = 0x00000000  want 0x00000000  ok  [check 5]
+gl_test:   loopstress: frames drawn     = 0x00004e20  want 0x00004e20  ok  [check 6]
+gl_test:   loopstress: pixels that differ = 0x00000000  want 0x00000000  ok  [check 7]
+gl_test:   loopstress: something drawn  = 0x00000001  want 0x00000001  ok  [check 8]
+gl_test:   loopstress: GL error         = 0x00000000  want 0x00000000  ok  [check 9]
+gl_test:   loopstress: program linked   = 0x00000001  want 0x00000001  ok  [check 10]
+I: yakogl: program 2 has no uniform 'u_passes'
+gl_test: loopstress: control: frame 1000 of 20000, GPU resets 0, lost work 0, 3970 ms
+gl_test: loopstress: control: frame 2000 of 20000, GPU resets 0, lost work 0, 7937 ms
+gl_test: loopstress: control: frame 3000 of 20000, GPU resets 0, lost work 0, 11906 ms
+gl_test: loopstress: control: frame 4000 of 20000, GPU resets 0, lost work 0, 15870 ms
+gl_test: loopstress: control: frame 5000 of 20000, GPU resets 0, lost work 0, 19834 ms
+gl_test: loopstress: control: frame 6000 of 20000, GPU resets 0, lost work 0, 23798 ms
+gl_test: loopstress: control: frame 7000 of 20000, GPU resets 0, lost work 0, 27767 ms
+gl_test: loopstress: control: frame 8000 of 20000, GPU resets 0, lost work 0, 31734 ms
+gl_test: loopstress: control: frame 9000 of 20000, GPU resets 0, lost work 0, 35697 ms
+gl_test: loopstress: control: frame 10000 of 20000, GPU resets 0, lost work 0, 39661 ms
+gl_test: loopstress: control: frame 11000 of 20000, GPU resets 0, lost work 0, 43628 ms
+gl_test: loopstress: control: frame 12000 of 20000, GPU resets 0, lost work 0, 47597 ms
+gl_test: loopstress: control: frame 13000 of 20000, GPU resets 0, lost work 0, 51562 ms
+gl_test: loopstress: control: frame 14000 of 20000, GPU resets 0, lost work 0, 55526 ms
+gl_test: loopstress: control: frame 15000 of 20000, GPU resets 0, lost work 0, 59490 ms
+gl_test: loopstress: control: frame 16000 of 20000, GPU resets 0, lost work 0, 63459 ms
+gl_test: loopstress: control: frame 17000 of 20000, GPU resets 0, lost work 0, 67427 ms
+gl_test: loopstress: control: frame 18000 of 20000, GPU resets 0, lost work 0, 71389 ms
+gl_test: loopstress: control: frame 19000 of 20000, GPU resets 0, lost work 0, 75353 ms
+gl_test: loopstress: control: frame 20000 of 20000, GPU resets 0, lost work 0, 79324 ms
+gl_test: loopstress: control: VERDICT clean: 20000 frames, GPU resets 0, lost work 0, 0 px differ from frame 1 (207168 px drawn), 79332 ms
+gl_test:   loopstress: GPU resets       = 0x00000000  want 0x00000000  ok  [check 11]
+gl_test:   loopstress: lost work        = 0x00000000  want 0x00000000  ok  [check 12]
+gl_test:   loopstress: frames drawn     = 0x00004e20  want 0x00004e20  ok  [check 13]
+gl_test:   loopstress: pixels that differ = 0x00000000  want 0x00000000  ok  [check 14]
+gl_test:   loopstress: something drawn  = 0x00000001  want 0x00000001  ok  [check 15]
+gl_test:   loopstress: GL error         = 0x00000000  want 0x00000000  ok  [check 16]
+gl_test: case 280 negabs: PASS
+gl_test: no case 281
+gl_test: no case 282
+gl_test: no case 283
+gl_test: no case 284
+gl_test: no case 285
+gl_test: no case 286
+gl_test: no case 287
+gl_test: all: 18 of 41 cases failed (23 passed; 0 timed out; first failure case 241 at index 1; second failure case 242; 7 skipped, first skip case 246); precompiled hits 0, compiler runs 417
+gl_test: done
+I: gc_gl_test: the suite took 244 s
+osal(gc): pending frees: high-water 0/128, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept), held peak 0 KiB
+osal(gc): log: 0 causes logged once, 0 repeats not printed
+I: gc_gl_test: 23 of 41 cases passed; failures: first case 241, second case 242; 7 skipped, the first case 246
+E: gc_gl_test: FAIL at least one case failed
+E: gc_gl_test: the GPU was reset 18 time(s) -- a recovered hang, not a clean run
+E: === GC7000 stall dump: gc_gl_test failed ===
+E: fences: next 41939, completed 41938; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffffe AXI_STATUS 0x000000d5 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE (0x7ffffffe; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030000 MODULE_STATUS 0x002000fc PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x8004b6d0 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x8004b6d0 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffffe
+E: ring: 0x80044000, pos 7608 dwords, idle-loop WAIT at 7604
+E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop, 0 words past its WAIT
+E:   ring[7600] 0x48000000
+E:   ring[7601] 0x00000701
+E:   ring[7602] 0x08010e01
+E:   ring[7603] 0x00000041
+E:   ring[7604] 0x38005f5e  <- FE
+E:   ring[7605] 0x00000000
+E:   ring[7606] 0x40000002
+E:   ring[7607] 0x8004b6d0
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 41920 times
+E: counter: vertex shader instructions 0 then 0 after 5071 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5010 us: constant
+E: counter: pixels drawn 1 then 1 after 5010 us: constant
+E: === 0 events in flight ===
+E: hold code 63: the GPU was reset 18 time(s)
+I: hold code 63: 448 s
+gc_wdog_arm: feeding bound of 300 s over; WDOG1 resets the SoC within 60000 ms
+
+U-Boot SPL 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+DDRINFO: start DRAM init
+DDRINFO: DRAM rate 4000MTS
+DDRINFO:ddrphy calibration done
+DDRINFO: ddrmix config done
+Normal Boot
+Trying to boot from BOOTROM
+image offset 0x0, pagesize 0x200, ivt offset 0x0
+NOTICE:  BL31: v2.4(release):2020.04-at28
+NOTICE:  BL31: Built : 05:54:19, Oct 10 2025
+
+
+U-Boot 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+
+CPU:   i.MX8MP[8] rev1.1 1600 MHz (running at 1200 MHz)
+CPU:   Industrial temperature grade (-40C to 105C) at 48C
+Model: Atmark-Techno Armadillo X2 Series
+DRAM:    Hold key pressed for tests: t (fast) / T (slow)
+2 GiB
+WDT:   Started with servicing (10s timeout)
+MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+Loading Environment from MMC... OK
+In:    serial
+Out:   serial
+Err:   serial
+
+ BuildInfo:
+  - ATF 2020.04
+  - U-Boot 2020.04-at30
+
+reset cause: watchdog
