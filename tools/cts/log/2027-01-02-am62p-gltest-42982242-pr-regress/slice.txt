@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-am62p-gltest-42982242-pr-regress: AM62P regression set with the partial-render knob off and on, and one kick in flight, after the early-stop change
+board=am62p
+set=gltest
+commit=4298224215d8d444c0795a0eb8a451d834ce8a91
+date=2027-01-02
+result=none
