@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-mp2-gltest-2c503749-vsfs-draws: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=gltest
+commit=2c503749345a67cff6bc0381a5fd5cc8335eb66c
+date=2027-01-02
+result=cases
+variant=vsfs-terrain
+scope=gl_test case 262 vsfscost alone, its three arms of terrain's shape alone (CONFIG_GL_TEST_MP2_VSFS_TERRAIN=y), 16 draws an arm, 16 times in a boot, on the STM32MP257F-DK at the defaults, two boots of one image as a counted default from the board's own microSD
