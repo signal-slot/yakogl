@@ -758,8 +758,12 @@
  *               pattern (red 6x, green 6y, blue 255), become an EGLImage, and
  *               are sampled through a texture sibling into the window; every
  *               pixel compared, and the -X and -Y faces must keep their own
- *               colours. Every GPU; SKIP by name where eglCreateImage refuses
- *               a source. Not in the set; by number
+ *               colours. A last arm makes the image of the +Z face of a
+ *               second 42x42 cube first, then a renderbuffer on it
+ *               (glEGLImageTargetRenderbufferStorageOES), draws the pattern
+ *               through that and samples +Z through the cube itself; -Y and
+ *               -Z must keep theirs. Every GPU; SKIP by name where
+ *               eglCreateImage refuses a source. Not in the set; by number
  * 221 instmix   dEQP's instanced "mixed" shape: a per-vertex position, an
  *               attribute with divisor 1 and one with divisor 3, 4 instances,
  *               arrays and elements; each instance in its own quadrant, its
@@ -21240,6 +21244,13 @@ out:
  * every pixel compared. The -X and -Y faces, beside +Y in the cube, were
  * uploaded with colours of their own and must still hold them.
  *
+ * The last arm goes the other way round. The +Z face of a second cube is
+ * imaged while it still holds its upload, and only then a renderbuffer is made
+ * on the image. The pattern is drawn through the renderbuffer and +Z is
+ * sampled 1:1 through the cube texture itself, so the two siblings must agree
+ * on the channel order, the row order and the layout. -Y and -Z, the faces on
+ * either side of it, must keep their colours.
+ *
  * The pattern is red = 6x, green = 6y, blue = 255 at pixel (x, y) from the
  * bottom left: red is never within 9 of blue, so swapped channels show, and
  * every pixel differs from its neighbours, so a texel out of place shows. No
@@ -21281,13 +21292,39 @@ static void imt_draw_pattern(GLuint prog, uint32_t w, uint32_t h)
 	glDeleteBuffers(1, &vbo);
 }
 
+/* Every pixel of the window's bottom-left w x h is the pattern */
+static bool imt_check_pattern(const char *what, uint32_t w, uint32_t h)
+{
+	uint32_t bad = 0, bx = 0, by = 0, got = 0, want = 0;
+
+	glReadPixels(0, 0, (GLsizei)w, (GLsizei)h, GL_RGBA, GL_UNSIGNED_BYTE, s_rows);
+	for (uint32_t y = 0; y < h; y++) {
+		for (uint32_t x = 0; x < w; x++) {
+			const uint32_t g = s_rows[y * w + x];
+			const uint32_t e = rgba_u32((uint8_t)(6u * x), (uint8_t)(6u * y), 255, 255);
+
+			if (chan_diff(g, e) > 1 && !bad++) {
+				bx = x;
+				by = y;
+				got = g;
+				want = e;
+			}
+		}
+	}
+	pr_info("gl_test:   imgtiled: %s sampled: %u of %u pixels wrong  want 0  %s  [check %d]\n", what, bad, w * h,
+		bad ? "MISMATCH" : "ok", gl_test_check_no + 1);
+	if (bad)
+		pr_info("gl_test:   imgtiled: %s: first wrong pixel (%u,%u) from the bottom left: 0x%08x, want 0x%08x\n",
+			what, bx, by, got, want);
+	return gl_test_check(!bad, got, want);
+}
+
 /* Draw a texture sibling of `img` 1:1 into the window's bottom-left w x h and
  * compare every pixel with the pattern */
 static bool imt_sample(const char *what, GLuint prog, EGLImage img, uint32_t w, uint32_t h)
 {
 	struct puv_vertex q[6];
 	GLuint tex = 0, vbo;
-	uint32_t bad = 0, bx = 0, by = 0, got = 0, want = 0;
 	bool ok;
 
 	glGenTextures(1, &tex);
@@ -21311,28 +21348,47 @@ static bool imt_sample(const char *what, GLuint prog, EGLImage img, uint32_t w, 
 	glDrawArrays(GL_TRIANGLES, 0, 6);
 	ok = gl_test_check(check_gl_error(what), 0, 0);
 
-	glReadPixels(0, 0, (GLsizei)w, (GLsizei)h, GL_RGBA, GL_UNSIGNED_BYTE, s_rows);
-	for (uint32_t y = 0; y < h; y++) {
-		for (uint32_t x = 0; x < w; x++) {
-			const uint32_t g = s_rows[y * w + x];
-			const uint32_t e = rgba_u32((uint8_t)(6u * x), (uint8_t)(6u * y), 255, 255);
-
-			if (chan_diff(g, e) > 1 && !bad++) {
-				bx = x;
-				by = y;
-				got = g;
-				want = e;
-			}
-		}
-	}
-	pr_info("gl_test:   imgtiled: %s sampled: %u of %u pixels wrong  want 0  %s  [check %d]\n", what, bad, w * h,
-		bad ? "MISMATCH" : "ok", gl_test_check_no + 1);
-	if (bad)
-		pr_info("gl_test:   imgtiled: %s: first wrong pixel (%u,%u) from the bottom left: 0x%08x, want 0x%08x\n",
-			what, bx, by, got, want);
-	ok &= gl_test_check(!bad, got, want);
+	ok &= imt_check_pattern(what, w, h);
 	glBindTexture(GL_TEXTURE_2D, 0);
 	glDeleteTextures(1, &tex);
+	glDeleteBuffers(1, &vbo);
+	return ok;
+}
+
+/* Draw the +Z face of `cube` itself 1:1 into the window's bottom-left corner
+ * (texel row t at window row t, as a render into the face lays it) and compare
+ * every pixel with the pattern */
+static bool imt_sample_cube_pz(const char *what, GLuint prog, GLuint cube)
+{
+	struct puv_vertex q[6];
+	GLint pos = glGetAttribLocation(prog, "a_pos");
+	GLuint vbo;
+	bool ok;
+
+	if (pos < 0)
+		return expect_int("imgtiled cube a_pos", 0, 1);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glUseProgram(prog);
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_CUBE_MAP, cube);
+	glUniform1i(glGetUniformLocation(prog, "u_s"), 0);
+	glUniform3f(glGetUniformLocation(prog, "u_major"), 0.0f, 0.0f, 1.0f);
+	glUniform3f(glGetUniformLocation(prog, "u_sx"), 1.0f, 0.0f, 0.0f);
+	glUniform3f(glGetUniformLocation(prog, "u_ty"), 0.0f, -1.0f, 0.0f);
+	puv_quad(q);
+	vbo = upload_vbo(q, sizeof(q));
+	for (GLuint i = 0; i < 3; i++)
+		glDisableVertexAttribArray(i);
+	glVertexAttribPointer((GLuint)pos, 4, GL_FLOAT, GL_FALSE, sizeof(struct puv_vertex), (const void *)0);
+	glEnableVertexAttribArray((GLuint)pos);
+	glViewport(0, 0, TW, TH);
+	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+	glClear(GL_COLOR_BUFFER_BIT);
+	glViewport(0, 0, IMT_FACE, IMT_FACE);
+	glDrawArrays(GL_TRIANGLES, 0, 6);
+	ok = gl_test_check(check_gl_error(what), 0, 0);
+	ok &= imt_check_pattern(what, IMT_FACE, IMT_FACE);
+	glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
 	glDeleteBuffers(1, &vbo);
 	return ok;
 }
@@ -21391,8 +21447,8 @@ static int case_imgtiled(void)
 	EGLDisplay dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
 	EGLConfig cfg;
 	EGLint n = 0;
-	EGLImage img_rb = EGL_NO_IMAGE, img_face = EGL_NO_IMAGE;
-	GLuint dprog, tprog, rb = 0, cube = 0, fbo = 0;
+	EGLImage img_rb = EGL_NO_IMAGE, img_face = EGL_NO_IMAGE, img_sib = EGL_NO_IMAGE;
+	GLuint dprog, tprog, cprog, rb = 0, cube = 0, fbo = 0, sib_rb = 0, sib_cube = 0;
 	const char *ext;
 	bool ok = true;
 	int rc = 0;
@@ -21471,8 +21527,50 @@ static int case_imgtiled(void)
 				    rgba_u32(face_rgb[f][0], face_rgb[f][1], face_rgb[f][2], 255));
 	}
 	ok &= gl_test_check(check_gl_error("imgtiled neighbour faces"), 0, 0);
+
+	/* the image first, the renderbuffer on it second */
+	pr_info("gl_test:   imgtiled: arm: a renderbuffer on a cube face's image\n");
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	cprog = link_program(gl_test_texcube_vs_src, gl_test_texcube_fs_src);
+	if (!cprog) {
+		rc = -1;
+		goto out;
+	}
+	glGenTextures(1, &sib_cube);
+	glBindTexture(GL_TEXTURE_CUBE_MAP, sib_cube);
+	for (int f = 0; f < 6; f++) {
+		fill_texels(texels, IMT_FACE * IMT_FACE, face_rgb[f][0], face_rgb[f][1], face_rgb[f][2], 255);
+		glTexImage2D((GLenum)(GL_TEXTURE_CUBE_MAP_POSITIVE_X + f), 0, GL_RGBA, IMT_FACE, IMT_FACE, 0, GL_RGBA,
+			     GL_UNSIGNED_BYTE, texels);
+	}
+	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	ok &= gl_test_check(check_gl_error("imgtiled sibling cube upload"), 0, 0);
+	rc = imt_image(dpy, EGL_GL_TEXTURE_CUBE_MAP_POSITIVE_X + 4, sib_cube, "sibling face", &img_sib);
+	if (rc != 0)
+		goto out;
+	glGenRenderbuffers(1, &sib_rb);
+	glBindRenderbuffer(GL_RENDERBUFFER, sib_rb);
+	glEGLImageTargetRenderbufferStorageOES(GL_RENDERBUFFER, (GLeglImageOES)img_sib);
+	ok &= gl_test_check(check_gl_error("imgtiled renderbuffer from the face's image"), 0, 0);
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, sib_rb);
+	ok &= msl_complete("imgtiled face renderbuffer", fbo);
+	imt_draw_pattern(dprog, IMT_FACE, IMT_FACE);
+	ok &= gl_test_check(check_gl_error("imgtiled face renderbuffer draw"), 0, 0);
+	ok &= imt_sample_cube_pz("cube face drawn through a renderbuffer", cprog, sib_cube);
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+	for (int f = 3; f <= 5; f += 2) {
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+				       (GLenum)(GL_TEXTURE_CUBE_MAP_POSITIVE_X + f), sib_cube, 0);
+		ok &= imt_face_kept(f == 3 ? "-Y beside the renderbuffer's" : "-Z beside the renderbuffer's",
+				    rgba_u32(face_rgb[f][0], face_rgb[f][1], face_rgb[f][2], 255));
+	}
+	ok &= gl_test_check(check_gl_error("imgtiled faces beside the renderbuffer's"), 0, 0);
 out:
-	/* a refused second source does not hide a failure of the first */
+	/* a refused later source does not hide a failure before it */
 	if (rc == -3 && !ok)
 		rc = -1;
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -21483,7 +21581,11 @@ out:
 	free_all_objects();
 	glDeleteFramebuffers(1, &fbo);
 	glDeleteRenderbuffers(1, &rb);
+	glDeleteRenderbuffers(1, &sib_rb);
 	glDeleteTextures(1, &cube);
+	glDeleteTextures(1, &sib_cube);
+	if (img_sib != EGL_NO_IMAGE)
+		eglDestroyImage(dpy, img_sib);
 	if (img_rb != EGL_NO_IMAGE)
 		eglDestroyImage(dpy, img_rb);
 	if (img_face != EGL_NO_IMAGE)
