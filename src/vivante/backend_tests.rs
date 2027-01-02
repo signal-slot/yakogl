@@ -5303,6 +5303,49 @@ fn a_gpu_made_chain_names_its_kicks() {
     assert!(rig.faults().is_empty());
 }
 
+/// The words that sample a level of an owned chain (`mipmap::tiled_sample`)
+/// are for the chain's own draws: after `gc_owned_chain`, made whole or
+/// refused at its second level, a one-level binding at any level's address
+/// and size gets none.
+#[test]
+fn an_owned_chains_sampling_words_end_with_the_chain() {
+    use super::super::owned::{owned_layout, Kind, PAD_X};
+    const LEVELS: u8 = 7;
+    let rig = Rig::new();
+    let base = GC_HEAP_DATA + 0x200_0000;
+    let layout = owned_layout(Kind::Tex2D, 4, 64, 64, 1, LEVELS, PAD_X).expect("a layout");
+    let no_words = |when: &str| {
+        for l in 0..LEVELS {
+            let lv = &layout.level[usize::from(l)];
+            let b = bind(base + layout.layer_offset(l, 0) as u64, lv.width, lv.height, 1);
+            assert!(mipmap::tiled_sample(&b).is_none(), "{when}: level {l}");
+        }
+    };
+    let chain = |levels: u8| mipmap::gc_owned_chain(base, &layout, 0, u32::from(levels));
+
+    assert_eq!(chain(LEVELS), Ok(()));
+    no_words("after a chain");
+
+    /* a stream that holds the first level's draw and no second, and no room
+     * at all for a draw in the slot after it */
+    assert_eq!(chain(2), Ok(()));
+    let one_draw = rig.last_stream().0.len() + 8;
+    let sizes: Vec<usize> = g().frames.iter().map(|f| f.cmd.size).collect();
+    let cur = g().cur;
+    for (i, f) in g().frames.iter_mut().enumerate() {
+        f.cmd.size = GC_KICK_TAIL_BYTES as usize + 4 * if i == cur { one_draw } else { 16 };
+    }
+    let kicks = rig.kicks();
+    let refused = chain(LEVELS);
+    for (f, size) in g().frames.iter_mut().zip(sizes) {
+        f.cmd.size = size;
+    }
+    assert_eq!(refused, Err("a level's draw was refused"));
+    let first = with_platform(|p| p.kicks[kicks].clone());
+    assert_eq!(Stream(first).draws().len(), 1, "the first level was recorded: refused in the middle");
+    no_words("after a chain refused in the middle");
+}
+
 /// What stays the GL core's CPU filter, each refused before any kick and
 /// counted, the first refusal logged with its reason.
 #[test]
