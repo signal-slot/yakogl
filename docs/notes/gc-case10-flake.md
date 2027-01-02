@@ -282,15 +282,15 @@ code (GC_HEAP_SHADER, backend.rs:1871) and the index buffer.
 ### One more, on the CPU side (low)
 
 After the fence, the CPU reads the pixels through the Normal non-cacheable
-view. `gc_render_wait` polls the volatile `fence_done`. There is no
-load-acquire or `dmb` between that read and the pixel reads
-(driver/src/vivante/gc_render.c:677-680, 921-931). ARMv8 lets a later load of
-Normal memory pass an earlier one. The Cortex-A53 is in-order and a function
-call chain lies in between, so this is unlikely. It costs one barrier to
-remove. The "late read" step of the second part catches it, together with
-"the event came before the write-back".
+view. `gc_render_wait` polls the volatile `fence_done`. At the time of this
+investigation there was no load-acquire or `dmb` between that read and the
+pixel reads. ARMv8 lets a later load of Normal memory pass an earlier one.
+The Cortex-A53 is in-order and a function call chain lies in between, so this
+was unlikely to be the cause. The barrier is there now (step 3 of the proposed
+fix). The "late read" step of the second part catches "the event came before
+the write-back".
 
-## Proposed fix (not applied)
+## Proposed fix (steps 1 and 2 not applied)
 
 `src/vivante/` is held by `gc-npot-bit`. Do this after it merges, each step as
 an A/B knob first:
@@ -311,9 +311,11 @@ an A/B knob first:
    (main)). Tile status for our targets is a larger change and a later step;
    it would also cut the clear's memory writes (the frame-floor item,
    imx8mp-floor, may want it for speed).
-3. A `dmb ishld` (or a load-acquire) after `fence_done` is seen in
-   `gc_render_wait` (driver/src/vivante/, not held). This is cheap and right
-   either way.
+3. **Applied.** A load barrier (`gc_load_barrier`, gc_internal.h: an acquire
+   fence, `dmb ishld` on arm64) follows the read of `fence_done` on every
+   successful return of `gc_render_wait` and in `gc_render_completed`
+   (gc_render.c). `driver/src/vivante/host/run.sh` counts it. No board run has
+   measured whether it changes cases 10 and 2.
 
 If K1 makes case 10 and case 2 stable, make K1 the default and remove the knob.
 

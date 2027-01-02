@@ -6,8 +6,8 @@
 # gc_render_wait() ends in each scripted case (wait_model.c's header): the
 # fence done before the wait, done during it (woken by the interrupt), the
 # wake lost (the 1 ms poll ends it), a fault, a deadline-free wait, and the
-# timeout; then the fence counter at its 32-bit wrap. Host only, under a
-# second; a simulated clock, so no row depends on the machine's timing.
+# timeout; then the load barrier on each successful return; then the fence
+# counter at its 32-bit wrap. Host only, under a second; a simulated clock, so no row depends on the machine's timing.
 #
 # gate-row: row: host    vivante gc_render_wait model: each way a wait ends, and the fence counter at its wrap
 # gate-row: run: driver/src/vivante/host/run.sh

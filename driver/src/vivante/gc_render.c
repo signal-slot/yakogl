@@ -889,7 +889,11 @@ uint32_t gc_render_ring_pos(void)
 
 uint32_t gc_render_completed(void)
 {
-	return gc_dev_get()->fence_done;
+	const uint32_t done = gc_dev_get()->fence_done;
+
+	/* The caller may read what these fences drew. */
+	gc_load_barrier();
+	return done;
 }
 
 uint32_t gc_render_issued(void)
@@ -1179,6 +1183,19 @@ uint32_t gc_render_max_quiet_ms(void)
 	return gc_dev_get()->max_quiet_ms;
 }
 
+/* What gc_render_wait() returns for a fence it has seen done. */
+static int wait_done(struct gc_dev *g, uint32_t fence)
+{
+	/* fence_done also advances over work a reset threw away, so "done"
+	 * alone does not mean "drawn". */
+	if (fence_lost(g, fence)) {
+		return -ECANCELED;
+	}
+	/* The caller reads the pixels next. */
+	gc_load_barrier();
+	return 0;
+}
+
 void gc_render_irq_wake(struct gc_dev *g)
 {
 	k_sem_give(&g->fence_wake);
@@ -1214,7 +1231,7 @@ int gc_render_wait(uint32_t fence, uint32_t timeout_ms)
 		return -EAGAIN;
 	}
 	if (fence_done(g, fence)) {
-		return fence_lost(g, fence) ? -ECANCELED : 0;
+		return wait_done(g, fence);
 	}
 	const uint64_t perf_t0 = gc_now_ns();
 
@@ -1226,12 +1243,7 @@ int gc_render_wait(uint32_t fence, uint32_t timeout_ms)
 		if (fence_done(g, fence)) {
 			g->wait_ms += (uint32_t)(k_uptime_get() - t0);
 			g->perf_wait_ns += gc_now_ns() - perf_t0;
-			/* fence_done also advances over work a reset threw
-			 * away, so "done" alone does not mean "drawn". */
-			if (fence_lost(g, fence)) {
-				return -ECANCELED;
-			}
-			return 0;
+			return wait_done(g, fence);
 		}
 		if (g->irq_errors != errors_before) {
 			gc_render_stall_dump("AXI bus error or MMU exception");
@@ -1292,7 +1304,7 @@ int gc_render_wait(uint32_t fence, uint32_t timeout_ms)
 	}
 	g->perf_wait_ns += gc_now_ns() - perf_t0;
 	if (fence_done(g, fence)) {
-		return fence_lost(g, fence) ? -ECANCELED : 0;
+		return wait_done(g, fence);
 	}
 	g->fence_timeouts++;
 	g->wait_ms += ms;
