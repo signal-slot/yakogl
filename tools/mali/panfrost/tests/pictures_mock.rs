@@ -47,3 +47,18 @@ fn a_name_of_two_scopes_compiles() {
     assert_eq!(rows.iter().map(|r| r[0].as_str()).collect::<Vec<_>>(), ["picture", "const_array", "const_loop"]);
     assert!(rows[1..].iter().all(|r| r[1] == "ok"), "{rows:?}");
 }
+
+/// The draws of `volume_again` (src/pictures/volumes.rs) are the one before
+/// over again, with another 3D texture or filter too. Not the first, and not
+/// the one after its texture's texels changed, which ends the frame.
+#[cfg(not(feature = "report-es2"))]
+#[test]
+fn draws_of_3d_textures_are_repeated() {
+    let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("pictures_mock_again");
+    let _ = std::fs::remove_dir_all(&out);
+    let rows = run(&out, "volume_again");
+    assert_eq!(rows[1][1], "ok", "{rows:?}");
+    let log = std::fs::read_to_string(out.join("log/volume_again.log")).expect("the picture's log");
+    let said = log.lines().find(|l| l.ends_with(" draws were the one before over again"));
+    assert_eq!(said, Some("28 draws were the one before over again"), "{log}");
+}

@@ -67,6 +67,8 @@ impl Backend for YakoGl {
     }
 
     fn health(&self) -> Health {
+        /* of both frames: in the picture's log */
+        println!("{} draws were the one before over again", yakogl::gl::draw::draw_repeats(true));
         let jobs = if MOCK.load(Ordering::Relaxed) { None } else { osal::faults() }.unwrap_or_default();
         let draws = yakogl::backend::yakogl_draws_refused();
         let shaders = instrument::SHADERS_REFUSED.load(Ordering::Relaxed);

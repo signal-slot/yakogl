@@ -71,6 +71,9 @@ macro_rules! pictures_gl_api {
             fn glTexImage3D(
                 t: u32, l: i32, i: i32, w: i32, h: i32, d: i32, b: i32, f: u32, y: u32, p: *const c_void
             ) -> ();
+            fn glTexSubImage3D(
+                t: u32, l: i32, x: i32, y: i32, z: i32, w: i32, h: i32, d: i32, f: u32, ty: u32, p: *const c_void
+            ) -> ();
             fn glTexParameteri(t: u32, w: u32, v: i32) -> ();
             fn glUniform1i(l: i32, v: i32) -> ();
             fn glUniform1fv(l: i32, n: i32, v: *const f32) -> ();
