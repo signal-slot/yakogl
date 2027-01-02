@@ -334,10 +334,12 @@ fn chain_gpu(t: &GlesTextureBind, levels: u32) -> Result<(), &'static str> {
 
 /// Before a chain's levels are recorded ([`chain_gpu`], [`gc_owned_chain`]):
 /// the frame still open is submitted and every state group forgotten,
-/// unless the chain stays in the open kick (`gc_chain_open_kick`).
+/// unless the chain stays in the open kick (`gc_chain_open_kick`). That frame
+/// is the application's (its render of level 0, say), so a refused submit is
+/// counted as lost GPU work; the chain is drawn all the same.
 fn chain_open(open_kick: bool) {
     if !open_kick {
-        let _ = backend::gc_flush();
+        backend::submit_counted("submit before a mipmap chain");
         super::dedup::invalidate();
     }
 }
