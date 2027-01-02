@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-mp2-glmark2-b1f8ef91-terrain-cause: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=b1f8ef91975c2d88be5205dd3ef7abc1a3219b4a
+date=2027-01-02
+result=cases
+value=ms
+variant=terrain-cause
+scope=a partial run, not the 33 scenes: terrain with tilt-shift off, with bloom and tilt-shift off, and default, then refract (the scene list and options of 2027-01-02-mp2-glmark2-a6430a51-terrain-start), 800x600 window, per-kick log with addresses (signal set SH0) and frame series on; image A is the control and runs the list twice, B has the derived vertex-window words (loop-hang mode 4), C sends SNAP_PAGES at every kick's start (mask 0x1000), D invalidates the instruction cache there (mask 0x080), B to D run the list once; two counted boots each from the board's own microSD on the STM32MP257F-DK (HDMI connected); README.md has the builds, the verdict lines and the readings

@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# What tools/mp2s_session.sh wrote for each image: the console verdict, the record check, the come-back check, /boot and the environment compared with before, and its steps (paths and ids left out)
+
+== A
+mp2s-env: default set
+boot 1: boots left 1, image yes, end yes, linux no
+boot 2: boots left 0, image yes, end yes, linux no
+boot 3: boots left -, image no, end no, linux yes
+verdict: ok (3 cycle(s))
+comeback: ok OpenSTLinux kernel 6.6.129
+VERDICT: PASS 2 image boot(s) then Linux, 3 boot(s) in the record
+mp2s-boot: allowed: 4 difference(s) under the allowed prefixes
+mp2s-boot: same: 25 files
+mp2s-env: restored
+mp2s-boot: same: 25 files
+mp2s-session: image: glmark2
+mp2s-session: step precheck: ok
+mp2s-session: step capture: ok
+mp2s-session: step console: ok
+mp2s-session: step runner: ok
+mp2s-session: step comeback: ok
+mp2s-session: step record: ok
+mp2s-session: step undo: ok
+mp2s-session: step env: ok
+mp2s-session: step manifest: ok
+mp2s-session: PASS
+
+== B
+mp2s-env: default set
+boot 1: boots left 1, image yes, end yes, linux no
+boot 2: boots left 0, image yes, end yes, linux no
+boot 3: boots left -, image no, end no, linux yes
+verdict: ok (3 cycle(s))
+comeback: ok OpenSTLinux kernel 6.6.129
+VERDICT: PASS 2 image boot(s) then Linux, 3 boot(s) in the record
+mp2s-boot: allowed: 4 difference(s) under the allowed prefixes
+mp2s-boot: same: 25 files
+mp2s-env: restored
+mp2s-boot: same: 25 files
+mp2s-session: image: glmark2
+mp2s-session: step precheck: ok
+mp2s-session: step capture: ok
+mp2s-session: step console: ok
+mp2s-session: step runner: ok
+mp2s-session: step comeback: ok
+mp2s-session: step record: ok
+mp2s-session: step undo: ok
+mp2s-session: step env: ok
+mp2s-session: step manifest: ok
+mp2s-session: PASS
+
+== C
+mp2s-env: default set
+boot 1: boots left 1, image yes, end yes, linux no
+boot 2: boots left 0, image yes, end yes, linux no
+boot 3: boots left -, image no, end no, linux yes
+verdict: ok (3 cycle(s))
+comeback: ok OpenSTLinux kernel 6.6.129
+VERDICT: PASS 2 image boot(s) then Linux, 3 boot(s) in the record
+mp2s-boot: allowed: 4 difference(s) under the allowed prefixes
+mp2s-boot: same: 25 files
+mp2s-env: restored
+mp2s-boot: same: 25 files
+mp2s-session: image: glmark2
+mp2s-session: step precheck: ok
+mp2s-session: step capture: ok
+mp2s-session: step console: ok
+mp2s-session: step runner: ok
+mp2s-session: step comeback: ok
+mp2s-session: step record: ok
+mp2s-session: step undo: ok
+mp2s-session: step env: ok
+mp2s-session: step manifest: ok
+mp2s-session: PASS
+
+== D
+mp2s-env: default set
+boot 1: boots left 1, image yes, end yes, linux no
+boot 2: boots left 0, image yes, end yes, linux no
+boot 3: boots left -, image no, end no, linux yes
+verdict: ok (3 cycle(s))
+comeback: ok OpenSTLinux kernel 6.6.129
+VERDICT: PASS 2 image boot(s) then Linux, 3 boot(s) in the record
+mp2s-boot: allowed: 4 difference(s) under the allowed prefixes
+mp2s-boot: same: 25 files
+mp2s-env: restored
+mp2s-boot: same: 25 files
+mp2s-session: image: glmark2
+mp2s-session: step precheck: ok
+mp2s-session: step capture: ok
+mp2s-session: step console: ok
+mp2s-session: step runner: ok
+mp2s-session: step comeback: ok
+mp2s-session: step record: ok
+mp2s-session: step undo: ok
+mp2s-session: step env: ok
+mp2s-session: step manifest: ok
+mp2s-session: PASS
