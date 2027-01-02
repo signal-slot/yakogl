@@ -1,0 +1,260 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# standalone boot through /boot.scr on the i.MX 8M Nano EVK at 1a2199fc (gl_test case 266, counted form, 1 boot): UART2 console, host timestamps (UTC), escape sequences, control characters and empty lines removed
+=== part 1: from the power cycle to the Jog Display; typed: fatls, fatload, md.b and run linux_bootcmd, nothing after that ===
+06:32:54 U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+06:32:54 DDRINFO: start DRAM init
+06:32:54 DDRINFO: DRAM rate 3200MTS
+06:32:54 DDRINFO:ddrphy calibration done
+06:32:54 DDRINFO: ddrmix config done
+06:32:54 SEC0:  RNG instantiated
+06:32:54 Normal Boot
+06:32:54 Trying to boot from BOOTROM
+06:32:54 Boot Stage: Primary boot
+06:32:54 image offset 0x0, pagesize 0x200, ivt offset 0x0
+06:32:54 Failed to find node!, err: -1!
+06:32:54 Failed to find node!, err: -1!
+06:32:55 jog: full U-Boot
+06:32:55 U-Boot 2026.04-g35ccdb119a1d-dirty (Dec 28 2026 - 09:30:09 +0900)
+06:32:55 Reset cause: POR
+06:32:55 CPU:   NXP i.MX8MNano Quad Rev1.0 A53 at 1200 MHz
+06:32:55 CPU:   Consumer temperature grade (0C to 95C) at 44C
+06:32:55 Model: NXP i.MX8MNano EVK board
+06:32:55 DRAM:  2 GiB
+06:32:55 optee optee: OP-TEE api uid mismatch
+06:32:55 Core:  216 devices, 31 uclasses, devicetree: separate
+06:32:55 MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+06:32:55 Loading Environment from MMC... Reading from MMC(2)... OK
+06:32:55 In:    serial
+06:32:55 Out:   serial
+06:32:55 Err:   serial
+06:32:55 SEC0:  RNG instantiated
+06:32:55 switch to partitions #0, OK
+06:32:55 mmc2(part 0) is current device
+06:32:55 flash target is MMC:2
+06:32:55 Fastboot: Normal
+06:32:55 Normal Boot
+06:32:55 Hit any key to stop autoboot: 0
+06:32:55 jog: stopped
+06:32:55 Net:   eth0: ethernet@30be0000
+06:32:56 u-boot=> fatls mmc 2:1
+06:32:56  35678720   Image
+06:32:56     39799   imx8mn-ddr3l-evk-ak5558.dtb
+06:32:56     41049   imx8mn-ddr3l-evk-rpmsg.dtb
+06:32:56     39783   imx8mn-ddr3l-evk.dtb
+06:32:56     41847   imx8mn-ddr4-evk-ak5558.dtb
+06:32:56     42555   imx8mn-ddr4-evk-lk.dtb
+06:32:56     42303   imx8mn-ddr4-evk-rm67191-cmd-ram.dtb
+06:32:56     42303   imx8mn-ddr4-evk-rm67191.dtb
+06:32:56     42377   imx8mn-ddr4-evk-rm67199-cmd-ram.dtb
+06:32:56     42377   imx8mn-ddr4-evk-rm67199.dtb
+06:32:56     41973   imx8mn-ddr4-evk-rm692c9.dtb
+06:32:56     43060   imx8mn-ddr4-evk-rpmsg.dtb
+06:32:56     41882   imx8mn-ddr4-evk-usd-wifi.dtb
+06:32:56     41831   imx8mn-ddr4-evk.dtb
+06:32:56     44495   imx8mn-evk-8mic-revE.dtb
+06:32:56     44828   imx8mn-evk-8mic-swpdm.dtb
+06:32:56     41783   imx8mn-evk-ak5558.dtb
+06:32:56      3238   imx8mn-evk-inmate.dtb
+06:32:56     42491   imx8mn-evk-lk.dtb
+06:32:56     42239   imx8mn-evk-rm67191-cmd-ram.dtb
+06:32:56     42239   imx8mn-evk-rm67191.dtb
+06:32:56     42313   imx8mn-evk-rm67199-cmd-ram.dtb
+06:32:56     42313   imx8mn-evk-rm67199.dtb
+06:32:56     41909   imx8mn-evk-rm692c9.dtb
+06:32:56     42352   imx8mn-evk-root.dtb
+06:32:56     43033   imx8mn-evk-rpmsg.dtb
+06:32:56     41646   imx8mn-evk-usd-wifi.dtb
+06:32:56     41767   imx8mn-evk.dtb
+06:32:56             mcore-demos/
+06:32:56    612336   tee.bin
+06:32:56             yakogl/
+06:32:56      6374   boot.scr
+06:32:56 30 file(s), 2 dir(s)
+06:32:56 u-boot=> fatload mmc 2:1 0x6ff01000 /yakogl/left
+06:32:56 3 bytes read in 14 ms (0 Bytes/s)
+06:32:56 u-boot=> md.b 0x6ff01000 3
+06:32:57 6ff01000: 30 31 0a                                         01.
+06:32:57 u-boot=> run linux_bootcmd
+06:32:57 Working FDT set to 43000000
+06:32:57 Scanning for bootflows in all bootdevs
+06:32:57 Seq  Method       State   Uclass    Part  Name                      Filename
+06:32:57 ---  -----------  ------  --------  ----  ------------------------  ----------------
+06:32:57 Scanning global bootmeth 'efi_mgr':
+06:32:57 MMC: no card present
+06:32:57 optee optee: OP-TEE api uid mismatch
+06:32:57 Unable to open OP-TEE session (err=-19)
+06:32:57 mm_communicate failed!
+06:32:58 TCPC:  Vendor ID [0x1fc9], Product ID [0x5110], Addr [I2C1 0x52]
+06:32:58 SNK.Power3.0 on CC2
+06:32:58 PDO 0: type 0, 5000 mV, 3000 mA [E]
+06:32:58 PDO 1: type 0, 9000 mV, 3000 mA []
+06:32:58 PDO 2: type 0, 15000 mV, 3000 mA []
+06:32:58 PDO 3: type 0, 20000 mV, 2250 mA []
+06:32:58 Requesting PDO 1: 9000 mV, 3000 mA
+06:32:58 Source accept request
+06:32:58 PD source ready!
+06:32:58 tcpc_pd_receive_message: Polling ALERT register, TCPC_ALERT_RX_STATUS bit failed, ret = -62
+06:32:58 Power supply on USB2
+06:32:58 TCPC:  Vendor ID [0x1fc9], Product ID [0x5110], Addr [I2C1 0x50]
+06:32:59 USB EHCI 1.00
+06:33:00 Bus usb@32e40000: 3 USB Device(s) found
+06:33:00 No bootdevs for 'usb0'
+06:33:00 Scanning bootdev 'mmc@30b50000.bootdev':
+06:33:00 MMC: no card present
+06:33:00 MMC: no card present
+06:33:00 MMC: no card present
+06:33:00 MMC: no card present
+06:33:00 Scanning bootdev 'mmc@30b60000.bootdev':
+06:33:00   0  script       ready   mmc          1  mmc@30b60000.bootdev.part /boot.scr
+06:33:00 ** Booting bootflow 'mmc@30b60000.bootdev.part_1' with script
+06:33:00 3 bytes read in 6 ms (0 Bytes/s)
+06:33:00 3 bytes written in 3 ms (1000 Bytes/s)
+06:33:00 3 bytes read in 1 ms (2.9 KiB/s)
+06:33:00 3418656 bytes read in 17 ms (191.8 MiB/s)
+06:33:00 yakogl: go 0x60000000
+06:33:00 ## Starting application at 0x60000000 ...
+06:33:00 gc_power: imx8mn gpu at 0x38000000, ccm 0x30380000, gpc 0x303a0000, src pulsed
+06:33:00 gc_power: step 1 pll, roots
+06:33:00 gc_power: GPU PLL: 1200000000 Hz (programmed)
+06:33:00 gc_power: step 2 gates
+06:33:00 gc_power: step 3 gpumix
+06:33:00 gc_power: step 4 src reset
+06:33:00 gc_power: step 5 handshake
+06:33:00 gc_power: GPC: gpumix on
+06:33:00 gc_power: step 6 settle
+06:33:00 gc_power: clk 30360064=0xa0000a00 30360068=0x0012c031 30388180=0x11000001 30388200=0x11000001
+06:33:00 gc_power: imx8mn gpu power: roots 0xf gates 0x3 was_down 0x0 adb_no_ack false reset true
+06:33:00 gc_power: imx8mn power-up rc=0
+06:33:00 I: identity 0x14010000: GC7000 rev 0x6203 product 0x70003 customer 0x4 eco 0 (built 20180816 09364500)
+06:33:00 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+06:33:00 I: gc_specs: 048=0xa2210960 09c=0x00008149 streams=8
+06:33:00 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+06:33:00 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+06:33:00 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+06:33:00 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+06:33:00 I: GC7000 bring-up milestone 1 complete (Rust; core clock 600000000 Hz, carveout 0x80000000+128M)
+06:33:00 *** Booting Zephyr OS build af17c0c8aa2a ***
+06:33:00 yk-record: 594b0502 000000a1 00000065 00000002
+06:33:00 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+06:33:00 Secondary CPU core 1 (MPID:0x1) is up
+06:33:00 Secondary CPU core 2 (MPID:0x2) is up
+06:33:00 Secondary CPU core 3 (MPID:0x3) is up
+06:33:00 I: gc_gl_test: case 266 on the GC7000UL
+06:33:00 yk-record: 594b0503 00000101 0000007c 00000003
+06:33:00 yk-record: 594b0504 00000101 00000081 00000004
+06:33:00 yk-record: 594b0505 00000102 00000085 00000005
+06:33:00 I: carveout: 0x80000000 (128 MiB) at 0x68000000
+06:33:00 yk-record: 594b0506 00000103 0000008d 00000006
+06:33:00 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+06:33:00 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+06:33:00 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+06:33:00 yk-record: 594b0507 00000104 000000ae 00000007
+06:33:01 I: mmu: MTLB at 0x80000000, carveout 0x80000000+131072K identity-mapped in 32 slave tables
+06:33:01 yk-record: 594b0508 00000105 000000be 00000008
+06:33:01 I: irq 35 connected
+06:33:01 yk-record: 594b0509 00000106 000000c4 00000009
+06:33:01 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+06:33:01 yk-record: 594b050a 00000107 000000cf 0000000a
+06:33:01 I: fe: running the idle loop at 0x80044000 (WAIT 18310 cycles)
+06:33:01 yk-record: 594b050b 00000108 000000d9 0000000b
+06:33:01 I: render service up: 30 events, pool 130688 KiB free
+06:33:01 gl_test: start (case=266 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+06:33:01 yk-record: 594b050c 00000101 000000e8 0000000c
+06:33:01 yk-record: 594b050d 00000101 000000ec 0000000d
+06:33:01 I: osal(gc): ready
+06:33:01 gl_test:   offscreen800: program linked = 0x00000001  want 0x00000001  ok  [check 1]
+06:33:01 gl_test:   offscreen800: framebuffer complete = 0x00008cd5  want 0x00008cd5  ok  [check 2]
+06:33:01 gl_test:   offscreen800: error after the draws = 0x00000000  want 0x00000000  ok  [check 3]
+06:33:01 gl_test: offscreen800: compared clear 387925, texture 39137, colour 41737, mask 153736 px, not compared 17465 px, worst channel difference 1
+06:33:01 gl_test:   offscreen800: pixels off     = 0x00000000  want 0x00000000  ok  [check 4]
+06:33:01 gl_test:   offscreen800: reference compares nearly all = 0x00000001  want 0x00000001  ok  [check 5]
+06:33:01 gl_test:   offscreen800: all four regions compared = 0x00000001  want 0x00000001  ok  [check 6]
+06:33:01 gl_test: case 266 offscreen800: PASS
+06:33:01 gl_test: done
+06:33:01 I: gc_gl_test: the suite took 0 s
+06:33:01 osal(gc): pending frees: high-water 0/128, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept), held peak 0 KiB
+06:33:01 osal(gc): log: 0 causes logged once, 0 repeats not printed
+06:33:01 yk-record: 594b010e 010aff01 00000006 00000000
+06:33:01 I: gc_gl_test: PASS
+06:33:01 I: resetting the SoC
+06:33:01 U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+06:33:01 DDRINFO: start DRAM init
+06:33:01 DDRINFO: DRAM rate 3200MTS
+06:33:02 DDRINFO:ddrphy calibration done
+06:33:02 DDRINFO: ddrmix config done
+06:33:02 SEC0:  RNG instantiated
+06:33:02 Normal Boot
+06:33:02 Trying to boot from BOOTROM
+06:33:02 Boot Stage: Primary boot
+06:33:02 image offset 0x0, pagesize 0x200, ivt offset 0x0
+06:33:02 Failed to find node!, err: -1!
+06:33:02 Failed to find node!, err: -1!
+06:33:02 gc_power: imx8mn gpu at 0x38000000, ccm 0x30380000, gpc 0x303a0000, src pulsed
+06:33:02 gc_power: step 1 roots
+06:33:02 gc_power: step 2 gates
+06:33:02 gc_power: step 3 gpumix
+06:33:02 gc_power: step 4 src reset
+06:33:02 gc_power: step 5 handshake
+06:33:02 gc_power: GPC: gpumix on
+06:33:02 gc_power: step 6 settle
+06:33:02 gc_power: imx8mn gpu power: roots 0xf gates 0x3 was_down 0x0 adb_no_ack false reset true
+06:33:02 gc_power: imx8mn power-up rc=0
+06:33:02 I: identity 0x14010000: GC7000 rev 0x6203 product 0x70003 customer 0x4 eco 0 (built 20180816 09364500)
+06:33:02 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+06:33:02 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+06:33:02 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+06:33:02 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+06:33:02 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+06:33:02 I: GC7000 bring-up milestone 1 complete (Rust; core clock 600000000 Hz, carveout 0x80000000+128M)
+06:33:02 *** Booting Zephyr OS build v4.4.0-9848-gaf17c0c8aa2a ***
+06:33:02 yk-record: 594b0502 000000a1 00000001 00000002
+06:33:02 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+06:33:02 Secondary CPU core 1 (MPID:0x1) is up
+06:33:02 Secondary CPU core 2 (MPID:0x2) is up
+06:33:02 Secondary CPU core 3 (MPID:0x3) is up
+06:33:02 jog: the Jog Display at 800x800
+=== part 2: the count afterwards, read from NXP's Linux (/boot.scr still armed) ===
+06:34:11 # od -c /run/media/boot-mmcblk2p1/yakogl/left; echo yk-rc=$?
+06:34:11 0000000   0   0  \n
+06:34:11 0000003
+06:34:11 yk-rc=0
+=== part 3: after disarm, a reboot from NXP's Linux with nothing typed after it ===
+06:34:27 U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+06:34:27 DDRINFO: start DRAM init
+06:34:27 DDRINFO: DRAM rate 3200MTS
+06:34:28 DDRINFO:ddrphy calibration done
+06:34:28 DDRINFO: ddrmix config done
+06:34:28 SEC0:  RNG instantiated
+06:34:28 Normal Boot
+06:34:28 Trying to boot from BOOTROM
+06:34:28 Boot Stage: Primary boot
+06:34:28 image offset 0x0, pagesize 0x200, ivt offset 0x0
+06:34:28 Failed to find node!, err: -1!
+06:34:28 Failed to find node!, err: -1!
+06:34:28 gc_power: imx8mn gpu at 0x38000000, ccm 0x30380000, gpc 0x303a0000, src pulsed
+06:34:28 gc_power: step 1 roots
+06:34:28 gc_power: step 2 gates
+06:34:28 gc_power: step 3 gpumix
+06:34:28 gc_power: step 4 src reset
+06:34:28 gc_power: step 5 handshake
+06:34:28 gc_power: GPC: gpumix on
+06:34:28 gc_power: step 6 settle
+06:34:28 gc_power: imx8mn gpu power: roots 0xf gates 0x3 was_down 0x0 adb_no_ack false reset true
+06:34:28 gc_power: imx8mn power-up rc=0
+06:34:28 I: identity 0x14010000: GC7000 rev 0x6203 product 0x70003 customer 0x4 eco 0 (built 20180816 09364500)
+06:34:28 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+06:34:28 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+06:34:28 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+06:34:28 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+06:34:28 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+06:34:28 I: GC7000 bring-up milestone 1 complete (Rust; core clock 600000000 Hz, carveout 0x80000000+128M)
+06:34:28 *** Booting Zephyr OS build v4.4.0-9848-gaf17c0c8aa2a ***
+06:34:28 yk-record: 594b0502 000000a1 00000001 00000002
+06:34:28 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+06:34:28 Secondary CPU core 1 (MPID:0x1) is up
+06:34:28 Secondary CPU core 2 (MPID:0x2) is up
+06:34:28 Secondary CPU core 3 (MPID:0x3) is up
+06:34:28 jog: the Jog Display at 800x800
+06:34:28 jog: signal up at 570.0 ms
+06:34:45 jog: frames=300 ms_per_frame=57.22 (draw 0, gpu 51, screen 2)
