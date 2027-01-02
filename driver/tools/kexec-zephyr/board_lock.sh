@@ -146,14 +146,15 @@ board_lock_cmdline() {
 	tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null | sed -E 's#(^| )[./~][^ ]*/#\1#g; s/ $//' | cut -c1-100
 }
 
-# Write this shell's record into the lock file (the lock is held).
+# Write this shell's record into the lock file (the lock is held). The fields
+# are read before the file is opened: a taker refused between two writes saw
+# the pid without its ticks, and called the live holder gone.
 board_lock_record() {
-	{
-		echo "pid=$$"
-		echo "ticks=$(board_lock_start_ticks $$)"
-		echo "started=$(date '+%F %T')"
-		echo "cmd=$(board_lock_cmdline $$)"
-	} > "$BOARD_LOCK"
+	_rec="pid=$$
+ticks=$(board_lock_start_ticks $$)
+started=$(date '+%F %T')
+cmd=$(board_lock_cmdline $$)"
+	printf '%s\n' "$_rec" > "$BOARD_LOCK"
 }
 
 # A field of the record in the lock file.
@@ -327,14 +328,18 @@ if [ "${BOARD_LOCK_NO_ACQUIRE:-0}" != 1 ]; then
 		fi
 		_wd_log=$BOARD_LOCK.watchdog.log
 		: > "$_wd_log"
-		( exec 9>&- </dev/null >/dev/null 2>>"$_wd_log"
-		  board_lock_watchdog $$ "$_wd_ticks" "$HOLD_MAX" ) &
-		BOARD_LOCK_WATCHDOG=$!
 		# Keep whatever the caller already had on EXIT: a runner that
 		# cleans up after itself must not lose that by sourcing this.
+		# The trap is set before the watchdog starts: HOLD_MAX runs from
+		# that start, and a run it ended before the trap was there did
+		# not say why and left its record.
+		BOARD_LOCK_WATCHDOG=
 		_prev_exit_trap=$(trap -p EXIT 2>/dev/null |
 			sed "s/^trap -- '//; s/' EXIT\$//")
 		trap ": > \"\$BOARD_LOCK\"; kill \"\$BOARD_LOCK_WATCHDOG\" 2>/dev/null; [ -s \"\$_wd_log\" ] && cat \"\$_wd_log\" >&2; ${_prev_exit_trap}" EXIT
+		( exec 9>&- </dev/null >/dev/null 2>>"$_wd_log"
+		  board_lock_watchdog $$ "$_wd_ticks" "$HOLD_MAX" ) &
+		BOARD_LOCK_WATCHDOG=$!
 	else
 		# no watchdog: the record still goes when the holder ends
 		_prev_exit_trap=$(trap -p EXIT 2>/dev/null |

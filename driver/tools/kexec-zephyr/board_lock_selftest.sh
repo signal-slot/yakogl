@@ -381,7 +381,8 @@ done
 # stand-in on PATH. That writes one line a call to $WD_LOG.<the watchdog's
 # pid>: the seconds asked for; "held", "gone" when the runner ($WD_RUNNER)
 # had already ended, or "fired" when the watchdog had said that it kills;
-# and the targets of its stdin, stdout and stderr, which are the watchdog's.
+# and the targets of its stdin, stdout and stderr, which are the watchdog's,
+# then that of descriptor 9, the lock, which it must not have.
 # Then it sleeps. After "fired" it waits for the runner's end instead, so
 # that the KILL after 10 more looks does not overtake the runner's EXIT trap
 # on a slow machine. The runners' own sleeps use the real one.
@@ -392,7 +393,7 @@ cat > "$tmp/sleepbin/sleep" <<EOF
 state=held
 kill -0 "\$WD_RUNNER" 2>/dev/null || state=gone
 grep -q "held the board past" "\$BOARD_LOCK.watchdog.log" && state=fired
-echo "\$1 \$state \$(readlink /proc/\$\$/fd/0) \$(readlink /proc/\$\$/fd/1) \$(readlink /proc/\$\$/fd/2)" >> "\$WD_LOG.\$PPID"
+echo "\$1 \$state \$(readlink /proc/\$\$/fd/0) \$(readlink /proc/\$\$/fd/1) \$(readlink /proc/\$\$/fd/2) \$(readlink /proc/\$\$/fd/9)" >> "\$WD_LOG.\$PPID"
 if [ "\$state" = fired ]; then
 	while kill -0 "\$WD_RUNNER" 2>/dev/null; do "$real_sleep" 0.1; done
 	exit 0
@@ -439,7 +440,7 @@ wd_left() {
 
 # A holder whose output is piped returns when it ends, not after HOLD_MAX:
 # the pipe ends with its last writer, so the watchdog must have none of the
-# caller's stdio.
+# caller's stdio, and not the lock either.
 cat > "$tmp/piped.sh" <<EOF
 #!/bin/bash
 LOCK_WAIT=0 HOLD_MAX=60
@@ -457,7 +458,7 @@ hung_rc $? "the piped holder's end and its pipe's"
 wd='' pipe='' wd_stdio=''
 { read -r wd pipe < "$tmp/piped.wd"; } 2>/dev/null
 { read -r _ _ wd_stdio < "$tmp/piped.sleeps.$wd"; } 2>/dev/null
-check "a piped holder returns at its end, not after HOLD_MAX 60: its watchdog has none of the caller's stdio (the caller's $pipe; the watchdog's ${wd_stdio:-not read})" \
+check "a piped holder returns at its end, not after HOLD_MAX 60: its watchdog has none of the caller's stdio and not the lock (the caller's $pipe; the watchdog's ${wd_stdio:-not read})" \
 	"$([ "$out" = held ] && [[ "$pipe" == pipe:* ]] &&
 		[ "$wd_stdio" = "/dev/null /dev/null $(readlink -f "$tmp/piped.lock.watchdog.log")" ]; echo $?)"
 
@@ -683,10 +684,69 @@ printf '%s\n' "$vp0_1080" > "$tmp/vp0-1920x1080"
 printf '%s\n' "$vp0_adopt" > "$tmp/vp0-1024x768"
 printf '%s\n' 't6-kms-mode: HDMI-A-1 on CRTC 81: "1920x1080" 148500 kHz h 1920 2008 2052 2200 v 1080 1084 1089 1125 +hsync +vsync set (fb 60), read back; was fb 50, "1920x1080" 148500 kHz; held by pid 4242 for at most 600 s' > "$tmp/held-1920x1080"
 printf '%s\n' 't6-kms-mode: HDMI-A-1 on CRTC 81: "1024x768" 65000 kHz h 1024 1048 1184 1344 v 768 771 777 806 -hsync -vsync set (fb 60), read back; was fb 50, "1920x1080" 148500 kHz; held by pid 4242 for at most 600 s' > "$tmp/held-1024x768"
+# What the fake board and the runner's counted waits wait for, instead of a
+# time: until_seen <name> <command...> returns when the command succeeds. An
+# event that never comes costs one hang bound in the whole test: its name
+# stays in unseen-<name>, later waits for it return 1 at once, and the check
+# fails on what is missing then.
+real_timeout=$(command -v timeout)
+cat > "$tmp/until.sh" <<EOS
+until_seen() {
+	local name=\$1 end=\$((SECONDS + $HANG))
+	shift
+	[ ! -e "$tmp/unseen-\$name" ] || return 1
+	: > "$tmp/unseen-\$name"
+	until "\$@"; do
+		[ "\$SECONDS" -lt "\$end" ] || return 1
+		"$real_sleep" 0.1
+	done
+	rm -f "$tmp/unseen-\$name"
+}
+# the capture of the UART proof has opened the tty (its log is made after that)
+proof_open() { compgen -G "$tmp/gotmp/*/uart-proof.log" >/dev/null; }
+# ... and the bytes of file \$1 are the last it has read
+proof_read() { tail -qc "\$(wc -c < "\$1")" "$tmp"/gotmp/*/uart-proof.log 2>/dev/null | cmp -s - "\$1"; }
+# the run's capture has opened the tty (uart.log is made after that)
+uart_log_open() { compgen -G "$tmp/rec/*/uart.log" >/dev/null; }
+# process \$1 has ended (a zombie has)
+ended() {
+	local st
+	{ read -r st < "/proc/\$1/stat"; } 2>/dev/null || return 0
+	[[ "\${st##*) }" == Z* ]]
+}
+EOS
+# The runner's waits that count sleeps of 0.1 s (50 for the proof's capture to
+# open the tty, 50 for the holder's end, 50 for the CPU clock) go through this
+# sleep: what each waits for has happened when it returns, however slow the
+# host is. $tmp/gov: the kernel applies new cpufreq limits, policy0's
+# scaling_cur_freq follows its scaling_max_freq, after the first look of a
+# hold and before the second; without the file it stays, a hold that does not
+# take.
+cat > "$tmp/fakebin/sleep" <<EOS
+#!/bin/bash
+. "$tmp/until.sh"
+if [ "\$1" = 0.1 ]; then
+	if [ -n "\${T6_UART:-}" ] && [ -d "$tmp/gotmp" ]; then until_seen proof-open proof_open; fi
+	if [ -n "\${STOP_PID:-}" ]; then until_seen holder-end ended "\$STOP_PID"; fi
+	if [ -e "$tmp/gov" ]; then
+		p0=$cfroot/sys/devices/system/cpu/cpufreq/policy0
+		cat "\$p0/scaling_max_freq" > "\$p0/scaling_cur_freq"
+	fi
+fi
+exec "$real_sleep" "\$@"
+EOS
+# The runner gives a command on the board or to the capture unit 20 s and
+# more, for one that does not answer. The fake ones answer, so a command that
+# takes longer is a slow host: only the hang bound ends it.
+printf '#!/bin/sh\nshift\nexec "%s" -k 10 "%s" "$@"\n' "$real_timeout" "$HANG" > "$tmp/fakebin/timeout"
+chmod +x "$tmp/fakebin/sleep" "$tmp/fakebin/timeout"
+# The log leaves out 'dmesg -w', the one command the runner starts in the
+# background: its entry could land inside the entry of another command.
 cat > "$tmp/fakebin/ssh" <<EOS
 #!/bin/bash
+. "$tmp/until.sh"
 for a; do last=\$a; done
-printf '%s\n----\n' "\$last" >> "$tmp/ssh.log"
+[ "\$last" = 'dmesg -w' ] || printf '%s\n----\n' "\$last" >> "$tmp/ssh.log"
 linux_mode() { if [ -n "\${T6_FAKE_VP0_LINUX+set}" ]; then printf '%s\n' "\$T6_FAKE_VP0_LINUX"; else cat "$tmp/vp0-1920x1080"; fi; }
 case "\$last" in
 *'/mmio_rd 0x118000 '* | 'set -e; m=/tmp/yakogl-kexec/mmio_rd; '*) exec bash -c "\${last//\/tmp\/yakogl-kexec\/mmio_rd/$tmp/region_mmio}" ;;
@@ -709,9 +769,17 @@ case "\$last" in
 	elif [ -n "\${T6_FAKE_VP0_HELD+set}" ]; then printf '%s\n' "\$T6_FAKE_VP0_HELD"
 	else cat "$tmp/vp0-\$(cat "$tmp/mode-held")"; fi ;;
 *'yakogl-uart-proof '*)
+	# The write returns once the proof's capture has read it: the runner gives
+	# the bytes UART_PROOF_S from then, and how long a fifo, wire.py or the
+	# adapter, and the capture take is the host's load.
 	case "\${T6_FAKE_UART:-marker}" in
-	marker) printf '\r\n%s\r\n' "\$(grep -o 'yakogl-uart-proof [0-9a-f]*' <<<"\$last")" > "\${T6_FAKE_WIRE:-$tmp/wire.fifo}" ;;
-	noise) cat "$tmp/noise" > "\${T6_FAKE_WIRE:-$tmp/wire.fifo}" ;;
+	marker)
+		printf '\r\n%s\r\n' "\$(grep -o 'yakogl-uart-proof [0-9a-f]*' <<<"\$last")" > "$tmp/marker"
+		cat "$tmp/marker" > "\${T6_FAKE_WIRE:-$tmp/wire.fifo}"
+		until_seen proof-read proof_read "$tmp/marker" ;;
+	noise)
+		cat "$tmp/noise" > "\${T6_FAKE_WIRE:-$tmp/wire.fifo}"
+		until_seen proof-read proof_read "$tmp/noise" ;;
 	fail) exit 255 ;;
 	esac ;;
 *sha256sum*) printf '%s' "\$T6_FAKE_SHAS" ;;
@@ -722,8 +790,9 @@ case "\$last" in
 	fi
 	touch "$tmp/jumped"
 	[ -z "\${T6_FAKE_IMAGE:-}" ] || python3 -I "$tmp/region_image.py" "$here/../../../tools/cts/t6-memres-decode.py" "$tmp/region.bin" "\$T6_FAKE_IMAGE" "\${T6_FAKE_LOST:-0}"
-	# the image's first line, on the RFC 2217 adapter's wire only
-	[ -z "\${T6_FAKE_WIRE:-}" ] || printf 'T6:A image line\r\n' > "\$T6_FAKE_WIRE"
+	# the image's first line, on the RFC 2217 adapter's wire only, once the
+	# run's capture has the tty open: the tool drops what comes before
+	[ -z "\${T6_FAKE_WIRE:-}" ] || { until_seen uart-log uart_log_open; printf 'T6:A image line\r\n' > "\$T6_FAKE_WIRE"; }
 	exit 255 ;;
 'cat /proc/sys/kernel/random/boot_id')
 	# a board that does not come back: no answer, and the clock (the fake
@@ -737,10 +806,13 @@ case "\$last" in
 	# connected marks loop-picture when it has written a screen-SSS.jpg). On the
 	# RFC 2217 adapter's wire, only once the image's line is in uart.log: the
 	# runner stops its capture when Linux is back, and the line has a fifo, the
-	# adapter, a socket and the tool's pty to cross first.
-	if [ -e "$tmp/jumped" ] && { [ -z "\${T6_FAKE_BACK_AFTER_PICTURE:-}" ] || [ -e "$tmp/loop-picture" ]; } &&
+	# adapter, a socket and the tool's pty to cross first. Until then a board
+	# that jumped gives no answer: the runner takes the old boot_id 60 s after
+	# the jump for a jump that did not happen.
+	if [ ! -e "$tmp/jumped" ]; then echo boot-before
+	elif { [ -z "\${T6_FAKE_BACK_AFTER_PICTURE:-}" ] || [ -e "$tmp/loop-picture" ]; } &&
 		{ [ -z "\${T6_FAKE_WIRE:-}" ] || grep -qsaF 'T6:A image line' "$tmp"/rec/*/uart.log; }
-	then echo boot-after; else echo boot-before; fi ;;
+	then echo boot-after; else exit 255; fi ;;
 esac
 exit 0
 EOS
@@ -771,6 +843,8 @@ else:
     rgb = bytes(line) * h
 with open(out, "wb") as f:
     f.write(b"P6\n%d %d\n255\n" % (w, h) + rgb)
+if out.rsplit("/", 1)[-1].startswith("screen-"):
+    open(sys.argv[4], "w").close()
 EOS
 cat > "$tmp/fakebin/connected" <<EOS
 #!/bin/bash
@@ -791,8 +865,9 @@ echo "\$now" >> "$tmp/screen-history"
 shown=\$(tail -n 3 "$tmp/screen-history" | head -n 1)
 [ "\$(wc -l < "$tmp/screen-history")" -ge 3 ] || shown=black
 if [ "\$shown" = nosignal ]; then echo "cube_screenshot failed: failed to capture screenshot" >&2; exit 1; fi
-python3 -I "$tmp/screen.py" "\$shown" "\$4" "$here/t6-kms-mode.py" || exit
-case "\${4##*/}" in screen-*.jpg) : > "$tmp/loop-picture" ;; esac
+# One process from here (exec): the runner's stop ends when the process that
+# writes the picture has ended, not before.
+exec python3 -I "$tmp/screen.py" "\$shown" "\$4" "$here/t6-kms-mode.py" "$tmp/loop-picture"
 EOS
 printf '#!/bin/sh\n[ "$1" = -pnm ] && [ -s "$2" ] && exec cat "$2"\necho "fake djpeg: no picture" >&2; exit 1\n' > "$tmp/fakebin/djpeg"
 cat > "$tmp/fakebin/date" <<EOS
@@ -918,9 +993,14 @@ printf 'bytes from another console\r\n' > "$tmp/noise"
 # back on the wire unless T6_FAKE_UART says otherwise (none: nothing; noise:
 # other bytes; fail: the ssh command fails).
 t6_go_run() {
-	rm -rf "$tmp/rec" "$tmp/jumped" "$tmp/loop-picture" "$tmp/ssh.log" "$tmp/scp.log" "$tmp/mode-held" "$tmp/screen-nonce" \
+	# A run that is refused stops its captures without waiting for them, and
+	# each has the lock's descriptor: on a slow host one may outlive the run.
+	# The next run asks for the lock once (LOCK_WAIT 0), so not before it is
+	# free. (That the watchdog does not keep it: the piped holder above.)
+	(. "$tmp/until.sh"; until_seen t6go-lock flock -n "$tmp/t6go.lock" true)
+	rm -rf "$tmp/gotmp" "$tmp/rec" "$tmp/jumped" "$tmp/loop-picture" "$tmp/ssh.log" "$tmp/scp.log" "$tmp/mode-held" "$tmp/screen-nonce" \
 		"$tmp/screen-history" "$tmp/connected.log" "$tmp/gone" "$tmp/proof-over"
-	mkdir "$tmp/rec"
+	mkdir "$tmp/rec" "$tmp/gotmp"
 	printf 'kexec_loaded=0\nkexec_crash_loaded=%s\nboot_id=boot-before\ngpu_users=\nwdt_users=\nwho_remote=\n' \
 		"${t6_fresh_crash:-0}" > "$tmp/fresh"
 	: > "$tmp/kz"
@@ -930,7 +1010,7 @@ t6_go_run() {
 	T6_FAKE_SHAS=$(sha256sum "${staged[@]}" | cut -d' ' -f1 | tr '\n' ' ') \
 		T6_HAND=selftest T6_RECORD_DIR=$tmp/rec T6_UART=${t6_uart-$wire_tty} T6_SCREEN=${t6_screen:-} \
 		SCREEN_PROOF_S=90 KEXEC_ZEPHYR=$tmp/kz MMIO_RD=$tmp/mr BACK_POLL_S=0.1 \
-		BOARD_LOCK=$tmp/t6go.lock t6_board_run "$1" "$gic_out" --go ${2:+"$2"}
+		TMPDIR=$tmp/gotmp BOARD_LOCK=$tmp/t6go.lock t6_board_run "$1" "$gic_out" --go ${2:+"$2"}
 }
 out=$(t6_board_run "$kernel" "$gic_out")
 rc=$?
@@ -1168,7 +1248,11 @@ ast=$(adapter_state)
 check "nanopc-t6.sh: the dry run with an RFC 2217 address says so, prints no address and does not connect ($ast; rc $rc)" \
 	"$([ "$rc" = 0 ] && [ -n "$aport" ] && grep -qF 'uart: T6_UART is an RFC 2217 address (not opened in a dry run; --go opens it with t6-uart-rfc2217.py' <<<"$out" &&
 		no_address "$out" && [ "$ast" = 'conns=0 host=0' ]; echo $?)"
-out=$(T6_FAKE_WIRE=$tmp/adapter.fifo t6_uart=$aurl t6_go_run "$kernel")
+# T6_UART_SILENT_S 3600, the most it takes: no watch on a silent link in this
+# run, as in the tool's own cases that are not about it. On a slow host the
+# run has silences of 5 s, and an adapter that answers the tool's question
+# late is a second session.
+out=$(T6_UART_SILENT_S=3600 T6_FAKE_WIRE=$tmp/adapter.fifo t6_uart=$aurl t6_go_run "$kernel")
 rc=$?
 rec=$(cat "$tmp"/rec/*/record.txt 2>/dev/null)
 ast=$(adapter_state)
@@ -1302,13 +1386,13 @@ $ck" --crash)
 	rec=$(cat "$rd/record.txt" 2>/dev/null)
 }
 # loop_gone: the capture loop's pid (its record line) no longer runs, and
-# no fake `connected` of the test is left.
+# no fake `connected` of the test, nor the screen.py it becomes, is left.
 loop_gone() {
 	local p q
 	p=$(sed -n 's/.* screen: capture loop started (pid \([0-9]*\)).*/\1/p' <<<"$rec")
 	[ -n "$p" ] && ! kill -0 "$p" 2>/dev/null || return 1
 	for q in $(marked); do
-		[[ "$(tr '\0' ' ' <"/proc/$q/cmdline" 2>/dev/null)" == *fakebin/connected* ]] && return 1
+		[[ "$(tr '\0' ' ' <"/proc/$q/cmdline" 2>/dev/null)" =~ fakebin/connected|"$tmp/screen.py " ]] && return 1
 	done
 	return 0
 }
@@ -1470,7 +1554,7 @@ check "nanopc-t6.sh: the dry run names the region as the run's evidence and plan
 # ($cfroot), then nanopc-t6.sh with T6_CPU_KHZ on the fake board, whose ssh
 # runs the cf_ commands on that sysfs. cfsh <commands>: t6-cpufreq.sh's
 # functions run there, as the board runs them.
-cfsh() { T6CF_ROOT=$cfroot sh -c ". '$here/t6-cpufreq.sh'; $1" 2>&1; }
+cfsh() { PATH=$tmp/fakebin:$PATH T6CF_ROOT=$cfroot sh -c ". '$here/t6-cpufreq.sh'; $1" 2>&1; }
 p0=$cfroot/sys/devices/system/cpu/cpufreq/policy0
 p0_now() { echo "$(cat "$p0/scaling_min_freq") $(cat "$p0/scaling_max_freq")"; }
 p0_line="policy0 (CPUs 0 1 2 3): driver cpufreq-dt, governor ondemand, scaling_cur_freq 408000, scaling_min_freq 408000, scaling_max_freq 1800000, scaling_available_frequencies $cf_steps0, cpuinfo_cur_freq 408000"
@@ -1486,25 +1570,11 @@ cf_replay() {
 		[ "$lo" -le "$hi" ] || return 1
 	done < <(sed -n 's/^cpufreq: write scaling_\(min\|max\)_freq \([0-9]*\)$/\1 \2/p' <<<"$3")
 }
-# A stand-in for the kernel applying new limits: policy0's scaling_cur_freq
-# follows its scaling_max_freq every 0.05 s, from gov_start to gov_stop
-# (by its pid). Without it scaling_cur_freq stays where it is: a hold that
-# does not take.
-gov_pid=
-gov_start() {
-	( while :; do
-		cat "$p0/scaling_max_freq" > "$p0/cur.new" 2>/dev/null && mv "$p0/cur.new" "$p0/scaling_cur_freq" 2>/dev/null
-		sleep 0.05
-	done ) &
-	gov_pid=$!
-}
-gov_stop() {
-	[ -n "$gov_pid" ] || return 0
-	kill "$gov_pid" 2>/dev/null
-	wait "$gov_pid" 2>/dev/null
-	gov_pid=
-	rm -f "$p0/cur.new"
-}
+# From gov_start to gov_stop the kernel applies new limits (fakebin/sleep):
+# a hold reads the old clock first and the new one at its second look.
+# Without it scaling_cur_freq stays where it is: a hold that does not take.
+gov_start() { : > "$tmp/gov"; }
+gov_stop() { rm -f "$tmp/gov"; }
 cf_root
 out=$(cfsh 'cf_facts crash')
 check "t6-cpufreq.sh: the crash route jumps on CPU 0; its policy policy0 and each of its facts are printed" \
@@ -1705,17 +1775,20 @@ mode_stop_sh=$(awk '/^MODE_STOP=\$\(cat <<.EOF.$/ { n = 1; next } n && /^EOF$/ {
 stage=$tmp/stage
 mkdir "$stage"
 cat > "$stage/t6-kms-mode.py" <<'EOS'
-import signal, sys, time
+import signal, sys
 def stop(*_):
     with open(sys.argv[5], "a") as f:
         f.write("t6-kms-mode: stand-in: stop (signal SIGTERM)\n")
     sys.exit(0)
 signal.signal(signal.SIGTERM, stop)
 open(sys.argv[5] + ".ready", "w").close()
-time.sleep(60)
+while True:
+    signal.pause()
 EOS
 boot=$(cat /proc/sys/kernel/random/boot_id)
-run_stop() { bash -c "vp0_mode() { echo stand-in; }
+# The stop looks 50 times, 0.1 s apart, for the end of the pid; fakebin/sleep
+# returns once it has ended (STOP_PID).
+run_stop() { STOP_PID=$1 PATH=$tmp/fakebin:$PATH bash -c "vp0_mode() { echo stand-in; }
 set -- $1 $2 $stage
 $mode_stop_sh" 2>&1; }
 python3 -I "$stage/t6-kms-mode.py" hold --max-hold 600 --log "$stage/kms-mode.log" &
@@ -1724,7 +1797,7 @@ sp=$!
 # with the exec, before python has run a line of it, and a TERM then ends it
 # without its stop line (issue #25623)
 until [ -e "$stage/kms-mode.log.ready" ] || ! kill -0 "$sp" 2>/dev/null; do sleep 0.1; done
-sleep 60 &
+sleep infinity &
 other=$!
 out=$(run_stop "$other" "$boot")
 check "nanopc-t6.sh: the board's stop kills no pid that is not the holder ($(head -n 1 <<<"$out"))" \
@@ -1737,7 +1810,8 @@ check "nanopc-t6.sh: the board's stop in another Linux kills nothing ($(head -n 
 out=$(run_stop "$sp" "$boot")
 check "nanopc-t6.sh: the board's stop ends the holder by its pid and prints its last line and VP0 ($(tr '\n' ';' <<<"$out"))" \
 	"$(grep -qx "pid $sp ended after SIGTERM" <<<"$out" && grep -qx 't6-kms-mode: stand-in: stop (signal SIGTERM)' <<<"$out" && grep -qx 'vp0=stand-in' <<<"$out"; echo $?)"
-kill "$sp" 2>/dev/null
+# (KILL: one the stop did not end would keep the wait for ever)
+kill -KILL "$sp" 2>/dev/null
 wait "$sp" 2>/dev/null
 # ADOPT_MODES are the Rust MODES the image adopts, in their order: the
 # name (the mode's size), h = active, +front, +sync, +back; the same for v;
@@ -2140,6 +2214,10 @@ wait "$wire_pid" 2>/dev/null
 # for.
 sleep infinity &
 known_pid=$!
+# The marker is in its environment from its exec on; before that /proc shows
+# this shell's own environment, which does not have it.
+known_found() { marked | grep -qx "$known_pid"; }
+await "the search to find the known process" known_found
 found=$(marked | grep -cx "$known_pid")
 sweep
 left=$(marked)
