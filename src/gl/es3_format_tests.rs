@@ -304,9 +304,11 @@ fn storage_and_sub_images_convert() {
 }
 
 /// ES 3.0 3.8.5: the component types of the colour buffer and the image
-/// must agree. The default framebuffer is unsigned normalised, so a copy into
-/// an integer, signed normalised or floating-point image is
-/// GL_INVALID_OPERATION, and into RGB10_A2 (unsigned normalised) is fine.
+/// must agree, and the component sizes of a sized image. The default
+/// framebuffer is RGBA8, so a copy into an integer, signed normalised, 32-bit
+/// or packed float image or into RGB10_A2 is GL_INVALID_OPERATION; half float
+/// takes it (GL_EXT_color_buffer_half_float). Every pair:
+/// tests/es3_copy_rules.rs.
 #[test]
 fn copies_follow_the_component_types() {
     if crate::REPORT_ES2 {
@@ -322,21 +324,21 @@ fn copies_follow_the_component_types() {
             GL_R32I,
             GL_RGBA8_SNORM,
             GL_R8_SNORM,
-            GL_RGB16F,
             GL_R11F_G11F_B10F,
             GL_RGB9_E5,
             GL_RG32F,
             GL_RGB32F,
+            GL_RGB10_A2,
         ] {
             glCopyTexImage2D(GL_TEXTURE_2D, 0, f, 0, 0, 2, 2, 0);
             assert_eq!(gl.error(), GL_INVALID_OPERATION, "copy into 0x{f:x} from a fixed-point buffer");
         }
-        glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB10_A2, 0, 0, 2, 2, 0);
-        assert_eq!(gl.error(), GL_NO_ERROR, "RGB10_A2");
+        glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB16F, 0, 0, 2, 2, 0);
+        assert_eq!(gl.error(), GL_NO_ERROR, "RGB16F");
         glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 0, 0, 2, 2, 0);
         assert_eq!(gl.error(), GL_NO_ERROR, "RGBA8");
         /* the sub-image copy into existing storage of each kind */
-        for f in [GL_R32UI, GL_RGBA8_SNORM, GL_RGB16F] {
+        for f in [GL_R32UI, GL_RGBA8_SNORM, GL_RG32F] {
             let s = new_tex(GL_TEXTURE_2D);
             glTexStorage2D(GL_TEXTURE_2D, 1, f, 2, 2);
             assert_eq!(gl.error(), GL_NO_ERROR);

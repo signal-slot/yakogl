@@ -177,7 +177,9 @@ fn copytex_level_words(gl: &TestGl, name: GLuint) -> Vec<u32> {
 }
 
 /// glCopyTexImage2D from an RGB10_A2 read buffer into a GL_RGB10_A2
-/// texture keeps the words; the same copy into GL_RGBA decodes to bytes.
+/// texture keeps the words; the same copy into GL_RGB decodes to bytes. Into
+/// GL_RGBA there is none: no format's sizes are all at most, or all at least,
+/// 10/10/10/2 (ES 3.0.6 3.8.5).
 #[test]
 #[cfg(not(feature = "report-es2"))]
 fn rgb10a2_copytex_image_keeps_the_words_in_the_class() {
@@ -194,11 +196,14 @@ fn rgb10a2_copytex_image_keeps_the_words_in_the_class() {
     let name = new_tex();
     // SAFETY: plain GL call.
     unsafe { glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 0, 0, 2, 2, 0) };
+    assert_eq!(gl.error(), GL_INVALID_OPERATION);
+    // SAFETY: plain GL call.
+    unsafe { glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 0, 0, 2, 2, 0) };
     assert_eq!(gl.error(), GL_NO_ERROR);
     let f = |v: u32, max: u32| ((v * 255 + max / 2) / max) as u8;
     let w = COPYTEX_WORDS[1];
-    let want = [f(w & 0x3ff, 1023), f(w >> 10 & 0x3ff, 1023), f(w >> 20 & 0x3ff, 1023), f(w >> 30, 3)];
-    assert_eq!(storage(&gl, name)[4..8], want, "RGBA8 keeps the decode");
+    let want = [f(w & 0x3ff, 1023), f(w >> 10 & 0x3ff, 1023), f(w >> 20 & 0x3ff, 1023), 0xff];
+    assert_eq!(storage(&gl, name)[4..8], want, "the RGBA8 store keeps the decode");
 }
 
 /// glCopyTexSubImage2D into an RGB10_A2 texture keeps the words of a
@@ -237,7 +242,7 @@ fn rgb10a2_copytex_sub_image_keeps_the_words_in_the_class() {
 fn rgb10a2_copytex_stays_rgba8_without_the_class() {
     let gl = TestGl::new(4, 4);
     let _class = Rgb10a2Class::set(false);
-    fill_surface(&gl, 4, 4);
+    rgb10a2_read_buffer(&gl);
     let name = new_tex();
     // SAFETY: plain GL call.
     unsafe { glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB10_A2, 0, 0, 2, 2, 0) };
