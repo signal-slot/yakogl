@@ -18,9 +18,10 @@
 //!   [`sample_origin`];
 //! - one SUPER_TILED level of one layer, `align(2w, 64)` x `align(2h, 64)`
 //!   texels, the pitch the padded width in bytes (`setup_miptree`,
-//!   etnaviv_resource.c:311-346; the padding :389-392). That is also the size
-//!   of the scratch a 4x draw uses today, so the formulas are
-//!   [`crate::msaa_hw::gc`]'s ([`Layout`]);
+//!   etnaviv_resource.c:311-346; the padding :389-392). The formulas are
+//!   `scratch_pitch`, `scratch_rows` and `scratch_bytes` of
+//!   [`crate::msaa_hw::gc`], named for the 4x scratch that is gone; they now
+//!   size this storage ([`Layout`]);
 //! - the RS averages each 2 x 2 block into one pixel of a linear or a 4x4
 //!   TILED destination (`etna_try_rs_blit`, etnaviv_rs.c:659-675, :759-837),
 //!   [`window`] and [`resolve_words`]. A blit whose window is its rectangle

@@ -65,9 +65,8 @@ Tests: `tests/es3_int64_mrt_gc.rs`, `tests/es3_int64_mrt_beside_gc.rs`,
 
 What cannot render every target TILED is refused by `draw_one`
 (`src/vivante/backend.rs`; `-ENOTSUP`, `GL_INVALID_OPERATION`, nothing
-reaching the PE): an owned target beside one in linear storage, a draw of
-several targets through the 4x scratch, and an owned target drawn bottom-up
-(`owned_target_refusal`).
+reaching the PE): an owned target beside one in linear storage, and an owned
+target drawn bottom-up (`owned_target_refusal`).
 
 The **depth image** of such a draw is an owned one, tested and written in
 place (`owned_depth`).
