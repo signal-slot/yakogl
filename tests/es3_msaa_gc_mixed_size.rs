@@ -6,12 +6,13 @@
 //! (item gc-msaa-mixed-size-tests).
 //!
 //! HOST-ONLY: the real `yakogl_backend_vivante` runs on host memory behind a
-//! stand-in OSAL whose GPU model averages the samples of a 4x scratch; no
+//! stand-in OSAL whose GPU model averages the samples of a 4x image; no
 //! pixel is rendered by hardware, so what is asserted is what the harness can
 //! observe: completeness, the sizes the back end was given for the draw
-//! (`GlesDraw::target_w/h`, `ds_w/h`, 4 samples), the pixels `glReadPixels`
-//! returns, the destination allocation byte by byte, and the RS resolve
-//! words. How the hardware picks the samples is a board fact.
+//! (`GlesDraw::target_w/h`, `ds_w/h`, 4 samples), that the colour is drawn in
+//! the renderbuffer's own samples, the pixels `glReadPixels` returns, the
+//! destination allocation byte by byte, and the RS resolve words of the
+//! blit. How the hardware picks the samples is a board fact.
 //!
 //! ES 3.0 4.4.4 has no size rule: the framebuffer is complete, and drawing
 //! and resolving are limited to the intersection of the attachments
@@ -22,8 +23,9 @@
 //! dEQP's 119x131 (tests/es3_msaa_gc_pad.rs).
 //!
 //! The harness is that of `tests/common/gc_msaa_model.rs` (read its module
-//! doc). The model's 4x scratch is the colour attachment's size
-//! (`Platform::extent`).
+//! doc). The model's image of samples is the colour attachment's size
+//! (`Platform::extent`): the colour renderbuffer's own storage, which holds
+//! its samples and is averaged only by the blit, into a temporary.
 //!
 //! Every test needs `msaa-fbo`; without it the file has no tests.
 //!
@@ -42,12 +44,14 @@
 ))]
 #![allow(dead_code, unused_imports)]
 use core::ffi::c_void;
+use yakogl::backend::GLES_SURF_RGBA8888;
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::*;
 use yakogl::gl::framebuffer::*;
 use yakogl::gl::state::*;
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
+use yakogl::vivante::ms_colour;
 
 #[path = "common/gc_msaa_model.rs"]
 mod gc_msaa_model;
@@ -140,8 +144,9 @@ fn snapshot(base: u64, len: usize) -> Vec<u8> {
 /// colour size whose storage holds [`SENTINEL`]. Checked: completeness, the
 /// sizes the back end was given, the pixels (the intersection `c` ∩ `d` is
 /// the pattern, the rest stays [`SENTINEL`]), the destination's allocation
-/// byte by byte, the 4x colour storage's allocation past its last row, and
-/// that every RS resolve stays inside the colour scratch and storage.
+/// byte by byte, that the blit leaves the colour's samples as they were, and
+/// that the one RS resolve, the blit's, reads inside the colour's own storage
+/// and writes a temporary, neither storage.
 fn mixed_case(c: (u32, u32), d: (u32, u32)) {
     let (iw, ih) = (c.0.min(d.0), c.1.min(d.1));
     let what = format!("colour {}x{}, depth {}x{}", c.0, c.1, d.0, d.1);
@@ -167,10 +172,12 @@ fn mixed_case(c: (u32, u32), d: (u32, u32)) {
             assert!(p.layers.is_empty(), "{what}: {} queued 4x draws were not made", p.layers.len());
         });
         let (colour_gpu, _) = s.targets[0];
-        let (scratch,) = {
-            let d = with_platform(|p| p.ms_draws.clone());
-            (*d.last().expect("a 4x draw"),)
-        };
+        let l = ms_colour::layout_of(c.0, c.1, GLES_SURF_RGBA8888).expect("a layout of samples");
+        assert!(s.tiled, "{what}: the colour renderbuffer's storage holds its samples");
+        let drawn = with_platform(|p| p.ms_draws.clone());
+        assert_eq!(drawn, [colour_gpu, colour_gpu], "{what}: the clear and the draw, in the storage");
+        assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "{what}: no scratch");
+        assert!(resolve_words(mark).is_empty(), "{what}: nothing is resolved with the draw");
 
         /* the destination: a draw tells where its storage is; the whole
          * allocation is then filled with the guard byte */
@@ -182,15 +189,10 @@ fn mixed_case(c: (u32, u32), d: (u32, u32)) {
         let (dlayout, dstride, dbytes) = storage_of(&t, c);
         assert!(t.targets[0].0 - dbase + u64::from(dbytes) <= dlen as u64, "{what}: the destination fits");
 
-        /* the 4x colour's storage (linear rows in both states): guard everything, then the resolve writes it again */
-        assert!(!s.tiled, "{what}: a multisampled renderbuffer's storage is not owned");
+        /* the 4x colour's storage: the whole image of samples, in one allocation */
         let (cbase, clen) = allocation_of(colour_gpu);
-        let cstride = u64::from(((c.0 + 1) & !1) * 4);
-        let cend = colour_gpu + cstride * u64::from(c.1);
-        assert!(cend <= cbase + clen as u64, "{what}: the colour storage fits its allocation");
-        let tail = (cend - cbase) as usize;
-        fill_allocation(cend, clen - tail, SENTINEL);
-        let (sbase, slen) = allocation_of(scratch);
+        assert!(colour_gpu + u64::from(l.bytes) <= cbase + clen as u64, "{what}: the samples fit their allocation");
+        let samples_before = snapshot(cbase, clen);
 
         // SAFETY: plain GL calls on names this test made.
         unsafe {
@@ -245,27 +247,27 @@ fn mixed_case(c: (u32, u32), d: (u32, u32)) {
         });
         assert!(wrong.is_empty(), "{what}: destination (offset, pixel, got, want) {wrong:?}");
 
-        /* the 4x colour's storage: nothing past its last row */
-        let after = snapshot(cend, clen - tail);
-        assert!(after.iter().all(|&b| b == SENTINEL), "{what}: a write past the colour storage's last row");
+        /* the 4x colour's storage: the blit wrote none of it */
+        assert!(snapshot(cbase, clen) == samples_before, "{what}: the blit changed the colour's samples");
 
-        /* the RS resolves: source in the scratch, destination in the storage, window the colour's */
-        for (rsrc, rdst, _, rstride, win) in resolve_words(mark) {
+        /* the RS resolve: the blit's one, source in the samples, destination a temporary, window the colour's */
+        let rs = resolve_words(mark);
+        assert_eq!(rs.len(), 1, "{what}: one resolve, the blit's: {rs:x?}");
+        for (rsrc, rdst, _, rstride, win) in rs {
             let (rw, rh) = (win & 0xffff, win >> 16);
             assert!(
                 rw <= 2 * ((w + 15) & !15) && rh <= 2 * ((h + 3) & !3),
                 "{what}: window {rw}x{rh} samples past the colour's"
             );
             assert!(
-                u64::from(rsrc) >= sbase && u64::from(rsrc) < sbase + slen as u64,
-                "{what}: source {rsrc:#x} outside the scratch"
+                u64::from(rsrc) >= colour_gpu && u64::from(rsrc) < colour_gpu + u64::from(l.bytes),
+                "{what}: source {rsrc:#x} outside the colour's samples"
             );
             let dest = u64::from(rdst);
-            let (b, l) = allocation_of(dest);
-            assert!(
-                dest + u64::from(rstride) * u64::from(rh / 2) <= b + l as u64,
-                "{what}: resolve destination {dest:#x} runs past its allocation"
-            );
+            let inside = |base: u64, len: usize| (base..base + len as u64).contains(&dest);
+            assert!(!inside(cbase, clen) && !inside(dbase, dlen), "{what}: resolve destination {dest:#x} is a storage");
+            assert!(!allocation_live(dest), "{what}: the temporary is freed");
+            assert_eq!(rstride, rw / 2 * 4, "{what}: the temporary's rows are the window's");
         }
     });
 }
@@ -275,7 +277,6 @@ fn mixed_case(c: (u32, u32), d: (u32, u32)) {
 fn depth_smaller_on_both_axes() {
     mixed_case((119, 131), (64, 40));
 }
-
 /// Colour smaller than depth (dEQP's 40x40 under 119x131).
 #[test]
 fn colour_smaller_on_both_axes() {

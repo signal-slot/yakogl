@@ -517,8 +517,8 @@ fn a_loss_the_gl_core_counts_is_counted_once() {
 mod msaa {
     use super::*;
 
-    /// A draw to another target ends the stream, which resolves the 4x
-    /// target at its end.
+    /// A draw to another target ends the stream of a 4x target (its samples
+    /// are in the renderbuffer's own storage; nothing is resolved there).
     #[test]
     fn a_refused_submit_on_leaving_a_4x_target_is_counted() {
         on_gc7000(|| {
@@ -533,27 +533,63 @@ mod msaa {
         });
     }
 
-    /// A 4x target whose size the resolve engine does not take is copied out
-    /// of a temporary after a wait for its kick. That wait fails in the
-    /// submit that leaves the target, in glFlush and in glFinish.
+    /// A 4x surface in linear rows (a pbuffer) whose size the resolve engine
+    /// does not take is resolved into a temporary and copied out of it after
+    /// a wait for its kick. That wait fails in the submit that leaves the
+    /// surface, in glFlush and in glFinish. (A 4x renderbuffer has no such
+    /// copy: its samples stay in its own storage, whatever its size.)
+    #[cfg(feature = "test-knobs")]
     #[test]
     fn a_failed_wait_for_a_padded_resolve_is_counted_once() {
-        on_gc7000(|| {
-            let fb = framebuffer_4x(17);
-            for (what, end) in [
-                ("leaving", (|| quad()) as fn()),
-                // SAFETY: plain GL calls.
-                ("glFlush", || unsafe { glFlush() }),
-                ("glFinish", || unsafe { glFinish() }),
-            ] {
-                lost_once(what, || {
-                    bind(fb);
-                    quad();
-                    bind(0);
-                    with_platform(|p| p.bad_waits = 1);
-                    end();
-                });
+        use yakogl::gl::egl::*;
+        use yakogl::gl::egl_consts::*;
+        use yakogl::vivante::backend::gc_debug_set_msaa;
+        on_back_end(|| {
+            gc_debug_set_msaa(1); /* the 4x config is offered only then */
+            // SAFETY: the back end is up; each list ends with EGL_NONE.
+            unsafe {
+                let dpy = eglGetDisplay(core::ptr::null_mut());
+                assert_eq!(eglInitialize(dpy, core::ptr::null_mut(), core::ptr::null_mut()), 1);
+                let (mut cfg, mut n) = (core::ptr::null_mut(), 0);
+                let want = [EGL_SAMPLES, 4, EGL_RED_SIZE, 8, EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_NONE];
+                assert_eq!(eglChooseConfig(dpy, want.as_ptr(), &mut cfg, 1, &mut n), 1);
+                assert_eq!(n, 1, "a 4x config");
+                let list = [EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE];
+                let ctx = eglCreateContext(dpy, cfg, core::ptr::null_mut(), list.as_ptr());
+                let size = [EGL_WIDTH, 17, EGL_HEIGHT, 17, EGL_NONE];
+                let pb = eglCreatePbufferSurface(dpy, cfg, size.as_ptr());
+                assert_eq!(eglMakeCurrent(dpy, pb, pb, ctx), 1, "eglMakeCurrent: 0x{:x}", eglGetError());
+                draw_state();
+                quad();
+                assert!(read_fills());
+                /* another target to leave the surface for */
+                let (mut other, mut rb) = (0, 0);
+                glGenFramebuffers(1, &mut other);
+                glBindFramebuffer(GL_FRAMEBUFFER, other);
+                glGenRenderbuffers(1, &mut rb);
+                glBindRenderbuffer(GL_RENDERBUFFER, rb);
+                glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, 17, 17);
+                glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb);
+                assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
+                assert_eq!(err(), GL_NO_ERROR);
+                for (what, end) in [
+                    ("leaving", (|| quad()) as fn()),
+                    // SAFETY: plain GL calls.
+                    ("glFlush", || glFlush()),
+                    ("glFinish", || glFinish()),
+                ] {
+                    lost_once(what, || {
+                        bind(0);
+                        quad();
+                        bind(other);
+                        with_platform(|p| p.bad_waits = 1);
+                        end();
+                    });
+                }
+                eglMakeCurrent(dpy, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut());
+                eglTerminate(dpy);
             }
+            gc_debug_set_msaa(0);
         });
     }
 

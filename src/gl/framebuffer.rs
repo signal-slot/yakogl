@@ -657,8 +657,11 @@ fn rb_depth_question(internalformat: GLenum) -> Option<u8> {
 /// are in its own storage. A renderbuffer that stores one sample
 /// (`GL_RENDERBUFFER_SAMPLES` 1: every multisampled one where the back end
 /// keeps no samples) is one pixel a texel, asked about as one with samples 0
-/// is. A colour one of more samples ([`rb_ms_colour_owned`]) is asked about
-/// at its own size when its pixels are wider than 32 bits, else not at all.
+/// is. A colour one of more samples is asked about as the image of its
+/// samples ([`rb_ms_colour_samples`], `GLES_TEXTYPE_2D_MS`: the GC7000's one
+/// SUPER_TILED level of 2 x 2 samples a pixel), or at its own size when its
+/// pixels are wider than 32 bits ([`rb_ms_colour_owned`]); one the back end
+/// has neither answer for (4x R16F) keeps linear rows.
 /// Never asked either: an EGLImage's storage in linear rows (`external`
 /// without `external_tiled`). An image that shares an owned resource's tiles
 /// is asked about as the one RGBA8 level it is.
@@ -679,19 +682,37 @@ pub(super) fn rb_is_image_source(rb: &GlRenderbuffer) -> bool {
 }
 
 /// Is a colour renderbuffer of format `f` that keeps more than one sample
-/// asked about ([`rb_owned_layout`])? One of 8 bytes a pixel or more: the
-/// GC7000's resolve engine has no such format, so it never averages one and
-/// draws it single-sampled (`vivante::msaa_fbo::unsupported`), in place in
-/// the layout of its own size. One of 32 bits or fewer keeps linear storage,
-/// which its 4x scratch is resolved into.
+/// asked about as one sample a pixel ([`rb_owned_layout`])? One of 8 bytes a
+/// pixel or more: the GC7000's resolve engine has no such format, so it
+/// never averages one and draws it single-sampled
+/// (`vivante::msaa_fbo::unsupported`), in place in the layout of its own
+/// size. One of 32 bits or fewer is asked about as its samples
+/// ([`rb_ms_colour_samples`]).
 fn rb_ms_colour_owned(f: GLenum, samples: u8) -> bool {
     gles_surf_bytes_per_pixel(renderbuffer_surf_format(f, samples)) >= 8
 }
 
+/// Is a colour renderbuffer of format `f` and `samples` samples asked about
+/// as the image of its samples ([`rb_owned_layout`], `GLES_TEXTYPE_2D_MS`)?
+/// One that keeps more than one sample in pixels of 32 bits or fewer. Where
+/// the back end answers (the GC7000, for the RGBA8888 and sRGB surfaces) the
+/// storage holds every sample and nothing else: no linear rows, no scratch
+/// and no second copy, as Mesa's etnaviv keeps a multisampled resource. It
+/// is drawn in place, and only a colour glBlitFramebuffer out of it averages
+/// the samples ([`owned_read`]); deleting it, invalidating it and changing
+/// the framebuffer resolve nothing. Where the back end has no answer (4x
+/// R16F, which the resolve engine cannot average) the renderbuffer keeps
+/// linear rows.
+fn rb_ms_colour_samples(f: GLenum, samples: u8) -> bool {
+    is_color_format(f) && samples > 1 && !rb_ms_colour_owned(f, samples)
+}
+
 /// The factor each side of an owned renderbuffer of format `f` and `samples`
-/// samples is stored at: [`ms_depth_scale`] for depth and stencil, whose
-/// samples are in the storage; 1 for colour, whose storage never holds more
-/// than one sample a pixel.
+/// samples is stored at, as its binding names its size ([`rb_owned_bind`]):
+/// [`ms_depth_scale`] for depth and stencil, whose samples are texels the
+/// CPU addresses; 1 for colour. A colour renderbuffer that holds its samples
+/// ([`rb_ms_colour_samples`]) is named in pixels too: the back end lays the
+/// samples out itself, and the CPU never addresses one.
 fn rb_owned_scale(f: GLenum, samples: u8) -> u32 {
     if rb_depth_question(f).is_some() {
         ms_depth_scale(samples)
@@ -702,13 +723,13 @@ fn rb_owned_scale(f: GLenum, samples: u8) -> u32 {
 
 fn rb_owned_layout_of(f: GLenum, w: u32, h: u32, samples: u8, external: bool) -> Option<super::hooks::OwnedLayout> {
     let colour = is_color_format(f);
-    let asked = !colour || samples <= 1 || rb_ms_colour_owned(f, samples);
-    if external || w == 0 || h == 0 || !asked {
+    if external || w == 0 || h == 0 {
         return None;
     }
     let question = if colour { rb_owned_texfmt(f, samples)? } else { rb_depth_question(f)? };
+    let type_ = if rb_ms_colour_samples(f, samples) { backend::GLES_TEXTYPE_2D_MS } else { backend::GLES_TEXTYPE_2D };
     let k = rb_owned_scale(f, samples);
-    let o = super::hooks::owned_layout(backend::GLES_TEXTYPE_2D, question, w * k, h * k, 1, 1)?;
+    let o = super::hooks::owned_layout(type_, question, w * k, h * k, 1, 1)?;
     (o.levels == 1 && o.level[0].pitch != 0).then_some(o)
 }
 
@@ -716,7 +737,9 @@ fn rb_owned_layout_of(f: GLenum, w: u32, h: u32, samples: u8, external: bool) ->
 /// ([`rb_owned_layout`]): one 2D level and layer of its texels, with the
 /// kick that last rendered into it ([`rb_target_use`]). A depth or stencil
 /// renderbuffer's is `GLES_TEXBIND_OWNED_DEPTH` with `format` the GL core's
-/// R32F, as a depth texture's (`texture::owned_bind`).
+/// R32F, as a depth texture's (`texture::owned_bind`). A colour renderbuffer
+/// that holds its samples ([`rb_ms_colour_samples`]) is
+/// `GLES_TEXBIND_OWNED_MS`, its width and height in pixels.
 fn rb_owned_bind(c: &GlContext, ri: usize) -> backend::GlesTextureBind {
     let rb = &c.objs_ref().renderbuffers[ri];
     let (format, owned) = if rb_depth_question(rb.internalformat).is_some() {
@@ -724,7 +747,11 @@ fn rb_owned_bind(c: &GlContext, ri: usize) -> backend::GlesTextureBind {
     } else {
         (
             rb_owned_texfmt(rb.internalformat, rb.samples).unwrap_or(backend::GLES_TEXFMT_RGBA8),
-            backend::GLES_TEXBIND_OWNED,
+            if rb_ms_colour_samples(rb.internalformat, rb.samples) {
+                backend::GLES_TEXBIND_OWNED_MS
+            } else {
+                backend::GLES_TEXBIND_OWNED
+            },
         )
     };
     backend::GlesTextureBind {
@@ -814,6 +841,14 @@ pub(super) fn owned_texel_bytes(c: &GlContext, img: &OwnedImage) -> u32 {
 /// each pixel's first sample, the texel at (2x, 2y) of its level: what ES
 /// 3.0 4.3.2 lets a depth or stencil resolve take; `r` and `dst` are in
 /// pixels.
+///
+/// A multisampled colour image that holds its samples
+/// (`GLES_TEXBIND_OWNED_MS`, [`rb_ms_colour_samples`]) goes straight to the
+/// hook, which gives each pixel the average of its samples: a first sample
+/// is right for depth and stencil only. This read is the one place such an
+/// image is resolved, and a colour glBlitFramebuffer its one GL caller
+/// (glReadPixels and glCopyTexImage2D refuse a multisampled read
+/// framebuffer). False too when the back end has no memory to average in.
 #[must_use]
 pub(super) unsafe fn owned_read(
     c: &GlContext,
@@ -886,6 +921,8 @@ fn ms_element_bytes(aspect: backend::TexelAspect) -> usize {
 /// bytes apart, the storage's texels) through
 /// [`crate::gl::hooks::write_texels`]. The caller has waited for the kicks
 /// that render or read the image. False when the texels could not be written.
+/// A multisampled colour image that holds its samples is not written
+/// (`GLES_TEXBIND_OWNED_MS`): it has no texel the CPU can address.
 ///
 /// # Safety
 /// `src` holds `r.h` rows of `r.w` texels of the image's format,
@@ -899,6 +936,13 @@ pub(super) unsafe fn owned_write(
     src_pitch: u32,
 ) -> bool {
     let b = owned_image_bind(c, img, false);
+    if b.owned == backend::GLES_TEXBIND_OWNED_MS {
+        /* the samples of a multisampled colour image are the GPU's alone:
+         * no GL call writes pixels into one (a blit's draw framebuffer has
+         * no samples, ES 3.0.6 4.3.3) */
+        glog!("owned_write: {:?} holds its samples: not written", img.obj);
+        return false;
+    }
     let k = owned_image_scale(c, img);
     if k == 1 {
         // SAFETY: the caller's contract is the hook's.
@@ -1976,8 +2020,10 @@ fn pvr_output_budget_ok(c: &GlContext, fb: &GlFramebuffer) -> bool {
 ///    (RGBA16F, RGB16F, RG16F) or all R16F. The resolve engine averages no
 ///    half-float format, so such a list is drawn single-sampled: a
 ///    multisampled depth image cannot be beside it, RGBA16F targets are
-///    owned tiles ([`rb_ms_colour_owned`]), and every narrower target,
-///    R16F too, has linear rows, which rule 1's one switch keeps apart.
+///    owned tiles of one sample a pixel ([`rb_ms_colour_owned`]), R16F
+///    targets have linear rows, and every other target holds its samples
+///    ([`rb_ms_colour_samples`]), which a single-sampled draw must not
+///    write one a pixel over.
 ///
 /// 3. A linear external image beside an owned depth or stencil image
 ///    ([`external_render_image`]) that its render resource cannot serve:
@@ -2618,7 +2664,8 @@ pub(super) fn loc_pitch(c: &GlContext, loc: MemLoc, tw: u32) -> u32 {
 /// A renderbuffer's row pitch in pixels, `tw` wide: the one its storage
 /// was laid out at (`GlRenderbuffer::pitch`: the backend's linear pitch,
 /// an image's, or the row of the layout the back end owns it by,
-/// [`rb_owned_layout`]), else the pair-padded one.
+/// [`rb_owned_layout`]: for a multisampled colour one a row of samples, not
+/// of pixels), else the pair-padded one.
 fn renderbuffer_pitch(rb: &GlRenderbuffer, tw: u32) -> u32 {
     if rb.pitch != 0 {
         rb.pitch
@@ -4611,10 +4658,12 @@ fn renderbuffer_storage(
     context::release_storage(&mut rb.mem, &mut rb.external);
     /* A renderbuffer whose layout the back end owns (the GC7000's one TILED
      * level, SUPER_TILED D24S8 for depth and stencil, a multisampled one's
-     * holding its samples, issue #24): the layout's bytes on its alignment
-     * and its row pitch, as Mesa's renderbuffer_alloc_storage ->
+     * holding its samples, colour too, issue #24): the layout's bytes on its
+     * alignment and its row pitch, as Mesa's renderbuffer_alloc_storage ->
      * etna_resource_create, and no linear rows. Its texels move only
-     * through the texel hooks (`owned_read`, `owned_write`). */
+     * through the texel hooks (`owned_read`, `owned_write`). The pitch of a
+     * multisampled colour one is a row of its samples, which only the back
+     * end lays out (`rb_ms_colour_samples`): no CPU path reads rows of it. */
     if let Some(o) = rb_owned_layout_of(internalformat, width as u32, height as u32, samples, false) {
         let bpp = match rb_depth_question(internalformat) {
             Some(d24s8) => gles_texfmt_bytes(d24s8),

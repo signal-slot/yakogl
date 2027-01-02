@@ -6,12 +6,12 @@
 //!
 //! The stand-in OSAL and its GPU model are those of
 //! `tests/common/gc_msaa_model.rs` (read its module doc): the real
-//! `yakogl_backend_vivante` runs on host memory, a draw into a 4x supertiled
-//! scratch takes the next queued [`Layer`], an RS 2x2 downsample averages the
-//! samples into the renderbuffer's storage and the GL core's resolve blit reads
-//! that back. A single-sample draw (a 1x FBO) is not modelled:
+//! `yakogl_backend_vivante` runs on host memory, a draw into a 4x
+//! renderbuffer's own supertiled samples takes the next queued [`Layer`], and
+//! the GL core's resolve blit has the RS average those samples 2x2 into a
+//! temporary it copies from. A single-sample draw (a 1x FBO) is not modelled:
 //! such a target is checked by what the back end was given (`samples`, target
-//! address, identity), by the kicks (no 4x scratch draw, no RS resolve
+//! address, identity), by the kicks (no 4x draw, no RS resolve
 //! into it) and by its storage staying what it was.
 //!
 //! Every test needs `msaa-fbo`; without it the file has no tests.
@@ -160,7 +160,7 @@ fn an_unrelated_1x_draw_between_does_not_disturb_the_resolve() {
         assert_eq!(r[0], RED8);
         assert_eq!(r[2], BLACK8);
         assert!(near(r[1], [128, 0, 0, 255]), "{:?}", r[1]);
-        assert_eq!(ms_draws_since(d).len(), 2, "the 1x draw is not a scratch draw");
+        assert_eq!(ms_draws_since(d).len(), 2, "the 1x draw is not a 4x draw");
         // SAFETY: a framebuffer this test made.
         unsafe { glBindFramebuffer(GL_READ_FRAMEBUFFER, one.fb) };
         assert_eq!(row(), before, "the resolve does not write the 1x target");

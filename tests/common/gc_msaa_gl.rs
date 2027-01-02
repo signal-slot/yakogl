@@ -435,6 +435,33 @@ pub fn rb_gpu(rb: GLuint) -> u64 {
     c.renderbuffer_object(slot).expect("a renderbuffer").mem.gpu
 }
 
+/// The image of samples of the `w` x `h` 4x colour renderbuffer `rb`: its
+/// own storage (`vivante::ms_colour`, one SUPER_TILED level of 2 x 2 samples
+/// a pixel) and that level's layout. Fails when the storage is shorter, as
+/// linear rows of the pixels would be.
+pub fn samples_of_sized(rb: GLuint, (w, h): (u32, u32)) -> (u64, yakogl::vivante::ms_colour::Layout) {
+    use yakogl::gl::context;
+    use yakogl::gl::names::{self, Kind};
+    let l = yakogl::vivante::ms_colour::layout_of(w, h, GLES_SURF_RGBA8888).expect("a layout of samples");
+    let c = context::current().expect("a current context");
+    let slot = names::slot_of(c, Kind::Renderbuffer, rb).expect("a renderbuffer name");
+    let m = c.renderbuffer_object(slot).expect("a renderbuffer").mem;
+    assert!(m.gpu != 0 && m.size >= l.bytes as usize, "{w}x{h}: the renderbuffer's storage holds its samples");
+    assert_eq!(m.gpu % u64::from(l.align), 0, "{w}x{h}: on the layout's alignment");
+    (m.gpu, l)
+}
+
+/// [`samples_of_sized`] of a `SIZE` x `SIZE` renderbuffer: the address.
+pub fn samples_of(rb: GLuint) -> u64 {
+    samples_of_sized(rb, (SIZE, SIZE)).0
+}
+
+/// The draw `s` was handed over as a 4x draw into the renderbuffer's own
+/// samples at `own`: four samples, the back end's layout, that address.
+pub fn assert_in_place(s: &Seen, own: u64, what: &str) {
+    assert_eq!((s.samples, s.tiled, s.targets[0].0), (4, true, own), "{what}: drawn in the renderbuffer's own samples");
+}
+
 /// Every depth surface the register writes `w` name (both pipes; address 0
 /// is a draw with no depth image) is one of `storages`, and all of those
 /// are named: the depth is drawn in its renderbuffer's own storage and in
