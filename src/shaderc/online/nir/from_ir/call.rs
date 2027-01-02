@@ -61,12 +61,20 @@ pub(super) fn one_opcode(m: &Module<'_>, v: ValueId, name: &str) -> bool {
 /// takes the overloads): the ones with a file under builtins/.
 const BODIES: &[&str] = builtins::NAMES;
 
-/// The module has its origin table, and no call to a built-in whose Mesa
-/// body the translation does not build, refused by the built-in's name:
+/// A pass added or removed locals and left a list of them as it was: what
+/// the list says is of other locals.
+pub(super) const UNKNOWN_LOCALS: &str = "a list of the locals that is not as long as the locals";
+
+/// The module has its origin table and its lists of the locals, and no call
+/// to a built-in whose Mesa body the translation does not build, refused by
+/// the built-in's name:
 /// its result's value in the table.
 pub(super) fn origins(m: &Module<'_>) -> Result<(), PassError> {
     if m.origin.len() != m.instrs.len() || m.splat.len() != m.instrs.len() {
         return Err(shape("no origin table (the front end did not record it, or a pass rebuilt the module)"));
+    }
+    if !m.knows_its_locals() {
+        return Err(shape(UNKNOWN_LOCALS));
     }
     for (i, o) in m.origin.iter().enumerate() {
         let Origin::Builtin { id, args, .. } = *o else { continue };

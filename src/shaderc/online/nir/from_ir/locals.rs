@@ -801,7 +801,7 @@ pub(super) fn local_constant(m: &Module<'_>, first: usize, n: u8) -> Option<[[u3
     let mut values = [[0u32; 4]; 4];
     for j in 0..usize::from(n) {
         let Some(&Op::StoreLocal { local, src, index: None, .. }) = m.instrs.get(first + j) else { return None };
-        if local.0 < u32::from(m.global_locals) && m.local_init_of(local) {
+        if local.0 < u32::from(m.global_locals) && m.local_init_of(local) != Some(false) {
             return None;
         }
         let Some(&Op::ConstF32(bits)) = m.def(src.val) else { return None };

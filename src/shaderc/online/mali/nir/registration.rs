@@ -137,7 +137,7 @@ pub fn registration_order(m: &Module<'_>) -> [u16; MAX_LOCALS] {
          * is a store like any other: no `constant_initializer`, the local
          * registered at its first reference (Mesa's header phis: the
          * counter's first, `%5 = phi b0: %0 (0x0)`) */
-        let declared = m.local_init_of(ir::LocalId(l as u32));
+        let declared = m.local_init_of(ir::LocalId(l as u32)).unwrap_or(true);
         *k = if konst[l] && declared { (scope[l], u32::MAX - l as u32) } else { (u32::MAX - 1, first_ref[l]) };
     }
     let mut out = [u16::MAX; MAX_LOCALS];

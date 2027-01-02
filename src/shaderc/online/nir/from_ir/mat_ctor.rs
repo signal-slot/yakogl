@@ -81,7 +81,7 @@ pub(super) fn global_constant(m: &Module<'_>, first: usize, cols: u8) -> Option<
     let mut values = [[0u32; 4]; 4];
     for j in 0..usize::from(cols) {
         let Some(&Op::StoreLocal { local, src, index: None, .. }) = m.instrs.get(first + j) else { return None };
-        if local.0 >= u32::from(m.global_locals) || !m.local_init_of(local) {
+        if local.0 >= u32::from(m.global_locals) || m.local_init_of(local) != Some(true) {
             return None;
         }
         let Some(&Op::ConstF32(bits)) = m.def(src.val) else { return None };
@@ -133,7 +133,7 @@ pub(super) fn global_constants(m: &Module<'_>) -> Result<(), PassError> {
 pub(super) fn declaration(m: &Module<'_>, i: usize) -> Option<MatLocal> {
     let Some(Origin::Column { col: 0, .. }) = m.origin_of(ValueId(i as u32)) else { return None };
     let Op::StoreLocal { local, index: None, .. } = m.instrs[i] else { return None };
-    if local.0 < u32::from(m.global_locals) || !m.local_init_of(local) {
+    if local.0 < u32::from(m.global_locals) || m.local_init_of(local) != Some(true) {
         return None;
     }
     let x = matrix_local(m, local.0 as usize).filter(|x| x.col == 0)?;

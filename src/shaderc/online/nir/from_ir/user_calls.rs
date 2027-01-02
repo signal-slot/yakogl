@@ -525,6 +525,9 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
     if m.origin.len() != n || m.splat.len() != n || m.prec.len() != n || m.lanes.len() != n {
         return Err(shape("a call in a module without its tables"));
     }
+    if !m.knows_its_locals() {
+        return Err(shape(super::call::UNKNOWN_LOCALS));
+    }
     let calls = m.user_calls;
     for c in calls {
         if let Some(r) = c.refused {
@@ -931,8 +934,11 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
     let locals: &'a [VarDecl<'a>] = locals.into_slice();
     let mut local_prec = AVec::new();
     let mut local_word = AVec::new();
+    let mut local_init = AVec::new();
     for l in 0..locals.len() {
         let old = l < m.locals.len();
+        /* a call's own variable is declared with no initializer */
+        local_init.push(arena, old && m.local_init_of(LocalId(l as u32)) == Some(true)).map_err(oom)?;
         /* glsl_to_nir's `return_tmp` is of the function's 32-bit type,
          * the front end's result slot of the shader's class */
         let p = if old && roles[l] != Role::Return { m.local_prec_of(LocalId(l as u32)) } else { Prec::High };
@@ -1138,6 +1144,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         locals,
         local_prec: local_prec.into_slice(),
         local_word: local_word.into_slice(),
+        local_init: local_init.into_slice(),
         aggregates: aggregates.into_slice(),
         user_calls: &[],
         ..*m

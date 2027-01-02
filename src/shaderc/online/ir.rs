@@ -1645,9 +1645,12 @@ pub struct Module<'a> {
     /// of the function (`nir_lower_variable_initializers`), so the local is
     /// registered before the others (mali/nir.rs `registration_order`).
     /// Empty when unknown (a module the front end did not build, or one a
-    /// pass renumbered the locals of): every local then counts as
-    /// declared with its first store. Read it through
-    /// [`Module::local_init_of`].
+    /// pass renumbered the locals of); a pass that adds locals and keeps
+    /// the list makes it as long as them. Read it through
+    /// [`Module::local_init_of`], which answers nothing for a list of
+    /// another length: the shader NIR refuses such a stage
+    /// (nir/from_ir/call.rs), `registration_order` takes every local as
+    /// declared with its first store.
     pub local_init: &'a [bool],
     /// The value of each `return` of an inlined user function, in the
     /// order lowered: the value stored to the call's result slot, or the
@@ -1831,12 +1834,21 @@ impl<'a> Module<'a> {
     }
 
     /// Whether local `l` was declared with an initialiser
-    /// ([`Module::local_init`]); true when the module does not say.
-    pub fn local_init_of(&self, l: LocalId) -> bool {
+    /// ([`Module::local_init`]); `None` when the module does not say (the
+    /// list is not in step with the locals) or has no such local.
+    pub fn local_init_of(&self, l: LocalId) -> Option<bool> {
         if self.local_init.len() != self.locals.len() {
-            return true;
+            return None;
         }
-        self.local_init.get(l.0 as usize).copied().unwrap_or(true)
+        self.local_init.get(l.0 as usize).copied()
+    }
+
+    /// The lists of the locals ([`Module::local_prec`],
+    /// [`Module::local_word`], [`Module::local_init`]) are in step with
+    /// them: each says of every local what the front end recorded.
+    pub fn knows_its_locals(&self) -> bool {
+        let n = self.locals.len();
+        self.local_prec.len() == n && self.local_word.len() == n && self.local_init.len() == n
     }
 
     /// The nodes of `r`, or `&[]` when it runs past the array.
@@ -2195,6 +2207,26 @@ mod tests {
         let three = [Op::ConstF32([0; 4]); 3];
         let m = Module { instrs: &three, ..m };
         assert_eq!(m.prec_of(ValueId(0)), Prec::Unknown, "a table out of step is no table");
+    }
+
+    #[test]
+    fn a_list_out_of_step_with_the_locals_says_nothing() {
+        let d = VarDecl { name: "v", ty: Type::new(ScalarType::F32, 4), array_len: 1 };
+        let (one, two) = ([d], [d; 2]);
+        let m = Module {
+            locals: &one,
+            local_init: &[true],
+            local_prec: &[Prec::High],
+            local_word: &[GlslPrecision::None],
+            ..Module::empty(SHC_STAGE_VERTEX)
+        };
+        assert!(m.knows_its_locals());
+        assert_eq!(m.local_init_of(LocalId(0)), Some(true));
+        assert_eq!(m.local_init_of(LocalId(1)), None, "no such local");
+        /* a pass added a local and left the lists */
+        let m = Module { locals: &two, ..m };
+        assert!(!m.knows_its_locals());
+        assert_eq!(m.local_init_of(LocalId(0)), None, "of an older list of locals");
     }
 
     #[test]

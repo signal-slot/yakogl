@@ -345,11 +345,14 @@ fn a_matrix_element_is_one_memory() {
 /// no initializer and set from constants by a statement, in a function (of
 /// a function, called twice, in a branch, in a loop) or in `main`, with
 /// other literals before or after it, in either stage; beside one declared
-/// with an initializer.
+/// with an initializer, and in a shader one of whose functions has a
+/// parameter or a result.
 ///
 /// Revert check: without `local_init_of` in `global_constant` and
 /// `local_constant` (nir/from_ir/mat_ctor.rs, locals.rs) a literal read
-/// before the store in its function has no value (issue #37953).
+/// before the store in its function has no value (issue #37953); without
+/// `local_init` in the module user_calls.rs makes, the same where a
+/// function has a parameter or a result (issue #37974).
 #[test]
 fn a_global_matrix_set_by_a_statement_is_mesa_s() {
     programs_are_mesa_s("global_statement");
