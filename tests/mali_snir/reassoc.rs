@@ -184,3 +184,11 @@ fn equal_programs_are_mesa_s_words_in_the_product() {
 fn a_sum_beside_a_call_is_added_in_mesa_s_order() {
     crate::compare_order::programs_are_mesa_s("returned_sum");
 }
+
+/// tools/mali/testdata/g310/narrowed_sum: a highp sum assigned to a mediump
+/// variable; product_bifrost_tests.rs holds the same programs to Mesa's words
+/// for the G31.
+#[test]
+fn a_highp_sum_in_a_mediump_variable_is_added_in_mesa_s_order() {
+    crate::compare_order::programs_are_mesa_s("narrowed_sum");
+}
