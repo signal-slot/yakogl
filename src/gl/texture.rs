@@ -1058,20 +1058,30 @@ pub(crate) fn depth_for_draw(c: &mut GlContext, ti: usize) -> u32 {
 /// A glClear waiting to be merged into the next draw renders into texture
 /// `ti` when it is one of the colour attachments (any of
 /// COLOR_ATTACHMENT0..3, not only the first: a clear of draw buffer 3 is as
-/// pending as one of draw buffer 0) or the depth attachment of the bound
-/// framebuffer, or of the framebuffer the pending clear was recorded for (a
-/// clear of a framebuffer with texture attachments is not parked, so it
-/// stays pending across a glBindFramebuffer that leaves it): it goes out
-/// now, to its own framebuffer, before a CPU access of the texels that comes
-/// after it in GL's order (it then is one of the kicks waited for).
-fn flush_clear_into(c: &mut GlContext, ti: usize) {
+/// pending as one of draw buffer 0), the depth attachment or the stencil
+/// attachment of the bound framebuffer, or of the framebuffer the pending
+/// clear was recorded for (a clear of a framebuffer with texture
+/// attachments is not parked, so it stays pending across a
+/// glBindFramebuffer that leaves it): it goes out now, to its own
+/// framebuffer, before a CPU access of the texels that comes after it in
+/// GL's order (it then is one of the kicks waited for).
+///
+/// An EGLImage's storage (`external`) is reached under other names too: a
+/// sibling texture, a renderbuffer made from the image. An attachment that
+/// covers any byte of `ti`'s storage counts for such a texture
+/// ([`attached_image_bytes`]). An ordinary texture is looked up by name
+/// alone.
+pub(crate) fn flush_clear_into(c: &mut GlContext, ti: usize) {
+    let shared = c.objs_ref().textures.get(ti).filter(|t| t.external).map(|t| (t.mem.gpu, t.mem.size as u64));
     let has = |c: &GlContext, f: GLuint| {
         f != 0
             && c.framebuffer_ref(f).is_some_and(|fb| {
-                core::iter::once(&fb.color)
-                    .chain(fb.color_n.iter())
-                    .chain(core::iter::once(&fb.depth))
-                    .any(|a| a.type_ == GL_TEXTURE && a.name as usize == ti)
+                core::iter::once(&fb.color).chain(fb.color_n.iter()).chain([&fb.depth, &fb.stencil]).any(|a| {
+                    (a.type_ == GL_TEXTURE && a.name as usize == ti)
+                        || shared.is_some_and(|(at, len)| {
+                            attached_image_bytes(c, a).is_some_and(|(a_at, a_len)| a_at < at + len && at < a_at + a_len)
+                        })
+                })
             })
     };
     let pc = draw::pending_clear_of(c);
@@ -1081,6 +1091,31 @@ fn flush_clear_into(c: &mut GlContext, ti: usize) {
          * framebuffer goes out to that framebuffer (settle_pending_clear) */
         draw::flush_bound_clear(c);
     }
+}
+
+/// The GPU address and length of the bytes attachment `a` renders into, when
+/// they are an EGLImage's storage (`external`): an image's renderbuffer or
+/// sibling texture is its image's range; a face of a cube map that is an
+/// image's source is that face's rows of the level, where the images of its
+/// faces find them (egl.rs `image_of_texture`). A texture whose layout the
+/// back end owns is one resource and counts as a whole. `None` for storage
+/// no other name reaches.
+fn attached_image_bytes(c: &GlContext, a: &GlAttachment) -> Option<(u64, u64)> {
+    if a.type_ == GL_RENDERBUFFER {
+        let rb = c.renderbuffer_ref(a.name).filter(|rb| rb.external)?;
+        return Some((rb.mem.gpu, rb.mem.size as u64));
+    }
+    if a.type_ != GL_TEXTURE {
+        return None;
+    }
+    let t = c.texture_ref(a.name).filter(|t| t.external)?;
+    let level = a.level.max(0) as usize;
+    if t.layers != 6 || level >= CAP_MIP_LEVELS || owned_layout_of(t).is_some() {
+        return Some((t.mem.gpu, t.mem.size as u64));
+    }
+    let rows = u64::from((t.height >> level).max(1));
+    let face = rows * u64::from(t.level_pitch_at(level as u32)) * gles_texfmt_bytes(t.texfmt) as u64;
+    Some((t.mem.gpu + u64::from(t.level_off[level]) + a.layer.max(0) as u64 * face, face))
 }
 
 /// The CPU is about to read or write levels 1.. of texture `ti`, whose last
