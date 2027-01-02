@@ -1,0 +1,183 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) gl_test image PJ-on at 9ae53e60: the console of the run (README.md)
+12:11:49 [!p]104[?7h[6n[32766;32766H[6n[   43.922318] ------------[ cut here ]------------
+12:11:49 [   43.927992] WARNING: CPU: 1 PID: 1 at drivers/gpu/drm/vc4/vc4_hvs.c:1064 __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+12:11:49 [   43.940400] Modules linked in: snd_seq_dummy snd_hrtimer snd_seq snd_seq_device xt_connmark xt_conntrack xt_MASQUERADE xt_tcpudp xt_mark nft_compat nft_chain_nat nf_nat nf_conntrack nf_defrag_ipv6 nf_defrag_ipv4 tun nf_tables rfcomm cmac algif_hash aes_arm64 aes_generic algif_skcipher af_alg bnep binfmt_misc brcmfmac_wcc hci_uart btbcm brcmfmac v3d bluetooth gpu_sched ecdh_generic ecc drm_shmem_helper brcmutil libaes cfg80211 rfkill als_ltr30x(O) bcm2835_v4l2(C) industrialio_triggered_buffer kfifo_buf industrialio videobuf2_vmalloc bcm2835_isp(C) raspberrypi_hwmon bcm2835_codec(C) bcm2835_mmal_vchiq(C) i2c_brcmstb vc_sm_cma(C) lis331dlh_i2c(O) rpi_hevc_dec v4l2_mem2mem videobuf2_dma_contig videobuf2_memops videobuf2_v4l2 videodev snd_bcm2835(C) raspberrypi_gpiomem videobuf2_common mc gpio_keys nvmem_rmem joydev sch_fq_codel i2c_dev zram lz4_compress fuse nfnetlink ip_tables x_tables ipv6 vc4 snd_soc_hdmi_codec snd_soc_core snd_compress snd_pcm_dmaengine gpio_pca953x snd_pcm pinctrl_mcp23s08_i2c rtc_pcf8563
+12:11:49 [   43.940592]  pinctrl_mcp23s08 regmap_i2c snd_timer snd mipi_dsi(O) drm_display_helper drm_dma_helper drm_kms_helper drm i2c_bcm2835 drm_panel_orientation_quirks backlight cec uio_pdrv_genirq uio
+12:11:49 [   44.063975] CPU: 1 UID: 0 PID: 1 Comm: systemd-shutdow Tainted: G        WC O       6.12.47+rpt-rpi-v8 #1  Debian 1:6.12.47-1+rpt1
+12:11:49 [   44.078043] Tainted: [W]=WARN, [C]=CRAP, [O]=OOT_MODULE
+12:11:49 [   44.084413] Hardware name: Raspberry Pi Compute Module 4 Rev 1.0 (DT)
+12:11:49 [   44.092020] pstate: 80000005 (Nzcv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+12:11:49 [   44.100156] pc : __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+12:11:49 [   44.106730] lr : __vc4_hvs_stop_channel+0x50/0x180 [vc4]
+12:11:49 [   44.113202] sp : ffffffc08002b8b0
+12:11:49 [   44.117610] x29: ffffffc08002b8c0 x28: 0000000000000004 x27: ffffff804127e400
+12:11:49 [   44.125904] x26: ffffffd82a69cbb8 x25: 0000000a3877a689 x24: ffffff8044b2f000
+12:11:49 [   44.134183] x23: ffffff804473cc00 x22: 0000000000000001 x21: ffffff8046e92508
+12:11:49 [   44.142464] x20: ffffff8046e98080 x19: 0000000000000001 x18: ffffffffffffffff
+12:11:49 [   44.150735] x17: 656e2f74656e7265 x16: ffffffd852d3fff0 x15: 0000000000000000
+12:11:49 [   44.159001] x14: 0000000000000000 x13: 0000000000000000 x12: 0000000000000114
+12:11:49 [   44.167261] x11: 00000000000000c0 x10: 0000000000001a40 x9 : ffffffd82a41a124
+12:11:49 [   44.175512] x8 : ffffff8040239aa0 x7 : 7fffffffffffffff x6 : 0000000a39d60400
+12:11:49 [   44.183756] x5 : 0000000000000009 x4 : 0000000000000000 x3 : 0000000040000000
+12:11:49 [   44.191996] x2 : 0000000000000000 x1 : 0000000010000000 x0 : 0000000000000000
+12:11:49 [   44.200222] Call trace:
+12:11:49 [   44.203673]  __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+12:11:49 [   44.209798]  vc4_hvs_stop_channel+0x38/0x50 [vc4]
+12:11:49 [   44.215574]  vc4_crtc_disable+0x13c/0x1e8 [vc4]
+12:11:49 [   44.221166]  vc4_crtc_atomic_disable+0xa4/0xe0 [vc4]
+12:11:49 [   44.227187]  disable_outputs+0x22c/0x350 [drm_kms_helper]
+12:11:49 [   44.233684]  drm_atomic_helper_commit_modeset_disables+0x24/0x60 [drm_kms_helper]
+12:11:49 [   44.242273]  vc4_atomic_commit_tail+0xe4/0x958 [vc4]
+12:11:49 [   44.248295]  commit_tail+0xa8/0x1b0 [drm_kms_helper]
+12:11:49 [   44.254311]  drm_atomic_helper_commit+0x184/0x1c0 [drm_kms_helper]
+12:11:49 [   44.261562]  drm_atomic_commit+0xc0/0x110 [drm]
+12:11:49 [   44.267232]  drm_atomic_helper_disable_all+0x204/0x220 [drm_kms_helper]
+12:11:49 [   44.274923]  drm_atomic_helper_shutdown+0x94/0x158 [drm_kms_helper]
+12:11:49 [   44.282250]  vc4_platform_drm_shutdown+0x1c/0x30 [vc4]
+12:11:49 [   44.288432]  platform_shutdown+0x2c/0x48
+12:11:49 [   44.293339]  device_shutdown+0x150/0x278
+12:11:49 [   44.298235]  kernel_restart+0x48/0xc0
+12:11:49 [   44.302865]  __do_sys_reboot+0x1a8/0x240
+12:11:49 [   44.307748]  __arm64_sys_reboot+0x2c/0x40
+12:11:49 [   44.312709]  invoke_syscall+0x50/0x120
+12:11:49 [   44.317401]  el0_svc_common.constprop.0+0x48/0xf0
+12:11:49 [   44.323037]  do_el0_svc+0x24/0x38
+12:11:49 [   44.327252]  el0_svc+0x30/0xf8
+12:11:49 [   44.331190]  el0t_64_sync_handler+0x120/0x130
+12:11:49 [   44.336444]  el0t_64_sync+0x190/0x198
+12:11:49 [   44.340989] ---[ end trace 0000000000000000 ]---
+12:11:49 [   44.373590] gpio-keys gpio_keys: failed to configure IRQ 42 as wakeup source: -22
+12:11:50 [   44.382031] gpio-keys gpio_keys: failed to shutdown
+12:12:17 [   44.387905] reboot: Restarting system with command '0 tryboot'
+12:12:17  27.95 [sdcard] pieeprom.upd not found
+12:12:17  27.97 [sdcard] recover4.elf not found
+12:12:17  27.00 [sdcard] recovery.elf not found
+12:12:17  27.45 Read start4.elf bytes  2299008 hnd 0x64fb
+12:12:17  27.48 Read fixup4.dat bytes     5496 hnd 0x257
+12:12:17  27.51 0x00c03140 0x00000000 0x00001fff
+12:12:17  27.54 MEM GPU: 76 ARM: 948 TOTAL: 1024
+12:12:17  27.09 Starting start4.elf @ 0xfec00200 partition 0
+12:12:17  27.33 PCI0 reset
+12:12:17  27.83 +
+12:12:17 
+12:12:18 MESS:00:00:28.083546:0: arasan: arasan_emmc_open
+12:12:18 MESS:00:00:28.085208:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+12:12:18 MESS:00:00:28.205447:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+12:12:18 MESS:00:00:28.218318:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+12:12:18 MESS:00:00:28.269141:0: boot-part: 0 fs-type: 0
+12:12:18 MESS:00:00:28.270553:0: boot-part: 0 fs-type: 3
+12:12:18 MESS:00:00:28.274932:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+12:12:18 MESS:00:00:28.441572:0: brfs: File read: /mfs/sd/tryboot.txt
+12:12:18 MESS:00:00:28.444400:0: brfs: File read: 168 bytes
+12:12:18 MESS:00:00:28.529286:0: HDMI1:EDID error reading EDID block 0 attempt 0
+12:12:18 MESS:00:00:28.533794:0: HDMI1:EDID giving up on reading EDID block 0
+12:12:18 MESS:00:00:28.539753:0: brfs: File read: /mfs/sd/tryboot.txt
+12:12:18 MESS:00:00:28.544498:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+12:12:18 MESS:00:00:28.551462:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+12:12:19 MESS:00:00:29.053355:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+12:12:19 MESS:00:00:29.058995:0: *** Restart logging
+12:12:19 MESS:00:00:29.061639:0: brfs: File read: 168 bytes
+12:12:19 MESS:00:00:29.131982:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+12:12:19 MESS:00:00:29.137006:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+12:12:19 MESS:00:00:29.149165:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+12:12:19 MESS:00:00:29.159147:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+12:12:19 MESS:00:00:29.163248:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+12:12:19 MESS:00:00:29.171717:0: HDMI0: hdmi_pixel_encoding: 300000000
+12:12:19 MESS:00:00:29.177208:0: HDMI1: hdmi_pixel_encoding: 300000000
+12:12:19 MESS:00:00:29.194217:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+12:12:19 MESS:00:00:29.209481:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+12:12:19 MESS:00:00:29.212777:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+12:12:19 MESS:00:00:29.254045:0: brfs: File read: 56810 bytes
+12:12:19 MESS:00:00:29.271570:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+12:12:19 MESS:00:00:29.337023:0: brfs: File read: 5887 bytes
+12:12:19 MESS:00:00:29.339606:0: brfs: File read: /mfs/sd/tryboot.txt
+12:12:19 MESS:00:00:29.389264:0: brfs: File read: 168 bytes
+12:12:19 MESS:00:00:29.393004:0: brfs: File read: /mfs/sd/cmdline.txt
+12:12:19 MESS:00:00:29.396440:0: Read command line from file 'cmdline.txt':
+12:12:19 MESS:00:00:29.402275:0: 'console=serial0,115200 console=tty1 root=PARTUUID=<partuuid> rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+12:12:19 MESS:00:00:29.551979:0: brfs: File read: 195 bytes
+12:12:20 MESS:00:00:30.131941:0: brfs: File read: /mfs/sd/yakogl-PJ-on.bin
+12:12:20 MESS:00:00:30.134929:0: Loaded 'yakogl-PJ-on.bin' to 0x200000 size 0x34ea20
+12:12:20 MESS:00:00:30.141627:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+12:12:20 MESS:00:00:30.150397:0: uart: Set PL011 baud rate to 103448.300000 Hz
+12:12:20 MESS:00:00:30.156935:0: uart: Baud rate change done...
+12:12:20 MESS:00:00:30.158952:0:board: watchdog armed
+12:12:20 *** Booting Zephyr OS build af17c0c8aa2a ***
+12:12:20 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+12:12:20 v3d_gl_test: build 9ae53e603 (the record at the end or at 75 s)
+12:12:20 board: PM watchdog resets the SoC ~210 s after boot (tryboot -> Linux)
+12:12:20 V3D clock 250000000 -> 500000000 Hz (0)
+12:12:20 board: ARM clock requested 1500000000 Hz
+12:12:20 board: ARM clock measured 1500398464 Hz at boot (34 ms after boot)
+12:12:20 gl_test: start (case=283 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+12:12:20   fw clock 5 on: 0
+12:12:20   fw clock 5 off: 0
+12:12:20   fw clock 5 on: 0
+12:12:20 I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+12:12:20 I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+12:12:20 osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+12:12:20 osal(v3d): UIFCFG 0x00000045
+12:12:20 osal(v3d): ready: carve-out 48 MiB at phys 0x1d80000, GPU VA 0x181000..0x3100000
+12:12:20 yakogl/v3d: tiled copies of 65536 bytes or more by the TFU
+12:12:20 yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+12:12:20 yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 8388608 bytes
+12:12:20 yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+12:12:20 yakogl/v3d: clear program built: 400 bytes of code
+12:12:20 osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201100 ca 0x201100 ra 0x0 qba 0x201000 qea 0x201100 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+12:12:20 yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+12:12:20 gl_test: parkedjob: slow render: 64 layers, 38 ms alone
+12:12:20 yakogl/v3d: tiled copies high-water 356352 of 8388608 bytes
+12:12:20 yakogl/v3d: the TFU made the 9-level chain of a 256x256 render image: glGenerateMipmap filters nothing
+12:12:20 yakogl/v3d: a 256x256 render target is sampled from its render image (352256 bytes, 9 levels): no tiled copy
+12:12:21 gl_test: parkedjob: pixels: PASS: 0 of 139264 wrong, 0 of them the previous frame's (34 frames)
+12:12:21 gl_test: parkedjob: path: 30 frames: 30 TFU chains queued behind a running job
+12:12:21 gl_test: parkedjob: path: USED: the interrupt started 30 parked jobs and ran 30 queued TFU jobs
+12:12:21 gl_test: case 283 parkedjob: PASS
+12:12:21 gl_test: done
+12:12:21 board: ARM clock measured 1500345728 Hz at the end of the run (1665 ms after boot)
+12:12:21 v3d_gl_test RECORD, build 9ae53e603, 1 s after boot: DONE
+12:12:21 --- the last 22 lines of the run ---
+12:12:21 I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+12:12:21 I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+12:12:21 osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+12:12:21 osal(v3d): UIFCFG 0x00000045
+12:12:21 osal(v3d): ready: carve-out 48 MiB at phys 0x1d80000, GPU VA 0x181000..0x3100000
+12:12:21 yakogl/v3d: tiled copies of 65536 bytes or more by the TFU
+12:12:22 yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+12:12:22 yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 8388608 by
+12:12:22 yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+12:12:22 yakogl/v3d: clear program built: 400 bytes of code
+12:12:22 osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201100 ca 0x201100 ra 0x0 qba 0x201000 qea 0x201100 ct1 ca 0x
+12:12:22 yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144
+12:12:22 gl_test: parkedjob: slow render: 64 layers, 38 ms alone
+12:12:22 yakogl/v3d: tiled copies high-water 356352 of 8388608 bytes
+12:12:22 yakogl/v3d: the TFU made the 9-level chain of a 256x256 render image: glGenerateMipmap filters nothing
+12:12:22 yakogl/v3d: a 256x256 render target is sampled from its render image (352256 bytes, 9 levels): no tiled copy
+12:12:22 gl_test: parkedjob: pixels: PASS: 0 of 139264 wrong, 0 of them the previous frame's (34 frames)
+12:12:22 gl_test: parkedjob: path: 30 frames: 30 TFU chains queued behind a running job
+12:12:22 gl_test: parkedjob: path: USED: the interrupt started 30 parked jobs and ran 30 queued TFU jobs
+12:12:22 gl_test: case 283 parkedjob: PASS
+12:12:22 gl_test: done
+12:12:22 board: ARM clock measured 1500345728 Hz at the end of the run (1665 ms after boot)
+12:12:22 --- the OSAL ---
+12:12:22 BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201100 ca 0x201100 ra 0x0 qba 0x201000 qea 0x201100 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+12:12:22 FIRST FAILURE: none (no timeout)
+12:12:22 slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+12:12:22 binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+12:12:22 binning by interrupt (IRQ 106): 253 interrupts, 0 overflow blocks fed by the ISR
+12:12:22 parked jobs start from the interrupt (CONFIG_YAKOGL_V3D_SELF_START): the ISR ended 110 jobs, started 33 parked jobs, ran 33 queued TFU jobs and stopped 0 times for the thread
+12:12:22 carve-out: 20132352 bytes used now, 20942592 at most, of 49803264; 0 frees held
+12:12:22 osal(v3d): pending frees: high-water 1/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+12:12:22 carve-out find: 32 calls, 5518 map reads (172 a call, at most 1153 in one); free runs 3, longest 28884992 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+12:12:22 packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 110 jobs ended; emitted 7158, skipped 45820; groups compared 24160, mismatches 42
+12:12:22 allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+12:12:22 UIFCFG 0x00000045 (read at init)
+12:12:22 log: 0 causes logged once, 0 repeats not printed
+12:12:22 --- the verdicts ---
+12:12:22 
+12:12:22 v3d_gl_test: case 283 PASS
+12:12:22 v3d_gl_test: 1 of 1 cases passed (1623 ms)
+12:12:22 v3d_gl_test: build 9ae53e603
+12:12:22 v3d_gl_test RECORD end, build 9ae53e603

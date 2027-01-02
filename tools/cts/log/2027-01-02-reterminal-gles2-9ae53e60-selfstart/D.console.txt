@@ -1,0 +1,2008 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) dEQP-GLES2 image D at 9ae53e60: the console of the run (README.md)
+13:35:11 [!p]104[?7h[6n[32766;32766H[6n[   50.799609] ------------[ cut here ]------------
+13:35:11 [   50.805275] WARNING: CPU: 0 PID: 1 at drivers/gpu/drm/vc4/vc4_hvs.c:1064 __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+13:35:11 [   50.817658] Modules linked in: xt_connmark xt_conntrack xt_MASQUERADE xt_tcpudp xt_mark nft_compat nft_chain_nat nf_nat nf_conntrack nf_defrag_ipv6 nf_defrag_ipv4 snd_seq_dummy snd_hrtimer snd_seq snd_seq_device tun nf_tables rfcomm cmac algif_hash aes_arm64 aes_generic algif_skcipher af_alg bnep binfmt_misc brcmfmac_wcc hci_uart btbcm brcmfmac bluetooth v3d brcmutil gpu_sched drm_shmem_helper cfg80211 ecdh_generic ecc libaes bcm2835_codec(C) bcm2835_isp(C) bcm2835_v4l2(C) rfkill als_ltr30x(O) bcm2835_mmal_vchiq(C) industrialio_triggered_buffer rpi_hevc_dec kfifo_buf raspberrypi_hwmon vc_sm_cma(C) v4l2_mem2mem industrialio videobuf2_vmalloc videobuf2_dma_contig videobuf2_memops lis331dlh_i2c(O) videobuf2_v4l2 i2c_brcmstb videodev videobuf2_common snd_bcm2835(C) mc raspberrypi_gpiomem gpio_keys nvmem_rmem joydev sch_fq_codel i2c_dev zram lz4_compress fuse nfnetlink ip_tables x_tables ipv6 vc4 snd_soc_hdmi_codec rtc_pcf8563 gpio_pca953x snd_soc_core pinctrl_mcp23s08_i2c pinctrl_mcp23s08 regmap_i2c mipi_dsi(O)
+13:35:11 [   50.817854]  snd_compress snd_pcm_dmaengine snd_pcm snd_timer snd drm_display_helper drm_dma_helper drm_kms_helper drm i2c_bcm2835 uio_pdrv_genirq drm_panel_orientation_quirks backlight cec uio
+13:35:11 [   50.941170] CPU: 0 UID: 0 PID: 1 Comm: systemd-shutdow Tainted: G        WC O       6.12.47+rpt-rpi-v8 #1  Debian 1:6.12.47-1+rpt1
+13:35:11 [   50.955228] Tainted: [W]=WARN, [C]=CRAP, [O]=OOT_MODULE
+13:35:11 [   50.961586] Hardware name: Raspberry Pi Compute Module 4 Rev 1.0 (DT)
+13:35:11 [   50.969180] pstate: 80000005 (Nzcv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+13:35:11 [   50.977310] pc : __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+13:35:11 [   50.983881] lr : __vc4_hvs_stop_channel+0x50/0x180 [vc4]
+13:35:11 [   50.990352] sp : ffffffc08002b8b0
+13:35:11 [   50.994749] x29: ffffffc08002b8c0 x28: 0000000000000004 x27: ffffff8045fd6400
+13:35:11 [   51.003035] x26: ffffffe7be107bb8 x25: 0000000bd24f0745 x24: ffffff8045e86000
+13:35:11 [   51.011311] x23: ffffff804703d000 x22: 0000000000000001 x21: ffffff804145c508
+13:35:11 [   51.019586] x20: ffffff80427d0080 x19: 0000000000000001 x18: ffffffffffffffff
+13:35:11 [   51.027848] x17: 656e2f74656e7265 x16: ffffffe7fbf3fff0 x15: 0000000000000000
+13:35:11 [   51.036098] x14: 0000000000000000 x13: 0000000000000000 x12: 0000000000000118
+13:35:11 [   51.044338] x11: 00000000000000c0 x10: 0000000000001a40 x9 : ffffffe7bdeb0124
+13:35:11 [   51.052579] x8 : ffffff8040239aa0 x7 : 7fffffffffffffff x6 : 0000000bd3ad7300
+13:35:11 [   51.060815] x5 : 0000000000000068 x4 : 0000000000000000 x3 : 0000000040000000
+13:35:11 [   51.069047] x2 : 0000000000000000 x1 : 0000000010000000 x0 : 0000000000000000
+13:35:11 [   51.077266] Call trace:
+13:35:11 [   51.080712]  __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+13:35:11 [   51.086836]  vc4_hvs_stop_channel+0x38/0x50 [vc4]
+13:35:11 [   51.092601]  vc4_crtc_disable+0x13c/0x1e8 [vc4]
+13:35:11 [   51.098180]  vc4_crtc_atomic_disable+0xa4/0xe0 [vc4]
+13:35:11 [   51.104191]  disable_outputs+0x22c/0x350 [drm_kms_helper]
+13:35:11 [   51.110674]  drm_atomic_helper_commit_modeset_disables+0x24/0x60 [drm_kms_helper]
+13:35:11 [   51.119249]  vc4_atomic_commit_tail+0xe4/0x958 [vc4]
+13:35:11 [   51.125267]  commit_tail+0xa8/0x1b0 [drm_kms_helper]
+13:35:11 [   51.131283]  drm_atomic_helper_commit+0x184/0x1c0 [drm_kms_helper]
+13:35:11 [   51.138527]  drm_atomic_commit+0xc0/0x110 [drm]
+13:35:11 [   51.144190]  drm_atomic_helper_disable_all+0x204/0x220 [drm_kms_helper]
+13:35:11 [   51.151876]  drm_atomic_helper_shutdown+0x94/0x158 [drm_kms_helper]
+13:35:11 [   51.159196]  vc4_platform_drm_shutdown+0x1c/0x30 [vc4]
+13:35:11 [   51.165369]  platform_shutdown+0x2c/0x48
+13:35:11 [   51.170271]  device_shutdown+0x150/0x278
+13:35:11 [   51.175161]  kernel_restart+0x48/0xc0
+13:35:11 [   51.179787]  __do_sys_reboot+0x1a8/0x240
+13:35:11 [   51.184674]  __arm64_sys_reboot+0x2c/0x40
+13:35:11 [   51.189635]  invoke_syscall+0x50/0x120
+13:35:11 [   51.194323]  el0_svc_common.constprop.0+0x48/0xf0
+13:35:11 [   51.199962]  do_el0_svc+0x24/0x38
+13:35:11 [   51.204179]  el0_svc+0x30/0xf8
+13:35:11 [   51.208122]  el0t_64_sync_handler+0x120/0x130
+13:35:11 [   51.213379]  el0t_64_sync+0x190/0x198
+13:35:11 [   51.217922] ---[ end trace 0000000000000000 ]---
+13:35:11 [   51.248939] gpio-keys gpio_keys: failed to configure IRQ 42 as wakeup source: -22
+13:35:11 [   51.257390] gpio-keys gpio_keys: failed to shutdown
+13:35:39 [   51.263218] reboot: Restarting system with command '0 tryboot'
+13:35:39  27.95 [sdcard] pieeprom.upd not found
+13:35:39  27.97 [sdcard] recover4.elf not found
+13:35:39  27.00 [sdcard] recovery.elf not found
+13:35:39  27.45 Read start4.elf bytes  2299008 hnd 0x64fb
+13:35:39  27.48 Read fixup4.dat bytes     5496 hnd 0x257
+13:35:39  27.50 0x00c03140 0x00000000 0x00001fff
+13:35:39  27.54 MEM GPU: 76 ARM: 948 TOTAL: 1024
+13:35:39  27.09 Starting start4.elf @ 0xfec00200 partition 0
+13:35:39  27.33 PCI0 reset
+13:35:39  27.83 +
+13:35:39 
+13:35:40 MESS:00:00:28.083295:0: arasan: arasan_emmc_open
+13:35:40 MESS:00:00:28.084957:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+13:35:40 MESS:00:00:28.205199:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+13:35:40 MESS:00:00:28.218070:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+13:35:40 MESS:00:00:28.268893:0: boot-part: 0 fs-type: 0
+13:35:40 MESS:00:00:28.270306:0: boot-part: 0 fs-type: 3
+13:35:40 MESS:00:00:28.274684:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+13:35:40 MESS:00:00:28.441963:0: brfs: File read: /mfs/sd/tryboot.txt
+13:35:40 MESS:00:00:28.444804:0: brfs: File read: 160 bytes
+13:35:40 MESS:00:00:28.529694:0: HDMI1:EDID error reading EDID block 0 attempt 0
+13:35:40 MESS:00:00:28.534202:0: HDMI1:EDID giving up on reading EDID block 0
+13:35:40 MESS:00:00:28.540538:0: brfs: File read: /mfs/sd/tryboot.txt
+13:35:40 MESS:00:00:28.544904:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+13:35:40 MESS:00:00:28.551870:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+13:35:41 MESS:00:00:29.054468:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+13:35:41 MESS:00:00:29.060108:0: *** Restart logging
+13:35:41 MESS:00:00:29.062752:0: brfs: File read: 160 bytes
+13:35:41 MESS:00:00:29.133096:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+13:35:41 MESS:00:00:29.138120:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+13:35:41 MESS:00:00:29.148914:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+13:35:41 MESS:00:00:29.158896:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+13:35:41 MESS:00:00:29.164006:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+13:35:41 MESS:00:00:29.171466:0: HDMI0: hdmi_pixel_encoding: 300000000
+13:35:41 MESS:00:00:29.176936:0: HDMI1: hdmi_pixel_encoding: 300000000
+13:35:41 MESS:00:00:29.193278:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+13:35:41 MESS:00:00:29.207620:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+13:35:41 MESS:00:00:29.210916:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+13:35:41 MESS:00:00:29.251737:0: brfs: File read: 56810 bytes
+13:35:41 MESS:00:00:29.269001:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+13:35:41 MESS:00:00:29.334462:0: brfs: File read: 5887 bytes
+13:35:41 MESS:00:00:29.339557:0: brfs: File read: /mfs/sd/tryboot.txt
+13:35:41 MESS:00:00:29.387219:0: brfs: File read: 160 bytes
+13:35:41 MESS:00:00:29.389874:0: brfs: File read: /mfs/sd/cmdline.txt
+13:35:41 MESS:00:00:29.394394:0: Read command line from file 'cmdline.txt':
+13:35:41 MESS:00:00:29.400229:0: 'console=serial0,115200 console=tty1 root=PARTUUID=<partuuid> rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+13:35:41 MESS:00:00:29.549565:0: brfs: File read: 195 bytes
+13:35:43 MESS:00:00:31.441619:0: brfs: File read: /mfs/sd/yakogl-D.bin
+13:35:43 MESS:00:00:31.444259:0: Loaded 'yakogl-D.bin' to 0x200000 size 0xad6f88
+13:35:43 MESS:00:00:31.450610:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+13:35:43 MESS:00:00:31.459377:0: uart: Set PL011 baud rate to 103448.300000 Hz
+13:35:43 MESS:00:00:31.465919:0: uart: Baud rate change done...
+13:35:43 MESS:00:00:31.467936:0:board: watchdog armed
+13:35:43 *** Booting Zephyr OS build af17c0c8aa2a ***
+13:35:43 I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+13:35:43 v3d_deqp: build 9ae53e603
+13:35:43 board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+13:35:43 v3d_deqp: the record at 210 s after boot at the latest
+13:35:43 V3D clock 250000000 -> 500000000 Hz (0)
+13:35:43 board: ARM clock requested 1500000000 Hz
+13:35:43 board: ARM clock measured 1500398464 Hz at boot (36 ms after boot)
+13:35:43 deqp: case filter 'dEQP-GLES2.functional.shaders.algorithm.*,dEQP-GLES2.functional.shaders.builtin_variable.*,dEQP-GLES2.functional.shaders.conditionals.*,dEQP-GLES2.functional.shaders.declarations.*,dEQP-GLES2.functional.shaders.discard.*,dEQP-GLES2.functional.shaders.fragdata.*,dEQP-GLES2.functional.shaders.function.*,dEQP-GLES2.functional.shaders.misc.*,dEQP-GLES2.functional.shaders.qualification_order.*,dEQP-GLES2.functional.shaders.reserved_operators.*,dEQP-GLES2.functional.shaders.return.*,dEQP-GLES2.functional.shaders.linkage.*,dEQP-GLES2.functional.shaders.invariance.*'
+13:35:43 Writing test log into deqp.qpa
+13:35:43 dEQP Core vulkan-cts-<192.0.2-1>-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+13:35:43   target implementation = 'YakoGL-Zephyr'
+13:35:43 I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+13:35:43 I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+13:35:43 osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+13:35:43 osal(v3d): UIFCFG 0x00000045
+13:35:43 osal(v3d): ready: carve-out 48 MiB at phys 0x2272000, GPU VA 0x181000..0x3100000
+13:35:43 yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+13:35:43 yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+13:35:43 yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+13:35:43 yakogl/v3d: clear program built: 400 bytes of code
+13:35:43 
+13:35:43 Test case 'dEQP-GLES2.functional.shaders.algorithm.hsl_to_rgb_fragment'..
+13:35:43 yakogl: program 2 has no uniform 'ub_true'
+13:35:43 yakogl: program 2 has no uniform 'ub_false'
+13:35:43 yakogl: program 2 has no uniform 'ub4_true'
+13:35:43 yakogl: program 2 has no uniform 'ub4_false'
+13:35:43 yakogl: program 2 has no uniform 'ui_minusOne'
+13:35:43 yakogl: program 2 has no uniform 'ui_zero'
+13:35:43 yakogl: program 2 has no uniform 'ui_one'
+13:35:43 yakogl: program 2 has no uniform 'ui_two'
+13:35:43 yakogl: program 2 has no uniform 'ui_three'
+13:35:43 yakogl: program 2 has no uniform 'ui_four'
+13:35:43 yakogl: program 2 has no uniform 'ui_five'
+13:35:43 yakogl: program 2 has no uniform 'ui_six'
+13:35:43 yakogl: program 2 has no uniform 'ui_seven'
+13:35:43 yakogl: program 2 has no uniform 'ui_eight'
+13:35:43 yakogl: program 2 has no uniform 'ui_oneHundredOne'
+13:35:43 yakogl: program 2 has no uniform 'ui2_minusOne'
+13:35:43 yakogl: program 2 has no uniform 'ui2_zero'
+13:35:43 yakogl: program 2 has no uniform 'ui2_one'
+13:35:43 yakogl: program 2 has no uniform 'ui2_two'
+13:35:43 yakogl: program 2 has no uniform 'ui2_four'
+13:35:43 yakogl: program 2 has no uniform 'ui2_five'
+13:35:43 yakogl: program 2 has no uniform 'ui3_minusOne'
+13:35:43 yakogl: program 2 has no uniform 'ui3_zero'
+13:35:43 yakogl: program 2 has no uniform 'ui3_one'
+13:35:43 yakogl: program 2 has no uniform 'ui3_two'
+13:35:43 yakogl: program 2 has no uniform 'ui3_four'
+13:35:43 yakogl: program 2 has no uniform 'ui3_five'
+13:35:43 yakogl: program 2 has no uniform 'ui4_minusOne'
+13:35:43 yakogl: program 2 has no uniform 'ui4_zero'
+13:35:43 yakogl: program 2 has no uniform 'ui4_one'
+13:35:43 yakogl: program 2 has no uniform 'ui4_two'
+13:35:43 yakogl: program 2 has no uniform 'ui4_four'
+13:35:43 yakogl: program 2 has no uniform 'ui4_five'
+13:35:43 yakogl: program 2 has no uniform 'uf_zero'
+13:35:43 yakogl: program 2 has no uniform 'uf_one'
+13:35:43 yakogl: program 2 has no uniform 'uf_two'
+13:35:43 yakogl: program 2 has no uniform 'uf_three'
+13:35:43 yakogl: program 2 has no uniform 'uf_four'
+13:35:43 yakogl: program 2 has no uniform 'uf_five'
+13:35:43 yakogl: program 2 has no uniform 'uf_six'
+13:35:43 yakogl: program 2 has no uniform 'uf_seven'
+13:35:43 yakogl: program 2 has no uniform 'uf_eight'
+13:35:43 yakogl: program 2 has no uniform 'uf_half'
+13:35:43 yakogl: program 2 has no uniform 'uf_third'
+13:35:43 yakogl: program 2 has no uniform 'uf_fourth'
+13:35:43 yakogl: program 2 has no uniform 'uf_fifth'
+13:35:43 yakogl: program 2 has no uniform 'uf_sixth'
+13:35:43 yakogl: program 2 has no uniform 'uf_seventh'
+13:35:43 yakogl: program 2 has no uniform 'uf_eighth'
+13:35:43 yakogl: program 2 has no uniform 'uv2_minusOne'
+13:35:43 yakogl: program 2 has no uniform 'uv2_zero'
+13:35:43 yakogl: program 2 has no uniform 'uv2_half'
+13:35:43 yakogl: program 2 has no uniform 'uv2_one'
+13:35:43 yakogl: program 2 has no uniform 'uv2_two'
+13:35:43 yakogl: program 2 has no uniform 'uv3_minusOne'
+13:35:43 yakogl: program 2 has no uniform 'uv3_zero'
+13:35:43 yakogl: program 2 has no uniform 'uv3_half'
+13:35:43 yakogl: program 2 has no uniform 'uv3_one'
+13:35:43 yakogl: program 2 has no uniform 'uv3_two'
+13:35:43 yakogl: program 2 has no uniform 'uv4_minusOne'
+13:35:43 yakogl: program 2 has no uniform 'uv4_zero'
+13:35:43 yakogl: program 2 has no uniform 'uv4_half'
+13:35:43 yakogl: program 2 has no uniform 'uv4_one'
+13:35:43 yakogl: program 2 has no uniform 'uv4_two'
+13:35:43 yakogl: program 2 has no uniform 'uv4_black'
+13:35:43 yakogl: program 2 has no uniform 'uv4_gray'
+13:35:43 yakogl: program 2 has no uniform 'uv4_white'
+13:35:44 osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201085 ca 0x201085 ra 0x0 qba 0x201000 qea 0x201085 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+13:35:44 deqp: Pass dEQP-GLES2.functional.shaders.algorithm.hsl_to_rgb_fragment
+13:35:44 v3d_deqp: case #0 P 464ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.algorithm.hsl_to_rgb_fragment
+13:35:44   Pass (Pass)
+13:35:44 
+13:35:44 Test case 'dEQP-GLES2.functional.shaders.algorithm.hsl_to_rgb_vertex'..
+13:35:44 yakogl: program 2 has no uniform 'ub_true'
+13:35:44 yakogl: program 2 has no uniform 'ub_false'
+13:35:44 yakogl: program 2 has no uniform 'ub4_true'
+13:35:44 yakogl: program 2 has no uniform 'ub4_false'
+13:35:44 yakogl: program 2 has no uniform 'ui_minusOne'
+13:35:44 yakogl: program 2 has no uniform 'ui_zero'
+13:35:44 yakogl: program 2 has no uniform 'ui_one'
+13:35:44 yakogl: program 2 has no uniform 'ui_two'
+13:35:44 yakogl: program 2 has no uniform 'ui_three'
+13:35:44 yakogl: program 2 has no uniform 'ui_four'
+13:35:44 yakogl: program 2 has no uniform 'ui_five'
+13:35:44 yakogl: program 2 has no uniform 'ui_six'
+13:35:44 yakogl: program 2 has no uniform 'ui_seven'
+13:35:44 yakogl: program 2 has no uniform 'ui_eight'
+13:35:44 yakogl: program 2 has no uniform 'ui_oneHundredOne'
+13:35:44 yakogl: program 2 has no uniform 'ui2_minusOne'
+13:35:44 yakogl: program 2 has no uniform 'ui2_zero'
+13:35:44 yakogl: program 2 has no uniform 'ui2_one'
+13:35:44 yakogl: program 2 has no uniform 'ui2_two'
+13:35:44 yakogl: program 2 has no uniform 'ui2_four'
+13:35:44 yakogl: program 2 has no uniform 'ui2_five'
+13:35:44 yakogl: program 2 has no uniform 'ui3_minusOne'
+13:35:44 yakogl: program 2 has no uniform 'ui3_zero'
+13:35:44 yakogl: program 2 has no uniform 'ui3_one'
+13:35:44 yakogl: program 2 has no uniform 'ui3_two'
+13:35:44 yakogl: program 2 has no uniform 'ui3_four'
+13:35:44 yakogl: program 2 has no uniform 'ui3_five'
+13:35:44 yakogl: program 2 has no uniform 'ui4_minusOne'
+13:35:44 yakogl: program 2 has no uniform 'ui4_zero'
+13:35:44 yakogl: program 2 has no uniform 'ui4_one'
+13:35:44 yakogl: program 2 has no uniform 'ui4_two'
+13:35:44 yakogl: program 2 has no uniform 'ui4_four'
+13:35:44 yakogl: program 2 has no uniform 'ui4_five'
+13:35:44 yakogl: program 2 has no uniform 'uf_zero'
+13:35:44 yakogl: program 2 has no uniform 'uf_one'
+13:35:44 yakogl: program 2 has no uniform 'uf_two'
+13:35:44 yakogl: program 2 has no uniform 'uf_three'
+13:35:44 yakogl: program 2 has no uniform 'uf_four'
+13:35:44 yakogl: program 2 has no uniform 'uf_five'
+13:35:44 yakogl: program 2 has no uniform 'uf_six'
+13:35:44 yakogl: program 2 has no uniform 'uf_seven'
+13:35:44 yakogl: program 2 has no uniform 'uf_eight'
+13:35:44 yakogl: program 2 has no uniform 'uf_half'
+13:35:44 yakogl: program 2 has no uniform 'uf_third'
+13:35:44 yakogl: program 2 has no uniform 'uf_fourth'
+13:35:44 yakogl: program 2 has no uniform 'uf_fifth'
+13:35:44 yakogl: program 2 has no uniform 'uf_sixth'
+13:35:44 yakogl: program 2 has no uniform 'uf_seventh'
+13:35:44 yakogl: program 2 has no uniform 'uf_eighth'
+13:35:44 yakogl: program 2 has no uniform 'uv2_minusOne'
+13:35:44 yakogl: program 2 has no uniform 'uv2_zero'
+13:35:44 yakogl: program 2 has no uniform 'uv2_half'
+13:35:44 yakogl: program 2 has no uniform 'uv2_one'
+13:35:44 yakogl: program 2 has no uniform 'uv2_two'
+13:35:44 yakogl: program 2 has no uniform 'uv3_minusOne'
+13:35:44 yakogl: program 2 has no uniform 'uv3_zero'
+13:35:44 yakogl: program 2 has no uniform 'uv3_half'
+13:35:44 yakogl: program 2 has no uniform 'uv3_one'
+13:35:44 yakogl: program 2 has no uniform 'uv3_two'
+13:35:44 yakogl: program 2 has no uniform 'uv4_minusOne'
+13:35:44 yakogl: program 2 has no uniform 'uv4_zero'
+13:35:44 yakogl: program 2 has no uniform 'uv4_half'
+13:35:44 yakogl: program 2 has no uniform 'uv4_one'
+13:35:44 yakogl: program 2 has no uniform 'uv4_two'
+13:35:44 yakogl: program 2 has no uniform 'uv4_black'
+13:35:44 yakogl: program 2 has no uniform 'uv4_gray'
+13:35:44 yakogl: program 2 has no uniform 'uv4_white'
+13:35:44 yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+13:35:44 deqp: Pass dEQP-GLES2.functional.shaders.algorithm.hsl_to_rgb_vertex
+13:35:44 v3d_deqp: case #1 P 334ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.algorithm.hsl_to_rgb_vertex
+13:35:44   Pass (Pass)
+13:35:44 
+13:35:44 Test case 'dEQP-GLES2.functional.shaders.algorithm.rgb_to_hsl_fragment'..
+13:35:44 yakogl: program 2 has no uniform 'ub_true'
+13:35:44 yakogl: program 2 has no uniform 'ub_false'
+13:35:44 yakogl: program 2 has no uniform 'ub4_true'
+13:35:44 yakogl: program 2 has no uniform 'ub4_false'
+13:35:44 yakogl: program 2 has no uniform 'ui_minusOne'
+13:35:44 yakogl: program 2 has no uniform 'ui_zero'
+13:35:44 yakogl: program 2 has no uniform 'ui_one'
+13:35:44 yakogl: program 2 has no uniform 'ui_two'
+13:35:44 yakogl: program 2 has no uniform 'ui_three'
+13:35:44 yakogl: program 2 has no uniform 'ui_four'
+13:35:44 yakogl: program 2 has no uniform 'ui_five'
+13:35:44 yakogl: program 2 has no uniform 'ui_six'
+13:35:44 yakogl: program 2 has no uniform 'ui_seven'
+13:35:44 yakogl: program 2 has no uniform 'ui_eight'
+13:35:44 yakogl: program 2 has no uniform 'ui_oneHundredOne'
+13:35:44 yakogl: program 2 has no uniform 'ui2_minusOne'
+13:35:44 yakogl: program 2 has no uniform 'ui2_zero'
+13:35:44 yakogl: program 2 has no uniform 'ui2_one'
+13:35:44 yakogl: program 2 has no uniform 'ui2_two'
+13:35:44 yakogl: program 2 has no uniform 'ui2_four'
+13:35:44 yakogl: program 2 has no uniform 'ui2_five'
+13:35:44 yakogl: program 2 has no uniform 'ui3_minusOne'
+13:35:44 yakogl: program 2 has no uniform 'ui3_zero'
+13:35:44 yakogl: program 2 has no uniform 'ui3_one'
+13:35:44 yakogl: program 2 has no uniform 'ui3_two'
+13:35:44 yakogl: program 2 has no uniform 'ui3_four'
+13:35:44 yakogl: program 2 has no uniform 'ui3_five'
+13:35:44 yakogl: program 2 has no uniform 'ui4_minusOne'
+13:35:44 yakogl: program 2 has no uniform 'ui4_zero'
+13:35:44 yakogl: program 2 has no uniform 'ui4_one'
+13:35:44 yakogl: program 2 has no uniform 'ui4_two'
+13:35:44 yakogl: program 2 has no uniform 'ui4_four'
+13:35:44 yakogl: program 2 has no uniform 'ui4_five'
+13:35:44 yakogl: program 2 has no uniform 'uf_zero'
+13:35:44 yakogl: program 2 has no uniform 'uf_one'
+13:35:44 yakogl: program 2 has no uniform 'uf_two'
+13:35:44 yakogl: program 2 has no uniform 'uf_three'
+13:35:44 yakogl: program 2 has no uniform 'uf_four'
+13:35:44 yakogl: program 2 has no uniform 'uf_five'
+13:35:44 yakogl: program 2 has no uniform 'uf_six'
+13:35:44 yakogl: program 2 has no uniform 'uf_seven'
+13:35:44 yakogl: program 2 has no uniform 'uf_eight'
+13:35:44 yakogl: program 2 has no uniform 'uf_half'
+13:35:44 yakogl: program 2 has no uniform 'uf_third'
+13:35:44 yakogl: program 2 has no uniform 'uf_fourth'
+13:35:44 yakogl: program 2 has no uniform 'uf_fifth'
+13:35:44 yakogl: program 2 has no uniform 'uf_sixth'
+13:35:44 yakogl: program 2 has no uniform 'uf_seventh'
+13:35:44 yakogl: program 2 has no uniform 'uf_eighth'
+13:35:44 yakogl: program 2 has no uniform 'uv2_minusOne'
+13:35:44 yakogl: program 2 has no uniform 'uv2_zero'
+13:35:44 yakogl: program 2 has no uniform 'uv2_half'
+13:35:44 yakogl: program 2 has no uniform 'uv2_one'
+13:35:44 yakogl: program 2 has no uniform 'uv2_two'
+13:35:44 yakogl: program 2 has no uniform 'uv3_minusOne'
+13:35:44 yakogl: program 2 has no uniform 'uv3_zero'
+13:35:44 yakogl: program 2 has no uniform 'uv3_half'
+13:35:44 yakogl: program 2 has no uniform 'uv3_one'
+13:35:44 yakogl: program 2 has no uniform 'uv3_two'
+13:35:44 yakogl: program 2 has no uniform 'uv4_minusOne'
+13:35:44 yakogl: program 2 has no uniform 'uv4_zero'
+13:35:44 yakogl: program 2 has no uniform 'uv4_half'
+13:35:44 yakogl: program 2 has no uniform 'uv4_one'
+13:35:44 yakogl: program 2 has no uniform 'uv4_two'
+13:35:44 yakogl: program 2 has no uniform 'uv4_black'
+13:35:44 yakogl: program 2 has no uniform 'uv4_gray'
+13:35:44 deqp: Pass dEQP-GLES2.functional.shaders.algorithm.rgb_to_hsl_fragment
+13:35:44 v3d_deqp: case #2 P 303ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.algorithm.rgb_to_hsl_fragment
+13:35:44   Pass (Pass)
+13:35:44 
+13:35:44 Test case 'dEQP-GLES2.functional.shaders.algorithm.rgb_to_hsl_vertex'..
+13:35:44 deqp: Pass dEQP-GLES2.functional.shaders.algorithm.rgb_to_hsl_vertex
+13:35:44 v3d_deqp: case #3 P 52ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.algorithm.rgb_to_hsl_vertex
+13:35:44   Pass (Pass)
+13:35:44 
+13:35:44 Test case 'dEQP-GLES2.functional.shaders.builtin_variable.depth_range_fragment'..
+13:35:44 deqp: Pass dEQP-GLES2.functional.shaders.builtin_variable.depth_range_fragment
+13:35:44 v3d_deqp: case #4 P 56ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.builtin_variable.depth_range_fragment
+13:35:44   Pass (Pass)
+13:35:44 
+13:35:44 Test case 'dEQP-GLES2.functional.shaders.builtin_variable.depth_range_vertex'..
+13:35:44 deqp: Pass dEQP-GLES2.functional.shaders.builtin_variable.depth_range_vertex
+13:35:44 v3d_deqp: case #5 P 65ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.builtin_variable.depth_range_vertex
+13:35:44   Pass (Pass)
+13:35:44 
+13:35:44 Test case 'dEQP-GLES2.functional.shaders.builtin_variable.fragcoord_w'..
+13:35:44 deqp: Pass dEQP-GLES2.functional.shaders.builtin_variable.fragcoord_w
+13:35:44 v3d_deqp: case #6 P 37ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.builtin_variable.fragcoord_w
+13:35:44   Pass (Pass)
+13:35:44 
+13:35:44 Test case 'dEQP-GLES2.functional.shaders.builtin_variable.fragcoord_xyz'..
+13:35:44 deqp: Pass dEQP-GLES2.functional.shaders.builtin_variable.fragcoord_xyz
+13:35:44 v3d_deqp: case #7 P 36ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.builtin_variable.fragcoord_xyz
+13:35:44   Pass (Pass)
+13:35:44 
+13:35:44 Test case 'dEQP-GLES2.functional.shaders.builtin_variable.frontfacing'..
+13:35:44 deqp: Pass dEQP-GLES2.functional.shaders.builtin_variable.frontfacing
+13:35:44 v3d_deqp: case #8 P 29ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.builtin_variable.frontfacing
+13:35:44   Pass (Pass)
+13:35:44 
+13:35:44 Test case 'dEQP-GLES2.functional.shaders.builtin_variable.max_combined_texture_image_units_fragment'..
+13:35:44 deqp: Pass dEQP-GLES2.functional.shaders.builtin_variable.max_combined_texture_image_units_fragment
+13:35:44 v3d_deqp: case #9 P 43ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.builtin_variable.max_combined_texture_image_units_fragment
+13:35:44   Pass (Pass)
+13:35:44 
+13:35:44 Test case 'dEQP-GLES2.functional.shaders.builtin_variable.max_combined_texture_image_units_vertex'..
+13:35:45 deqp: Pass dEQP-GLES2.functional.shaders.builtin_variable.max_combined_texture_image_units_vertex
+13:35:45 v3d_deqp: case #10 P 53ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.builtin_variable.max_combined_texture_image_units_vertex
+13:35:45   Pass (Pass)
+13:35:45 
+13:35:45 Test case 'dEQP-GLES2.functional.shaders.builtin_variable.max_draw_buffers_fragment'..
+13:35:45 GL error 0x500 in glGetIntegerv
+13:35:45 deqp: Pass dEQP-GLES2.functional.shaders.builtin_variable.max_draw_buffers_fragment
+13:35:45 v3d_deqp: case #11 P 46ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.builtin_variable.max_draw_buffers_fragment
+13:35:45   Pass (Pass)
+13:35:45 
+13:35:45 Test case 'dEQP-GLES2.functional.shaders.builtin_variable.max_draw_buffers_vertex'..
+13:35:45 GL error 0x500 in glGetIntegerv
+13:35:45 deqp: Pass dEQP-GLES2.functional.shaders.builtin_variable.max_draw_buffers_vertex
+13:35:45 v3d_deqp: case #12 P 53ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.builtin_variable.max_draw_buffers_vertex
+13:35:45   Pass (Pass)
+13:35:45 
+13:35:45 Test case 'dEQP-GLES2.functional.shaders.builtin_variable.max_fragment_uniform_vectors_fragment'..
+13:35:45 deqp: Pass dEQP-GLES2.functional.shaders.builtin_variable.max_fragment_uniform_vectors_fragment
+13:35:45 v3d_deqp: case #13 P 43ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.builtin_variable.max_fragment_uniform_vectors_fragment
+13:35:45   Pass (Pass)
+13:35:45 
+13:35:45 Test case 'dEQP-GLES2.functional.shaders.builtin_variable.max_fragment_uniform_vectors_vertex'..
+13:35:45 deqp: Pass dEQP-GLES2.functional.shaders.builtin_variable.max_fragment_uniform_vectors_vertex
+13:35:45 v3d_deqp: case #14 P 53ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.builtin_variable.max_fragment_uniform_vectors_vertex
+13:35:45   Pass (Pass)
+13:35:45 
+13:35:45 Test case 'dEQP-GLES2.functional.shaders.builtin_variable.max_texture_image_units_fragment'..
+13:35:45 deqp: Pass dEQP-GLES2.functional.shaders.builtin_variable.max_texture_image_units_fragment
+13:35:45 v3d_deqp: case #15 P 44ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.builtin_variable.max_texture_image_units_fragment
+13:35:45   Pass (Pass)
+13:35:45 
+13:35:45 Test case 'dEQP-GLES2.functional.shaders.builtin_variable.max_texture_image_units_vertex'..
+13:35:45 deqp: Pass dEQP-GLES2.functional.shaders.builtin_variable.max_texture_image_units_vertex
+13:35:45 v3d_deqp: case #16 P 51ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.builtin_variable.max_texture_image_units_vertex
+13:35:45   Pass (Pass)
+13:35:45 
+13:35:45 Test case 'dEQP-GLES2.functional.shaders.builtin_variable.max_varying_vectors_fragment'..
+13:35:45 deqp: Pass dEQP-GLES2.functional.shaders.builtin_variable.max_varying_vectors_fragment
+13:35:45 v3d_deqp: case #17 P 43ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.builtin_variable.max_varying_vectors_fragment
+13:35:45   Pass (Pass)
+13:35:45 
+13:35:45 Test case 'dEQP-GLES2.functional.shaders.builtin_variable.max_varying_vectors_vertex'..
+13:35:45 deqp: Pass dEQP-GLES2.functional.shaders.builtin_variable.max_varying_vectors_vertex
+13:35:45 v3d_deqp: case #18 P 51ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.builtin_variable.max_varying_vectors_vertex
+13:35:45   Pass (Pass)
+13:35:45 
+13:35:45 Test case 'dEQP-GLES2.functional.shaders.builtin_variable.max_vertex_attribs_fragment'..
+13:35:45 deqp: Pass dEQP-GLES2.functional.shaders.builtin_variable.max_vertex_attribs_fragment
+13:35:45 v3d_deqp: case #19 P 42ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.builtin_variable.max_vertex_attribs_fragment
+13:35:45   Pass (Pass)
+13:35:45 
+13:35:45 Test case 'dEQP-GLES2.functional.shaders.builtin_variable.max_vertex_attribs_vertex'..
+13:35:45 deqp: Pass dEQP-GLES2.functional.shaders.builtin_variable.max_vertex_attribs_vertex
+13:35:45 v3d_deqp: case #20 P 50ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.builtin_variable.max_vertex_attribs_vertex
+13:35:45   Pass (Pass)
+13:35:45 
+13:35:45 Test case 'dEQP-GLES2.functional.shaders.builtin_variable.max_vertex_texture_image_units_fragment'..
+13:35:45 deqp: Pass dEQP-GLES2.functional.shaders.builtin_variable.max_vertex_texture_image_units_fragment
+13:35:45 v3d_deqp: case #21 P 44ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.builtin_variable.max_vertex_texture_image_units_fragment
+13:35:45   Pass (Pass)
+13:35:45 
+13:35:45 Test case 'dEQP-GLES2.functional.shaders.builtin_variable.max_vertex_texture_image_units_vertex'..
+13:35:45 deqp: Pass dEQP-GLES2.functional.shaders.builtin_variable.max_vertex_texture_image_units_vertex
+13:35:45 v3d_deqp: case #22 P 53ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.builtin_variable.max_vertex_texture_image_units_vertex
+13:35:45   Pass (Pass)
+13:35:45 
+13:35:45 Test case 'dEQP-GLES2.functional.shaders.builtin_variable.max_vertex_uniform_vectors_fragment'..
+13:35:45 deqp: Pass dEQP-GLES2.functional.shaders.builtin_variable.max_vertex_uniform_vectors_fragment
+13:35:45 v3d_deqp: case #23 P 45ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.builtin_variable.max_vertex_uniform_vectors_fragment
+13:35:45   Pass (Pass)
+13:35:45 
+13:35:45 Test case 'dEQP-GLES2.functional.shaders.builtin_variable.max_vertex_uniform_vectors_vertex'..
+13:35:45 deqp: Pass dEQP-GLES2.functional.shaders.builtin_variable.max_vertex_uniform_vectors_vertex
+13:35:45 v3d_deqp: case #24 P 52ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.builtin_variable.max_vertex_uniform_vectors_vertex
+13:35:45   Pass (Pass)
+13:35:45 
+13:35:45 Test case 'dEQP-GLES2.functional.shaders.builtin_variable.pointcoord'..
+13:35:45 deqp: Pass dEQP-GLES2.functional.shaders.builtin_variable.pointcoord
+13:35:45 v3d_deqp: case #25 P 63ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.builtin_variable.pointcoord
+13:35:45   Pass (Pass)
+13:35:45 
+13:35:45 Test case 'dEQP-GLES2.functional.shaders.conditionals.if.complex_condition_fragment'..
+13:35:45 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.if.complex_condition_fragment
+13:35:45 v3d_deqp: case #26 P 36ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.if.complex_condition_fragment
+13:35:45   Pass (Pass)
+13:35:45 
+13:35:45 Test case 'dEQP-GLES2.functional.shaders.conditionals.if.complex_condition_vertex'..
+13:35:45 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.if.complex_condition_vertex
+13:35:45 v3d_deqp: case #27 P 42ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.if.complex_condition_vertex
+13:35:45   Pass (Pass)
+13:35:45 
+13:35:45 Test case 'dEQP-GLES2.functional.shaders.conditionals.if.compound_statement_fragment'..
+13:35:45 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.if.compound_statement_fragment
+13:35:45 v3d_deqp: case #28 P 35ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.if.compound_statement_fragment
+13:35:45   Pass (Pass)
+13:35:45 
+13:35:45 Test case 'dEQP-GLES2.functional.shaders.conditionals.if.compound_statement_vertex'..
+13:35:45 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.if.compound_statement_vertex
+13:35:45 v3d_deqp: case #29 P 39ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.if.compound_statement_vertex
+13:35:45   Pass (Pass)
+13:35:45 
+13:35:45 Test case 'dEQP-GLES2.functional.shaders.conditionals.if.constant_conditional_assignment_to_matrix'..
+13:35:45 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.if.constant_conditional_assignment_to_matrix
+13:35:45 v3d_deqp: case #30 P 35ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.if.constant_conditional_assignment_to_matrix
+13:35:45   Pass (Pass)
+13:35:45 
+13:35:45 Test case 'dEQP-GLES2.functional.shaders.conditionals.if.if_else_fragment'..
+13:35:45 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.if.if_else_fragment
+13:35:45 v3d_deqp: case #31 P 33ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.if.if_else_fragment
+13:35:45   Pass (Pass)
+13:35:45 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.if.if_else_vertex'..
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.if.if_else_vertex
+13:35:46 v3d_deqp: case #32 P 35ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.if.if_else_vertex
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.if.if_elseif_else_fragment'..
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.if.if_elseif_else_fragment
+13:35:46 v3d_deqp: case #33 P 32ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.if.if_elseif_else_fragment
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.if.if_elseif_else_vertex'..
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.if.if_elseif_else_vertex
+13:35:46 v3d_deqp: case #34 P 37ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.if.if_elseif_else_vertex
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.if.if_elseif_fragment'..
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.if.if_elseif_fragment
+13:35:46 v3d_deqp: case #35 P 32ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.if.if_elseif_fragment
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.if.if_elseif_vertex'..
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.if.if_elseif_vertex
+13:35:46 v3d_deqp: case #36 P 36ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.if.if_elseif_vertex
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.if.input_conditional_assignment_to_matrix'..
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.if.input_conditional_assignment_to_matrix
+13:35:46 v3d_deqp: case #37 P 33ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.if.input_conditional_assignment_to_matrix
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.if.mixed_if_elseif_else_fragment'..
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.if.mixed_if_elseif_else_fragment
+13:35:46 v3d_deqp: case #38 P 35ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.if.mixed_if_elseif_else_fragment
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.if.mixed_if_elseif_else_vertex'..
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.if.mixed_if_elseif_else_vertex
+13:35:46 v3d_deqp: case #39 P 39ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.if.mixed_if_elseif_else_vertex
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.if.sequence_condition_fragment'..
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.if.sequence_condition_fragment
+13:35:46 v3d_deqp: case #40 P 36ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.if.sequence_condition_fragment
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.if.sequence_condition_vertex'..
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.if.sequence_condition_vertex
+13:35:46 v3d_deqp: case #41 P 39ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.if.sequence_condition_vertex
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.if.sequence_statements_fragment'..
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.if.sequence_statements_fragment
+13:35:46 v3d_deqp: case #42 P 36ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.if.sequence_statements_fragment
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.if.sequence_statements_vertex'..
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.if.sequence_statements_vertex
+13:35:46 v3d_deqp: case #43 P 39ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.if.sequence_statements_vertex
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.if.single_statement_fragment'..
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.if.single_statement_fragment
+13:35:46 v3d_deqp: case #44 P 34ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.if.single_statement_fragment
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.if.single_statement_vertex'..
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.if.single_statement_vertex
+13:35:46 v3d_deqp: case #45 P 36ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.if.single_statement_vertex
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.if.uniform_conditional_assignment_to_matrix'..
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.if.uniform_conditional_assignment_to_matrix
+13:35:46 v3d_deqp: case #46 P 34ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.if.uniform_conditional_assignment_to_matrix
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.invalid_if.float_condition_fragment'..
+13:35:46 yakogl-refusal: form=1
+13:35:46 glCompileShader(5): 0:0: '' : a condition must be a bool [fragment stage, 88 bytes]
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.invalid_if.float_condition_fragment
+13:35:46 v3d_deqp: case #47 P 39ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.invalid_if.float_condition_fragment
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.invalid_if.float_condition_vertex'..
+13:35:46 glCompileShader(3): 0:0: '' : a condition must be a bool [vertex stage, 87 bytes]
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.invalid_if.float_condition_vertex
+13:35:46 v3d_deqp: case #48 P 36ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.invalid_if.float_condition_vertex
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.invalid_if.float_one_condition_fragment'..
+13:35:46 glCompileShader(5): 0:0: '' : a condition must be a bool [fragment stage, 88 bytes]
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.invalid_if.float_one_condition_fragment
+13:35:46 v3d_deqp: case #49 P 37ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.invalid_if.float_one_condition_fragment
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.invalid_if.float_one_condition_vertex'..
+13:35:46 glCompileShader(3): 0:0: '' : a condition must be a bool [vertex stage, 87 bytes]
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.invalid_if.float_one_condition_vertex
+13:35:46 v3d_deqp: case #50 P 37ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.invalid_if.float_one_condition_vertex
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.invalid_if.float_zero_condition_fragment'..
+13:35:46 glCompileShader(5): 0:0: '' : a condition must be a bool [fragment stage, 88 bytes]
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.invalid_if.float_zero_condition_fragment
+13:35:46 v3d_deqp: case #51 P 38ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.invalid_if.float_zero_condition_fragment
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.invalid_if.float_zero_condition_vertex'..
+13:35:46 glCompileShader(3): 0:0: '' : a condition must be a bool [vertex stage, 87 bytes]
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.invalid_if.float_zero_condition_vertex
+13:35:46 v3d_deqp: case #52 P 37ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.invalid_if.float_zero_condition_vertex
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.invalid_if.int_condition_fragment'..
+13:35:46 glCompileShader(5): 0:0: '' : a condition must be a bool [fragment stage, 86 bytes]
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.invalid_if.int_condition_fragment
+13:35:46 v3d_deqp: case #53 P 36ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.invalid_if.int_condition_fragment
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.invalid_if.int_condition_vertex'..
+13:35:46 glCompileShader(3): 0:0: '' : a condition must be a bool [vertex stage, 85 bytes]
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.invalid_if.int_condition_vertex
+13:35:46 v3d_deqp: case #54 P 36ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.invalid_if.int_condition_vertex
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.invalid_if.int_one_condition_fragment'..
+13:35:46 glCompileShader(5): 0:0: '' : a condition must be a bool [fragment stage, 86 bytes]
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.invalid_if.int_one_condition_fragment
+13:35:46 v3d_deqp: case #55 P 36ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.invalid_if.int_one_condition_fragment
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.invalid_if.int_one_condition_vertex'..
+13:35:46 glCompileShader(3): 0:0: '' : a condition must be a bool [vertex stage, 85 bytes]
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.invalid_if.int_one_condition_vertex
+13:35:46 v3d_deqp: case #56 P 37ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.invalid_if.int_one_condition_vertex
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.invalid_if.int_uniform_condition_fragment'..
+13:35:46 glCompileShader(5): 0:0: '' : a condition must be a bool [fragment stage, 126 bytes]
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.invalid_if.int_uniform_condition_fragment
+13:35:46 v3d_deqp: case #57 P 37ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.invalid_if.int_uniform_condition_fragment
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.invalid_if.int_uniform_condition_vertex'..
+13:35:46 glCompileShader(3): 0:0: '' : a condition must be a bool [vertex stage, 125 bytes]
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.invalid_if.int_uniform_condition_vertex
+13:35:46 v3d_deqp: case #58 P 38ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.invalid_if.int_uniform_condition_vertex
+13:35:46   Pass (Pass)
+13:35:46 
+13:35:46 Test case 'dEQP-GLES2.functional.shaders.conditionals.invalid_if.int_zero_condition_fragment'..
+13:35:46 glCompileShader(5): 0:0: '' : a condition must be a bool [fragment stage, 86 bytes]
+13:35:46 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.invalid_if.int_zero_condition_fragment
+13:35:47 v3d_deqp: case #59 P 37ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.invalid_if.int_zero_condition_fragment
+13:35:47   Pass (Pass)
+13:35:47 
+13:35:47 Test case 'dEQP-GLES2.functional.shaders.conditionals.invalid_if.int_zero_condition_vertex'..
+13:35:47 glCompileShader(3): 0:0: '' : a condition must be a bool [vertex stage, 85 bytes]
+13:35:47 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.invalid_if.int_zero_condition_vertex
+13:35:47 v3d_deqp: case #60 P 37ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.invalid_if.int_zero_condition_vertex
+13:35:47   Pass (Pass)
+13:35:47 
+13:35:47 Test case 'dEQP-GLES2.functional.shaders.conditionals.invalid_if.missing_parenthesis_fragment'..
+13:35:47 glCompileShader(5): 0:4: 'true' : expected '(' after 'if' [fragment stage, 87 bytes]
+13:35:47 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.invalid_if.missing_parenthesis_fragment
+13:35:47 v3d_deqp: case #61 P 37ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.invalid_if.missing_parenthesis_fragment
+13:35:47   Pass (Pass)
+13:35:47 
+13:35:47 Test case 'dEQP-GLES2.functional.shaders.conditionals.invalid_if.missing_parenthesis_vertex'..
+13:35:47 glCompileShader(3): 0:4: 'true' : expected '(' after 'if' [vertex stage, 86 bytes]
+13:35:47 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.invalid_if.missing_parenthesis_vertex
+13:35:47 v3d_deqp: case #62 P 37ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.invalid_if.missing_parenthesis_vertex
+13:35:47   Pass (Pass)
+13:35:47 
+13:35:47 Test case 'dEQP-GLES2.functional.shaders.conditionals.invalid_if.sampler_condition_fragment'..
+13:35:47 glCompileShader(5): 0:0: '' : a condition must be a bool [fragment stage, 109 bytes]
+13:35:47 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.invalid_if.sampler_condition_fragment
+13:35:47 v3d_deqp: case #63 P 37ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.invalid_if.sampler_condition_fragment
+13:35:47   Pass (Pass)
+13:35:47 
+13:35:47 Test case 'dEQP-GLES2.functional.shaders.conditionals.invalid_if.sampler_condition_vertex'..
+13:35:47 glCompileShader(3): 0:0: '' : a condition must be a bool [vertex stage, 108 bytes]
+13:35:47 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.invalid_if.sampler_condition_vertex
+13:35:47 v3d_deqp: case #64 P 37ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.invalid_if.sampler_condition_vertex
+13:35:47   Pass (Pass)
+13:35:47 
+13:35:47 Test case 'dEQP-GLES2.functional.shaders.conditionals.invalid_if.unclosed_parenthesis_fragment'..
+13:35:47 glCompileShader(5): 0:5: 'gl_FragColor' : expected ')' [fragment stage, 88 bytes]
+13:35:47 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.invalid_if.unclosed_parenthesis_fragment
+13:35:47 v3d_deqp: case #65 P 37ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.invalid_if.unclosed_parenthesis_fragment
+13:35:47   Pass (Pass)
+13:35:47 
+13:35:47 Test case 'dEQP-GLES2.functional.shaders.conditionals.invalid_if.unclosed_parenthesis_vertex'..
+13:35:47 glCompileShader(3): 0:5: 'gl_Position' : expected ')' [vertex stage, 87 bytes]
+13:35:47 deqp: Pass dEQP-GLES2.functional.shaders.conditionals.invalid_if.unclosed_parenthesis_vertex
+13:35:47 v3d_deqp: case #66 P 37ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.conditionals.invalid_if.unclosed_parenthesis_vertex
+13:35:47   Pass (Pass)
+13:35:47 
+13:35:47 Test case 'dEQP-GLES2.functional.shaders.declarations.invalid_declarations.attribute_in_fragment'..
+13:35:47 glCompileShader(5): 0:1: 'val' : 'attribute' is not allowed in a fragment shader [fragment stage, 75 bytes]
+13:35:47 deqp: Pass dEQP-GLES2.functional.shaders.declarations.invalid_declarations.attribute_in_fragment
+13:35:47 v3d_deqp: case #67 P 40ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.declarations.invalid_declarations.attribute_in_fragment
+13:35:47   Pass (Pass)
+13:35:47 
+13:35:47 Test case 'dEQP-GLES2.functional.shaders.declarations.invalid_declarations.attribute_in_vertex_main'..
+13:35:47 glCompileShader(3): 0:3: 'val' : a local variable may only be qualified 'const' [vertex stage, 78 bytes]
+13:35:47 deqp: Pass dEQP-GLES2.functional.shaders.declarations.invalid_declarations.attribute_in_vertex_main
+13:35:47 v3d_deqp: case #68 P 41ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.declarations.invalid_declarations.attribute_in_vertex_main
+13:35:47   Pass (Pass)
+13:35:47 
+13:35:47 Test case 'dEQP-GLES2.functional.shaders.declarations.invalid_declarations.invariant_attribute'..
+13:35:47 glCompileShader(3): 0:1: 'val' : only a varying or a built-in variable may be invariant [vertex stage, 84 bytes]
+13:35:47 deqp: Pass dEQP-GLES2.functional.shaders.declarations.invalid_declarations.invariant_attribute
+13:35:47 v3d_deqp: case #69 P 40ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.declarations.invalid_declarations.invariant_attribute
+13:35:47   Pass (Pass)
+13:35:47 
+13:35:47 Test case 'dEQP-GLES2.functional.shaders.declarations.invalid_declarations.invariant_uniform'..
+13:35:47 glCompileShader(3): 0:1: 'val' : only a varying or a built-in variable may be invariant [vertex stage, 82 bytes]
+13:35:47 deqp: Pass dEQP-GLES2.functional.shaders.declarations.invalid_declarations.invariant_uniform
+13:35:47 v3d_deqp: case #70 P 40ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.declarations.invalid_declarations.invariant_uniform
+13:35:47   Pass (Pass)
+13:35:47 
+13:35:47 Test case 'dEQP-GLES2.functional.shaders.declarations.invalid_declarations.uniform_in_fragment_main'..
+13:35:47 glCompileShader(5): 0:3: 'val' : a local variable may only be qualified 'const' [fragment stage, 77 bytes]
+13:35:47 deqp: Pass dEQP-GLES2.functional.shaders.declarations.invalid_declarations.uniform_in_fragment_main
+13:35:47 v3d_deqp: case #71 P 41ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.declarations.invalid_declarations.uniform_in_fragment_main
+13:35:47   Pass (Pass)
+13:35:47 
+13:35:47 Test case 'dEQP-GLES2.functional.shaders.declarations.invalid_declarations.uniform_in_vertex_main'..
+13:35:47 glCompileShader(3): 0:3: 'val' : a local variable may only be qualified 'const' [vertex stage, 76 bytes]
+13:35:47 deqp: Pass dEQP-GLES2.functional.shaders.declarations.invalid_declarations.uniform_in_vertex_main
+13:35:47 v3d_deqp: case #72 P 40ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.declarations.invalid_declarations.uniform_in_vertex_main
+13:35:47   Pass (Pass)
+13:35:47 
+13:35:47 Test case 'dEQP-GLES2.functional.shaders.declarations.invalid_declarations.varying_in_fragment_main'..
+13:35:47 glCompileShader(5): 0:3: 'val' : a local variable may only be qualified 'const' [fragment stage, 77 bytes]
+13:35:47 deqp: Pass dEQP-GLES2.functional.shaders.declarations.invalid_declarations.varying_in_fragment_main
+13:35:47 v3d_deqp: case #73 P 41ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.declarations.invalid_declarations.varying_in_fragment_main
+13:35:47   Pass (Pass)
+13:35:47 
+13:35:47 Test case 'dEQP-GLES2.functional.shaders.declarations.invalid_declarations.varying_in_vertex_main'..
+13:35:47 glCompileShader(3): 0:3: 'val' : a local variable may only be qualified 'const' [vertex stage, 76 bytes]
+13:35:47 deqp: Pass dEQP-GLES2.functional.shaders.declarations.invalid_declarations.varying_in_vertex_main
+13:35:47 v3d_deqp: case #74 P 41ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.declarations.invalid_declarations.varying_in_vertex_main
+13:35:47   Pass (Pass)
+13:35:47 
+13:35:47 Test case 'dEQP-GLES2.functional.shaders.discard.basic_always'..
+13:35:47 deqp: Pass dEQP-GLES2.functional.shaders.discard.basic_always
+13:35:47 v3d_deqp: case #75 P 38ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.discard.basic_always
+13:35:47   Pass (Pass)
+13:35:47 
+13:35:47 Test case 'dEQP-GLES2.functional.shaders.discard.basic_dynamic'..
+13:35:47 deqp: Pass dEQP-GLES2.functional.shaders.discard.basic_dynamic
+13:35:47 v3d_deqp: case #76 P 36ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.discard.basic_dynamic
+13:35:47   Pass (Pass)
+13:35:47 
+13:35:47 Test case 'dEQP-GLES2.functional.shaders.discard.basic_never'..
+13:35:47 deqp: Pass dEQP-GLES2.functional.shaders.discard.basic_never
+13:35:47 v3d_deqp: case #77 P 35ms k2/11 c20140/20153 r0 dEQP-GLES2.functional.shaders.discard.basic_never
+13:35:47   Pass (Pass)
+13:35:47 
+13:35:47 Test case 'dEQP-GLES2.functional.shaders.discard.basic_texture'..
+13:35:47 yakogl/v3d: tiled copies high-water 266240 of 16777216 bytes
+13:35:47 deqp: Pass dEQP-GLES2.functional.shaders.discard.basic_texture
+13:35:47 v3d_deqp: case #78 P 51ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.discard.basic_texture
+13:35:47   Pass (Pass)
+13:35:47 
+13:35:47 Test case 'dEQP-GLES2.functional.shaders.discard.basic_uniform'..
+13:35:47 deqp: Pass dEQP-GLES2.functional.shaders.discard.basic_uniform
+13:35:47 v3d_deqp: case #79 P 36ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.discard.basic_uniform
+13:35:47   Pass (Pass)
+13:35:47 
+13:35:47 Test case 'dEQP-GLES2.functional.shaders.discard.dynamic_loop_always'..
+13:35:47 deqp: Pass dEQP-GLES2.functional.shaders.discard.dynamic_loop_always
+13:35:47 v3d_deqp: case #80 P 38ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.discard.dynamic_loop_always
+13:35:47   Pass (Pass)
+13:35:47 
+13:35:47 Test case 'dEQP-GLES2.functional.shaders.discard.dynamic_loop_dynamic'..
+13:35:47 deqp: Pass dEQP-GLES2.functional.shaders.discard.dynamic_loop_dynamic
+13:35:47 v3d_deqp: case #81 P 40ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.discard.dynamic_loop_dynamic
+13:35:47   Pass (Pass)
+13:35:47 
+13:35:47 Test case 'dEQP-GLES2.functional.shaders.discard.dynamic_loop_never'..
+13:35:47 deqp: Pass dEQP-GLES2.functional.shaders.discard.dynamic_loop_never
+13:35:47 v3d_deqp: case #82 P 38ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.discard.dynamic_loop_never
+13:35:47   Pass (Pass)
+13:35:47 
+13:35:47 Test case 'dEQP-GLES2.functional.shaders.discard.dynamic_loop_texture'..
+13:35:47 deqp: Pass dEQP-GLES2.functional.shaders.discard.dynamic_loop_texture
+13:35:47 v3d_deqp: case #83 P 51ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.discard.dynamic_loop_texture
+13:35:47   Pass (Pass)
+13:35:47 
+13:35:47 Test case 'dEQP-GLES2.functional.shaders.discard.dynamic_loop_uniform'..
+13:35:47 deqp: Pass dEQP-GLES2.functional.shaders.discard.dynamic_loop_uniform
+13:35:48 v3d_deqp: case #84 P 40ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.discard.dynamic_loop_uniform
+13:35:48   Pass (Pass)
+13:35:48 
+13:35:48 Test case 'dEQP-GLES2.functional.shaders.discard.function_always'..
+13:35:48 deqp: Pass dEQP-GLES2.functional.shaders.discard.function_always
+13:35:48 v3d_deqp: case #85 P 36ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.discard.function_always
+13:35:48   Pass (Pass)
+13:35:48 
+13:35:48 Test case 'dEQP-GLES2.functional.shaders.discard.function_dynamic'..
+13:35:48 deqp: Pass dEQP-GLES2.functional.shaders.discard.function_dynamic
+13:35:48 v3d_deqp: case #86 P 37ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.discard.function_dynamic
+13:35:48   Pass (Pass)
+13:35:48 
+13:35:48 Test case 'dEQP-GLES2.functional.shaders.discard.function_never'..
+13:35:48 deqp: Pass dEQP-GLES2.functional.shaders.discard.function_never
+13:35:48 v3d_deqp: case #87 P 36ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.discard.function_never
+13:35:48   Pass (Pass)
+13:35:48 
+13:35:48 Test case 'dEQP-GLES2.functional.shaders.discard.function_static_loop_always'..
+13:35:48 deqp: Pass dEQP-GLES2.functional.shaders.discard.function_static_loop_always
+13:35:48 v3d_deqp: case #88 P 38ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.discard.function_static_loop_always
+13:35:48   Pass (Pass)
+13:35:48 
+13:35:48 Test case 'dEQP-GLES2.functional.shaders.discard.function_static_loop_dynamic'..
+13:35:48 deqp: Pass dEQP-GLES2.functional.shaders.discard.function_static_loop_dynamic
+13:35:48 v3d_deqp: case #89 P 40ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.discard.function_static_loop_dynamic
+13:35:48   Pass (Pass)
+13:35:48 
+13:35:48 Test case 'dEQP-GLES2.functional.shaders.discard.function_static_loop_never'..
+13:35:48 deqp: Pass dEQP-GLES2.functional.shaders.discard.function_static_loop_never
+13:35:48 v3d_deqp: case #90 P 39ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.discard.function_static_loop_never
+13:35:48   Pass (Pass)
+13:35:48 
+13:35:48 Test case 'dEQP-GLES2.functional.shaders.discard.function_static_loop_texture'..
+13:35:48 deqp: Pass dEQP-GLES2.functional.shaders.discard.function_static_loop_texture
+13:35:48 v3d_deqp: case #91 P 51ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.discard.function_static_loop_texture
+13:35:48   Pass (Pass)
+13:35:48 
+13:35:48 Test case 'dEQP-GLES2.functional.shaders.discard.function_static_loop_uniform'..
+13:35:48 deqp: Pass dEQP-GLES2.functional.shaders.discard.function_static_loop_uniform
+13:35:48 v3d_deqp: case #92 P 40ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.discard.function_static_loop_uniform
+13:35:48   Pass (Pass)
+13:35:48 
+13:35:48 Test case 'dEQP-GLES2.functional.shaders.discard.function_texture'..
+13:35:48 deqp: Pass dEQP-GLES2.functional.shaders.discard.function_texture
+13:35:48 v3d_deqp: case #93 P 49ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.discard.function_texture
+13:35:48   Pass (Pass)
+13:35:48 
+13:35:48 Test case 'dEQP-GLES2.functional.shaders.discard.function_uniform'..
+13:35:48 deqp: Pass dEQP-GLES2.functional.shaders.discard.function_uniform
+13:35:48 v3d_deqp: case #94 P 36ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.discard.function_uniform
+13:35:48   Pass (Pass)
+13:35:48 
+13:35:48 Test case 'dEQP-GLES2.functional.shaders.discard.static_loop_always'..
+13:35:48 deqp: Pass dEQP-GLES2.functional.shaders.discard.static_loop_always
+13:35:48 v3d_deqp: case #95 P 37ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.discard.static_loop_always
+13:35:48   Pass (Pass)
+13:35:48 
+13:35:48 Test case 'dEQP-GLES2.functional.shaders.discard.static_loop_dynamic'..
+13:35:48 deqp: Pass dEQP-GLES2.functional.shaders.discard.static_loop_dynamic
+13:35:48 v3d_deqp: case #96 P 38ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.discard.static_loop_dynamic
+13:35:48   Pass (Pass)
+13:35:48 
+13:35:48 Test case 'dEQP-GLES2.functional.shaders.discard.static_loop_never'..
+13:35:48 deqp: Pass dEQP-GLES2.functional.shaders.discard.static_loop_never
+13:35:48 v3d_deqp: case #97 P 37ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.discard.static_loop_never
+13:35:48   Pass (Pass)
+13:35:48 
+13:35:48 Test case 'dEQP-GLES2.functional.shaders.discard.static_loop_texture'..
+13:35:48 deqp: Pass dEQP-GLES2.functional.shaders.discard.static_loop_texture
+13:35:48 v3d_deqp: case #98 P 48ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.discard.static_loop_texture
+13:35:48   Pass (Pass)
+13:35:48 
+13:35:48 Test case 'dEQP-GLES2.functional.shaders.discard.static_loop_uniform'..
+13:35:48 deqp: Pass dEQP-GLES2.functional.shaders.discard.static_loop_uniform
+13:35:48 v3d_deqp: case #99 P 38ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.discard.static_loop_uniform
+13:35:48   Pass (Pass)
+13:35:48 
+13:35:48 Test case 'dEQP-GLES2.functional.shaders.fragdata.invalid_assign_to_1'..
+13:35:48 GL error 0x500 in glGetIntegerv
+13:35:48 GL error 0x500 in glGetIntegerv
+13:35:48 glCompileShader(5): 0:0: 'gl_FragData' : OpenGL ES 2.0 has one draw buffer, so only gl_FragData[0] exists [fragment stage, 53 bytes]
+13:35:48 deqp: Pass dEQP-GLES2.functional.shaders.fragdata.invalid_assign_to_1
+13:35:48 v3d_deqp: case #100 P 41ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.fragdata.invalid_assign_to_1
+13:35:48   Pass (Pass)
+13:35:48 
+13:35:48 Test case 'dEQP-GLES2.functional.shaders.fragdata.valid_dynamic_index'..
+13:35:48 deqp: Pass dEQP-GLES2.functional.shaders.fragdata.valid_dynamic_index
+13:35:48 v3d_deqp: case #101 P 29ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.fragdata.valid_dynamic_index
+13:35:48   Pass (Pass)
+13:35:48 
+13:35:48 Test case 'dEQP-GLES2.functional.shaders.fragdata.valid_static_index'..
+13:35:48 deqp: Pass dEQP-GLES2.functional.shaders.fragdata.valid_static_index
+13:35:48 v3d_deqp: case #102 P 28ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.fragdata.valid_static_index
+13:35:48   Pass (Pass)
+13:35:48 
+13:35:48 Test case 'dEQP-GLES2.functional.shaders.fragdata.valid_uniform_index'..
+13:35:48 deqp: Pass dEQP-GLES2.functional.shaders.fragdata.valid_uniform_index
+13:35:48 v3d_deqp: case #103 P 28ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.fragdata.valid_uniform_index
+13:35:48   Pass (Pass)
+13:35:48 
+13:35:48 Test case 'dEQP-GLES2.functional.shaders.fragdata.write_fragcolor_and_fragdata_simple'..
+13:35:48 glCompileShader(5): 0:0: 'gl_FragData' : a fragment shader writes either 'gl_FragColor' or 'gl_FragData', never both [fragment stage, 83 bytes]
+13:35:48 deqp: Pass dEQP-GLES2.functional.shaders.fragdata.write_fragcolor_and_fragdata_simple
+13:35:48 v3d_deqp: case #104 P 39ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.fragdata.write_fragcolor_and_fragdata_simple
+13:35:48   Pass (Pass)
+13:35:48 
+13:35:48 Test case 'dEQP-GLES2.functional.shaders.fragdata.write_fragcolor_and_fragdata_static_if'..
+13:35:48 glCompileShader(5): 0:0: 'gl_FragData' : a fragment shader writes either 'gl_FragColor' or 'gl_FragData', never both [fragment stage, 115 bytes]
+13:35:48 deqp: Pass dEQP-GLES2.functional.shaders.fragdata.write_fragcolor_and_fragdata_static_if
+13:35:48 v3d_deqp: case #105 P 41ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.fragdata.write_fragcolor_and_fragdata_static_if
+13:35:48   Pass (Pass)
+13:35:48 
+13:35:48 Test case 'dEQP-GLES2.functional.shaders.fragdata.write_fragcolor_and_fragdata_unused_func'..
+13:35:48 glCompileShader(5): 0:0: 'gl_FragData' : a fragment shader writes either 'gl_FragColor' or 'gl_FragData', never both [fragment stage, 106 bytes]
+13:35:48 deqp: Pass dEQP-GLES2.functional.shaders.fragdata.write_fragcolor_and_fragdata_unused_func
+13:35:48 v3d_deqp: case #106 P 42ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.fragdata.write_fragcolor_and_fragdata_unused_func
+13:35:48   Pass (Pass)
+13:35:48 
+13:35:48 Test case 'dEQP-GLES2.functional.shaders.function.global_variable_aliasing_fragment'..
+13:35:48 deqp: Pass dEQP-GLES2.functional.shaders.function.global_variable_aliasing_fragment
+13:35:48 v3d_deqp: case #107 P 41ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.function.global_variable_aliasing_fragment
+13:35:48   Pass (Pass)
+13:35:48 
+13:35:48 Test case 'dEQP-GLES2.functional.shaders.function.global_variable_aliasing_vertex'..
+13:35:48 deqp: Pass dEQP-GLES2.functional.shaders.function.global_variable_aliasing_vertex
+13:35:48 v3d_deqp: case #108 P 42ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.function.global_variable_aliasing_vertex
+13:35:48   Pass (Pass)
+13:35:48 
+13:35:48 Test case 'dEQP-GLES2.functional.shaders.function.local_variable_aliasing_fragment'..
+13:35:48 deqp: Pass dEQP-GLES2.functional.shaders.function.local_variable_aliasing_fragment
+13:35:48 v3d_deqp: case #109 P 40ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.function.local_variable_aliasing_fragment
+13:35:48   Pass (Pass)
+13:35:48 
+13:35:48 Test case 'dEQP-GLES2.functional.shaders.function.local_variable_aliasing_vertex'..
+13:35:48 deqp: Pass dEQP-GLES2.functional.shaders.function.local_variable_aliasing_vertex
+13:35:49 v3d_deqp: case #110 P 42ms k2/11 c20140/20755 r0 dEQP-GLES2.functional.shaders.function.local_variable_aliasing_vertex
+13:35:49   Pass (Pass)
+13:35:49 
+13:35:49 Test case 'dEQP-GLES2.functional.shaders.invariance.highp.common_subexpression_0'..
+13:35:49 deqp: Pass dEQP-GLES2.functional.shaders.invariance.highp.common_subexpression_0
+13:35:49 v3d_deqp: case #111 P 59ms k2/15 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.highp.common_subexpression_0
+13:35:49   Pass (Pass)
+13:35:49 
+13:35:49 Test case 'dEQP-GLES2.functional.shaders.invariance.highp.common_subexpression_1'..
+13:35:49 deqp: Pass dEQP-GLES2.functional.shaders.invariance.highp.common_subexpression_1
+13:35:49 v3d_deqp: case #112 P 97ms k2/16 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.highp.common_subexpression_1
+13:35:49   Pass (Pass)
+13:35:49 
+13:35:49 Test case 'dEQP-GLES2.functional.shaders.invariance.highp.common_subexpression_2'..
+13:35:49 deqp: Pass dEQP-GLES2.functional.shaders.invariance.highp.common_subexpression_2
+13:35:49 v3d_deqp: case #113 P 45ms k2/16 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.highp.common_subexpression_2
+13:35:49   Pass (Pass)
+13:35:49 
+13:35:49 Test case 'dEQP-GLES2.functional.shaders.invariance.highp.common_subexpression_3'..
+13:35:49 deqp: Pass dEQP-GLES2.functional.shaders.invariance.highp.common_subexpression_3
+13:35:49 v3d_deqp: case #114 P 68ms k2/16 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.highp.common_subexpression_3
+13:35:49   Pass (Pass)
+13:35:49 
+13:35:49 Test case 'dEQP-GLES2.functional.shaders.invariance.highp.loop_0'..
+13:35:49 deqp: Pass dEQP-GLES2.functional.shaders.invariance.highp.loop_0
+13:35:49 v3d_deqp: case #115 P 93ms k2/16 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.highp.loop_0
+13:35:49   Pass (Pass)
+13:35:49 
+13:35:49 Test case 'dEQP-GLES2.functional.shaders.invariance.highp.loop_1'..
+13:35:49 deqp: Pass dEQP-GLES2.functional.shaders.invariance.highp.loop_1
+13:35:49 v3d_deqp: case #116 P 89ms k2/16 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.highp.loop_1
+13:35:49   Pass (Pass)
+13:35:49 
+13:35:49 Test case 'dEQP-GLES2.functional.shaders.invariance.highp.loop_2'..
+13:35:49 deqp: Pass dEQP-GLES2.functional.shaders.invariance.highp.loop_2
+13:35:49 v3d_deqp: case #117 P 76ms k2/16 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.highp.loop_2
+13:35:49   Pass (Pass)
+13:35:49 
+13:35:49 Test case 'dEQP-GLES2.functional.shaders.invariance.highp.loop_3'..
+13:35:49 deqp: Pass dEQP-GLES2.functional.shaders.invariance.highp.loop_3
+13:35:49 v3d_deqp: case #118 P 207ms k2/18 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.highp.loop_3
+13:35:49   Pass (Pass)
+13:35:49 
+13:35:49 Test case 'dEQP-GLES2.functional.shaders.invariance.highp.loop_4'..
+13:35:49 deqp: Pass dEQP-GLES2.functional.shaders.invariance.highp.loop_4
+13:35:49 v3d_deqp: case #119 P 152ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.highp.loop_4
+13:35:49   Pass (Pass)
+13:35:49 
+13:35:49 Test case 'dEQP-GLES2.functional.shaders.invariance.highp.subexpression_precision_highp'..
+13:35:49 deqp: Pass dEQP-GLES2.functional.shaders.invariance.highp.subexpression_precision_highp
+13:35:49 v3d_deqp: case #120 P 106ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.highp.subexpression_precision_highp
+13:35:49   Pass (Pass)
+13:35:49 
+13:35:49 Test case 'dEQP-GLES2.functional.shaders.invariance.highp.subexpression_precision_lowp'..
+13:35:50 deqp: Pass dEQP-GLES2.functional.shaders.invariance.highp.subexpression_precision_lowp
+13:35:50 v3d_deqp: case #121 P 94ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.highp.subexpression_precision_lowp
+13:35:50   Pass (Pass)
+13:35:50 
+13:35:50 Test case 'dEQP-GLES2.functional.shaders.invariance.highp.subexpression_precision_mediump'..
+13:35:50 deqp: Pass dEQP-GLES2.functional.shaders.invariance.highp.subexpression_precision_mediump
+13:35:50 v3d_deqp: case #122 P 109ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.highp.subexpression_precision_mediump
+13:35:50   Pass (Pass)
+13:35:50 
+13:35:50 Test case 'dEQP-GLES2.functional.shaders.invariance.lowp.common_subexpression_0'..
+13:35:50 deqp: Pass dEQP-GLES2.functional.shaders.invariance.lowp.common_subexpression_0
+13:35:50 v3d_deqp: case #123 P 59ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.lowp.common_subexpression_0
+13:35:50   Pass (Pass)
+13:35:50 
+13:35:50 Test case 'dEQP-GLES2.functional.shaders.invariance.lowp.common_subexpression_1'..
+13:35:50 deqp: Pass dEQP-GLES2.functional.shaders.invariance.lowp.common_subexpression_1
+13:35:50 v3d_deqp: case #124 P 97ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.lowp.common_subexpression_1
+13:35:50   Pass (Pass)
+13:35:50 
+13:35:50 Test case 'dEQP-GLES2.functional.shaders.invariance.lowp.common_subexpression_2'..
+13:35:50 deqp: Pass dEQP-GLES2.functional.shaders.invariance.lowp.common_subexpression_2
+13:35:50 v3d_deqp: case #125 P 46ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.lowp.common_subexpression_2
+13:35:50   Pass (Pass)
+13:35:50 
+13:35:50 Test case 'dEQP-GLES2.functional.shaders.invariance.lowp.common_subexpression_3'..
+13:35:50 deqp: Pass dEQP-GLES2.functional.shaders.invariance.lowp.common_subexpression_3
+13:35:50 v3d_deqp: case #126 P 68ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.lowp.common_subexpression_3
+13:35:50   Pass (Pass)
+13:35:50 
+13:35:50 Test case 'dEQP-GLES2.functional.shaders.invariance.lowp.loop_0'..
+13:35:50 deqp: Pass dEQP-GLES2.functional.shaders.invariance.lowp.loop_0
+13:35:50 v3d_deqp: case #127 P 71ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.lowp.loop_0
+13:35:50   Pass (Pass)
+13:35:50 
+13:35:50 Test case 'dEQP-GLES2.functional.shaders.invariance.lowp.loop_1'..
+13:35:50 deqp: Pass dEQP-GLES2.functional.shaders.invariance.lowp.loop_1
+13:35:50 v3d_deqp: case #128 P 68ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.lowp.loop_1
+13:35:50   Pass (Pass)
+13:35:50 
+13:35:50 Test case 'dEQP-GLES2.functional.shaders.invariance.lowp.loop_2'..
+13:35:50 deqp: Pass dEQP-GLES2.functional.shaders.invariance.lowp.loop_2
+13:35:50 v3d_deqp: case #129 P 62ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.lowp.loop_2
+13:35:50   Pass (Pass)
+13:35:50 
+13:35:50 Test case 'dEQP-GLES2.functional.shaders.invariance.lowp.loop_3'..
+13:35:50 deqp: Pass dEQP-GLES2.functional.shaders.invariance.lowp.loop_3
+13:35:50 v3d_deqp: case #130 P 81ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.lowp.loop_3
+13:35:50   Pass (Pass)
+13:35:50 
+13:35:50 Test case 'dEQP-GLES2.functional.shaders.invariance.lowp.loop_4'..
+13:35:50 deqp: Pass dEQP-GLES2.functional.shaders.invariance.lowp.loop_4
+13:35:50 v3d_deqp: case #131 P 94ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.lowp.loop_4
+13:35:50   Pass (Pass)
+13:35:50 
+13:35:50 Test case 'dEQP-GLES2.functional.shaders.invariance.lowp.subexpression_precision_highp'..
+13:35:50 deqp: Pass dEQP-GLES2.functional.shaders.invariance.lowp.subexpression_precision_highp
+13:35:50 v3d_deqp: case #132 P 93ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.lowp.subexpression_precision_highp
+13:35:50   Pass (Pass)
+13:35:50 
+13:35:50 Test case 'dEQP-GLES2.functional.shaders.invariance.lowp.subexpression_precision_lowp'..
+13:35:50 deqp: Pass dEQP-GLES2.functional.shaders.invariance.lowp.subexpression_precision_lowp
+13:35:51 v3d_deqp: case #133 P 94ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.lowp.subexpression_precision_lowp
+13:35:51   Pass (Pass)
+13:35:51 
+13:35:51 Test case 'dEQP-GLES2.functional.shaders.invariance.lowp.subexpression_precision_mediump'..
+13:35:51 deqp: Pass dEQP-GLES2.functional.shaders.invariance.lowp.subexpression_precision_mediump
+13:35:51 v3d_deqp: case #134 P 95ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.lowp.subexpression_precision_mediump
+13:35:51   Pass (Pass)
+13:35:51 
+13:35:51 Test case 'dEQP-GLES2.functional.shaders.invariance.mediump.common_subexpression_0'..
+13:35:51 deqp: Pass dEQP-GLES2.functional.shaders.invariance.mediump.common_subexpression_0
+13:35:51 v3d_deqp: case #135 P 59ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.mediump.common_subexpression_0
+13:35:51   Pass (Pass)
+13:35:51 
+13:35:51 Test case 'dEQP-GLES2.functional.shaders.invariance.mediump.common_subexpression_1'..
+13:35:51 deqp: Pass dEQP-GLES2.functional.shaders.invariance.mediump.common_subexpression_1
+13:35:51 v3d_deqp: case #136 P 97ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.mediump.common_subexpression_1
+13:35:51   Pass (Pass)
+13:35:51 
+13:35:51 Test case 'dEQP-GLES2.functional.shaders.invariance.mediump.common_subexpression_2'..
+13:35:51 deqp: Pass dEQP-GLES2.functional.shaders.invariance.mediump.common_subexpression_2
+13:35:51 v3d_deqp: case #137 P 46ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.mediump.common_subexpression_2
+13:35:51   Pass (Pass)
+13:35:51 
+13:35:51 Test case 'dEQP-GLES2.functional.shaders.invariance.mediump.common_subexpression_3'..
+13:35:51 deqp: Pass dEQP-GLES2.functional.shaders.invariance.mediump.common_subexpression_3
+13:35:51 v3d_deqp: case #138 P 68ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.mediump.common_subexpression_3
+13:35:51   Pass (Pass)
+13:35:51 
+13:35:51 Test case 'dEQP-GLES2.functional.shaders.invariance.mediump.loop_0'..
+13:35:51 deqp: Pass dEQP-GLES2.functional.shaders.invariance.mediump.loop_0
+13:35:51 v3d_deqp: case #139 P 92ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.mediump.loop_0
+13:35:51   Pass (Pass)
+13:35:51 
+13:35:51 Test case 'dEQP-GLES2.functional.shaders.invariance.mediump.loop_1'..
+13:35:51 deqp: Pass dEQP-GLES2.functional.shaders.invariance.mediump.loop_1
+13:35:51 v3d_deqp: case #140 P 88ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.mediump.loop_1
+13:35:51   Pass (Pass)
+13:35:51 
+13:35:51 Test case 'dEQP-GLES2.functional.shaders.invariance.mediump.loop_2'..
+13:35:51 deqp: Pass dEQP-GLES2.functional.shaders.invariance.mediump.loop_2
+13:35:51 v3d_deqp: case #141 P 77ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.mediump.loop_2
+13:35:51   Pass (Pass)
+13:35:51 
+13:35:51 Test case 'dEQP-GLES2.functional.shaders.invariance.mediump.loop_3'..
+13:35:51 deqp: Pass dEQP-GLES2.functional.shaders.invariance.mediump.loop_3
+13:35:51 v3d_deqp: case #142 P 195ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.mediump.loop_3
+13:35:51   Pass (Pass)
+13:35:51 
+13:35:51 Test case 'dEQP-GLES2.functional.shaders.invariance.mediump.loop_4'..
+13:35:51 deqp: Pass dEQP-GLES2.functional.shaders.invariance.mediump.loop_4
+13:35:51 v3d_deqp: case #143 P 145ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.mediump.loop_4
+13:35:51   Pass (Pass)
+13:35:51 
+13:35:52 Test case 'dEQP-GLES2.functional.shaders.invariance.mediump.subexpression_precision_highp'..
+13:35:52 deqp: Pass dEQP-GLES2.functional.shaders.invariance.mediump.subexpression_precision_highp
+13:35:52 v3d_deqp: case #144 P 107ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.mediump.subexpression_precision_highp
+13:35:52   Pass (Pass)
+13:35:52 
+13:35:52 Test case 'dEQP-GLES2.functional.shaders.invariance.mediump.subexpression_precision_lowp'..
+13:35:52 deqp: Pass dEQP-GLES2.functional.shaders.invariance.mediump.subexpression_precision_lowp
+13:35:52 v3d_deqp: case #145 P 94ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.mediump.subexpression_precision_lowp
+13:35:52   Pass (Pass)
+13:35:52 
+13:35:52 Test case 'dEQP-GLES2.functional.shaders.invariance.mediump.subexpression_precision_mediump'..
+13:35:52 deqp: Pass dEQP-GLES2.functional.shaders.invariance.mediump.subexpression_precision_mediump
+13:35:52 v3d_deqp: case #146 P 109ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.invariance.mediump.subexpression_precision_mediump
+13:35:52   Pass (Pass)
+13:35:52 
+13:35:52 Test case 'dEQP-GLES2.functional.shaders.linkage.invalid_varying_type_bool'..
+13:35:52 glCompileShader(3): 0:3: 'var' : a varying must be a float, vector or matrix [vertex stage, 105 bytes]
+13:35:52 glCompileShader(5): 0:1: 'var' : a varying must be a float, vector or matrix [fragment stage, 64 bytes]
+13:35:52 deqp: Pass dEQP-GLES2.functional.shaders.linkage.invalid_varying_type_bool
+13:35:52 v3d_deqp: case #147 P 48ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.invalid_varying_type_bool
+13:35:52   Pass (Pass)
+13:35:52 
+13:35:52 Test case 'dEQP-GLES2.functional.shaders.linkage.invalid_varying_type_int'..
+13:35:52 glCompileShader(3): 0:3: 'var' : a varying must be a float, vector or matrix [vertex stage, 112 bytes]
+13:35:52 glCompileShader(5): 0:1: 'var' : a varying must be a float, vector or matrix [fragment stage, 71 bytes]
+13:35:52 deqp: Pass dEQP-GLES2.functional.shaders.linkage.invalid_varying_type_int
+13:35:52 v3d_deqp: case #148 P 44ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.invalid_varying_type_int
+13:35:52   Pass (Pass)
+13:35:52 
+13:35:52 Test case 'dEQP-GLES2.functional.shaders.linkage.invalid_varying_type_struct'..
+13:35:52 glCompileShader(3): 0:3: 'struct' : an anonymous struct is not supported [vertex stage, 130 bytes]
+13:35:52 glCompileShader(5): 0:1: 'struct' : an anonymous struct is not supported [fragment stage, 89 bytes]
+13:35:52 deqp: Pass dEQP-GLES2.functional.shaders.linkage.invalid_varying_type_struct
+13:35:52 v3d_deqp: case #149 P 43ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.invalid_varying_type_struct
+13:35:52   Pass (Pass)
+13:35:52 
+13:35:52 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct'..
+13:35:52 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct
+13:35:52 v3d_deqp: case #150 P 32ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct
+13:35:52   Pass (Pass)
+13:35:52 
+13:35:52 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_fragment_only'..
+13:35:52 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_fragment_only
+13:35:52 v3d_deqp: case #151 P 30ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_fragment_only
+13:35:52   Pass (Pass)
+13:35:52 
+13:35:52 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_fragment_only_vec4'..
+13:35:52 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_fragment_only_vec4
+13:35:52 v3d_deqp: case #152 P 32ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_fragment_only_vec4
+13:35:52   Pass (Pass)
+13:35:52 
+13:35:52 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_fragment_only_vec4_float'..
+13:35:52 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_fragment_only_vec4_float
+13:35:52 v3d_deqp: case #153 P 33ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_fragment_only_vec4_float
+13:35:52   Pass (Pass)
+13:35:52 
+13:35:52 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_fragment_only_vec4_vec3'..
+13:35:52 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_fragment_only_vec4_vec3
+13:35:52 v3d_deqp: case #154 P 33ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_fragment_only_vec4_vec3
+13:35:52   Pass (Pass)
+13:35:52 
+13:35:52 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial'..
+13:35:52 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial
+13:35:52 v3d_deqp: case #155 P 31ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial
+13:35:52   Pass (Pass)
+13:35:52 
+13:35:52 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_bvec2_vec2'..
+13:35:52 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_bvec2_vec2
+13:35:52 v3d_deqp: case #156 P 36ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_bvec2_vec2
+13:35:52   Pass (Pass)
+13:35:52 
+13:35:52 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_int_float'..
+13:35:52 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_int_float
+13:35:52 v3d_deqp: case #157 P 32ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_int_float
+13:35:52   Pass (Pass)
+13:35:52 
+13:35:52 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_ivec2_ivec2'..
+13:35:52 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_ivec2_ivec2
+13:35:52 v3d_deqp: case #158 P 36ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_ivec2_ivec2
+13:35:52   Pass (Pass)
+13:35:52 
+13:35:52 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_ivec2_vec2'..
+13:35:52 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_ivec2_vec2
+13:35:52 v3d_deqp: case #159 P 36ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_ivec2_vec2
+13:35:52   Pass (Pass)
+13:35:52 
+13:35:52 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_vec2_int'..
+13:35:52 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_vec2_int
+13:35:52 v3d_deqp: case #160 P 32ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_vec2_int
+13:35:52   Pass (Pass)
+13:35:52 
+13:35:52 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_vec2_vec3'..
+13:35:52 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_vec2_vec3
+13:35:52 v3d_deqp: case #161 P 32ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_vec2_vec3
+13:35:52   Pass (Pass)
+13:35:52 
+13:35:52 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_vec4'..
+13:35:52 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_vec4
+13:35:52 v3d_deqp: case #162 P 31ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_vec4
+13:35:52   Pass (Pass)
+13:35:52 
+13:35:52 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_vec4_float'..
+13:35:52 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_vec4_float
+13:35:52 v3d_deqp: case #163 P 32ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_vec4_float
+13:35:52   Pass (Pass)
+13:35:52 
+13:35:52 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_vec4_struct'..
+13:35:52 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_vec4_struct
+13:35:52 v3d_deqp: case #164 P 33ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_vec4_struct
+13:35:52   Pass (Pass)
+13:35:52 
+13:35:52 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_vec4_vec3'..
+13:35:52 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_vec4_vec3
+13:35:52 v3d_deqp: case #165 P 32ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_vec4_vec3
+13:35:52   Pass (Pass)
+13:35:52 
+13:35:52 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_vec4_vec3_struct'..
+13:35:52 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_vec4_vec3_struct
+13:35:52 v3d_deqp: case #166 P 33ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_partial_vec4_vec3_struct
+13:35:52   Pass (Pass)
+13:35:52 
+13:35:52 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_precision_conflict_1'..
+13:35:53 glLinkProgram(2): online shaderc: uniform 'val' has another type or precision in each stage (GLSL ES 1.00 sections 4.3.4, 4.5.3): vertex 'struct Struct{highp float a;}', fragment 'struct Struct{mediump float a;}'
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_precision_conflict_1
+13:35:53 v3d_deqp: case #167 P 47ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_precision_conflict_1
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_precision_conflict_2'..
+13:35:53 glLinkProgram(2): online shaderc: uniform 'val' has another type or precision in each stage (GLSL ES 1.00 sections 4.3.4, 4.5.3): vertex 'struct Struct{mediump float a;}', fragment 'struct Struct{lowp float a;}'
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_precision_conflict_2
+13:35:53 v3d_deqp: case #168 P 46ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_precision_conflict_2
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_precision_conflict_3'..
+13:35:53 glLinkProgram(2): online shaderc: uniform 'val' has another type or precision in each stage (GLSL ES 1.00 sections 4.3.4, 4.5.3): vertex 'struct Struct{lowp float a;}', fragment 'struct Struct{mediump float a;}'
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_precision_conflict_3
+13:35:53 v3d_deqp: case #169 P 47ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_precision_conflict_3
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_precision_conflict_4'..
+13:35:53 glLinkProgram(2): online shaderc: uniform 'val' has another type or precision in each stage (GLSL ES 1.00 sections 4.3.4, 4.5.3): vertex 'struct Struct{lowp float a;}', fragment 'struct Struct{mediump float a;}'
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_precision_conflict_4
+13:35:53 v3d_deqp: case #170 P 46ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_precision_conflict_4
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_type_conflict_1'..
+13:35:53 glLinkProgram(2): online shaderc: uniform 'val' has another type or precision in each stage (GLSL ES 1.00 sections 4.3.4, 4.5.3): vertex 'struct Struct{mediump float a;mediump float b;}', fragment 'struct Struct{mediump float a;}'
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_type_conflict_1
+13:35:53 v3d_deqp: case #171 P 47ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_type_conflict_1
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_type_conflict_2'..
+13:35:53 glLinkProgram(2): online shaderc: uniform 'val' has another type or precision in each stage (GLSL ES 1.00 sections 4.3.4, 4.5.3): vertex 'struct Struct{mediump int a;}', fragment 'struct Struct{mediump float a;}'
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_type_conflict_2
+13:35:53 v3d_deqp: case #172 P 46ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_type_conflict_2
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_type_conflict_3'..
+13:35:53 glLinkProgram(2): online shaderc: uniform 'val' has another type or precision in each stage (GLSL ES 1.00 sections 4.3.4, 4.5.3): vertex 'struct Struct{mediump vec3 a;}', fragment 'struct Struct{mediump vec4 a;}'
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_type_conflict_3
+13:35:53 v3d_deqp: case #173 P 45ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_type_conflict_3
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_use_case_rip'..
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_use_case_rip
+13:35:53 v3d_deqp: case #174 P 31ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_use_case_rip
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_use_case_rip_sans_highp'..
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_use_case_rip_sans_highp
+13:35:53 v3d_deqp: case #175 P 33ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_use_case_rip_sans_highp
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_vec4'..
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_vec4
+13:35:53 v3d_deqp: case #176 P 34ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_vec4
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_vec4_float'..
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_vec4_float
+13:35:53 v3d_deqp: case #177 P 33ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_vec4_float
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_vec4_vec3'..
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_vec4_vec3
+13:35:53 v3d_deqp: case #178 P 34ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_vec4_vec3
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_vertex_only'..
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_vertex_only
+13:35:53 v3d_deqp: case #179 P 33ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_vertex_only
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_vertex_only_vec4'..
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_vertex_only_vec4
+13:35:53 v3d_deqp: case #180 P 35ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_vertex_only_vec4
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_vertex_only_vec4_float'..
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_vertex_only_vec4_float
+13:35:53 v3d_deqp: case #181 P 36ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_vertex_only_vec4_float
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.uniform_struct_vertex_only_vec4_vec3'..
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.uniform_struct_vertex_only_vec4_vec3
+13:35:53 v3d_deqp: case #182 P 37ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.uniform_struct_vertex_only_vec4_vec3
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.varying_1'..
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.varying_1
+13:35:53 v3d_deqp: case #183 P 27ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.varying_1
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.varying_2'..
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.varying_2
+13:35:53 v3d_deqp: case #184 P 25ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.varying_2
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.varying_3'..
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.varying_3
+13:35:53 v3d_deqp: case #185 P 24ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.varying_3
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.varying_4'..
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.varying_4
+13:35:53 v3d_deqp: case #186 P 25ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.varying_4
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.varying_5'..
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.varying_5
+13:35:53 v3d_deqp: case #187 P 25ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.varying_5
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.varying_6'..
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.varying_6
+13:35:53 v3d_deqp: case #188 P 24ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.varying_6
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.varying_7'..
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.varying_7
+13:35:53 v3d_deqp: case #189 P 26ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.varying_7
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.varying_differing_precision_1'..
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.varying_differing_precision_1
+13:35:53 v3d_deqp: case #190 P 32ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.varying_differing_precision_1
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.varying_differing_precision_2'..
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.varying_differing_precision_2
+13:35:53 v3d_deqp: case #191 P 35ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.varying_differing_precision_2
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.varying_differing_precision_3'..
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.varying_differing_precision_3
+13:35:53 v3d_deqp: case #192 P 40ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.varying_differing_precision_3
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.varying_illegal_usage_1'..
+13:35:53 glLinkProgram(2): online shaderc: fragment varying 'var' is not declared in the vertex shader; GLSL ES 1.00 section 4.3.5: a varying the fragment shader uses must be declared by the vertex shader, with the same type
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.varying_illegal_usage_1
+13:35:53 v3d_deqp: case #193 P 44ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.varying_illegal_usage_1
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.varying_readback_1'..
+13:35:53 deqp: Pass dEQP-GLES2.functional.shaders.linkage.varying_readback_1
+13:35:53 v3d_deqp: case #194 P 31ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.varying_readback_1
+13:35:53   Pass (Pass)
+13:35:53 
+13:35:53 Test case 'dEQP-GLES2.functional.shaders.linkage.varying_type_float'..
+13:35:54 deqp: Pass dEQP-GLES2.functional.shaders.linkage.varying_type_float
+13:35:54 v3d_deqp: case #195 P 32ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.varying_type_float
+13:35:54   Pass (Pass)
+13:35:54 
+13:35:54 Test case 'dEQP-GLES2.functional.shaders.linkage.varying_type_mat2'..
+13:35:54 deqp: Pass dEQP-GLES2.functional.shaders.linkage.varying_type_mat2
+13:35:54 v3d_deqp: case #196 P 34ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.varying_type_mat2
+13:35:54   Pass (Pass)
+13:35:54 
+13:35:54 Test case 'dEQP-GLES2.functional.shaders.linkage.varying_type_mat3'..
+13:35:54 deqp: Pass dEQP-GLES2.functional.shaders.linkage.varying_type_mat3
+13:35:54 v3d_deqp: case #197 P 36ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.varying_type_mat3
+13:35:54   Pass (Pass)
+13:35:54 
+13:35:54 Test case 'dEQP-GLES2.functional.shaders.linkage.varying_type_mat4'..
+13:35:54 deqp: Pass dEQP-GLES2.functional.shaders.linkage.varying_type_mat4
+13:35:54 v3d_deqp: case #198 P 39ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.varying_type_mat4
+13:35:54   Pass (Pass)
+13:35:54 
+13:35:54 Test case 'dEQP-GLES2.functional.shaders.linkage.varying_type_mismatch_1'..
+13:35:54 glLinkProgram(2): online shaderc: fragment varying 'var' is declared with another type in the vertex shader; GLSL ES 1.00 section 4.3.5: a varying the fragment shader uses must be declared by the vertex shader, with the same type
+13:35:54 deqp: Pass dEQP-GLES2.functional.shaders.linkage.varying_type_mismatch_1
+13:35:54 v3d_deqp: case #199 P 45ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.varying_type_mismatch_1
+13:35:54   Pass (Pass)
+13:35:54 
+13:35:54 Test case 'dEQP-GLES2.functional.shaders.linkage.varying_type_mismatch_2'..
+13:35:54 glLinkProgram(2): online shaderc: fragment varying 'var' is declared with another type in the vertex shader; GLSL ES 1.00 section 4.3.5: a varying the fragment shader uses must be declared by the vertex shader, with the same type
+13:35:54 deqp: Pass dEQP-GLES2.functional.shaders.linkage.varying_type_mismatch_2
+13:35:54 v3d_deqp: case #200 P 44ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.varying_type_mismatch_2
+13:35:54   Pass (Pass)
+13:35:54 
+13:35:54 Test case 'dEQP-GLES2.functional.shaders.linkage.varying_type_vec2'..
+13:35:54 deqp: Pass dEQP-GLES2.functional.shaders.linkage.varying_type_vec2
+13:35:54 v3d_deqp: case #201 P 33ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.varying_type_vec2
+13:35:54   Pass (Pass)
+13:35:54 
+13:35:54 Test case 'dEQP-GLES2.functional.shaders.linkage.varying_type_vec3'..
+13:35:54 deqp: Pass dEQP-GLES2.functional.shaders.linkage.varying_type_vec3
+13:35:54 v3d_deqp: case #202 P 34ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.varying_type_vec3
+13:35:54   Pass (Pass)
+13:35:54 
+13:35:54 Test case 'dEQP-GLES2.functional.shaders.linkage.varying_type_vec4'..
+13:35:54 deqp: Pass dEQP-GLES2.functional.shaders.linkage.varying_type_vec4
+13:35:54 v3d_deqp: case #203 P 35ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.varying_type_vec4
+13:35:54   Pass (Pass)
+13:35:54 
+13:35:54 Test case 'dEQP-GLES2.functional.shaders.linkage.varying_writeback_1'..
+13:35:54 glCompileShader(3): 0:0: 'in0' : undeclared identifier [vertex stage, 192 bytes]
+13:35:54 glCompileShader(5): 0:0: '=' : cannot assign to this expression [fragment stage, 148 bytes]
+13:35:54 deqp: Pass dEQP-GLES2.functional.shaders.linkage.varying_writeback_1
+13:35:54 v3d_deqp: case #204 P 38ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.linkage.varying_writeback_1
+13:35:54   Pass (Pass)
+13:35:54 
+13:35:54 Test case 'dEQP-GLES2.functional.shaders.misc.compound_assignment.mul_swizzled_vec_by_matrix_fragment'..
+13:35:54 deqp: Pass dEQP-GLES2.functional.shaders.misc.compound_assignment.mul_swizzled_vec_by_matrix_fragment
+13:35:54 v3d_deqp: case #205 P 37ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.misc.compound_assignment.mul_swizzled_vec_by_matrix_fragment
+13:35:54   Pass (Pass)
+13:35:54 
+13:35:54 Test case 'dEQP-GLES2.functional.shaders.misc.compound_assignment.mul_swizzled_vec_by_matrix_vertex'..
+13:35:54 deqp: Pass dEQP-GLES2.functional.shaders.misc.compound_assignment.mul_swizzled_vec_by_matrix_vertex
+13:35:54 v3d_deqp: case #206 P 44ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.misc.compound_assignment.mul_swizzled_vec_by_matrix_vertex
+13:35:54   Pass (Pass)
+13:35:54 
+13:35:54 Test case 'dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.parameter_precision_storage_fragment'..
+13:35:54 glCompileShader(5): 0:4: 'const' : expected a type [fragment stage, 329 bytes]
+13:35:54 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.parameter_precision_storage_fragment
+13:35:54 v3d_deqp: case #207 P 42ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.parameter_precision_storage_fragment
+13:35:54   Pass (Pass)
+13:35:54 
+13:35:54 Test case 'dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.parameter_precision_storage_vertex'..
+13:35:54 glCompileShader(3): 0:5: 'const' : expected a type [vertex stage, 368 bytes]
+13:35:54 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.parameter_precision_storage_vertex
+13:35:54 v3d_deqp: case #208 P 43ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.parameter_precision_storage_vertex
+13:35:54   Pass (Pass)
+13:35:54 
+13:35:54 Test case 'dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.parameter_storage_fragment'..
+13:35:54 glCompileShader(5): 0:4: 'const' : expected a type [fragment stage, 308 bytes]
+13:35:54 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.parameter_storage_fragment
+13:35:54 v3d_deqp: case #209 P 41ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.parameter_storage_fragment
+13:35:54   Pass (Pass)
+13:35:54 
+13:35:54 Test case 'dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.parameter_storage_precision_fragment'..
+13:35:54 glCompileShader(5): 0:4: 'const' : expected a type [fragment stage, 329 bytes]
+13:35:54 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.parameter_storage_precision_fragment
+13:35:54 v3d_deqp: case #210 P 42ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.parameter_storage_precision_fragment
+13:35:54   Pass (Pass)
+13:35:54 
+13:35:54 Test case 'dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.parameter_storage_precision_vertex'..
+13:35:54 glCompileShader(3): 0:5: 'const' : expected a type [vertex stage, 368 bytes]
+13:35:54 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.parameter_storage_precision_vertex
+13:35:54 v3d_deqp: case #211 P 43ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.parameter_storage_precision_vertex
+13:35:54   Pass (Pass)
+13:35:54 
+13:35:54 Test case 'dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.parameter_storage_vertex'..
+13:35:54 glCompileShader(3): 0:5: 'const' : expected a type [vertex stage, 347 bytes]
+13:35:54 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.parameter_storage_vertex
+13:35:54 v3d_deqp: case #212 P 41ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.parameter_storage_vertex
+13:35:54   Pass (Pass)
+13:35:54 
+13:35:54 Test case 'dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.precision_parameter_fragment'..
+13:35:54 glCompileShader(5): 0:4: 'in' : expected a type [fragment stage, 323 bytes]
+13:35:54 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.precision_parameter_fragment
+13:35:54 v3d_deqp: case #213 P 40ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.precision_parameter_fragment
+13:35:54   Pass (Pass)
+13:35:54 
+13:35:54 Test case 'dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.precision_parameter_storage_fragment'..
+13:35:54 glCompileShader(5): 0:4: 'in' : expected a type [fragment stage, 329 bytes]
+13:35:54 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.precision_parameter_storage_fragment
+13:35:54 v3d_deqp: case #214 P 42ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.precision_parameter_storage_fragment
+13:35:54   Pass (Pass)
+13:35:54 
+13:35:54 Test case 'dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.precision_parameter_storage_vertex'..
+13:35:54 glCompileShader(3): 0:5: 'in' : expected a type [vertex stage, 368 bytes]
+13:35:54 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.precision_parameter_storage_vertex
+13:35:54 v3d_deqp: case #215 P 43ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.precision_parameter_storage_vertex
+13:35:54   Pass (Pass)
+13:35:54 
+13:35:54 Test case 'dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.precision_parameter_vertex'..
+13:35:54 glCompileShader(3): 0:5: 'in' : expected a type [vertex stage, 362 bytes]
+13:35:54 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.precision_parameter_vertex
+13:35:54 v3d_deqp: case #216 P 41ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.precision_parameter_vertex
+13:35:54   Pass (Pass)
+13:35:54 
+13:35:54 Test case 'dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.precision_storage_fragment'..
+13:35:54 glCompileShader(5): 0:4: 'const' : expected a type [fragment stage, 316 bytes]
+13:35:54 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.precision_storage_fragment
+13:35:54 v3d_deqp: case #217 P 40ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.precision_storage_fragment
+13:35:54   Pass (Pass)
+13:35:54 
+13:35:54 Test case 'dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.precision_storage_parameter_fragment'..
+13:35:54 glCompileShader(5): 0:4: 'const' : expected a type [fragment stage, 329 bytes]
+13:35:54 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.precision_storage_parameter_fragment
+13:35:54 v3d_deqp: case #218 P 42ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.precision_storage_parameter_fragment
+13:35:54   Pass (Pass)
+13:35:54 
+13:35:54 Test case 'dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.precision_storage_parameter_vertex'..
+13:35:54 glCompileShader(3): 0:5: 'const' : expected a type [vertex stage, 368 bytes]
+13:35:54 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.precision_storage_parameter_vertex
+13:35:54 v3d_deqp: case #219 P 43ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.precision_storage_parameter_vertex
+13:35:54   Pass (Pass)
+13:35:54 
+13:35:54 Test case 'dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.precision_storage_vertex'..
+13:35:54 glCompileShader(3): 0:5: 'const' : expected a type [vertex stage, 355 bytes]
+13:35:55 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.precision_storage_vertex
+13:35:55 v3d_deqp: case #220 P 41ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.precision_storage_vertex
+13:35:55   Pass (Pass)
+13:35:55 
+13:35:55 Test case 'dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.storage_precision_parameter_fragment'..
+13:35:55 glCompileShader(5): 0:4: 'in' : expected a type [fragment stage, 331 bytes]
+13:35:55 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.storage_precision_parameter_fragment
+13:35:55 v3d_deqp: case #221 P 42ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.storage_precision_parameter_fragment
+13:35:55   Pass (Pass)
+13:35:55 
+13:35:55 Test case 'dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.storage_precision_parameter_vertex'..
+13:35:55 glCompileShader(3): 0:5: 'in' : expected a type [vertex stage, 370 bytes]
+13:35:55 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.storage_precision_parameter_vertex
+13:35:55 v3d_deqp: case #222 P 42ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.parameters.invalid.storage_precision_parameter_vertex
+13:35:55   Pass (Pass)
+13:35:55 
+13:35:55 Test case 'dEQP-GLES2.functional.shaders.qualification_order.parameters.valid.parameter_precision_fragment'..
+13:35:55 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.parameters.valid.parameter_precision_fragment
+13:35:55 v3d_deqp: case #223 P 38ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.parameters.valid.parameter_precision_fragment
+13:35:55   Pass (Pass)
+13:35:55 
+13:35:55 Test case 'dEQP-GLES2.functional.shaders.qualification_order.parameters.valid.parameter_precision_vertex'..
+13:35:55 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.parameters.valid.parameter_precision_vertex
+13:35:55 v3d_deqp: case #224 P 37ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.parameters.valid.parameter_precision_vertex
+13:35:55   Pass (Pass)
+13:35:55 
+13:35:55 Test case 'dEQP-GLES2.functional.shaders.qualification_order.parameters.valid.storage_parameter_fragment'..
+13:35:55 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.parameters.valid.storage_parameter_fragment
+13:35:55 v3d_deqp: case #225 P 37ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.parameters.valid.storage_parameter_fragment
+13:35:55   Pass (Pass)
+13:35:55 
+13:35:55 Test case 'dEQP-GLES2.functional.shaders.qualification_order.parameters.valid.storage_parameter_precision_fragment'..
+13:35:55 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.parameters.valid.storage_parameter_precision_fragment
+13:35:55 v3d_deqp: case #226 P 39ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.parameters.valid.storage_parameter_precision_fragment
+13:35:55   Pass (Pass)
+13:35:55 
+13:35:55 Test case 'dEQP-GLES2.functional.shaders.qualification_order.parameters.valid.storage_parameter_precision_vertex'..
+13:35:55 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.parameters.valid.storage_parameter_precision_vertex
+13:35:55 v3d_deqp: case #227 P 39ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.parameters.valid.storage_parameter_precision_vertex
+13:35:55   Pass (Pass)
+13:35:55 
+13:35:55 Test case 'dEQP-GLES2.functional.shaders.qualification_order.parameters.valid.storage_parameter_vertex'..
+13:35:55 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.parameters.valid.storage_parameter_vertex
+13:35:55 v3d_deqp: case #228 P 37ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.parameters.valid.storage_parameter_vertex
+13:35:55   Pass (Pass)
+13:35:55 
+13:35:55 Test case 'dEQP-GLES2.functional.shaders.qualification_order.parameters.valid.storage_precision_fragment'..
+13:35:55 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.parameters.valid.storage_precision_fragment
+13:35:55 v3d_deqp: case #229 P 37ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.parameters.valid.storage_precision_fragment
+13:35:55   Pass (Pass)
+13:35:55 
+13:35:55 Test case 'dEQP-GLES2.functional.shaders.qualification_order.parameters.valid.storage_precision_vertex'..
+13:35:55 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.parameters.valid.storage_precision_vertex
+13:35:55 v3d_deqp: case #230 P 36ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.parameters.valid.storage_precision_vertex
+13:35:55   Pass (Pass)
+13:35:55 
+13:35:55 Test case 'dEQP-GLES2.functional.shaders.qualification_order.variables.invalid.invariant_precision_storage'..
+13:35:55 glCompileShader(3): 0:4: 'varying' : expected a type [vertex stage, 217 bytes]
+13:35:55 glCompileShader(5): 0:3: 'varying' : expected a type [fragment stage, 186 bytes]
+13:35:55 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.variables.invalid.invariant_precision_storage
+13:35:55 v3d_deqp: case #231 P 48ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.variables.invalid.invariant_precision_storage
+13:35:55   Pass (Pass)
+13:35:55 
+13:35:55 Test case 'dEQP-GLES2.functional.shaders.qualification_order.variables.invalid.precision_invariant_storage'..
+13:35:55 glCompileShader(3): 0:4: 'invariant' : expected a type [vertex stage, 215 bytes]
+13:35:55 glCompileShader(5): 0:3: 'invariant' : expected a type [fragment stage, 185 bytes]
+13:35:55 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.variables.invalid.precision_invariant_storage
+13:35:55 v3d_deqp: case #232 P 48ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.variables.invalid.precision_invariant_storage
+13:35:55   Pass (Pass)
+13:35:55 
+13:35:55 Test case 'dEQP-GLES2.functional.shaders.qualification_order.variables.invalid.precision_storage'..
+13:35:55 glCompileShader(3): 0:4: 'varying' : expected a type [vertex stage, 205 bytes]
+13:35:55 glCompileShader(5): 0:3: 'varying' : expected a type [fragment stage, 175 bytes]
+13:35:55 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.variables.invalid.precision_storage
+13:35:55 v3d_deqp: case #233 P 46ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.variables.invalid.precision_storage
+13:35:55   Pass (Pass)
+13:35:55 
+13:35:55 Test case 'dEQP-GLES2.functional.shaders.qualification_order.variables.invalid.precision_storage_invariant'..
+13:35:55 glCompileShader(3): 0:4: 'varying' : expected a type [vertex stage, 215 bytes]
+13:35:55 glCompileShader(5): 0:3: 'varying' : expected a type [fragment stage, 185 bytes]
+13:35:55 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.variables.invalid.precision_storage_invariant
+13:35:55 v3d_deqp: case #234 P 47ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.variables.invalid.precision_storage_invariant
+13:35:55   Pass (Pass)
+13:35:55 
+13:35:55 Test case 'dEQP-GLES2.functional.shaders.qualification_order.variables.invalid.storage_invariant'..
+13:35:55 glCompileShader(3): 0:4: 'invariant' : expected a type [vertex stage, 194 bytes]
+13:35:55 glCompileShader(5): 0:3: 'invariant' : expected a type [fragment stage, 172 bytes]
+13:35:55 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.variables.invalid.storage_invariant
+13:35:55 v3d_deqp: case #235 P 46ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.variables.invalid.storage_invariant
+13:35:55   Pass (Pass)
+13:35:55 
+13:35:55 Test case 'dEQP-GLES2.functional.shaders.qualification_order.variables.invalid.storage_invariant_precision'..
+13:35:55 glCompileShader(3): 0:4: 'invariant' : expected a type [vertex stage, 215 bytes]
+13:35:55 glCompileShader(5): 0:3: 'invariant' : expected a type [fragment stage, 185 bytes]
+13:35:55 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.variables.invalid.storage_invariant_precision
+13:35:55 v3d_deqp: case #236 P 47ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.variables.invalid.storage_invariant_precision
+13:35:55   Pass (Pass)
+13:35:55 
+13:35:55 Test case 'dEQP-GLES2.functional.shaders.qualification_order.variables.invalid.storage_precision_invariant'..
+13:35:55 glCompileShader(3): 0:4: 'invariant' : expected a type [vertex stage, 215 bytes]
+13:35:55 glCompileShader(5): 0:3: 'invariant' : expected a type [fragment stage, 185 bytes]
+13:35:55 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.variables.invalid.storage_precision_invariant
+13:35:55 v3d_deqp: case #237 P 48ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.variables.invalid.storage_precision_invariant
+13:35:55   Pass (Pass)
+13:35:55 
+13:35:55 Test case 'dEQP-GLES2.functional.shaders.qualification_order.variables.valid.invariant_storage'..
+13:35:55 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.variables.valid.invariant_storage
+13:35:55 v3d_deqp: case #238 P 36ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.variables.valid.invariant_storage
+13:35:55   Pass (Pass)
+13:35:55 
+13:35:55 Test case 'dEQP-GLES2.functional.shaders.qualification_order.variables.valid.invariant_storage_precision'..
+13:35:55 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.variables.valid.invariant_storage_precision
+13:35:55 v3d_deqp: case #239 P 36ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.variables.valid.invariant_storage_precision
+13:35:55   Pass (Pass)
+13:35:55 
+13:35:55 Test case 'dEQP-GLES2.functional.shaders.qualification_order.variables.valid.storage_precision'..
+13:35:55 deqp: Pass dEQP-GLES2.functional.shaders.qualification_order.variables.valid.storage_precision
+13:35:55 v3d_deqp: case #240 P 36ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.qualification_order.variables.valid.storage_precision
+13:35:55   Pass (Pass)
+13:35:55 
+13:35:55 Test case 'dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_and_fragment'..
+13:35:55 glCompileShader(5): 0:0: '&=' : reserved in GLSL ES 1.00 [fragment stage, 140 bytes]
+13:35:55 deqp: Pass dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_and_fragment
+13:35:55 v3d_deqp: case #241 P 36ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_and_fragment
+13:35:55   Pass (Pass)
+13:35:55 
+13:35:55 Test case 'dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_and_vertex'..
+13:35:55 glCompileShader(3): 0:0: '&=' : reserved in GLSL ES 1.00 [vertex stage, 179 bytes]
+13:35:55 deqp: Pass dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_and_vertex
+13:35:55 v3d_deqp: case #242 P 36ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_and_vertex
+13:35:55   Pass (Pass)
+13:35:55 
+13:35:55 Test case 'dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_modulo_fragment'..
+13:35:55 glCompileShader(5): 0:0: '%=' : reserved in GLSL ES 1.00 [fragment stage, 140 bytes]
+13:35:55 deqp: Pass dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_modulo_fragment
+13:35:55 v3d_deqp: case #243 P 37ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_modulo_fragment
+13:35:55   Pass (Pass)
+13:35:55 
+13:35:55 Test case 'dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_modulo_vertex'..
+13:35:55 glCompileShader(3): 0:0: '%=' : reserved in GLSL ES 1.00 [vertex stage, 179 bytes]
+13:35:55 deqp: Pass dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_modulo_vertex
+13:35:55 v3d_deqp: case #244 P 37ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_modulo_vertex
+13:35:55   Pass (Pass)
+13:35:55 
+13:35:55 Test case 'dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_or_fragment'..
+13:35:56 glCompileShader(5): 0:0: '|=' : reserved in GLSL ES 1.00 [fragment stage, 140 bytes]
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_or_fragment
+13:35:56 v3d_deqp: case #245 P 36ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_or_fragment
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:56 Test case 'dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_or_vertex'..
+13:35:56 glCompileShader(3): 0:0: '|=' : reserved in GLSL ES 1.00 [vertex stage, 179 bytes]
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_or_vertex
+13:35:56 v3d_deqp: case #246 P 35ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_or_vertex
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:56 Test case 'dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_shift_left_fragment'..
+13:35:56 glCompileShader(5): 0:0: '<<=' : reserved in GLSL ES 1.00 [fragment stage, 141 bytes]
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_shift_left_fragment
+13:35:56 v3d_deqp: case #247 P 38ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_shift_left_fragment
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:56 Test case 'dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_shift_left_vertex'..
+13:35:56 glCompileShader(3): 0:0: '<<=' : reserved in GLSL ES 1.00 [vertex stage, 180 bytes]
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_shift_left_vertex
+13:35:56 v3d_deqp: case #248 P 38ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_shift_left_vertex
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:56 Test case 'dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_shift_right_fragment'..
+13:35:56 glCompileShader(5): 0:0: '>>=' : reserved in GLSL ES 1.00 [fragment stage, 141 bytes]
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_shift_right_fragment
+13:35:56 v3d_deqp: case #249 P 38ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_shift_right_fragment
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:56 Test case 'dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_shift_right_vertex'..
+13:35:56 glCompileShader(3): 0:0: '>>=' : reserved in GLSL ES 1.00 [vertex stage, 180 bytes]
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_shift_right_vertex
+13:35:56 v3d_deqp: case #250 P 38ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_shift_right_vertex
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:56 Test case 'dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_xor_fragment'..
+13:35:56 glCompileShader(5): 0:0: '^=' : reserved in GLSL ES 1.00 [fragment stage, 140 bytes]
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_xor_fragment
+13:35:56 v3d_deqp: case #251 P 37ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_xor_fragment
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:56 Test case 'dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_xor_vertex'..
+13:35:56 glCompileShader(3): 0:0: '^=' : reserved in GLSL ES 1.00 [vertex stage, 179 bytes]
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_xor_vertex
+13:35:56 v3d_deqp: case #252 P 36ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.reserved_operators.operator_assign_xor_vertex
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:56 Test case 'dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_and_fragment'..
+13:35:56 glCompileShader(5): 0:0: '&' : reserved in GLSL ES 1.00 [fragment stage, 139 bytes]
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_and_fragment
+13:35:56 v3d_deqp: case #253 P 36ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_and_fragment
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:56 Test case 'dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_and_vertex'..
+13:35:56 glCompileShader(3): 0:0: '&' : reserved in GLSL ES 1.00 [vertex stage, 178 bytes]
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_and_vertex
+13:35:56 v3d_deqp: case #254 P 36ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_and_vertex
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:56 Test case 'dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_not_fragment'..
+13:35:56 glCompileShader(5): 0:0: '~' : reserved in GLSL ES 1.00 [fragment stage, 144 bytes]
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_not_fragment
+13:35:56 v3d_deqp: case #255 P 36ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_not_fragment
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:56 Test case 'dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_not_vertex'..
+13:35:56 glCompileShader(3): 0:0: '~' : reserved in GLSL ES 1.00 [vertex stage, 183 bytes]
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_not_vertex
+13:35:56 v3d_deqp: case #256 P 36ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_not_vertex
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:56 Test case 'dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_or_fragment'..
+13:35:56 glCompileShader(5): 0:0: '|' : reserved in GLSL ES 1.00 [fragment stage, 139 bytes]
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_or_fragment
+13:35:56 v3d_deqp: case #257 P 36ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_or_fragment
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:56 Test case 'dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_or_vertex'..
+13:35:56 glCompileShader(3): 0:0: '|' : reserved in GLSL ES 1.00 [vertex stage, 178 bytes]
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_or_vertex
+13:35:56 v3d_deqp: case #258 P 36ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_or_vertex
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:56 Test case 'dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_shift_left_fragment'..
+13:35:56 glCompileShader(5): 0:0: '<<' : reserved in GLSL ES 1.00 [fragment stage, 140 bytes]
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_shift_left_fragment
+13:35:56 v3d_deqp: case #259 P 38ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_shift_left_fragment
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:56 Test case 'dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_shift_left_vertex'..
+13:35:56 glCompileShader(3): 0:0: '<<' : reserved in GLSL ES 1.00 [vertex stage, 179 bytes]
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_shift_left_vertex
+13:35:56 v3d_deqp: case #260 P 38ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_shift_left_vertex
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:56 Test case 'dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_shift_right_fragment'..
+13:35:56 glCompileShader(5): 0:0: '>>' : reserved in GLSL ES 1.00 [fragment stage, 140 bytes]
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_shift_right_fragment
+13:35:56 v3d_deqp: case #261 P 38ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_shift_right_fragment
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:56 Test case 'dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_shift_right_vertex'..
+13:35:56 glCompileShader(3): 0:0: '>>' : reserved in GLSL ES 1.00 [vertex stage, 179 bytes]
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_shift_right_vertex
+13:35:56 v3d_deqp: case #262 P 38ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_shift_right_vertex
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:56 Test case 'dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_xor_fragment'..
+13:35:56 glCompileShader(5): 0:0: '^' : reserved in GLSL ES 1.00 [fragment stage, 139 bytes]
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_xor_fragment
+13:35:56 v3d_deqp: case #263 P 37ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_xor_fragment
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:56 Test case 'dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_xor_vertex'..
+13:35:56 glCompileShader(3): 0:0: '^' : reserved in GLSL ES 1.00 [vertex stage, 178 bytes]
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_xor_vertex
+13:35:56 v3d_deqp: case #264 P 36ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.reserved_operators.operator_bitwise_xor_vertex
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:56 Test case 'dEQP-GLES2.functional.shaders.reserved_operators.operator_modulo_fragment'..
+13:35:56 glCompileShader(5): 0:0: '%' : reserved in GLSL ES 1.00 [fragment stage, 139 bytes]
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.reserved_operators.operator_modulo_fragment
+13:35:56 v3d_deqp: case #265 P 36ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.reserved_operators.operator_modulo_fragment
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:56 Test case 'dEQP-GLES2.functional.shaders.reserved_operators.operator_modulo_vertex'..
+13:35:56 glCompileShader(3): 0:0: '%' : reserved in GLSL ES 1.00 [vertex stage, 178 bytes]
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.reserved_operators.operator_modulo_vertex
+13:35:56 v3d_deqp: case #266 P 35ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.reserved_operators.operator_modulo_vertex
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:56 Test case 'dEQP-GLES2.functional.shaders.return.conditional_return_always_fragment'..
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.return.conditional_return_always_fragment
+13:35:56 v3d_deqp: case #267 P 40ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.conditional_return_always_fragment
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:56 Test case 'dEQP-GLES2.functional.shaders.return.conditional_return_always_vertex'..
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.return.conditional_return_always_vertex
+13:35:56 v3d_deqp: case #268 P 42ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.conditional_return_always_vertex
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:56 Test case 'dEQP-GLES2.functional.shaders.return.conditional_return_dynamic_fragment'..
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.return.conditional_return_dynamic_fragment
+13:35:56 v3d_deqp: case #269 P 42ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.conditional_return_dynamic_fragment
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:56 Test case 'dEQP-GLES2.functional.shaders.return.conditional_return_dynamic_vertex'..
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.return.conditional_return_dynamic_vertex
+13:35:56 v3d_deqp: case #270 P 48ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.conditional_return_dynamic_vertex
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:56 Test case 'dEQP-GLES2.functional.shaders.return.conditional_return_never_fragment'..
+13:35:56 deqp: Pass dEQP-GLES2.functional.shaders.return.conditional_return_never_fragment
+13:35:56 v3d_deqp: case #271 P 40ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.conditional_return_never_fragment
+13:35:56   Pass (Pass)
+13:35:56 
+13:35:57 Test case 'dEQP-GLES2.functional.shaders.return.conditional_return_never_vertex'..
+13:35:57 deqp: Pass dEQP-GLES2.functional.shaders.return.conditional_return_never_vertex
+13:35:57 v3d_deqp: case #272 P 42ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.conditional_return_never_vertex
+13:35:57   Pass (Pass)
+13:35:57 
+13:35:57 Test case 'dEQP-GLES2.functional.shaders.return.double_return_fragment'..
+13:35:57 deqp: Pass dEQP-GLES2.functional.shaders.return.double_return_fragment
+13:35:57 v3d_deqp: case #273 P 38ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.double_return_fragment
+13:35:57   Pass (Pass)
+13:35:57 
+13:35:57 Test case 'dEQP-GLES2.functional.shaders.return.double_return_vertex'..
+13:35:57 deqp: Pass dEQP-GLES2.functional.shaders.return.double_return_vertex
+13:35:57 v3d_deqp: case #274 P 39ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.double_return_vertex
+13:35:57   Pass (Pass)
+13:35:57 
+13:35:57 Test case 'dEQP-GLES2.functional.shaders.return.last_statement_in_main_fragment'..
+13:35:57 deqp: Pass dEQP-GLES2.functional.shaders.return.last_statement_in_main_fragment
+13:35:57 v3d_deqp: case #275 P 39ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.last_statement_in_main_fragment
+13:35:57   Pass (Pass)
+13:35:57 
+13:35:57 Test case 'dEQP-GLES2.functional.shaders.return.last_statement_in_main_vertex'..
+13:35:57 deqp: Pass dEQP-GLES2.functional.shaders.return.last_statement_in_main_vertex
+13:35:57 v3d_deqp: case #276 P 42ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.last_statement_in_main_vertex
+13:35:57   Pass (Pass)
+13:35:57 
+13:35:57 Test case 'dEQP-GLES2.functional.shaders.return.output_write_always_fragment'..
+13:35:57 deqp: Pass dEQP-GLES2.functional.shaders.return.output_write_always_fragment
+13:35:57 v3d_deqp: case #277 P 39ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.output_write_always_fragment
+13:35:57   Pass (Pass)
+13:35:57 
+13:35:57 Test case 'dEQP-GLES2.functional.shaders.return.output_write_always_vertex'..
+13:35:57 deqp: Pass dEQP-GLES2.functional.shaders.return.output_write_always_vertex
+13:35:57 v3d_deqp: case #278 P 40ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.output_write_always_vertex
+13:35:57   Pass (Pass)
+13:35:57 
+13:35:57 Test case 'dEQP-GLES2.functional.shaders.return.output_write_dynamic_fragment'..
+13:35:57 deqp: Pass dEQP-GLES2.functional.shaders.return.output_write_dynamic_fragment
+13:35:57 v3d_deqp: case #279 P 40ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.output_write_dynamic_fragment
+13:35:57   Pass (Pass)
+13:35:57 
+13:35:57 Test case 'dEQP-GLES2.functional.shaders.return.output_write_dynamic_vertex'..
+13:35:57 deqp: Pass dEQP-GLES2.functional.shaders.return.output_write_dynamic_vertex
+13:35:57 v3d_deqp: case #280 P 47ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.output_write_dynamic_vertex
+13:35:57   Pass (Pass)
+13:35:57 
+13:35:57 Test case 'dEQP-GLES2.functional.shaders.return.output_write_in_func_always_fragment'..
+13:35:57 deqp: Pass dEQP-GLES2.functional.shaders.return.output_write_in_func_always_fragment
+13:35:57 v3d_deqp: case #281 P 40ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.output_write_in_func_always_fragment
+13:35:57   Pass (Pass)
+13:35:57 
+13:35:57 Test case 'dEQP-GLES2.functional.shaders.return.output_write_in_func_always_vertex'..
+13:35:57 deqp: Pass dEQP-GLES2.functional.shaders.return.output_write_in_func_always_vertex
+13:35:57 v3d_deqp: case #282 P 43ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.output_write_in_func_always_vertex
+13:35:57   Pass (Pass)
+13:35:57 
+13:35:57 Test case 'dEQP-GLES2.functional.shaders.return.output_write_in_func_dynamic_fragment'..
+13:35:57 deqp: Pass dEQP-GLES2.functional.shaders.return.output_write_in_func_dynamic_fragment
+13:35:57 v3d_deqp: case #283 P 42ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.output_write_in_func_dynamic_fragment
+13:35:57   Pass (Pass)
+13:35:57 
+13:35:57 Test case 'dEQP-GLES2.functional.shaders.return.output_write_in_func_dynamic_vertex'..
+13:35:57 deqp: Pass dEQP-GLES2.functional.shaders.return.output_write_in_func_dynamic_vertex
+13:35:57 v3d_deqp: case #284 P 49ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.output_write_in_func_dynamic_vertex
+13:35:57   Pass (Pass)
+13:35:57 
+13:35:57 Test case 'dEQP-GLES2.functional.shaders.return.output_write_in_func_never_fragment'..
+13:35:57 deqp: Pass dEQP-GLES2.functional.shaders.return.output_write_in_func_never_fragment
+13:35:57 v3d_deqp: case #285 P 41ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.output_write_in_func_never_fragment
+13:35:57   Pass (Pass)
+13:35:57 
+13:35:57 Test case 'dEQP-GLES2.functional.shaders.return.output_write_in_func_never_vertex'..
+13:35:57 deqp: Pass dEQP-GLES2.functional.shaders.return.output_write_in_func_never_vertex
+13:35:57 v3d_deqp: case #286 P 42ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.output_write_in_func_never_vertex
+13:35:57   Pass (Pass)
+13:35:57 
+13:35:57 Test case 'dEQP-GLES2.functional.shaders.return.output_write_never_fragment'..
+13:35:57 deqp: Pass dEQP-GLES2.functional.shaders.return.output_write_never_fragment
+13:35:57 v3d_deqp: case #287 P 40ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.output_write_never_fragment
+13:35:57   Pass (Pass)
+13:35:57 
+13:35:57 Test case 'dEQP-GLES2.functional.shaders.return.output_write_never_vertex'..
+13:35:57 deqp: Pass dEQP-GLES2.functional.shaders.return.output_write_never_vertex
+13:35:57 v3d_deqp: case #288 P 40ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.output_write_never_vertex
+13:35:57   Pass (Pass)
+13:35:57 
+13:35:57 Test case 'dEQP-GLES2.functional.shaders.return.return_in_dynamic_loop_always_fragment'..
+13:35:57 deqp: Pass dEQP-GLES2.functional.shaders.return.return_in_dynamic_loop_always_fragment
+13:35:57 v3d_deqp: case #289 P 44ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.return_in_dynamic_loop_always_fragment
+13:35:57   Pass (Pass)
+13:35:57 
+13:35:57 Test case 'dEQP-GLES2.functional.shaders.return.return_in_dynamic_loop_always_vertex'..
+13:35:57 deqp: Pass dEQP-GLES2.functional.shaders.return.return_in_dynamic_loop_always_vertex
+13:35:57 v3d_deqp: case #290 P 59ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.return_in_dynamic_loop_always_vertex
+13:35:57   Pass (Pass)
+13:35:57 
+13:35:57 Test case 'dEQP-GLES2.functional.shaders.return.return_in_dynamic_loop_dynamic_fragment'..
+13:35:57 deqp: Pass dEQP-GLES2.functional.shaders.return.return_in_dynamic_loop_dynamic_fragment
+13:35:57 v3d_deqp: case #291 P 52ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.return_in_dynamic_loop_dynamic_fragment
+13:35:57   Pass (Pass)
+13:35:57 
+13:35:57 Test case 'dEQP-GLES2.functional.shaders.return.return_in_dynamic_loop_dynamic_vertex'..
+13:35:57 deqp: Pass dEQP-GLES2.functional.shaders.return.return_in_dynamic_loop_dynamic_vertex
+13:35:57 v3d_deqp: case #292 P 74ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.return_in_dynamic_loop_dynamic_vertex
+13:35:57   Pass (Pass)
+13:35:57 
+13:35:57 Test case 'dEQP-GLES2.functional.shaders.return.return_in_dynamic_loop_never_fragment'..
+13:35:57 deqp: Pass dEQP-GLES2.functional.shaders.return.return_in_dynamic_loop_never_fragment
+13:35:57 v3d_deqp: case #293 P 44ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.return_in_dynamic_loop_never_fragment
+13:35:57   Pass (Pass)
+13:35:57 
+13:35:57 Test case 'dEQP-GLES2.functional.shaders.return.return_in_dynamic_loop_never_vertex'..
+13:35:58 deqp: Pass dEQP-GLES2.functional.shaders.return.return_in_dynamic_loop_never_vertex
+13:35:58 v3d_deqp: case #294 P 57ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.return_in_dynamic_loop_never_vertex
+13:35:58   Pass (Pass)
+13:35:58 
+13:35:58 Test case 'dEQP-GLES2.functional.shaders.return.return_in_infinite_loop_fragment'..
+13:35:58 deqp: Pass dEQP-GLES2.functional.shaders.return.return_in_infinite_loop_fragment
+13:35:58 v3d_deqp: case #295 P 43ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.return_in_infinite_loop_fragment
+13:35:58   Pass (Pass)
+13:35:58 
+13:35:58 Test case 'dEQP-GLES2.functional.shaders.return.return_in_infinite_loop_vertex'..
+13:35:58 deqp: Pass dEQP-GLES2.functional.shaders.return.return_in_infinite_loop_vertex
+13:35:58 v3d_deqp: case #296 P 55ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.return_in_infinite_loop_vertex
+13:35:58   Pass (Pass)
+13:35:58 
+13:35:58 Test case 'dEQP-GLES2.functional.shaders.return.return_in_static_loop_always_fragment'..
+13:35:58 deqp: Pass dEQP-GLES2.functional.shaders.return.return_in_static_loop_always_fragment
+13:35:58 v3d_deqp: case #297 P 44ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.return_in_static_loop_always_fragment
+13:35:58   Pass (Pass)
+13:35:58 
+13:35:58 Test case 'dEQP-GLES2.functional.shaders.return.return_in_static_loop_always_vertex'..
+13:35:58 deqp: Pass dEQP-GLES2.functional.shaders.return.return_in_static_loop_always_vertex
+13:35:58 v3d_deqp: case #298 P 56ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.return_in_static_loop_always_vertex
+13:35:58   Pass (Pass)
+13:35:58 
+13:35:58 Test case 'dEQP-GLES2.functional.shaders.return.return_in_static_loop_dynamic_fragment'..
+13:35:58 deqp: Pass dEQP-GLES2.functional.shaders.return.return_in_static_loop_dynamic_fragment
+13:35:58 v3d_deqp: case #299 P 51ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.return_in_static_loop_dynamic_fragment
+13:35:58   Pass (Pass)
+13:35:58 
+13:35:58 Test case 'dEQP-GLES2.functional.shaders.return.return_in_static_loop_dynamic_vertex'..
+13:35:58 deqp: Pass dEQP-GLES2.functional.shaders.return.return_in_static_loop_dynamic_vertex
+13:35:58 v3d_deqp: case #300 P 71ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.return_in_static_loop_dynamic_vertex
+13:35:58   Pass (Pass)
+13:35:58 
+13:35:58 Test case 'dEQP-GLES2.functional.shaders.return.return_in_static_loop_never_fragment'..
+13:35:58 deqp: Pass dEQP-GLES2.functional.shaders.return.return_in_static_loop_never_fragment
+13:35:58 v3d_deqp: case #301 P 41ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.return_in_static_loop_never_fragment
+13:35:58   Pass (Pass)
+13:35:58 
+13:35:58 Test case 'dEQP-GLES2.functional.shaders.return.return_in_static_loop_never_vertex'..
+13:35:58 deqp: Pass dEQP-GLES2.functional.shaders.return.return_in_static_loop_never_vertex
+13:35:58 v3d_deqp: case #302 P 43ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.return_in_static_loop_never_vertex
+13:35:58   Pass (Pass)
+13:35:58 
+13:35:58 Test case 'dEQP-GLES2.functional.shaders.return.single_return_fragment'..
+13:35:58 deqp: Pass dEQP-GLES2.functional.shaders.return.single_return_fragment
+13:35:58 v3d_deqp: case #303 P 39ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.single_return_fragment
+13:35:58   Pass (Pass)
+13:35:58 
+13:35:58 Test case 'dEQP-GLES2.functional.shaders.return.single_return_vertex'..
+13:35:58 deqp: Pass dEQP-GLES2.functional.shaders.return.single_return_vertex
+13:35:58 v3d_deqp: case #304 P 39ms k2/19 c20140/20755 r0 dEQP-GLES2.functional.shaders.return.single_return_vertex
+13:35:58   Pass (Pass)
+13:35:58 
+13:35:58 DONE!
+13:35:58 
+13:35:58 Test run totals:
+13:35:58   Passed:        305/305 (100.0%)
+13:35:58   Failed:        0/305 (0.0%)
+13:35:58   Not supported: 0/305 (0.0%)
+13:35:58   Warnings:      0/305 (0.0%)
+13:35:58   Waived:        0/305 (0.0%)
+13:35:58 deqp: done: 305 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+13:35:58 deqp: summary: 305 cases begun, 305 with a result, 0 without
+13:35:58 board: ARM clock measured 1500345728 Hz at the end of the run (15036 ms after boot)
+13:35:58 v3d_deqp DONE, all passed: build 9ae53e603, filter 'dEQP-GLES2.functional.shaders.algorithm.*,dEQP-GLES2.functional.shaders.builtin_variable.*,dEQP-GLES2.fu...
+13:35:58   305 cases in 14955 ms, record at 15 s after boot, reset at ~250 s
+13:35:58   totals: P 305  (R: not passed, a draw was refused in it; passed with one refused: 0)
+13:35:58   done: 305 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+13:35:58   summary: 305 cases begun, 305 with a result, 0 without
+13:35:58   keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 19; slowest #0 464 ms
+13:35:58   carve-out (KiB, of 48636): after #0 20140, last 20140, high-water 20755
+13:35:58   jobs: slow in 0 cases; no job hung or timed out
+13:35:58 BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201085 ca 0x201085 ra 0x0 qba 0x201000 qea 0x201085 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+13:35:58 FIRST FAILURE: none (no timeout)
+13:35:58 slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+13:35:58 binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+13:35:58 binning by interrupt (IRQ 106): 854 interrupts, 0 overflow blocks fed by the ISR
+13:35:58 parked jobs start from the interrupt (CONFIG_YAKOGL_V3D_SELF_START): the ISR ended 427 jobs, started 0 parked jobs, ran 0 queued TFU jobs and stopped 0 times for the thread
+13:35:58 carve-out: 20095488 bytes used now, 21253120 at most, of 49803264; 0 frees held
+13:35:58 osal(v3d): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+13:35:58 carve-out find: 556 calls, 20039 map reads (36 a call, at most 1153 in one); free runs 1, longest 29707776 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+13:35:58 packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 427 jobs ended; emitted 7254, skipped 1148; groups compared 750, mismatches 118
+13:35:58 allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+13:35:58 UIFCFG 0x00000045 (read at init)
+13:35:58 log: 0 causes logged once, 0 repeats not printed
+13:35:58 case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+13:35:58     0 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+13:35:58   128 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+13:35:58   256 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+13:35:58 driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+13:35:58 driver: osal(v3d): UIFCFG 0x00000045
+13:35:58 driver: osal(v3d): ready: carve-out 48 MiB at phys 0x2272000, GPU VA 0x181000..0x3100000
+13:35:58 driver: ... 208 more lines (UART)
+13:35:58 v3d_deqp: build 9ae53e603 DONE, all passed: 305 cases, P 305 F 0 R 0 N 0 other 0
