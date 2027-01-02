@@ -23,10 +23,9 @@
 
 use super::regs::*;
 use crate::env::Env;
-use crate::errno::{EBUSY, EINVAL, ENODEV};
+use crate::errno::{EBUSY, ENODEV};
 use crate::mmio::Mmio;
 use crate::ylog;
-use core::sync::atomic::{AtomicU32, Ordering};
 
 use super::GcIdentity;
 
@@ -838,92 +837,6 @@ fn init_as_galcore(m: &impl Mmio, regs: usize, env: &impl Env) {
         rd(m, regs, MEMORY_DEBUG),
         rd(m, regs, NO_L2_55C)
     );
-}
-
-/// [`PerfUngate`]'s modes: 0 writes nothing.
-pub const PERF_UNGATE_OFF: u32 = 0;
-/// PM_POWER_CONTROLS (0x100) bit 0 clear: no module clock gating.
-pub const PERF_UNGATE_MODULES: u32 = 1;
-/// That, and PM_PULSE_EATER (0x10C) bit 16 clear.
-pub const PERF_UNGATE_PULSE_EATER: u32 = 2;
-
-/// Module clock gating off while a measurement reads the module counters
-/// (MC_PROFILE), which read 0 on the STM32MP257F-DK and the i.MX8MP with the
-/// gating [`init`] leaves on. That the gating is the cause is an inference.
-/// Linux etnaviv clears 0x100 bit 0 around a submit it measures; galcore
-/// clears it while it profiles, and 0x10C bit 16 too.
-///
-/// Off by default, and then nothing is read or written. Going on saves the
-/// registers it changes and going off writes them back. A reset and the init
-/// after it turn the gating on again: [`Self::after_init`] saves the init's
-/// values and applies the mode once more.
-#[derive(Debug, Default)]
-pub struct PerfUngate {
-    mode: AtomicU32,
-    /// PM_POWER_CONTROLS and PM_PULSE_EATER before the mode was applied.
-    power: AtomicU32,
-    pulse: AtomicU32,
-}
-
-impl PerfUngate {
-    pub const fn new() -> PerfUngate {
-        PerfUngate { mode: AtomicU32::new(PERF_UNGATE_OFF), power: AtomicU32::new(0), pulse: AtomicU32::new(0) }
-    }
-
-    /// Change the mode, with no kick in flight and no reset running (the
-    /// caller's to ensure). The mode in force: nothing is done. -EINVAL for
-    /// one that does not exist.
-    pub fn set(&self, m: &impl Mmio, regs: usize, env: &impl Env, mode: u32) -> Result<(), i32> {
-        if mode > PERF_UNGATE_PULSE_EATER {
-            return Err(-EINVAL);
-        }
-        let old = self.mode.swap(mode, Ordering::Relaxed);
-        if mode == old {
-            return Ok(());
-        }
-        if old == PERF_UNGATE_PULSE_EATER {
-            wr_sync(m, regs, VIVS_PM_PULSE_EATER, self.pulse.load(Ordering::Relaxed));
-        }
-        if old != PERF_UNGATE_OFF {
-            wr_sync(m, regs, VIVS_PM_POWER_CONTROLS, self.power.load(Ordering::Relaxed));
-        }
-        self.apply(m, regs);
-        self.log(m, regs, env);
-        Ok(())
-    }
-
-    /// After every [`init_with`]: the mode in force, on the init's values.
-    pub fn after_init(&self, m: &impl Mmio, regs: usize, env: &impl Env) {
-        if self.mode.load(Ordering::Relaxed) != PERF_UNGATE_OFF {
-            self.apply(m, regs);
-            self.log(m, regs, env);
-        }
-    }
-
-    fn apply(&self, m: &impl Mmio, regs: usize) {
-        let mode = self.mode.load(Ordering::Relaxed);
-        if mode != PERF_UNGATE_OFF {
-            let power = rd(m, regs, VIVS_PM_POWER_CONTROLS);
-            self.power.store(power, Ordering::Relaxed);
-            wr_sync(m, regs, VIVS_PM_POWER_CONTROLS, power & !VIVS_PM_POWER_CONTROLS_ENABLE_MODULE_CLOCK_GATING);
-        }
-        if mode == PERF_UNGATE_PULSE_EATER {
-            let pulse = rd(m, regs, VIVS_PM_PULSE_EATER);
-            self.pulse.store(pulse, Ordering::Relaxed);
-            wr_sync(m, regs, VIVS_PM_PULSE_EATER, pulse & !VIVS_PM_PULSE_EATER_UNK16);
-        }
-    }
-
-    fn log(&self, m: &impl Mmio, regs: usize, env: &impl Env) {
-        ylog!(
-            env,
-            Inf,
-            "perf ungate: mode {}: 100=0x{:08x} 10c=0x{:08x}",
-            self.mode.load(Ordering::Relaxed),
-            rd(m, regs, VIVS_PM_POWER_CONTROLS),
-            rd(m, regs, VIVS_PM_PULSE_EATER)
-        );
-    }
 }
 
 /// What an init left, read back: its log lines.

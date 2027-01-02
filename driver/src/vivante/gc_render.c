@@ -877,14 +877,6 @@ void gc_render_perf_select_mc(uint32_t config2)
 	gc_wr(gc_dev_get(), VIVS_MC_PROFILE_CONFIG2, config2);
 }
 
-void gc_render_perf_read_bursts(uint32_t *bursts, uint32_t *lasts)
-{
-	struct gc_dev *g = gc_dev_get();
-
-	*bursts = gc_rd(g, VIVS_HI_PROFILE_READ_BURSTS);
-	*lasts = gc_rd(g, VIVS_HI_PROFILE_READ_LASTS);
-}
-
 uint32_t gc_render_ring_pos(void)
 {
 	return gc_dev_get()->ring_pos;
