@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-mp2-gltest-2c503749-defaults2: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=gltest
+commit=2c503749345a67cff6bc0381a5fd5cc8335eb66c
+date=2027-01-02
+result=cases
+scope=gl_test on the default image in the four case lists of 2027-01-02-mp2-gltest-dc8a62f8-defaults (the 50-case regression set; 33 clear, depth, stencil and mipmap cases; 57 vertex attribute and instancing cases; 37 program cases), with the back end's own programs on 256 bytes (bb5086502) and the two MMU setup words by default (d4e1a783f); two counted boots of each image from the board's own microSD, the same result in both; console_source=uart (a serial capture)

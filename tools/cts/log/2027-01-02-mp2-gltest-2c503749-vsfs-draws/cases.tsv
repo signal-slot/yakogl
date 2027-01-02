@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-mp2-gltest-2c503749-vsfs-draws: one line per boot and repetition of case 262, read from console-boot<n>.txt; the detail has the slowest and fastest of the 16 draws of each arm and the largest number of bytes one draw read
+case	status	value	detail
+gl_test.262.vsfscost boot=1 rep=01	Pass	-	terrain busy 7321 to 8005 us, rd at most 32367552 B; terraintex busy 6632 to 7055 us, rd at most 21824736 B; terrainvtf busy 134135 to 137742 us, rd at most 658135520 B
+gl_test.262.vsfscost boot=1 rep=02	Pass	-	terrain busy 7525 to 8305 us, rd at most 35227328 B; terraintex busy 6772 to 7078 us, rd at most 21968608 B; terrainvtf busy 133793 to 136812 us, rd at most 650145120 B
+gl_test.262.vsfscost boot=1 rep=03	Pass	-	terrain busy 7252 to 8101 us, rd at most 34056640 B; terraintex busy 6631 to 7161 us, rd at most 23022816 B; terrainvtf busy 134368 to 137572 us, rd at most 657109856 B
+gl_test.262.vsfscost boot=1 rep=04	Pass	-	terrain busy 7330 to 8119 us, rd at most 33393856 B; terraintex busy 6677 to 7155 us, rd at most 22798816 B; terrainvtf busy 134849 to 136735 us, rd at most 650863520 B
+gl_test.262.vsfscost boot=1 rep=05	Pass	-	terrain busy 7288 to 8302 us, rd at most 35711168 B; terraintex busy 6710 to 7232 us, rd at most 23432672 B; terrainvtf busy 134392 to 137168 us, rd at most 654420064 B
+gl_test.262.vsfscost boot=1 rep=06	Pass	-	terrain busy 7355 to 8146 us, rd at most 33635264 B; terraintex busy 6752 to 7193 us, rd at most 22871776 B; terrainvtf busy 135112 to 137297 us, rd at most 654862752 B
+gl_test.262.vsfscost boot=1 rep=07	Pass	-	terrain busy 7501 to 8137 us, rd at most 33501888 B; terraintex busy 6698 to 7259 us, rd at most 23928800 B; terrainvtf busy 134746 to 137178 us, rd at most 654571872 B
+gl_test.262.vsfscost boot=1 rep=08	Pass	-	terrain busy 7310 to 8577 us, rd at most 37604032 B; terraintex busy 6747 to 7170 us, rd at most 22760672 B; terrainvtf busy 134529 to 137136 us, rd at most 653639328 B
+gl_test.262.vsfscost boot=1 rep=09	Pass	-	terrain busy 7373 to 8085 us, rd at most 33406144 B; terraintex busy 6742 to 7129 us, rd at most 22577120 B; terrainvtf busy 134222 to 137072 us, rd at most 651736768 B
+gl_test.262.vsfscost boot=1 rep=10	Pass	-	terrain busy 7421 to 8157 us, rd at most 33714368 B; terraintex busy 6639 to 7307 us, rd at most 24061152 B; terrainvtf busy 134839 to 137495 us, rd at most 655824704 B
+gl_test.262.vsfscost boot=1 rep=11	Pass	-	terrain busy 7213 to 8191 us, rd at most 34357584 B; terraintex busy 6579 to 7138 us, rd at most 22573424 B; terrainvtf busy 135043 to 136575 us, rd at most 649109824 B
+gl_test.262.vsfscost boot=1 rep=12	Pass	-	terrain busy 7336 to 8065 us, rd at most 33730128 B; terraintex busy 6574 to 7234 us, rd at most 23469424 B; terrainvtf busy 134721 to 137201 us, rd at most 654665344 B
+gl_test.262.vsfscost boot=1 rep=13	Pass	-	terrain busy 7414 to 8118 us, rd at most 34183248 B; terraintex busy 6660 to 7080 us, rd at most 21981552 B; terrainvtf busy 134830 to 136682 us, rd at most 650040768 B
+gl_test.262.vsfscost boot=1 rep=14	Pass	-	terrain busy 7458 to 7947 us, rd at most 32102224 B; terraintex busy 6600 to 7162 us, rd at most 22701184 B; terrainvtf busy 133287 to 137450 us, rd at most 655884992 B
+gl_test.262.vsfscost boot=1 rep=15	Pass	-	terrain busy 7293 to 7888 us, rd at most 31718480 B; terraintex busy 6747 to 7184 us, rd at most 23259504 B; terrainvtf busy 135153 to 137383 us, rd at most 655083792 B
+gl_test.262.vsfscost boot=1 rep=16	Pass	-	terrain busy 7461 to 7970 us, rd at most 32382288 B; terraintex busy 6570 to 7174 us, rd at most 22766192 B; terrainvtf busy 134598 to 137306 us, rd at most 654962752 B
+gl_test.262.vsfscost boot=2 rep=01	Pass	-	terrain busy 7287 to 8107 us, rd at most 33759424 B; terraintex busy 6738 to 7297 us, rd at most 24017376 B; terrainvtf busy 134423 to 137033 us, rd at most 652220832 B
+gl_test.262.vsfscost boot=2 rep=02	Pass	-	terrain busy 7423 to 7942 us, rd at most 32187072 B; terraintex busy 6593 to 7288 us, rd at most 23976928 B; terrainvtf busy 133414 to 137110 us, rd at most 654233440 B
+gl_test.262.vsfscost boot=2 rep=03	Pass	-	terrain busy 7138 to 8181 us, rd at most 34970304 B; terraintex busy 6642 to 7102 us, rd at most 22197216 B; terrainvtf busy 134969 to 137392 us, rd at most 655947232 B
+gl_test.262.vsfscost boot=2 rep=04	Pass	-	terrain busy 7260 to 8386 us, rd at most 35711424 B; terraintex busy 6706 to 7102 us, rd at most 22173664 B; terrainvtf busy 134815 to 137362 us, rd at most 654973120 B
+gl_test.262.vsfscost boot=2 rep=05	Pass	-	terrain busy 7451 to 8052 us, rd at most 32911552 B; terraintex busy 6701 to 7027 us, rd at most 21479136 B; terrainvtf busy 135097 to 137884 us, rd at most 659833728 B
+gl_test.262.vsfscost boot=2 rep=06	Pass	-	terrain busy 7443 to 8046 us, rd at most 33119168 B; terraintex busy 6747 to 7181 us, rd at most 22880256 B; terrainvtf busy 133707 to 138163 us, rd at most 662096288 B
+gl_test.262.vsfscost boot=2 rep=07	Pass	-	terrain busy 7274 to 8057 us, rd at most 33025216 B; terraintex busy 6665 to 7145 us, rd at most 22927584 B; terrainvtf busy 134926 to 136939 us, rd at most 652060288 B
+gl_test.262.vsfscost boot=2 rep=08	Pass	-	terrain busy 7421 to 8022 us, rd at most 32463040 B; terraintex busy 6767 to 7106 us, rd at most 22416096 B; terrainvtf busy 134915 to 136988 us, rd at most 651391392 B
+gl_test.262.vsfscost boot=2 rep=09	Pass	-	terrain busy 7348 to 8127 us, rd at most 33645504 B; terraintex busy 6521 to 7101 us, rd at most 22436832 B; terrainvtf busy 134702 to 137061 us, rd at most 653672640 B
+gl_test.262.vsfscost boot=2 rep=10	Pass	-	terrain busy 7303 to 8191 us, rd at most 34099648 B; terraintex busy 6768 to 7121 us, rd at most 22404832 B; terrainvtf busy 134006 to 137338 us, rd at most 655416608 B
+gl_test.262.vsfscost boot=2 rep=11	Pass	-	terrain busy 7370 to 8063 us, rd at most 33195344 B; terraintex busy 6704 to 7054 us, rd at most 21829744 B; terrainvtf busy 134115 to 136828 us, rd at most 649959616 B
+gl_test.262.vsfscost boot=2 rep=12	Pass	-	terrain busy 7232 to 8024 us, rd at most 32812880 B; terraintex busy 6694 to 7068 us, rd at most 21954416 B; terrainvtf busy 134211 to 137933 us, rd at most 658657568 B
+gl_test.262.vsfscost boot=2 rep=13	Pass	-	terrain busy 7345 to 8018 us, rd at most 32532048 B; terraintex busy 6627 to 7155 us, rd at most 22795120 B; terrainvtf busy 134626 to 137589 us, rd at most 656985600 B
+gl_test.262.vsfscost boot=2 rep=14	Pass	-	terrain busy 7480 to 8265 us, rd at most 34688848 B; terraintex busy 6522 to 7178 us, rd at most 22898544 B; terrainvtf busy 133906 to 136869 us, rd at most 652385216 B
+gl_test.262.vsfscost boot=2 rep=15	Pass	-	terrain busy 7359 to 7952 us, rd at most 32577360 B; terraintex busy 6689 to 7107 us, rd at most 22310256 B; terrainvtf busy 134964 to 137138 us, rd at most 652296576 B
+gl_test.262.vsfscost boot=2 rep=16	Pass	-	terrain busy 7306 to 8042 us, rd at most 32632400 B; terraintex busy 6610 to 7221 us, rd at most 23396464 B; terrainvtf busy 134405 to 136770 us, rd at most 649766160 B
