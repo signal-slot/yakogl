@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# The predictions of this session, written before its first boot
+written 2027-01-02T17:08:51Z, before any boot of this session
+A slow K0 (a frame's first kick in terrain) has over 250 Mcycles busy (cyc - idle). TS is terrain:tilt-shift=false. A scene's frame 0 counts as a frame.
+Known before: in the list TS, both off, default, refract, twice, TS has slow K0s in every 2nd frame in pass 1 and none in pass 2. A new scene (both off after TS) did not end them by itself.
+Three explanations, and what each says:
+  E, elapsed work or time: what ends them is a total of kicks, frames or seconds, whatever the scenes are. Pass 2 of the old list began after about 1640 kicks and 40 s of scenes, so the total is at most that.
+  S, a scene's setup: what ends them is a later scene with its new programs, buffers and textures.
+  R, refract itself (its programs, its 1600x1200 target or its mipmaps).
+L1 (TS for 90 s):
+  E: slow K0s stop inside the scene, before about 1640 kicks or 40 s, and do not return.  S and R: they go on to the end.
+L2 (TS four times):
+  E: they stop at about the kick or time where L1's stop, in whichever scene that is.  S: the second or a later TS has none from its first frame on.  R: all four have them.
+L3 (TS, refract, TS, refract, TS):
+  R: only the first TS has them.  E: the same if the total is passed in refract (TS and refract together are about 1160 kicks and 20 s); L1 and L2 tell the two apart.  S: the same as R; L2 tells them apart.
+L4 (refract twice, then TS twice):
+  R: neither TS has them.  E: neither, if refract's kicks count (two refracts are about 1720 kicks, 20 s).  S: neither, or only the first.
+  Slow K0s in the first TS of L4: refract before terrain does not prevent them, and R in its plain form is wrong.
+None of the three: L1 and L2 slow to the end and L3 and L4 slow in every TS. The cause would then be in the two scenes of the old list that are not here (both off, default).
+What I expect: R. L1 slow every 2nd frame to the end, L2 in all four scenes, L3 in the first TS only, L4 in none. I am least sure of L1.
+A boot without any slow K0 says nothing about what ends them, except in L4.
