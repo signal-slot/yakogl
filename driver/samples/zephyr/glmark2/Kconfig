@@ -105,51 +105,10 @@ config GLMARK2_GC_STREAM_SLOTS
 	  room fails eglInitialize. Anything but 4 is a measurement, not a
 	  score.
 
-config GLMARK2_GC_KICK_INVALIDATE
-	hex "GC7000/GC8000: caches invalidated at the start of each kick, a bit mask (measurement)"
-	default 0x0
-	range 0x0 0x1fff
-	depends on YAKOGL_DRV_GPU_VIVANTE
-	help
-	  The Vivante backend writes the invalidations named here at the start
-	  of every GPU kick, one register write each (bit 0x040: two), then
-	  holds the front end until the pixel engine is done. 0 writes nothing
-	  and the command stream is as without the option. Set once before the
-	  backend starts (gc_debug_set_kick_invalidate,
-	  src/gm_gc_experiment.c); a "glmark2: gc experiment:" line at boot
-	  names the mask. Names are those of driver/src/vivante/hw/state*.xml.h.
-	  Done at a kick's start anyway, repeated here with the stall behind:
-	    0x001  GL_FLUSH_CACHE DEPTH
-	    0x002  GL_FLUSH_CACHE COLOR
-	    0x004  GL_FLUSH_CACHE TEXTURE
-	    0x008  GL_FLUSH_CACHE TEXTUREVS (the vertex stage's textures)
-	    0x010  GL_FLUSH_CACHE SHADER_L1
-	    0x020  TS_FLUSH_CACHE (tile status)
-	    0x040  the texture descriptor cache: NTE_DESCRIPTOR_FLUSH and
-	           GL_FLUSH_CACHE DESCRIPTOR_UNK12 and UNK13
-	    0x080  VS_ICACHE_INVALIDATE, all five bits as Mesa writes them
-	           (the header does not say what each one is)
-	  Not done at a kick's start otherwise:
-	    0x100  GL_FLUSH_CACHE SHADER_L2
-	    0x200  GL_FLUSH_CACHE UNK10: MEANING UNKNOWN. Mesa writes it only
-	           around BLT-engine copies and neural-network jobs, and our
-	           driver in the flop-reset job at boot
-	    0x400  GL_FLUSH_CACHE UNK11: MEANING UNKNOWN, written in the same
-	           places as UNK10
-	    0x800  MMUv2_CONFIGURATION FLUSH: the MMU's address translations
-	           (docs/notes/imx8mp-gc-driver-notes.md, "M2: the MMU"). Not
-	           run on a board yet: for one that can be reset
-	  Not a register write, sent behind the stall:
-	    0x1000 the front-end command SNAP_PAGES: MEANING UNKNOWN. Taken from
-	           the context load of ST's kernel driver. Not run on a board
-	           yet: for one that can be reset
-	  The registers name no invalidation of the front end's vertex cache,
-	  so no bit covers it. Anything but 0 is a measurement, not a score.
-
 config GLMARK2_GC_EXPERIMENT
 	def_bool y
 	depends on YAKOGL_DRV_GPU_VIVANTE
-	depends on GLMARK2_GC_STREAM_SLOTS != 4 || GLMARK2_GC_KICK_INVALIDATE != 0
+	depends on GLMARK2_GC_STREAM_SLOTS != 4
 	select YAKOGL_TEST_KNOBS
 
 config GLMARK2_GC_LANE_Z_MODE_AB

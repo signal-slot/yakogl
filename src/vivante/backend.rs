@@ -4133,12 +4133,11 @@ pub fn emit_frame_start(c: &mut GcCmd, prelude: Option<&[u32]>) {
     emit_context_init(c);
 }
 
-/* ---- the slow-kick experiment (test knobs, issue #1281) ------------------
- * Two switches for the board session that looks for what holds the slow
- * phase of glmark2 terrain's first kick (tools/cts/log/
- * 2027-01-01-mp2-glmark2-4bacbf3c-terrain-kicks): the number of stream slots
- * and cache invalidations at the start of every kick. Both off by default,
- * and then no word of a stream changes. */
+/* ---- the slow-kick experiment (test knob, issue #1281) -------------------
+ * One switch for the board sessions that look for what holds the slow phase
+ * of glmark2 terrain's first kick (tools/cts/log/
+ * 2027-01-01-mp2-glmark2-4bacbf3c-terrain-kicks): the number of stream slots.
+ * Off by default, and then no word of a stream changes. */
 
 #[cfg(feature = "test-knobs")]
 static STREAM_SLOTS: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(GC_FRAMES);
@@ -4158,90 +4157,6 @@ pub extern "C" fn gc_debug_set_stream_slots(slots: u32) -> i32 {
     }
     STREAM_SLOTS.store(slots as usize, core::sync::atomic::Ordering::Relaxed);
     0
-}
-
-/// What each bit of [`gc_debug_set_kick_invalidate`]'s mask writes, bit 0
-/// first: register and value. Names and bits are rnndb's
-/// (driver/src/vivante/hw/state*.xml.h). Bits 0 to 7 repeat what a kick's
-/// start writes anyway ([`emit_context_init`], the first draw's
-/// [`emit_flushes`]); bits 8 to 11 are not written there otherwise.
-#[cfg(feature = "test-knobs")]
-pub const KICK_INVALIDATE: [(u32, u32); 12] = [
-    (GC_GL_FLUSH_CACHE, GC_FLUSH_DEPTH),
-    (GC_GL_FLUSH_CACHE, GC_FLUSH_COLOR),
-    (GC_GL_FLUSH_CACHE, GC_FLUSH_TEXTURE),
-    (GC_GL_FLUSH_CACHE, GC_FLUSH_TEXTUREVS),
-    (GC_GL_FLUSH_CACHE, GC_FLUSH_SHADER_L1),
-    (GC_TS_FLUSH_CACHE, GC_TS_FLUSH),
-    /* with NTE_DESCRIPTOR_FLUSH before it, as the context init has it */
-    (GC_GL_FLUSH_CACHE, GC_FLUSH_DESCRIPTOR),
-    (GC_VS_ICACHE_INVALIDATE, GC_VS_ICACHE_INVALIDATE_ALL),
-    /* GL_FLUSH_CACHE SHADER_L2 */
-    (GC_GL_FLUSH_CACHE, 0x0000_0040),
-    /* GL_FLUSH_CACHE UNK10 and UNK11: meaning unknown. Mesa writes both
-     * around its BLT engine's work (0xc23, etnaviv_blt.c) and its NN and TP
-     * jobs (etnaviv_ml.c), and so does the PPU flop-reset job. */
-    (GC_GL_FLUSH_CACHE, 0x0000_0400),
-    (GC_GL_FLUSH_CACHE, 0x0000_0800),
-    /* MMUv2_CONFIGURATION MODE_MASK | FLUSH: the MMU's address translations,
-     * as docs/notes/imx8mp-gc-driver-notes.md (M2) gives the word */
-    (0x0000_0184, 0x0000_0018),
-];
-
-/// The mask bit above the table's: the front-end command SNAP_PAGES, not a
-/// register write. Its meaning is not documented (the name suggests it aligns
-/// shader-cache allocations to pages). ST's kernel driver sends it after a
-/// flush and stall when it loads a context (gcnano-binaries c981b560,
-/// hal/kernel/arch/gc_hal_kernel_context.c); Mesa never does.
-#[cfg(feature = "test-knobs")]
-pub const KICK_SNAP_PAGES: u32 = 1 << KICK_INVALIDATE.len();
-
-/// SNAP_PAGES: opcode 0x13 in bits 31:27 with bits 4:0 set, then 0; two
-/// words, so the stream stays 64-bit aligned.
-#[cfg(feature = "test-knobs")]
-const SNAP_PAGES: [u32; 2] = [0x9800_001f, 0];
-
-#[cfg(feature = "test-knobs")]
-static INVALIDATE_MASK: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-
-/// Write the invalidations `mask` names ([`KICK_INVALIDATE`]) at the start of
-/// every kick opened from here on, then hold the front end until the pixel
-/// engine is done with them, then send SNAP_PAGES if [`KICK_SNAP_PAGES`] is
-/// set; 0, the default, writes nothing. Returns 0, or
-/// -EINVAL for a mask with an unknown bit, which changes nothing.
-#[cfg(feature = "test-knobs")]
-#[no_mangle]
-pub extern "C" fn gc_debug_set_kick_invalidate(mask: u32) -> i32 {
-    if mask & !(KICK_SNAP_PAGES | (KICK_SNAP_PAGES - 1)) != 0 {
-        return -crate::util::EINVAL;
-    }
-    INVALIDATE_MASK.store(mask, core::sync::atomic::Ordering::Relaxed);
-    0
-}
-
-/// The invalidations asked for, one LOAD_STATE each, and one FE to PE stall
-/// behind them: the descriptor and instruction cache writes of the context
-/// init have none before the first draw's state. SNAP_PAGES goes behind the
-/// stall, which is there for [`KICK_SNAP_PAGES`] alone as well.
-#[cfg(feature = "test-knobs")]
-fn emit_kick_invalidate(c: &mut GcCmd) {
-    let mask = INVALIDATE_MASK.load(core::sync::atomic::Ordering::Relaxed);
-    if mask == 0 {
-        return;
-    }
-    for (i, &(reg, value)) in KICK_INVALIDATE.iter().enumerate() {
-        if mask & 1 << i == 0 {
-            continue;
-        }
-        if value == GC_FLUSH_DESCRIPTOR {
-            c.state(GC_NTE_DESCRIPTOR_FLUSH, 0);
-        }
-        c.state(reg, value);
-    }
-    c.stall(GC_SYNC_FE, GC_SYNC_PE);
-    if mask & KICK_SNAP_PAGES != 0 {
-        SNAP_PAGES.iter().for_each(|&w| c.word(w));
-    }
 }
 
 /* ---- frames ------------------------------------------------------------- */
@@ -4295,8 +4210,6 @@ fn frame_open(target_gpu: u64, w: u32, h: u32) -> i32 {
         return -1;
     };
     emit_frame_start(&mut f.w, prelude.as_ref().map(|p| &p[..]));
-    #[cfg(feature = "test-knobs")]
-    emit_kick_invalidate(&mut f.w);
     g.recording = true;
     #[cfg(feature = "test-knobs")]
     super::kick_log::opened();

@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2027 Signal Slot, Inc.
-//! GC7000/GC8000: the two switches of the slow-kick experiment (issue #1281,
-//! `gc_debug_set_stream_slots` and `gc_debug_set_kick_invalidate`,
-//! src/vivante/backend.rs) over glmark2's terrain in the scene harness:
+//! GC7000/GC8000: the switch of the slow-kick experiment (issue #1281,
+//! `gc_debug_set_stream_slots`, src/vivante/backend.rs) over glmark2's
+//! terrain in the scene harness:
 //!
-//! * never set, and set to their defaults, every kick's words are the same;
+//! * never set, and set to its default, every kick's words are the same;
+//! * every kick opens with the context init;
 //! * 3 and 5 slots are used in turn, with the kicks and the words of 4; 3
 //!   slots leave every address alone;
-//! * each bit of the mask adds its own writes and one stall behind the
-//!   context init of every kick, before its first draw or fill, and changes
-//!   no other word;
-//! * bit 0x1000 adds the front-end command SNAP_PAGES behind that stall,
-//!   alone and with other bits;
 //! * a value out of range is refused and changes nothing.
 //!
 //! And the kick log itself over the same words: they are the same with its
@@ -36,15 +32,12 @@ use core::ffi::c_void;
 use gc_scenes::{run_full, terrain, Counts, Gpu, Hooks, OSAL};
 use std::sync::{Mutex, MutexGuard};
 use yakogl::osal::{osal_set_ops, OsalOps};
-use yakogl::vivante::backend::{
-    emit_context_init, gc_debug_set_kick_invalidate, gc_debug_set_stream_slots, KICK_INVALIDATE, KICK_SNAP_PAGES,
-};
+use yakogl::vivante::backend::{emit_context_init, gc_debug_set_stream_slots};
 use yakogl::vivante::cmd::GcCmd;
 use yakogl::vivante::kick::GcKick;
 use yakogl::vivante::kick_log::{gc_debug_set_kick_log, GcKickLog};
-use yakogl::vivante::regs::*;
 
-/// The knobs and the records are process-global.
+/// The knob and the records are process-global.
 static TEST: Mutex<()> = Mutex::new(());
 /// Each submitted kick's stream address and words.
 static KICKS: Mutex<Vec<(u64, Vec<u32>)>> = Mutex::new(Vec::new());
@@ -84,13 +77,7 @@ struct Run {
     counts: Vec<Counts>,
 }
 
-impl Run {
-    fn words(&self) -> Vec<&[u32]> {
-        self.kicks.iter().map(|k| &k.1[..]).collect()
-    }
-}
-
-/// One test's turn, the knobs at their defaults before and after it.
+/// One test's turn, the knob at its default before and after it.
 struct Turn<'a>(#[allow(dead_code)] MutexGuard<'a, ()>);
 
 impl Turn<'_> {
@@ -102,7 +89,6 @@ impl Turn<'_> {
 impl Drop for Turn<'_> {
     fn drop(&mut self) {
         gc_debug_set_stream_slots(4);
-        gc_debug_set_kick_invalidate(0);
         gc_debug_set_kick_log(None);
     }
 }
@@ -144,52 +130,18 @@ fn written(f: impl FnOnce(&mut GcCmd)) -> Vec<u32> {
     buf
 }
 
-/// What `mask` puts into a stream, spelled out from the register headers
-/// (driver/src/vivante/hw/state*.xml.h), not taken from the back end's table.
-fn expected(mask: u32) -> Vec<u32> {
-    let writes: [&[(u32, u32)]; 12] = [
-        &[(0x380c, 0x0001)],               /* DEPTH */
-        &[(0x380c, 0x0002)],               /* COLOR */
-        &[(0x380c, 0x0004)],               /* TEXTURE */
-        &[(0x380c, 0x0010)],               /* TEXTUREVS */
-        &[(0x380c, 0x0020)],               /* SHADER_L1 */
-        &[(0x1650, 0x0001)],               /* TS_FLUSH_CACHE */
-        &[(0x14c44, 0), (0x380c, 0x3000)], /* the descriptor cache */
-        &[(0x08b0, 0x001f)],               /* VS_ICACHE_INVALIDATE */
-        &[(0x380c, 0x0040)],               /* SHADER_L2 */
-        &[(0x380c, 0x0400)],               /* UNK10 */
-        &[(0x380c, 0x0800)],               /* UNK11 */
-        &[(0x0184, 0x0018)],               /* MMUv2_CONFIGURATION */
-    ];
-    assert_eq!(writes.len(), KICK_INVALIDATE.len());
-    written(|c| {
-        for (i, w) in writes.iter().enumerate() {
-            if mask & 1 << i != 0 {
-                w.iter().for_each(|&(reg, v)| c.state(reg, v));
-            }
-        }
-        c.stall(GC_SYNC_FE, GC_SYNC_PE);
-        /* SNAP_PAGES, as ST's context load writes it */
-        if mask & 0x1000 != 0 {
-            c.word(0x9800_001f);
-            c.word(0);
-        }
-    })
-}
-
 #[test]
 fn the_defaults_change_no_word() {
     let _t = Turn::take();
     let untouched = run();
     assert_eq!(gc_debug_set_stream_slots(4), 0);
-    assert_eq!(gc_debug_set_kick_invalidate(0), 0);
     let off = run();
     assert!(untouched.kicks == off.kicks, "the same words at the same addresses");
     assert_eq!((&untouched.slots, &untouched.counts), (&off.slots, &off.counts));
     /* and a switch put back leaves nothing behind */
-    assert_eq!((gc_debug_set_stream_slots(5), gc_debug_set_kick_invalidate(0x1fff)), (0, 0));
+    assert_eq!(gc_debug_set_stream_slots(5), 0);
     run();
-    assert_eq!((gc_debug_set_stream_slots(4), gc_debug_set_kick_invalidate(0)), (0, 0));
+    assert_eq!(gc_debug_set_stream_slots(4), 0);
     assert!(untouched.kicks == run().kicks, "off again is off");
     let init = written(emit_context_init);
     for (_, k) in &untouched.kicks {
@@ -229,36 +181,11 @@ fn three_and_five_slots_are_used_in_turn() {
 }
 
 #[test]
-fn each_bit_adds_its_own_words_and_nothing_else() {
-    let _t = Turn::take();
-    let off = run();
-    let at = written(emit_context_init).len();
-    assert_eq!(KICK_SNAP_PAGES, 0x1000);
-    let all = (1 << KICK_INVALIDATE.len()) - 1;
-    let snap = [0x1000, 0x1001, 0x1000 | all];
-    for mask in (0..KICK_INVALIDATE.len()).map(|i| 1 << i).chain([all]).chain(snap) {
-        assert_eq!(gc_debug_set_kick_invalidate(mask), 0);
-        let on = run();
-        let add = expected(mask);
-        assert_eq!(add.len() % 2, 0, "the stream stays 64-bit aligned");
-        assert_eq!(on.words().len(), off.words().len());
-        for (k, (a, b)) in on.words().iter().zip(off.words()).enumerate() {
-            let want = [&b[..at], &add[..], &b[at..]].concat();
-            assert!(**a == want[..], "mask {mask:#x}, kick {k}");
-        }
-        assert_eq!((&on.slots, &on.counts), (&off.slots, &off.counts), "mask {mask:#x}");
-    }
-}
-
-#[test]
 fn an_unknown_value_is_refused_and_changes_nothing() {
     let _t = Turn::take();
     let off = run();
     for n in [0, 1, 2, 6, u32::MAX] {
         assert!(gc_debug_set_stream_slots(n) < 0, "{n} slots");
-    }
-    for mask in [0x2000, 0x3000, 0x8000_0001, u32::MAX] {
-        assert!(gc_debug_set_kick_invalidate(mask) < 0, "mask {mask:#x}");
     }
     assert!(off.kicks == run().kicks);
 }
