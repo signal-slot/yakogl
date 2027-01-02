@@ -42,6 +42,16 @@ pub const GC_MAX_VERTEX_ELEMENTS: usize = profile::ACTIVE.streams as usize;
 /// Per stage; the two stages share one array.
 pub const GC_MAX_SAMPLERS: usize = 16;
 
+/// The alignment the GL core asks of the memory of a program's code
+/// (`gl::draw`), in bytes. About speed only: code off this boundary runs, and
+/// an address that is not aligned is taken as it is. The 256-byte reading is
+/// favoured by two board slices of glmark2's refract on the STM32MP257F-DK
+/// (tools/cts/log/2027-01-01-mp2-glmark2-7ea663fb-refract-place, where 128
+/// bytes was not enough, and
+/// tools/cts/log/2027-01-01-mp2-glmark2-c3d1894e-refract-streams); the board
+/// check of it is still to come. Mesa starts a program on a 4096-byte page.
+pub const PROGRAM_ALIGN: u32 = 256;
+
 /// The integer colour surfaces this back end renders into (bit `format -
 /// GLES_SURF_INT_FIRST`, `backend::INTEGER_RT_FORMATS`): all nineteen.
 ///
