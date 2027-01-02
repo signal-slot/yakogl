@@ -13,8 +13,33 @@
 //! And a whole structure that is an element at a run-time index, `x[i]`:
 //! assigned ([`Lower::struct_assign_indexed`]) and read
 //! ([`Lower::copy_struct_indexed`]) leaf by leaf through the index.
+//!
+//! And an `out` or `inout` argument below a run-time index, `g(x[i])`,
+//! `g(x[i].t)`, `g(m[i][1])`: "evaluated once" and written when the function
+//! returns (GLSL ES 3.00, section 6.1.1). The parameter's slots are the
+//! temporary; which slots the argument can be and the values of its indices
+//! are taken before the call ([`Element`]), since the function may change
+//! what the indices read.
 
 use super::*;
+
+/// The element of a local that a chain denotes through run-time indices.
+#[derive(Clone, Copy)]
+pub(super) struct Element<'a> {
+    /// The element at index 0 of each: all have its shape.
+    pub(super) first: Local<'a>,
+    /// The first slot of each element, the last index the fastest.
+    ids: &'a [ir::LocalId],
+    /// Each index's value and the length it selects among.
+    dims: &'a [(Src, u8)],
+}
+
+impl<'a> Element<'a> {
+    /// Element `k`.
+    fn at(&self, k: usize) -> Local<'a> {
+        Local { id: self.ids[k], ..self.first }
+    }
+}
 
 impl<'a> Lower<'_, 'a> {
     /// The slots of the member `field` of the structure value `base`, filled
@@ -150,6 +175,161 @@ impl<'a> Lower<'_, 'a> {
             self.store_local(d, v, out)?;
         }
         Ok(true)
+    }
+
+    /// Where the `out` or `inout` argument `arg` of a call to `name` is
+    /// written back to, for a parameter of the shape `run`: an element or a
+    /// lane of a variable, its indices evaluated here.
+    #[inline(never)]
+    pub(super) fn out_place(
+        &mut self,
+        name: &'a str,
+        arg: ExprId,
+        run: Run,
+        out: &mut AVec<'a, Node>,
+    ) -> R<'a, &'a LRef<'a>> {
+        let r = match run {
+            Run::Single => self.resolve_lref_through(arg, true, out)?,
+            _ => self.indexed_place(arg, run, out)?,
+        };
+        match r {
+            Some(r) => Ok(&self.a.alloc_copy(&[r])?[0]),
+            None => Err(self.err(name, "an out argument that is not a variable is not lowered yet")),
+        }
+    }
+
+    /// The element of the shape `run` that `e`, a chain over a local, denotes
+    /// through at least one run-time index, the indices evaluated here.
+    /// `None`, and nothing emitted, for anything else.
+    #[inline(never)]
+    pub(super) fn indexed_place(&mut self, e: ExprId, run: Run, out: &mut AVec<'a, Node>) -> R<'a, Option<LRef<'a>>> {
+        let mut dyns: AVec<(ExprId, u8)> = AVec::new();
+        if !self.chain_dyn_indices(e, &mut dyns)? || dyns.is_empty() {
+            return Ok(None);
+        }
+        let mut forced: AVec<(ExprId, u8)> = AVec::new();
+        for &(idx, _) in dyns.as_slice() {
+            forced.push(self.a, (idx, 0))?;
+        }
+        let first = self.local_chain(e, forced.as_slice())?;
+        let Some(first) = first.filter(|l| l.run == run && l.value.is_none()) else { return Ok(None) };
+        let idx = self.chain_index_values(dyns.as_slice(), out)?;
+        let mut dims: AVec<(Src, u8)> = AVec::new();
+        for (&v, &(_, n)) in idx.as_slice().iter().zip(dyns.as_slice()) {
+            dims.push(self.a, (v, n))?;
+        }
+        let count: usize = dyns.as_slice().iter().map(|d| usize::from(d.1)).product();
+        let ids = self.a.alloc_filled(count, first.id)?;
+        for (k, id) in ids.iter_mut().enumerate() {
+            let mut rest = k;
+            for (f, &(_, n)) in forced.as_mut_slice().iter_mut().zip(dyns.as_slice()).rev() {
+                f.1 = (rest % usize::from(n)) as u8;
+                rest /= usize::from(n);
+            }
+            if let Some(l) = self.local_chain(e, forced.as_slice())? {
+                *id = l.id;
+            }
+        }
+        let dims = self.a.alloc_copy(dims.as_slice())?;
+        Ok(Some(LRef { slots: SlotSel::Element(Element { first, ids, dims }), lane: LaneSel::All }))
+    }
+
+    /// Slot `j` of a run, at its own width: a structure's leaves differ.
+    fn slot_at(&self, l: Local<'a>, j: u8) -> Local<'a> {
+        let s = l.column(j);
+        Local { comps: self.locals.as_slice()[s.id.0 as usize].ty.comps, ..s }
+    }
+
+    fn load_slot(&mut self, l: Local<'a>, out: &mut AVec<'a, Node>) -> R<'a, Src> {
+        let v = self.push_instr(Op::LoadLocal { local: l.id, index: None, comps: l.comps })?;
+        out.push(self.a, Node::Instr(ir::InstrId(v.0)))?;
+        Ok(Src::id(v))
+    }
+
+    /// Slot `j` of the element: of every one it can be, and a select per
+    /// index.
+    #[inline(never)]
+    pub(super) fn load_element(&mut self, e: Element<'a>, j: u8, out: &mut AVec<'a, Node>) -> R<'a, Src> {
+        let comps = self.slot_at(e.first, j).comps;
+        let mut vals: AVec<Src> = AVec::new();
+        for k in 0..e.ids.len() {
+            let slot = self.slot_at(e.at(k), j);
+            let v = self.load_slot(slot, out)?;
+            vals.push(self.a, v)?;
+        }
+        for &(idx, n) in e.dims.iter().rev() {
+            let mut chosen: AVec<Src> = AVec::new();
+            for els in vals.as_slice().chunks(usize::from(n)) {
+                let v = self.select_among(els, idx, comps, out)?;
+                chosen.push(self.a, v)?;
+            }
+            vals = chosen;
+        }
+        match vals.as_slice() {
+            [v] => Ok(*v),
+            _ => Err(self.err("[]", "indexing nothing")),
+        }
+    }
+
+    /// Write `vals` to the slots of the element, or to the lanes `lane` of its
+    /// one: every element it can be takes them where each index is its own
+    /// and keeps its value elsewhere.
+    #[inline(never)]
+    pub(super) fn store_element(
+        &mut self,
+        e: Element<'a>,
+        lane: LaneSel,
+        vals: &[Src],
+        out: &mut AVec<'a, Node>,
+    ) -> R<'a, ()> {
+        for k in 0..e.ids.len() {
+            let mut cond = None;
+            let mut stride = e.ids.len();
+            for &(idx, n) in e.dims {
+                stride /= usize::from(n);
+                let kc = self.int_const([(k / stride % usize::from(n)) as i32; 4], out)?;
+                let eq = self.alu_w(ir::AluOp::Ieq, [idx, kc, kc], 1, out)?;
+                let eq = Src { val: eq.val, swizzle: [eq.swizzle[0]; 4] };
+                /* one lane, for every lane of a slot */
+                let c = self.and_bools(cond, eq, out)?;
+                cond = Some(Src { val: c.val, swizzle: [c.swizzle[0]; 4] });
+            }
+            for (j, &v) in vals.iter().enumerate() {
+                let slot = self.slot_at(e.at(k), j as u8);
+                self.store_into_slot(slot, lane, v, cond, out)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The copy in of an `inout` argument: `r` into the slots of `param`.
+    #[inline(never)]
+    pub(super) fn copy_in_place(&mut self, param: Local<'a>, r: &LRef<'a>, out: &mut AVec<'a, Node>) -> R<'a, ()> {
+        let (SlotSel::Element(e), false) = (r.slots, param.run == Run::Single) else {
+            let v = self.load_lref(*r, out)?;
+            return self.store_local(param, v, out);
+        };
+        for j in 0..param.run.slots() {
+            let v = self.load_element(e, j, out)?;
+            self.store_local(self.slot_at(param, j), v, out)?;
+        }
+        Ok(())
+    }
+
+    /// The copy back of an `out` or `inout` argument: the slots of `param`
+    /// into `r`.
+    #[inline(never)]
+    pub(super) fn copy_back_place(&mut self, param: Local<'a>, r: &LRef<'a>, out: &mut AVec<'a, Node>) -> R<'a, ()> {
+        let (SlotSel::Element(e), false) = (r.slots, param.run == Run::Single) else {
+            let v = self.load_slot(param, out)?;
+            return self.store_lref(*r, v, out);
+        };
+        let mut vals: AVec<Src> = AVec::new();
+        for j in 0..param.run.slots() {
+            let v = self.load_slot(self.slot_at(param, j), out)?;
+            vals.push(self.a, v)?;
+        }
+        self.store_element(e, LaneSel::All, vals.as_slice(), out)
     }
 }
 

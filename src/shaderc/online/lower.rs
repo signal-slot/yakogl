@@ -45,6 +45,7 @@ use super::precision::{self, Precs};
 use super::sema::{ExprTypes, Stage};
 use super::{parser, pp, reflect, varying_use, Error, R};
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
+use struct_value::Element;
 
 /// The components a GL type token has, or `None` for one this lowering does
 /// not yet read: a matrix (columns, which needs the arithmetic lowering) or a
@@ -388,6 +389,9 @@ enum SlotSel<'a> {
         n: u8,
         idx: Src,
     },
+    /// What a chain over a local denotes through run-time indices
+    /// (`x[i].a`, `m[i][j]`), for an `out` argument.
+    Element(Element<'a>),
 }
 
 /// Which lanes of the slot.
@@ -422,9 +426,10 @@ struct Bound<'a> {
     /// array of structs is copied back leaf by leaf for the same reason.
     elem: Option<BaseType<'a>>,
     /// An `out` argument that is not a whole variable (`v[i]`, `m[i][j]`,
-    /// `v.y`): where the copy back goes, resolved before the call. In the
-    /// arena, not inline: `Bound`s sit in every inlined call's stack frame,
-    /// fifteen deep at the inliner's limit (tests/stack_survey.rs).
+    /// `v.y`, the structure `x[i]`): where the copy back goes, resolved
+    /// before the call. In the arena, not inline: `Bound`s sit in every
+    /// inlined call's stack frame, fifteen deep at the inliner's limit
+    /// (tests/stack_survey.rs).
     lref: Option<&'a LRef<'a>>,
 }
 
@@ -5646,9 +5651,9 @@ impl<'a> Lower<'_, 'a> {
                 _ => Run::Single,
             };
             /* `out` writes back through the caller's lvalue, so the argument
-             * has to BE one: a whole variable of the parameter's shape, or --
-             * for a one-slot parameter -- an element or a lane of one
-             * (`v[i]`, `m[i][j]`, `v.y`), resolved HERE, before the call, so
+             * has to BE one: a whole variable of the parameter's shape, or an
+             * element of one or -- for a one-slot parameter -- a lane
+             * (`x[i]`, `m[i][j]`, `v.y`), resolved HERE, before the call, so
              * its indices are evaluated once (section 6.1: the argument's
              * lvalue is evaluated before the call). */
             let mut lref = None;
@@ -5664,14 +5669,10 @@ impl<'a> Lower<'_, 'a> {
                 };
                 match whole {
                     Some(t) => Some(t),
-                    None if run == Run::Single => match self.resolve_lref(arg, out)? {
-                        Some(r) => {
-                            lref = Some(&self.a.alloc_copy(&[r])?[0]);
-                            None
-                        }
-                        None => return Err(self.err(name, "an out argument that is not a variable is not lowered yet")),
-                    },
-                    None => return Err(self.err(name, "an out argument that is not a variable is not lowered yet")),
+                    None => {
+                        lref = Some(self.out_place(name, arg, run, out)?);
+                        None
+                    }
                 }
             };
             /* An `in` parameter the body never assigns to is a name for the
@@ -5722,6 +5723,12 @@ impl<'a> Lower<'_, 'a> {
                     match run {
                         /* Bound by name above, before any slot exists. */
                         Run::Uniform => unreachable!("a parameter holding a sampler is bound by name"),
+                        /* `inout` through a resolved element or lane: read
+                         * once, through the same resolution the copy back
+                         * writes. */
+                        _ if lref.is_some() => {
+                            self.copy_in_place(param, lref.expect("matched above"), out)?;
+                        }
                         /* A parameter is never laid out as values. */
                         Run::Constants => unreachable!("only a const declaration is held as values"),
                         /* ES 3.00: any array argument, a value included. */
@@ -5802,14 +5809,6 @@ impl<'a> Lower<'_, 'a> {
                                     }
                                 }
                             }
-                        }
-                        /* `inout` through a resolved element or lane: read
-                         * once, through the same resolution the copy back
-                         * writes. */
-                        Run::Single if lref.is_some() => {
-                            let r = *lref.expect("matched above");
-                            let v = self.load_lref(r, out)?;
-                            self.store_local(param, v, out)?;
                         }
                         Run::Single => {
                             let v = self.operand_at(arg, comps, out)?;
@@ -6160,10 +6159,7 @@ impl<'a> Lower<'_, 'a> {
     fn copy_back(&mut self, bound: &[Bound<'a>], out: &mut AVec<'a, Node>) -> R<'a, ()> {
         for &b in bound.iter() {
             if let Some(r) = b.lref {
-                let p = b.param;
-                let v = self.push_instr(Op::LoadLocal { local: p.id, index: None, comps: p.comps })?;
-                out.push(self.a, Node::Instr(ir::InstrId(v.0)))?;
-                self.store_lref(*r, Src::id(v), out)?;
+                self.copy_back_place(b.param, r, out)?;
                 continue;
             }
             let Some(t) = b.target else { continue };
@@ -6871,6 +6867,7 @@ impl<'a> Lower<'_, 'a> {
             LaneSel::All => match r.slots {
                 SlotSel::One(l) => l.comps,
                 SlotSel::Among { base, .. } => base.comps,
+                SlotSel::Element(e) => e.first.comps,
             },
             LaneSel::Swz { mask, .. } => mask.count_ones() as u8,
             _ => 1,
@@ -10768,7 +10765,7 @@ impl<'a> Lower<'_, 'a> {
     fn modf(&mut self, name: &'a str, xe: ExprId, ie: ExprId, out: &mut AVec<'a, Node>) -> R<'a, Src> {
         let w = self.width(xe)?;
         let x = self.operand_at(xe, w, out)?;
-        let Some(r) = self.resolve_lref(ie, out)? else {
+        let Some(r) = self.resolve_lref_through(ie, true, out)? else {
             return Err(self.err(name, "an out argument that is not a variable is not lowered yet"));
         };
         let t = self.alu_w(ir::AluOp::Ftrunc, [x, x, x], w, out)?;
@@ -10777,9 +10774,17 @@ impl<'a> Lower<'_, 'a> {
         self.alu_w(ir::AluOp::Fadd, [x, nt, nt], w, out)
     }
 
+    /// The [`LRef`] of the destination of an assignment or a step.
+    fn resolve_lref(&mut self, e: ExprId, out: &mut AVec<'a, Node>) -> R<'a, Option<LRef<'a>>> {
+        self.resolve_lref_through(e, false, out)
+    }
+
+    /// [`Lower::resolve_lref`], and if `indexed` also a slot below a run-time
+    /// index that is not the last one (`x[i].a`, `m[i][1]`). Only an `out`
+    /// argument asks for it: an assignment has its own way ([`Lower::chain_write`]).
     /* Out of line: the recursive lowering must not carry its frame. */
     #[inline(never)]
-    fn resolve_lref(&mut self, e: ExprId, out: &mut AVec<'a, Node>) -> R<'a, Option<LRef<'a>>> {
+    fn resolve_lref_through(&mut self, e: ExprId, indexed: bool, out: &mut AVec<'a, Node>) -> R<'a, Option<LRef<'a>>> {
         match *self.ast.expr(e) {
             Expr::Ident(name) => {
                 let Some(l) = self.lookup(name).or_else(|| self.shadow_of(name)) else { return Ok(None) };
@@ -10797,6 +10802,7 @@ impl<'a> Lower<'_, 'a> {
                     Some(l) if l.run == Run::Single && l.value.is_none() => {
                         Ok(Some(LRef { slots: SlotSel::One(l), lane: LaneSel::All }))
                     }
+                    None if indexed => self.indexed_place(e, Run::Single, out),
                     _ => Ok(None),
                 }
             }
@@ -10808,7 +10814,7 @@ impl<'a> Lower<'_, 'a> {
                 {
                     return Ok(None);
                 }
-                let Some(inner) = self.resolve_lref(b, out)? else { return Ok(None) };
+                let Some(inner) = self.resolve_lref_through(b, indexed, out)? else { return Ok(None) };
                 if !matches!(inner.lane, LaneSel::All) {
                     return Ok(None);
                 }
@@ -10825,7 +10831,7 @@ impl<'a> Lower<'_, 'a> {
                 if !bt.is_array()
                     && matches!(bt.base, BaseType::Vec(_) | BaseType::IVec(_) | BaseType::UVec(_) | BaseType::BVec(_))
                 {
-                    let Some(inner) = self.resolve_lref(b, out)? else { return Ok(None) };
+                    let Some(inner) = self.resolve_lref_through(b, indexed, out)? else { return Ok(None) };
                     if !matches!(inner.lane, LaneSel::All) {
                         return Ok(None);
                     }
@@ -10843,7 +10849,9 @@ impl<'a> Lower<'_, 'a> {
                     Expr::Ident(name) => self.lookup(name).or_else(|| self.shadow_of(name)),
                     _ => self.local_chain(b, &[])?,
                 };
-                let Some(l) = l else { return Ok(None) };
+                let Some(l) = l else {
+                    return if indexed { self.indexed_place(e, Run::Single, out) } else { Ok(None) };
+                };
                 let (Run::Array(n) | Run::Matrix(n)) = l.run else { return Ok(None) };
                 if l.value.is_some() {
                     return Ok(None);
@@ -10866,6 +10874,7 @@ impl<'a> Lower<'_, 'a> {
         let comps = match r.slots {
             SlotSel::One(l) => l.comps,
             SlotSel::Among { base, .. } => base.comps,
+            SlotSel::Element(e) => e.first.comps,
         };
         let slot = match r.slots {
             SlotSel::One(l) => {
@@ -10882,6 +10891,7 @@ impl<'a> Lower<'_, 'a> {
                 }
                 self.select_among(els.as_slice(), idx, comps, out)?
             }
+            SlotSel::Element(e) => self.load_element(e, 0, out)?,
         };
         match r.lane {
             LaneSel::All => Ok(slot),
@@ -10920,6 +10930,7 @@ impl<'a> Lower<'_, 'a> {
                 }
                 Ok(())
             }
+            SlotSel::Element(e) => self.store_element(e, r.lane, &[v], out),
         }
     }
 

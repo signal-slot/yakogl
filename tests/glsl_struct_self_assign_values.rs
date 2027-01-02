@@ -189,7 +189,7 @@ fn byte(x: f32) -> u8 {
 #[cfg(any(feature = "gpu-powervr", feature = "gpu-vivante"))]
 fn with_record<R>(stage: u32, source: &str, read: impl FnOnce(&yakogl::shaderc::ShcShader) -> R) -> R {
     use yakogl::shaderc::{online::SHC_ONLINE, ShcShader};
-    /* the compiler keeps its output until the next compile */
+    /* one shader at a time: the compiler's output is thrown away after `read` */
     static COMPILING: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _turn = COMPILING.lock().unwrap_or_else(|e| e.into_inner());
     let src = std::ffi::CString::new(source).expect("no NUL in the source");
@@ -200,7 +200,10 @@ fn with_record<R>(stage: u32, source: &str, read: impl FnOnce(&yakogl::shaderc::
     // announced.
     let rc = unsafe { compile(stage as _, src.as_ptr(), &mut sh, log.as_mut_ptr(), log.len()) };
     assert_eq!(rc, 0, "{}\n{source}", text(&log));
-    read(&sh)
+    let r = read(&sh);
+    /* nothing of `sh` is used from here on */
+    yakogl::shaderc::online::backend::forget_compiled();
+    r
 }
 
 #[cfg(any(feature = "gpu-powervr", feature = "gpu-vivante"))]
@@ -609,4 +612,180 @@ fn the_index_of_the_target_is_evaluated_before_the_value() {
     ];
     let bodies = rows.map(|(d, x, stmt, r, want)| (d, format!("{x} int i = int(v.y > v.x); {stmt} {r}"), want));
     check(ES2, &bodies.each_ref().map(|(d, body, want)| (*d, &**body, *want)));
+}
+
+/// An element named by an index that is not constant, `i` = 1, as an `out` or
+/// `inout` argument (GLSL ES 1.00 and 3.00, section 6.1.1): the index is
+/// evaluated once, at the call, and the element written when the function
+/// returns, whatever the function does to what the index reads.
+#[test]
+fn an_indexed_structure_is_an_out_argument() {
+    const G: &str = "void g(inout S s) { s = S(s.b, s.a); }";
+    const R: &str = "r = vec4(x[0].a, x[0].b, x[1].a, x[1].b);";
+    let rows = [
+        (G, "g(x[i]);", R, [1.0, 2.0, 4.0, 3.0]),
+        ("void g(out S s) { s = S(v.y, v.x); }", "g(x[i]);", R, [1.0, 2.0, 2.0, 1.0]),
+        /* s.b is undefined afterwards */
+        ("void g(out S s) { s.a = v.y; }", "g(x[i]);", "r = vec4(x[0].a, x[0].b, x[1].a, v.w);", [1.0, 2.0, 2.0, 4.0]),
+        /* the function changes the index */
+        ("void g(inout S s, inout int k) { k = 0; s.a = v.x; }", "g(x[i], i);", R, [1.0, 2.0, 1.0, 4.0]),
+        ("void g(inout int k, inout S s) { k = 0; s.a = v.x; }", "g(i, x[i]);", R, [1.0, 2.0, 1.0, 4.0]),
+        ("int n; void g(out S s) { n = 0; s = S(v.y, v.x); }", "n = i; g(x[n]);", R, [1.0, 2.0, 2.0, 1.0]),
+        (G, "g(x[i--]);", "r = vec4(x[0].a, x[1].a, x[1].b, float(i));", [1.0, 4.0, 3.0, 0.0]),
+        /* two elements, and the value of the function */
+        ("void g(inout S s, inout S t) { S u = s; s = t; t = u; }", "g(x[i], x[1 - i]);", R, [3.0, 4.0, 1.0, 2.0]),
+        (
+            "float g(inout S s) { float q = s.a; s.a = v.x; return q; }",
+            "float q = g(x[i]);",
+            "r = vec4(x[0].a, x[0].b, x[1].a, q);",
+            [1.0, 2.0, 1.0, 3.0],
+        ),
+        /* in a loop, through the loop's index and another */
+        (G, "for (int k = 0; k < 2; k++) { g(x[k]); }", R, [2.0, 1.0, 4.0, 3.0]),
+        (G, "for (int k = 0; k < 3; k++) { g(x[i]); i = 1 - i; }", R, [2.0, 1.0, 3.0, 4.0]),
+        (
+            "void g(inout S s, inout int k) { k = 1 - k; s.b = s.a; }",
+            "for (int k = 0; k < 2; k++) { g(x[i], i); }",
+            R,
+            [1.0, 1.0, 3.0, 3.0],
+        ),
+        /* one branch calls */
+        (G, "if (v.x < v.y) { g(x[i]); } else { g(x[1 - i]); }", R, [1.0, 2.0, 4.0, 3.0]),
+    ];
+    let bodies = rows.map(|(g, call, r, want)| {
+        let decls = format!("struct S {{ float a; float b; }};\n{g}");
+        let x = "S x[2]; x[0] = S(v.x, v.y); x[1] = S(v.z, v.w); int i = int(v.y > v.x);";
+        (decls, format!("{x} {call} {r}"), want)
+    });
+    check(ES2, &bodies.each_ref().map(|(d, body, want)| (&**d, &**body, *want)));
+}
+
+/// The function writes another element of the same array, a global, while it
+/// has one as its argument: only the argument's element is written back.
+#[test]
+fn an_out_argument_writes_back_one_element() {
+    check(
+        ES2,
+        &[(
+            "struct S { float a; float b; };\nS x[2];\nvoid g(inout S s) { x[0].a = v.w; x[1].b = v.x; s.a = v.y; }",
+            "x[0] = S(v.x, v.y); x[1] = S(v.z, v.w); int i = int(v.y > v.x); g(x[i]); \
+             r = vec4(x[0].a, x[0].b, x[1].a, x[1].b);",
+            [4.0, 2.0, 2.0, 4.0],
+        )],
+    );
+}
+
+/// A part of such an element as the argument: a member, a lane, a swizzle, a
+/// structure, a matrix, an array and what is in them, `i` = 1 and `j` = 0.
+#[test]
+fn a_member_of_an_indexed_structure_is_an_out_argument() {
+    const F: &str = "void f(inout float q) { q = q == v.w ? v.x : v.w; }";
+    const F2: &str = "void f(inout vec2 q) { q = q.yx; }";
+    const P: &str = "struct S { float c; vec2 p; };";
+    const M: &str = "struct S { float c; mat2 m; };";
+    const A: &str = "struct S { float c; float a[2]; };";
+    const T: &str = "struct T { float x; float y; }; struct S { float c; T t; };";
+    const U: &str = "struct T { float x; float y; }; struct S { T t[2]; };";
+    const XP: &str = "S x[2]; x[0] = S(v.x, v.xy); x[1] = S(v.y, v.zw);";
+    const XM: &str = "S x[2]; x[0].m = mat2(v.w, v.z, v.y, v.x); x[1].m = mat2(v.x, v.y, v.z, v.w);";
+    const XA: &str = "S x[2]; x[0].a[0] = v.x; x[0].a[1] = v.y; x[1].a[0] = v.z; x[1].a[1] = v.w;";
+    const XT: &str = "S x[2]; x[0].t = T(v.x, v.y); x[1].t = T(v.z, v.w);";
+    const XU: &str = "S x[2]; x[0].t[0] = T(v.w, v.w); x[0].t[1] = T(v.w, v.w); x[1].t[0] = T(v.x, v.y); \
+                      x[1].t[1] = T(v.z, v.w);";
+    const RP: &str = "r = vec4(x[0].p, x[1].p);";
+    const RM: &str = "r = vec4(x[1].m[0], x[1].m[1]);";
+    const RA: &str = "r = vec4(x[0].a[0], x[0].a[1], x[1].a[0], x[1].a[1]);";
+    const RT: &str = "r = vec4(x[0].t.x, x[0].t.y, x[1].t.x, x[1].t.y);";
+    const RU: &str = "r = vec4(x[1].t[0].x, x[1].t[0].y, x[1].t[1].x, x[1].t[1].y);";
+    let rows = [
+        (P, F, XP, "f(x[i].c);", "r = vec4(x[0].c, x[1].c, x[1].p);", [1.0, 4.0, 3.0, 4.0]),
+        (P, F2, XP, "f(x[i].p);", RP, [1.0, 2.0, 4.0, 3.0]),
+        (P, F, XP, "f(x[i].p.y);", RP, [1.0, 2.0, 3.0, 1.0]),
+        (P, F, XP, "f(x[i].p[j]);", RP, [1.0, 2.0, 4.0, 4.0]),
+        (P, "void f(out vec2 q) { q = v.xy; }", XP, "f(x[i].p.yx);", RP, [1.0, 2.0, 2.0, 1.0]),
+        (M, "void f(inout mat2 q) { q = mat2(q[1], q[0]); }", XM, "f(x[i].m);", RM, [3.0, 4.0, 1.0, 2.0]),
+        (M, F2, XM, "f(x[i].m[0]);", RM, [2.0, 1.0, 3.0, 4.0]),
+        (M, F2, XM, "f(x[i].m[i]);", RM, [1.0, 2.0, 4.0, 3.0]),
+        (M, F, XM, "f(x[i].m[j][i]);", RM, [1.0, 4.0, 3.0, 4.0]),
+        (M, F2, XM, "f(x[i].m[i]);", "r = vec4(x[0].m[0], x[0].m[1]);", [4.0, 3.0, 2.0, 1.0]),
+        (
+            A,
+            "void f(inout float q[2]) { float n = q[0]; q[0] = q[1]; q[1] = n; }",
+            XA,
+            "f(x[i].a);",
+            RA,
+            [1.0, 2.0, 4.0, 3.0],
+        ),
+        (A, F, XA, "f(x[i].a[1]);", RA, [1.0, 2.0, 3.0, 1.0]),
+        (A, F, XA, "f(x[j].a[i]);", RA, [1.0, 4.0, 3.0, 4.0]),
+        /* n is known to be 1 at the call, and is 0 when f returns */
+        (
+            A,
+            "void f(out float q, inout int k) { k = 0; q = v.x; }",
+            XA,
+            "int n = 1; f(x[i].a[n], n);",
+            RA,
+            [1.0, 2.0, 3.0, 1.0],
+        ),
+        (T, "void f(inout T q) { q = T(q.y, q.x); }", XT, "f(x[i].t);", RT, [1.0, 2.0, 4.0, 3.0]),
+        (U, "void f(inout T q) { q = T(q.y, q.x); }", XU, "f(x[i].t[j]);", RU, [2.0, 1.0, 3.0, 4.0]),
+        (U, "void f(inout T q) { q = T(q.y, q.x); }", XU, "f(x[1].t[i]);", RU, [1.0, 2.0, 4.0, 3.0]),
+        (U, F, XU, "f(x[i].t[j].y);", RU, [1.0, 4.0, 3.0, 4.0]),
+    ];
+    let bodies = rows.map(|(s, f, x, call, r, want)| {
+        (format!("{s}\n{f}"), format!("{x} int i = int(v.y > v.x); int j = 1 - i; {call} {r}"), want)
+    });
+    check(ES2, &bodies.each_ref().map(|(d, body, want)| (&**d, &**body, *want)));
+}
+
+/// GLSL ES 3.00: arrays in a structure, of structures and of matrices, an
+/// element of an array parameter, members of other types, and `modf`.
+#[cfg(not(feature = "report-es2"))] // a report-es2 build refuses GLSL ES 3.00
+#[test]
+fn an_element_of_an_es3_array_is_an_out_argument() {
+    const MM: &str = "mat2 m[2] = mat2[2](mat2(v.wzyx), mat2(v));";
+    let rows = [
+        (
+            "struct S { float a; float b; };\nvoid g(inout S s) { s = S(s.b, s.a); }\n\
+             void h(inout S y[2], int n) { g(y[n]); g(y[1 - n]); g(y[n]); }",
+            "S x[2] = S[2](S(v.x, v.y), S(v.z, v.w)); h(x, i); r = vec4(x[0].a, x[0].b, x[1].a, x[1].b);",
+            [2.0, 1.0, 3.0, 4.0],
+        ),
+        (
+            "struct T { float x; float y; }; struct S { T t[2]; };\n\
+             void g(inout T t[2]) { T u = t[0]; t[0] = t[1]; t[1] = u; }",
+            "S x[2]; x[1].t[0] = T(v.x, v.y); x[1].t[1] = T(v.z, v.w); x[0] = x[1]; g(x[i].t); \
+             r = vec4(x[0].t[0].x, x[1].t[0].x, x[1].t[0].y, x[1].t[1].y);",
+            [1.0, 3.0, 4.0, 2.0],
+        ),
+        (
+            "struct S { int n; vec2 p; bool q; };\nvoid g(inout S s) { s = S(s.n + 1, s.p.yx, !s.q); }",
+            "S x[2] = S[2](S(5, v.xy, false), S(2, v.zw, false)); g(x[i]); \
+             r = vec4(x[1].n == 3 ? v.z : v.y, x[1].p, x[1].q && !x[0].q ? v.x : v.y);",
+            [3.0, 4.0, 3.0, 1.0],
+        ),
+        (
+            "void g(inout mat2 m) { m = mat2(m[1], m[0]); }",
+            &format!("{MM} g(m[i]); r = vec4(m[1][0], m[1][1]);"),
+            [3.0, 4.0, 1.0, 2.0],
+        ),
+        (
+            "void g(inout vec2 c) { c = c.yx; }",
+            &format!("{MM} g(m[i][0]); g(m[i][i]); r = vec4(m[1][0], m[1][1]);"),
+            [2.0, 1.0, 4.0, 3.0],
+        ),
+        (
+            "void g(out float c) { c = v.x; }",
+            &format!("{MM} g(m[i][i][i]); r = vec4(m[1][0], m[1][1]);"),
+            [1.0, 2.0, 3.0, 1.0],
+        ),
+        (
+            "struct S { float a; float b; };",
+            "S x[2] = S[2](S(v.x, v.y), S(v.z, v.w)); float f = modf(v.x * 0.5, x[i].a); \
+             r = vec4(x[0].a, x[0].b, x[1].a, x[1].b);",
+            [1.0, 2.0, 0.0, 4.0],
+        ),
+    ];
+    let bodies = rows.map(|(d, body, want)| (d, format!("int i = int(v.y > v.x); {body}"), want));
+    check("#version 300 es\nin vec4 v;\nout vec4 r;\n", &bodies.each_ref().map(|(d, body, want)| (*d, &**body, *want)));
 }
