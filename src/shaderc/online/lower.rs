@@ -3306,6 +3306,12 @@ impl<'a> Lower<'_, 'a> {
         };
         let kept = self.kept_indices.len();
         self.keep_indices(op, lhs, rhs, true, out)?;
+        if let Some(op) = op {
+            if let Some(v) = self.compound_in_place(e, op, lhs, rhs, true, out)? {
+                self.kept_indices.truncate(kept);
+                return Ok(v);
+            }
+        }
         if !self.lvalue_rereads_cleanly(lhs) {
             return Err(self.err("=", "an assignment to this used as a value is not lowered yet"));
         }
@@ -3459,6 +3465,12 @@ impl<'a> Lower<'_, 'a> {
                 let v = self.binary(e, op, lhs, rhs, out);
                 self.held = outer;
                 return self.store_lref(r, v?, out);
+            }
+        }
+        /* `a[i].yx += v`, `s[i + 1].n += x` */
+        if let Some(op) = op {
+            if self.compound_in_place(e, op, lhs, rhs, false, out)?.is_some() {
+                return Ok(());
             }
         }
         /* `gl_FragData[n] = ...`: the other spelling of the fragment colour
@@ -6867,7 +6879,7 @@ impl<'a> Lower<'_, 'a> {
         /* An element or a lane (`v[f()]++`, `++v[i]`): resolved once, so
          * its index is evaluated once, then read, stepped and written. */
         if !matches!(*self.ast.expr(target), Expr::Ident(_)) {
-            if let Some(r) = self.resolve_lref(target, out)? {
+            if let Some(r) = self.resolve_place(target, out)? {
                 let (old, new) = self.step_lref(op, target, r, out)?;
                 return Ok(if matches!(op, UnOp::PostInc | UnOp::PostDec) { old } else { new });
             }
@@ -6933,7 +6945,7 @@ impl<'a> Lower<'_, 'a> {
             Expr::Ident(name) => name,
             _ if member.is_some() => "",
             _ => {
-                if let Some(r) = self.resolve_lref(target, out)? {
+                if let Some(r) = self.resolve_place(target, out)? {
                     return self.step_lref(op, target, r, out).map(|_| ());
                 }
                 let k = self.ast.expr(target).kind_name();
@@ -10853,8 +10865,10 @@ impl<'a> Lower<'_, 'a> {
     }
 
     /// [`Lower::resolve_lref`], and if `indexed` also a slot below a run-time
-    /// index that is not the last one (`x[i].a`, `m[i][1]`). Only an `out`
-    /// argument asks for it: an assignment has its own way ([`Lower::chain_write`]).
+    /// index that is not the last one (`x[i].a`, `m[i][1]`). An `out` argument
+    /// asks for it, and a step or a compound assignment
+    /// ([`Lower::resolve_place`]): a plain assignment has its own way
+    /// ([`Lower::chain_write`]).
     /* Out of line: the recursive lowering must not carry its frame. */
     #[inline(never)]
     fn resolve_lref_through(&mut self, e: ExprId, indexed: bool, out: &mut AVec<'a, Node>) -> R<'a, Option<LRef<'a>>> {
@@ -11111,9 +11125,9 @@ impl<'a> Lower<'_, 'a> {
                      * fragment_out.random, 507 cases with `out vec4 o[1]`). */
                     return Ok(None);
                 }
-                let Some(j) = reflect::const_int_expr(self.ast, idx) else {
-                    /* A variable index needs a dynamic register index, which
-                     * selection refuses by name ("an indexed local slot:
+                let Some(j) = self.pure_index(idx) else {
+                    /* An index not known here needs a dynamic register index,
+                     * which selection refuses by name ("an indexed local slot:
                      * arrays need a dynamic register index"). Lowering it
                      * here would only move the refusal downstream. */
                     return Err(self.err("[]", "a non-constant index into a local is not lowered yet"));
@@ -14113,15 +14127,15 @@ mod frag_data_tests {
     /// An index assignment that is NOT gl_FragData still says what it is,
     /// rather than being swallowed by the branch above. `v[0] = 1.0` lowers
     /// and so does a lane or an element chosen at run time; the case is the
-    /// gap that remains: a compound assignment to a member of an array's
-    /// structure through an index that is an operation (one with a side
-    /// effect is evaluated once, [`Lower::keep_indices`]).
+    /// gap that remains: a compound assignment to a matrix member of an
+    /// array's structure through an index that is an operation (a scalar or
+    /// vector member is resolved once, [`Lower::compound_in_place`]).
     #[test]
     fn another_indexed_destination_still_reports_itself() {
         let mut buf = [0u8; 1 << 18];
         let msg = err(
             &mut buf,
-            "precision mediump float;\nuniform int i;\nstruct S { float f; };\nvoid main() { S a[2]; int j = i; a[j + 1].f += 1.0; gl_FragColor = vec4(a[0].f); }",
+            "precision mediump float;\nuniform int i;\nstruct S { mat2 f; };\nvoid main() { S a[2]; int j = i; a[j + 1].f += 1.0; gl_FragColor = vec4(a[0].f[0][0]); }",
             Stage::Fragment,
         );
         assert_eq!(msg, "a compound assignment through an index with side effects is not lowered yet");
