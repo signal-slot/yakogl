@@ -1,0 +1,2093 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# am62p dEQP-GLES2 img9 at daa455cf, console (redacted)
+19:00:51 [   92.402416] watchdog: watchdog0: watchdog did not stop!
+19:00:51 [   92.681263] systemd-shutdown[1]: Failed to disable hardware watchdog, ignoring: Device or resource busy
+19:00:51 [   92.691041] watchdog: watchdog0: watchdog did not stop!
+19:00:51 [   92.848630] failed to disconnect on suspend
+19:00:51 [   92.854897] reboot: Restarting system
+19:00:51 �
+19:00:51 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+19:00:51 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+19:00:51 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+19:00:51 SPL initial stack usage: 17088 bytes
+19:00:51 Trying to boot from MMC1
+19:00:51 Authentication passed
+19:00:51 Authentication passed
+19:00:51 Authentication passed
+19:00:51 Loading Environment from nowhere... OK
+19:00:51 init_env from device 9 not supported!
+19:00:51 Authentication passed
+19:00:51 Authentication passed
+19:00:51 Starting ATF on ARM64 core...
+19:00:51 
+19:00:51 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+19:00:51 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+19:00:52 
+19:00:52 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+19:00:52 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+19:00:52 SPL initial stack usage: 1920 bytes
+19:00:52 HW CFG: 0x00
+19:00:52 Trying to boot from MMC1
+19:00:52 Authentication passed
+19:00:52 Authentication passed
+19:00:53 
+19:00:53 
+19:00:53 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+19:00:53 
+19:00:53 SoC:   AM62PX SR1.0 HS-FS
+19:00:53 DRAM:  2 GiB
+19:00:53 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+19:00:53 Core:  161 devices, 34 uclasses, devicetree: separate
+19:00:53 MMC:   <userhost>: 0, <userhost>: 1
+19:00:53 Loading Environment from MMC... OK
+19:00:54 In:    serial@2800000
+19:00:54 Out:   serial@2800000
+19:00:54 Err:   serial@2800000
+19:00:54 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+19:00:54 Serial#: <serial>
+19:00:54 Carrier: Toradex Dahlia V1.1C, Serial# <serial>
+19:00:54 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+19:00:54 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for <userhost>: addr 7
+19:00:54 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+19:00:54 
+19:00:54 Hit any key to stop autoboot:  0 
+19:00:54 yakogl-netboot: once=img9-daa455cf-5c2d080c30a4f624-1798916403
+19:00:54 Saving Environment to MMC... Writing to MMC(0)... OK
+19:00:54 yakogl-netboot: cleared
+19:00:54 12117296 bytes read in 87 ms (132.8 MiB/s)
+19:00:54 yakogl-netboot: go 0x82000000
+19:00:54 ## Starting application at 0x82000000 ...
+19:00:54 H0sample: build tree=daa455cfa table=6c5b8a70
+19:00:54 I: rti_arm: armed preload 0xef rate 32768 Hz: expiry 60000 ms, fed for 600 s
+19:00:54 board: watchdog armed
+19:00:54 I: Cadence DSI id 0xcadd5131, IP_CONF 0x948490d0
+19:00:54 I: D-PHY: WIZ at +0xf00 (MOD_VER 0x69924881)
+19:00:54 I: VP clock source 51200000 Hz (pixel clock 51200000 Hz)
+19:00:54 I: DSS rev 0x64040901
+19:00:54 I: DSS ready: VP2 1024x600 @ 51200000 Hz, safety layer ARGB8888 at 0x83f40040
+19:00:54 I: TISCI: power domain 237 on
+19:00:54 I: TISCI: power domain 242 on
+19:00:54 I: TISCI: GPU clock 237/3 = 800000000 Hz
+19:00:54 I: TISCI: GPU clock 237/3 runs at 800000000 Hz
+19:00:54 I: GPU regs 0xfd80000 (512 KiB) mapped at 0xfd80000
+19:00:54 I: CORE_ID = 0x002400350068031c -> BVNC 36.53.104.796
+19:00:54 I: PowerVR BXS-4-64 MC1 alive (BVNC 36.53.104.796)
+19:00:54 I: GPU bring-up milestone 1 complete (power + BVNC readback)
+19:00:54 I: GPU core clock measured: 800 MHz (CR_TIMER 31252 ticks in 10 ms)
+19:00:54 I: GPU carveout phys 0xa0000000 (256 MiB) mapped at 0x91e00000
+19:00:54 I: DDK FW: code@0x0 (196608 B), data@0x80000 (135168 B), objs from 0xc0000
+19:00:54 I: DDK FW: 229376-byte image for DDK 25.2 loaded (code 0x0, data 0x80000, rodata 0xa0000)
+19:00:54 I: runtime cfg: ActivePMLatency 5 ms
+19:00:54 I: FWIF structs built (KCCB/FWCCB/sysinit/osinit); heap used to 0xd8d28
+19:00:54 I: MMU: FW heap mapped (4096 KiB main + 192 KiB config of the 32 MiB window), PC root phys=0xa0430000
+19:00:54 I: M3 complete (MMU + FW load + FWIF structs). Booting FW core...
+19:00:54 I: FW boot: firmware_started=0x1 after ~1 ms
+19:00:54 I: GPU bring-up milestone 4 complete (firmware booted)
+19:00:54 I: DDK FW: skipping open-FW healthcheck; render KICK drives the FW
+19:00:54 I: render: scaffolding built; awaiting final cmd_transfer regs (pvr_render_regs.h) before first GPU draw
+19:00:54 I: DSI host reset: TISCI devices 231 and 238 off and on
+19:00:54 I: Cadence DSI id 0xcadd5131, IP_CONF 0x948490d0
+19:00:54 I: D-PHY: WIZ at +0xf00 (MOD_VER 0x69924881)
+19:00:54 I: D-PHY: 307812500 bit/s per lane, band 5
+19:00:54 I: DSI link up: 4 lanes, sync events, line 4047 B, 307812500 bit/s per lane
+19:00:54 I: sn65dsi8x: ID "58ISD" rev 0x01 (attempt 1)
+19:00:54 I: sn65dsi8x: up, DSI 153600 kHz (range 0x1e), LVDS 51200 kHz = /3 (range 1), fmt 0x68
+19:00:54 I: sn65dsi8x: link clean (IRQ_STAT 0x00)
+19:00:54 W: display link: attempt 1, bridge 0a=0x83 e0=0x00 e1=0x00 e5=0x00, DSI MCTL_MAIN_STS=0x0000003f VID_MODE_STS=0x00000001 reset=yes
+19:00:54 W: bridge up, video on, IRQ_STAT 0x00, at 294 ms
+19:00:54 W: backlight on at 298 ms
+19:00:54 I: SN65DSI8x up: lvds range 1, dsi range 30, div 2, fmt 0x68, IRQ_STAT 0x00
+19:00:54 *** Booting Zephyr OS build af17c0c8aa2a ***
+19:00:54 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+19:00:54 Secondary CPU core 1 (MPID:0x1) is up
+19:00:54 Secondary CPU core 2 (MPID:0x2) is up
+19:00:54 Secondary CPU core 3 (MPID:0x3) is up
+19:00:54 deqp: case filter 'dEQP-GLES2.functional.texture.mipmap.*,dEQP-GLES2.functional.texture.specification.*,dEQP-GLES2.functional.texture.vertex.*,dEQP-GLES2.functional.texture.wrap.*'
+19:00:54 deqp: pvr_native_cube=1 (CONFIG_DEQP_PVR_NATIVE_CUBE=-1: the library's default)
+19:00:54 deqp: pvr_native_array=1 (CONFIG_DEQP_PVR_NATIVE_ARRAY=-1: the library's default)
+19:00:54 deqp: pvr_native_3d=1 (CONFIG_DEQP_PVR_NATIVE_3D=-1: the library's default)
+19:00:54 deqp: gl_set_reattach_same_keeps(1) (CONFIG_DEQP_REATTACH_SAME_KEEPS=y; re-attach guard on)
+19:00:54 Writing test log into deqp.qpa
+19:00:54 dEQP Core vulkan-cts-<192.0.2-1>-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+19:00:54   target implementation = 'YakoGL-Zephyr'
+19:00:54 I: freelist grow pool: 16384 pages (64 MiB) at phys 0xa0858000
+19:00:54 I: render: parameter buffer: carveout 256 MiB -> 2048 pages listed, 18432 max, grow 1024, pool 16384 pages
+19:00:54 I: freelist id=1 np=2048 max=18432 backing=2048 fpm=0 ebase=16384 arr.gpu=0xfa00000000 pages_phys=0xa4858000 cur_dev=0xfa00010000 pfn[16384]=0x000a4858 pfn[18431]=0x000a5057
+19:00:54 I: freelist id=2 np=2048 max=18432 backing=2048 fpm=0 ebase=16384 arr.gpu=0xfa00014000 pages_phys=0xa506c000 cur_dev=0xfa00024000 pfn[16384]=0x000a506c pfn[18431]=0x000a586b
+19:00:54 I: freelist id=3 np=26 max=32 backing=26 fpm=0 ebase=4 arr.gpu=0xfa00028000 pages_phys=0xa5880000 cur_dev=0xfa00028010 pfn[4]=0x000a5880 pfn[31]=0x00000000
+19:00:54 I: render: pds0: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 f4000002 | @0x80: f0080101 f0090201  usc0: 0580a044 ff000000 00000000 00000000
+19:00:54 I: render: init ok (PB@0x8000000000 border@0x8000200000 eot_usc_off=0x1000 gen_b=0x5234000 pds_b=0x1000 usc_b=0xb000)
+19:00:54 I: osal(zephyr): ready (regs=0xfd80000)
+19:00:54 I: pvr_backend: init ok (pds arena off 0x1000, gen arena 0x804ff00000, vdm 0x8005234000, clear_fs off 0xd000)
+19:00:54 I: yakogl-refusal: form=1
+19:00:54 I: glLinkProgram(2): online shaderc: fragment varying 'v_color' is not declared in the vertex shader; GLSL ES 1.00 section 4.3.5: a varying the fragment shader uses must be declared by the vertex shader, with the same type
+19:00:54 
+19:00:54 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.affine.linear_linear_clamp'..
+19:00:54 I: render: hc dwords: 00000000 00ff00ff 00000088 00000000 00000088 00000000 00000000 00000200 0000f00f 00000010 00000000 00100000 00100000 00000000 00000000 00000000
+19:00:54 I: render: hrt[0]: 0002c000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+19:00:54 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+19:00:54 I: render: hrt[16]: 00000000 400e9d00 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+19:00:54 I: render: hrt[24]: 00000000 00000000 05311000 00000080 00000000 00000000 00000000 00000000
+19:00:54 I: render: hrt[32]: 00000000 00000000 00000000 00000000 0530d000 00000080 05323000 00000080
+19:00:54 I: render: hrt[40]: 05313000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+19:00:54 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+19:00:54 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+19:00:54 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+19:00:54 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.affine.linear_linear_clamp
+19:00:54   Pass (Pass)
+19:00:54 
+19:00:54 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.affine.linear_linear_mirror'..
+19:00:55 I: render: hc dwords: 00000000 00ff00ff 00000088 00000000 00000088 00000000 00000000 00000200 0000f00f 00000010 00000000 00100000 00100000 00000000 00000000 00000000
+19:00:55 I: render: hrt[0]: 00030000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+19:00:55 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+19:00:55 I: render: hrt[16]: 00000000 400e9e80 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+19:00:55 I: render: hrt[24]: 00000000 00000000 05328000 00000080 00000000 00000000 00000000 00000000
+19:00:55 I: render: hrt[32]: 00000000 00000000 00000000 00000000 05324000 00000080 0533a000 00000080
+19:00:55 I: render: hrt[40]: 0532a000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+19:00:55 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+19:00:55 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+19:00:55 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+19:00:55 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.affine.linear_linear_mirror
+19:00:55   Pass (Pass)
+19:00:55 
+19:00:55 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.affine.linear_linear_repeat'..
+19:00:55 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.affine.linear_linear_repeat
+19:00:55   Pass (Pass)
+19:00:55 
+19:00:55 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.affine.linear_nearest_clamp'..
+19:00:55 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.affine.linear_nearest_clamp
+19:00:55   Pass (Pass)
+19:00:55 
+19:00:55 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.affine.linear_nearest_mirror'..
+19:00:55 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.affine.linear_nearest_mirror
+19:00:55   Pass (Pass)
+19:00:55 
+19:00:55 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.affine.linear_nearest_repeat'..
+19:00:55 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.affine.linear_nearest_repeat
+19:00:55   Pass (Pass)
+19:00:55 
+19:00:55 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.affine.nearest_linear_clamp'..
+19:00:55 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.affine.nearest_linear_clamp
+19:00:55   Pass (Pass)
+19:00:55 
+19:00:55 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.affine.nearest_linear_mirror'..
+19:00:55 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.affine.nearest_linear_mirror
+19:00:55   Pass (Pass)
+19:00:55 
+19:00:55 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.affine.nearest_linear_repeat'..
+19:00:56 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.affine.nearest_linear_repeat
+19:00:56   Pass (Pass)
+19:00:56 
+19:00:56 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.affine.nearest_nearest_clamp'..
+19:00:56 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.affine.nearest_nearest_clamp
+19:00:56   Pass (Pass)
+19:00:56 
+19:00:56 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.affine.nearest_nearest_mirror'..
+19:00:56 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.affine.nearest_nearest_mirror
+19:00:56   Pass (Pass)
+19:00:56 
+19:00:56 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.affine.nearest_nearest_repeat'..
+19:00:56 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.affine.nearest_nearest_repeat
+19:00:56   Pass (Pass)
+19:00:56 
+19:00:56 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.basic.linear_linear_clamp'..
+19:00:56 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.basic.linear_linear_clamp
+19:00:56   Pass (Pass)
+19:00:56 
+19:00:56 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.basic.linear_linear_clamp_non_square'..
+19:00:56 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.basic.linear_linear_clamp_non_square
+19:00:56   Pass (Pass)
+19:00:56 
+19:00:56 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.basic.linear_linear_mirror'..
+19:00:56 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.basic.linear_linear_mirror
+19:00:56   Pass (Pass)
+19:00:56 
+19:00:56 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.basic.linear_linear_mirror_non_square'..
+19:00:56 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.basic.linear_linear_mirror_non_square
+19:00:56   Pass (Pass)
+19:00:56 
+19:00:56 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.basic.linear_linear_repeat'..
+19:00:56 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.basic.linear_linear_repeat
+19:00:56   Pass (Pass)
+19:00:56 
+19:00:56 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.basic.linear_linear_repeat_non_square'..
+19:00:56 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.basic.linear_linear_repeat_non_square
+19:00:56   Pass (Pass)
+19:00:56 
+19:00:56 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.basic.linear_nearest_clamp'..
+19:00:56 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.basic.linear_nearest_clamp
+19:00:56   Pass (Pass)
+19:00:56 
+19:00:56 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.basic.linear_nearest_clamp_non_square'..
+19:00:56 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.basic.linear_nearest_clamp_non_square
+19:00:56   Pass (Pass)
+19:00:56 
+19:00:56 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.basic.linear_nearest_mirror'..
+19:00:56 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.basic.linear_nearest_mirror
+19:00:56   Pass (Pass)
+19:00:56 
+19:00:56 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.basic.linear_nearest_mirror_non_square'..
+19:00:56 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.basic.linear_nearest_mirror_non_square
+19:00:56   Pass (Pass)
+19:00:56 
+19:00:56 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.basic.linear_nearest_repeat'..
+19:00:56 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.basic.linear_nearest_repeat
+19:00:56   Pass (Pass)
+19:00:56 
+19:00:56 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.basic.linear_nearest_repeat_non_square'..
+19:00:56 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.basic.linear_nearest_repeat_non_square
+19:00:56   Pass (Pass)
+19:00:56 
+19:00:56 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.basic.nearest_linear_clamp'..
+19:00:56 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.basic.nearest_linear_clamp
+19:00:56   Pass (Pass)
+19:00:56 
+19:00:56 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.basic.nearest_linear_clamp_non_square'..
+19:00:56 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.basic.nearest_linear_clamp_non_square
+19:00:56   Pass (Pass)
+19:00:56 
+19:00:56 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.basic.nearest_linear_mirror'..
+19:00:56 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.basic.nearest_linear_mirror
+19:00:56   Pass (Pass)
+19:00:56 
+19:00:56 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.basic.nearest_linear_mirror_non_square'..
+19:00:56 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.basic.nearest_linear_mirror_non_square
+19:00:56   Pass (Pass)
+19:00:56 
+19:00:56 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.basic.nearest_linear_repeat'..
+19:00:56 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.basic.nearest_linear_repeat
+19:00:56   Pass (Pass)
+19:00:56 
+19:00:57 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.basic.nearest_linear_repeat_non_square'..
+19:00:57 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.basic.nearest_linear_repeat_non_square
+19:00:57   Pass (Pass)
+19:00:57 
+19:00:57 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.basic.nearest_nearest_clamp'..
+19:00:57 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.basic.nearest_nearest_clamp
+19:00:57   Pass (Pass)
+19:00:57 
+19:00:57 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.basic.nearest_nearest_clamp_non_square'..
+19:00:57 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.basic.nearest_nearest_clamp_non_square
+19:00:57   Pass (Pass)
+19:00:57 
+19:00:57 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.basic.nearest_nearest_mirror'..
+19:00:57 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.basic.nearest_nearest_mirror
+19:00:57   Pass (Pass)
+19:00:57 
+19:00:57 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.basic.nearest_nearest_mirror_non_square'..
+19:00:57 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.basic.nearest_nearest_mirror_non_square
+19:00:57   Pass (Pass)
+19:00:57 
+19:00:57 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.basic.nearest_nearest_repeat'..
+19:00:57 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.basic.nearest_nearest_repeat
+19:00:57   Pass (Pass)
+19:00:57 
+19:00:57 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.basic.nearest_nearest_repeat_non_square'..
+19:00:57 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.basic.nearest_nearest_repeat_non_square
+19:00:57   Pass (Pass)
+19:00:57 
+19:00:57 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.bias.linear_linear'..
+19:00:57 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.bias.linear_linear
+19:00:57   Pass (Pass)
+19:00:57 
+19:00:57 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.bias.linear_nearest'..
+19:00:57 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.bias.linear_nearest
+19:00:57   Pass (Pass)
+19:00:57 
+19:00:57 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.bias.nearest_linear'..
+19:00:57 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.bias.nearest_linear
+19:00:57   Pass (Pass)
+19:00:57 
+19:00:57 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.bias.nearest_nearest'..
+19:00:57 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.bias.nearest_nearest
+19:00:57   Pass (Pass)
+19:00:57 
+19:00:57 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_fastest'..
+19:00:57 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_fastest
+19:00:57   Pass (Pass)
+19:00:57 
+19:00:57 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_nicest'..
+19:00:57 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_nicest
+19:00:57   Pass (Pass)
+19:00:57 
+19:00:57 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_non_square_fastest'..
+19:00:57 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_non_square_fastest
+19:00:57   Pass (Pass)
+19:00:57 
+19:00:57 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_non_square_nicest'..
+19:00:57 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_non_square_nicest
+19:00:57   Pass (Pass)
+19:00:57 
+19:00:57 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.l8_fastest'..
+19:00:57 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.l8_fastest
+19:00:57   Pass (Pass)
+19:00:57 
+19:00:57 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.l8_nicest'..
+19:00:57 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.l8_nicest
+19:00:57   Pass (Pass)
+19:00:57 
+19:00:57 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.l8_non_square_fastest'..
+19:00:57 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.l8_non_square_fastest
+19:00:57   Pass (Pass)
+19:00:57 
+19:00:57 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.l8_non_square_nicest'..
+19:00:57 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.l8_non_square_nicest
+19:00:57   Pass (Pass)
+19:00:57 
+19:00:57 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.la88_fastest'..
+19:00:57 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.la88_fastest
+19:00:57   Pass (Pass)
+19:00:57 
+19:00:57 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.la88_nicest'..
+19:00:57 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.la88_nicest
+19:00:57   Pass (Pass)
+19:00:57 
+19:00:57 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.la88_non_square_fastest'..
+19:00:57 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.la88_non_square_fastest
+19:00:57   Pass (Pass)
+19:00:57 
+19:00:57 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.la88_non_square_nicest'..
+19:00:57 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.la88_non_square_nicest
+19:00:57   Pass (Pass)
+19:00:57 
+19:00:58 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb565_fastest'..
+19:00:58 I: tq: context fw=0x400ea000 ccb 16 KiB, params 0x0 +0 bytes
+19:00:58 I: pvr_backend: mipmap chains go to the transfer queue (7 levels after kick 124)
+19:00:58 I: pvr_backend: the GPU made levels 1..=6 of the 7-level chain of a 64x64 texture, the GL core the rest
+19:00:58 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb565_fastest
+19:00:58   Pass (Pass)
+19:00:58 
+19:00:58 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb565_nicest'..
+19:00:58 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb565_nicest
+19:00:58   Pass (Pass)
+19:00:58 
+19:00:58 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb565_non_square_fastest'..
+19:00:58 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb565_non_square_fastest
+19:00:58   Pass (Pass)
+19:00:58 
+19:00:58 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb565_non_square_nicest'..
+19:00:58 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb565_non_square_nicest
+19:00:58   Pass (Pass)
+19:00:58 
+19:00:58 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb888_fastest'..
+19:00:58 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb888_fastest
+19:00:58   Pass (Pass)
+19:00:58 
+19:00:58 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb888_nicest'..
+19:00:58 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb888_nicest
+19:00:58   Pass (Pass)
+19:00:58 
+19:00:58 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb888_non_square_fastest'..
+19:00:58 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb888_non_square_fastest
+19:00:58   Pass (Pass)
+19:00:58 
+19:00:58 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb888_non_square_nicest'..
+19:00:58 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb888_non_square_nicest
+19:00:58   Pass (Pass)
+19:00:58 
+19:00:58 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba4444_fastest'..
+19:00:58 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba4444_fastest
+19:00:58   Pass (Pass)
+19:00:58 
+19:00:58 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba4444_nicest'..
+19:00:58 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba4444_nicest
+19:00:58   Pass (Pass)
+19:00:58 
+19:00:58 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba4444_non_square_fastest'..
+19:00:58 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba4444_non_square_fastest
+19:00:58   Pass (Pass)
+19:00:58 
+19:00:58 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba4444_non_square_nicest'..
+19:00:58 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba4444_non_square_nicest
+19:00:58   Pass (Pass)
+19:00:58 
+19:00:58 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba5551_fastest'..
+19:00:58 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba5551_fastest
+19:00:58   Pass (Pass)
+19:00:58 
+19:00:58 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba5551_nicest'..
+19:00:58 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba5551_nicest
+19:00:58   Pass (Pass)
+19:00:58 
+19:00:58 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba5551_non_square_fastest'..
+19:00:58 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba5551_non_square_fastest
+19:00:58   Pass (Pass)
+19:00:58 
+19:00:58 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba5551_non_square_nicest'..
+19:00:58 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba5551_non_square_nicest
+19:00:58   Pass (Pass)
+19:00:58 
+19:00:58 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_fastest'..
+19:00:58 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_fastest
+19:00:58   Pass (Pass)
+19:00:58 
+19:00:58 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_nicest'..
+19:00:58 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_nicest
+19:00:58   Pass (Pass)
+19:00:58 
+19:00:58 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_non_square_fastest'..
+19:00:58 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_non_square_fastest
+19:00:58   Pass (Pass)
+19:00:58 
+19:00:58 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_non_square_nicest'..
+19:00:58 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_non_square_nicest
+19:00:58   Pass (Pass)
+19:00:58 
+19:00:58 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.projected.linear_linear_clamp'..
+19:00:58 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.projected.linear_linear_clamp
+19:00:58   Pass (Pass)
+19:00:58 
+19:00:58 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.projected.linear_linear_mirror'..
+19:00:58 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.projected.linear_linear_mirror
+19:00:58   Pass (Pass)
+19:00:58 
+19:00:58 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.projected.linear_linear_repeat'..
+19:00:58 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.projected.linear_linear_repeat
+19:00:58   Pass (Pass)
+19:00:58 
+19:00:59 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.projected.linear_nearest_clamp'..
+19:00:59 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.projected.linear_nearest_clamp
+19:00:59   Pass (Pass)
+19:00:59 
+19:00:59 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.projected.linear_nearest_mirror'..
+19:00:59 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.projected.linear_nearest_mirror
+19:00:59   Pass (Pass)
+19:00:59 
+19:00:59 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.projected.linear_nearest_repeat'..
+19:00:59 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.projected.linear_nearest_repeat
+19:00:59   Pass (Pass)
+19:00:59 
+19:00:59 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.projected.nearest_linear_clamp'..
+19:00:59 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.projected.nearest_linear_clamp
+19:00:59   Pass (Pass)
+19:00:59 
+19:00:59 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.projected.nearest_linear_mirror'..
+19:00:59 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.projected.nearest_linear_mirror
+19:00:59   Pass (Pass)
+19:00:59 
+19:00:59 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.projected.nearest_linear_repeat'..
+19:00:59 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.projected.nearest_linear_repeat
+19:00:59   Pass (Pass)
+19:00:59 
+19:00:59 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.projected.nearest_nearest_clamp'..
+19:00:59 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.projected.nearest_nearest_clamp
+19:00:59   Pass (Pass)
+19:00:59 
+19:00:59 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.projected.nearest_nearest_mirror'..
+19:00:59 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.projected.nearest_nearest_mirror
+19:00:59   Pass (Pass)
+19:00:59 
+19:00:59 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.projected.nearest_nearest_repeat'..
+19:00:59 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.projected.nearest_nearest_repeat
+19:00:59   Pass (Pass)
+19:00:59 
+19:00:59 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.basic.linear_linear'..
+19:00:59 I: GL error 0x500 in glGetIntegerv
+19:00:59 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.basic.linear_linear
+19:00:59   Pass (Pass)
+19:00:59 
+19:00:59 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.basic.linear_nearest'..
+19:00:59 I: GL error 0x500 in glGetIntegerv
+19:00:59 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.basic.linear_nearest
+19:00:59   Pass (Pass)
+19:00:59 
+19:00:59 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.basic.nearest_linear'..
+19:00:59 I: GL error 0x500 in glGetIntegerv
+19:00:59 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.basic.nearest_linear
+19:00:59   Pass (Pass)
+19:00:59 
+19:00:59 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.basic.nearest_nearest'..
+19:00:59 I: GL error 0x500 in glGetIntegerv
+19:00:59 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.basic.nearest_nearest
+19:00:59   Pass (Pass)
+19:00:59 
+19:00:59 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.bias.linear_linear'..
+19:00:59 I: GL error 0x500 in glGetIntegerv
+19:00:59 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.bias.linear_linear
+19:00:59   Pass (Pass)
+19:00:59 
+19:00:59 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.bias.linear_nearest'..
+19:00:59 I: GL error 0x500 in glGetIntegerv
+19:01:00 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.bias.linear_nearest
+19:01:00   Pass (Pass)
+19:01:00 
+19:01:00 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.bias.nearest_linear'..
+19:01:00 I: GL error 0x500 in glGetIntegerv
+19:01:00 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.bias.nearest_linear
+19:01:00   Pass (Pass)
+19:01:00 
+19:01:00 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.bias.nearest_nearest'..
+19:01:00 I: GL error 0x500 in glGetIntegerv
+19:01:00 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.bias.nearest_nearest
+19:01:00   Pass (Pass)
+19:01:00 
+19:01:00 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.generate.a8_fastest'..
+19:01:00 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.generate.a8_fastest
+19:01:00   Pass (Pass)
+19:01:00 
+19:01:00 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.generate.a8_nicest'..
+19:01:00 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.generate.a8_nicest
+19:01:00   Pass (Pass)
+19:01:00 
+19:01:00 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.generate.l8_fastest'..
+19:01:00 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.generate.l8_fastest
+19:01:00   Pass (Pass)
+19:01:00 
+19:01:00 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.generate.l8_nicest'..
+19:01:00 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.generate.l8_nicest
+19:01:00   Pass (Pass)
+19:01:00 
+19:01:00 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.generate.la88_fastest'..
+19:01:00 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.generate.la88_fastest
+19:01:00   Pass (Pass)
+19:01:00 
+19:01:00 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.generate.la88_nicest'..
+19:01:00 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.generate.la88_nicest
+19:01:00   Pass (Pass)
+19:01:00 
+19:01:00 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.generate.rgb565_fastest'..
+19:01:00 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.generate.rgb565_fastest
+19:01:00   Pass (Pass)
+19:01:00 
+19:01:00 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.generate.rgb565_nicest'..
+19:01:00 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.generate.rgb565_nicest
+19:01:00   Pass (Pass)
+19:01:00 
+19:01:00 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.generate.rgb888_fastest'..
+19:01:00 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.generate.rgb888_fastest
+19:01:00   Pass (Pass)
+19:01:00 
+19:01:00 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.generate.rgb888_nicest'..
+19:01:00 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.generate.rgb888_nicest
+19:01:00   Pass (Pass)
+19:01:00 
+19:01:00 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba4444_fastest'..
+19:01:00 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba4444_fastest
+19:01:00   Pass (Pass)
+19:01:00 
+19:01:00 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba4444_nicest'..
+19:01:01 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba4444_nicest
+19:01:01   Pass (Pass)
+19:01:01 
+19:01:01 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba5551_fastest'..
+19:01:01 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba5551_fastest
+19:01:01   Pass (Pass)
+19:01:01 
+19:01:01 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba5551_nicest'..
+19:01:01 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba5551_nicest
+19:01:01   Pass (Pass)
+19:01:01 
+19:01:01 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba8888_fastest'..
+19:01:01 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba8888_fastest
+19:01:01   Pass (Pass)
+19:01:01 
+19:01:01 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba8888_nicest'..
+19:01:01 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba8888_nicest
+19:01:01   Pass (Pass)
+19:01:01 
+19:01:01 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.projected.linear_linear'..
+19:01:01 I: GL error 0x500 in glGetIntegerv
+19:01:01 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.projected.linear_linear
+19:01:01   Pass (Pass)
+19:01:01 
+19:01:01 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.projected.linear_nearest'..
+19:01:01 I: GL error 0x500 in glGetIntegerv
+19:01:01 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.projected.linear_nearest
+19:01:01   Pass (Pass)
+19:01:01 
+19:01:01 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.projected.nearest_linear'..
+19:01:01 I: GL error 0x500 in glGetIntegerv
+19:01:01 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.projected.nearest_linear
+19:01:01   Pass (Pass)
+19:01:01 
+19:01:01 Test case 'dEQP-GLES2.functional.texture.mipmap.cube.projected.nearest_nearest'..
+19:01:01 I: GL error 0x500 in glGetIntegerv
+19:01:02 deqp: Pass dEQP-GLES2.functional.texture.mipmap.cube.projected.nearest_nearest
+19:01:02   Pass (Pass)
+19:01:02 
+19:01:02 Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_alpha'..
+19:01:02 I: GL error 0x500 in glGetIntegerv
+19:01:02 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_alpha
+19:01:02   Pass (Pass)
+19:01:02 
+19:01:02 Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_luminance'..
+19:01:02 I: GL error 0x500 in glGetIntegerv
+19:01:02 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_luminance
+19:01:02   Pass (Pass)
+19:01:02 
+19:01:02 Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_luminance_alpha'..
+19:01:02 I: GL error 0x500 in glGetIntegerv
+19:01:02 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_luminance_alpha
+19:01:02   Pass (Pass)
+19:01:02 
+19:01:02 Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_rgb'..
+19:01:02 I: GL error 0x500 in glGetIntegerv
+19:01:02 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_rgb
+19:01:02   Pass (Pass)
+19:01:02 
+19:01:02 Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_rgba'..
+19:01:02 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_rgba
+19:01:02   Pass (Pass)
+19:01:02 
+19:01:02 Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_alpha'..
+19:01:02 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_alpha
+19:01:02   Pass (Pass)
+19:01:02 
+19:01:02 Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_luminance'..
+19:01:02 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_luminance
+19:01:02   Pass (Pass)
+19:01:02 
+19:01:02 Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_luminance_alpha'..
+19:01:02 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_luminance_alpha
+19:01:02   Pass (Pass)
+19:01:02 
+19:01:02 Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_rgb'..
+19:01:02 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_rgb
+19:01:02   Pass (Pass)
+19:01:02 
+19:01:02 Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_rgba'..
+19:01:02 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_rgba
+19:01:02   Pass (Pass)
+19:01:02 
+19:01:02 Test case 'dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_alpha'..
+19:01:03 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_alpha
+19:01:03   Pass (Pass)
+19:01:03 
+19:01:03 Test case 'dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_luminance'..
+19:01:03 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_luminance
+19:01:03   Pass (Pass)
+19:01:03 
+19:01:03 Test case 'dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_luminance_alpha'..
+19:01:03 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_luminance_alpha
+19:01:03   Pass (Pass)
+19:01:03 
+19:01:03 Test case 'dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_rgb'..
+19:01:03 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_rgb
+19:01:03   Pass (Pass)
+19:01:03 
+19:01:03 Test case 'dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_rgba'..
+19:01:03 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_rgba
+19:01:03   Pass (Pass)
+19:01:03 
+19:01:03 Test case 'dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.cube_alpha'..
+19:01:03 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.cube_alpha
+19:01:03   Pass (Pass)
+19:01:03 
+19:01:03 Test case 'dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.cube_luminance'..
+19:01:03 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.cube_luminance
+19:01:03   Pass (Pass)
+19:01:03 
+19:01:03 Test case 'dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.cube_luminance_alpha'..
+19:01:03 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.cube_luminance_alpha
+19:01:03   Pass (Pass)
+19:01:03 
+19:01:03 Test case 'dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.cube_rgb'..
+19:01:03 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.cube_rgb
+19:01:03   Pass (Pass)
+19:01:03 
+19:01:03 Test case 'dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.cube_rgba'..
+19:01:04 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.cube_rgba
+19:01:04   Pass (Pass)
+19:01:04 
+19:01:04 Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.a16f_2d'..
+19:01:04 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.a16f_2d
+19:01:04   Pass (Pass)
+19:01:04 
+19:01:04 Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.a16f_cube'..
+19:01:04 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.a16f_cube
+19:01:04   Pass (Pass)
+19:01:04 
+19:01:04 Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.a8_2d'..
+19:01:04 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.a8_2d
+19:01:04   Pass (Pass)
+19:01:04 
+19:01:04 Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.a8_cube'..
+19:01:04 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.a8_cube
+19:01:04   Pass (Pass)
+19:01:04 
+19:01:04 Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.l16f_2d'..
+19:01:04 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.l16f_2d
+19:01:04   Pass (Pass)
+19:01:04 
+19:01:04 Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.l16f_cube'..
+19:01:04 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.l16f_cube
+19:01:04   Pass (Pass)
+19:01:04 
+19:01:04 Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.l8_2d'..
+19:01:04 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.l8_2d
+19:01:04   Pass (Pass)
+19:01:04 
+19:01:04 Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.l8_cube'..
+19:01:04 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.l8_cube
+19:01:04   Pass (Pass)
+19:01:04 
+19:01:04 Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.la16f_2d'..
+19:01:04 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.la16f_2d
+19:01:04   Pass (Pass)
+19:01:04 
+19:01:04 Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.la16f_cube'..
+19:01:05 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.la16f_cube
+19:01:05   Pass (Pass)
+19:01:05 
+19:01:05 Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.la88_2d'..
+19:01:05 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.la88_2d
+19:01:05   Pass (Pass)
+19:01:05 
+19:01:05 Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.la88_cube'..
+19:01:05 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.la88_cube
+19:01:05   Pass (Pass)
+19:01:05 
+19:01:05 Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgb16f_2d'..
+19:01:05 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgb16f_2d
+19:01:05   Pass (Pass)
+19:01:05 
+19:01:05 Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgb16f_cube'..
+19:01:05 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgb16f_cube
+19:01:05   Pass (Pass)
+19:01:05 
+19:01:05 Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgb565_2d'..
+19:01:05 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgb565_2d
+19:01:05   Pass (Pass)
+19:01:05 
+19:01:05 Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgb565_cube'..
+19:01:05 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgb565_cube
+19:01:05   Pass (Pass)
+19:01:05 
+19:01:05 Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgb888_2d'..
+19:01:05 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgb888_2d
+19:01:05   Pass (Pass)
+19:01:05 
+19:01:05 Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgb888_cube'..
+19:01:05 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgb888_cube
+19:01:05   Pass (Pass)
+19:01:05 
+19:01:05 Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba16f_2d'..
+19:01:05 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba16f_2d
+19:01:05   Pass (Pass)
+19:01:05 
+19:01:05 Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba16f_cube'..
+19:01:06 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba16f_cube
+19:01:06   Pass (Pass)
+19:01:06 
+19:01:06 Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba4444_2d'..
+19:01:06 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba4444_2d
+19:01:06   Pass (Pass)
+19:01:06 
+19:01:06 Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba4444_cube'..
+19:01:06 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba4444_cube
+19:01:06   Pass (Pass)
+19:01:06 
+19:01:06 Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba5551_2d'..
+19:01:06 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba5551_2d
+19:01:06   Pass (Pass)
+19:01:06 
+19:01:06 Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba5551_cube'..
+19:01:06 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba5551_cube
+19:01:06   Pass (Pass)
+19:01:06 
+19:01:06 Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba8888_2d'..
+19:01:06 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba8888_2d
+19:01:06   Pass (Pass)
+19:01:06 
+19:01:06 Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba8888_cube'..
+19:01:06 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba8888_cube
+19:01:06   Pass (Pass)
+19:01:06 
+19:01:06 Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.a16f_2d'..
+19:01:06 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.a16f_2d
+19:01:06   Pass (Pass)
+19:01:06 
+19:01:06 Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.a16f_cube'..
+19:01:06 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.a16f_cube
+19:01:06   Pass (Pass)
+19:01:06 
+19:01:06 Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.a8_2d'..
+19:01:06 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.a8_2d
+19:01:06   Pass (Pass)
+19:01:06 
+19:01:06 Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.a8_cube'..
+19:01:07 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.a8_cube
+19:01:07   Pass (Pass)
+19:01:07 
+19:01:07 Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.l16f_2d'..
+19:01:07 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.l16f_2d
+19:01:07   Pass (Pass)
+19:01:07 
+19:01:07 Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.l16f_cube'..
+19:01:07 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.l16f_cube
+19:01:07   Pass (Pass)
+19:01:07 
+19:01:07 Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.l8_2d'..
+19:01:07 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.l8_2d
+19:01:07   Pass (Pass)
+19:01:07 
+19:01:07 Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.l8_cube'..
+19:01:07 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.l8_cube
+19:01:07   Pass (Pass)
+19:01:07 
+19:01:07 Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.la16f_2d'..
+19:01:07 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.la16f_2d
+19:01:07   Pass (Pass)
+19:01:07 
+19:01:07 Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.la16f_cube'..
+19:01:07 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.la16f_cube
+19:01:07   Pass (Pass)
+19:01:07 
+19:01:07 Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.la88_2d'..
+19:01:07 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.la88_2d
+19:01:07   Pass (Pass)
+19:01:07 
+19:01:07 Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.la88_cube'..
+19:01:08 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.la88_cube
+19:01:08   Pass (Pass)
+19:01:08 
+19:01:08 Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgb16f_2d'..
+19:01:08 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgb16f_2d
+19:01:08   Pass (Pass)
+19:01:08 
+19:01:08 Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgb16f_cube'..
+19:01:08 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgb16f_cube
+19:01:08   Pass (Pass)
+19:01:08 
+19:01:08 Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgb565_2d'..
+19:01:08 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgb565_2d
+19:01:08   Pass (Pass)
+19:01:08 
+19:01:08 Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgb565_cube'..
+19:01:08 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgb565_cube
+19:01:08   Pass (Pass)
+19:01:08 
+19:01:08 Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgb888_2d'..
+19:01:08 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgb888_2d
+19:01:08   Pass (Pass)
+19:01:08 
+19:01:08 Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgb888_cube'..
+19:01:08 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgb888_cube
+19:01:08   Pass (Pass)
+19:01:08 
+19:01:08 Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba16f_2d'..
+19:01:08 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba16f_2d
+19:01:08   Pass (Pass)
+19:01:08 
+19:01:08 Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba16f_cube'..
+19:01:08 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba16f_cube
+19:01:08   Pass (Pass)
+19:01:08 
+19:01:08 Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba4444_2d'..
+19:01:08 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba4444_2d
+19:01:08   Pass (Pass)
+19:01:08 
+19:01:08 Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba4444_cube'..
+19:01:09 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba4444_cube
+19:01:09   Pass (Pass)
+19:01:09 
+19:01:09 Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba5551_2d'..
+19:01:09 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba5551_2d
+19:01:09   Pass (Pass)
+19:01:09 
+19:01:09 Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba5551_cube'..
+19:01:09 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba5551_cube
+19:01:09   Pass (Pass)
+19:01:09 
+19:01:09 Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba8888_2d'..
+19:01:09 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba8888_2d
+19:01:09   Pass (Pass)
+19:01:09 
+19:01:09 Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba8888_cube'..
+19:01:09 deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba8888_cube
+19:01:09   Pass (Pass)
+19:01:09 
+19:01:09 Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_0'..
+19:01:09 deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_0
+19:01:09   Pass (Pass)
+19:01:09 
+19:01:09 Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_1'..
+19:01:09 deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_1
+19:01:09   Pass (Pass)
+19:01:09 
+19:01:09 Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_2'..
+19:01:09 deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_2
+19:01:09   Pass (Pass)
+19:01:09 
+19:01:09 Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_3'..
+19:01:09 deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_3
+19:01:09   Pass (Pass)
+19:01:09 
+19:01:09 Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_4'..
+19:01:09 deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_4
+19:01:09   Pass (Pass)
+19:01:09 
+19:01:09 Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_5'..
+19:01:09 deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_5
+19:01:09   Pass (Pass)
+19:01:09 
+19:01:09 Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_6'..
+19:01:09 deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_6
+19:01:09   Pass (Pass)
+19:01:09 
+19:01:09 Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_7'..
+19:01:09 deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_7
+19:01:09   Pass (Pass)
+19:01:09 
+19:01:09 Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_8'..
+19:01:09 deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_8
+19:01:09   Pass (Pass)
+19:01:09 
+19:01:09 Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_9'..
+19:01:09 deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_9
+19:01:09   Pass (Pass)
+19:01:09 
+19:01:10 Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_0'..
+19:01:10 deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_0
+19:01:10   Pass (Pass)
+19:01:10 
+19:01:10 Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_1'..
+19:01:10 deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_1
+19:01:10   Pass (Pass)
+19:01:10 
+19:01:10 Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_2'..
+19:01:10 deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_2
+19:01:10   Pass (Pass)
+19:01:10 
+19:01:10 Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_3'..
+19:01:10 deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_3
+19:01:10   Pass (Pass)
+19:01:10 
+19:01:10 Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_4'..
+19:01:11 deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_4
+19:01:11   Pass (Pass)
+19:01:11 
+19:01:11 Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_5'..
+19:01:11 deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_5
+19:01:11   Pass (Pass)
+19:01:11 
+19:01:11 Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_6'..
+19:01:11 deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_6
+19:01:11   Pass (Pass)
+19:01:11 
+19:01:11 Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_7'..
+19:01:11 deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_7
+19:01:11   Pass (Pass)
+19:01:11 
+19:01:11 Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_8'..
+19:01:11 deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_8
+19:01:11   Pass (Pass)
+19:01:11 
+19:01:11 Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_9'..
+19:01:11 deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_9
+19:01:11   Pass (Pass)
+19:01:11 
+19:01:11 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_l8_4_8'..
+19:01:11 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_l8_4_8
+19:01:11   Pass (Pass)
+19:01:11 
+19:01:11 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_l8_63_1'..
+19:01:11 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_l8_63_1
+19:01:11   Pass (Pass)
+19:01:11 
+19:01:11 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_l8_63_2'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_l8_63_2
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_l8_63_4'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_l8_63_4
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_l8_63_8'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_l8_63_8
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgb888_39_1'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgb888_39_1
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgb888_39_2'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgb888_39_2
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgb888_39_4'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgb888_39_4
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgb888_39_8'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgb888_39_8
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba4444_51_1'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba4444_51_1
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba4444_51_2'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba4444_51_2
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba4444_51_4'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba4444_51_4
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba4444_51_8'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba4444_51_8
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba8888_47_1'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba8888_47_1
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba8888_47_2'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba8888_47_2
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba8888_47_4'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba8888_47_4
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba8888_47_8'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba8888_47_8
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_l8_4_8'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_l8_4_8
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_l8_63_1'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_l8_63_1
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_l8_63_2'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_l8_63_2
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_l8_63_4'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_l8_63_4
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_l8_63_8'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_l8_63_8
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgb888_39_1'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgb888_39_1
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgb888_39_2'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgb888_39_2
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgb888_39_4'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgb888_39_4
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgb888_39_8'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgb888_39_8
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba4444_51_1'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba4444_51_1
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba4444_51_2'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba4444_51_2
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba4444_51_4'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba4444_51_4
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba4444_51_8'..
+19:01:12 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba4444_51_8
+19:01:12   Pass (Pass)
+19:01:12 
+19:01:12 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba8888_47_1'..
+19:01:13 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba8888_47_1
+19:01:13   Pass (Pass)
+19:01:13 
+19:01:13 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba8888_47_2'..
+19:01:13 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba8888_47_2
+19:01:13   Pass (Pass)
+19:01:13 
+19:01:13 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba8888_47_4'..
+19:01:13 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba8888_47_4
+19:01:13   Pass (Pass)
+19:01:13 
+19:01:13 Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba8888_47_8'..
+19:01:13 deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba8888_47_8
+19:01:13   Pass (Pass)
+19:01:13 
+19:01:13 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_1_1'..
+19:01:13 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_1_1
+19:01:13   Pass (Pass)
+19:01:13 
+19:01:13 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_1_2'..
+19:01:13 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_1_2
+19:01:13   Pass (Pass)
+19:01:13 
+19:01:13 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_1_4'..
+19:01:13 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_1_4
+19:01:13   Pass (Pass)
+19:01:13 
+19:01:13 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_1_8'..
+19:01:13 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_1_8
+19:01:13   Pass (Pass)
+19:01:13 
+19:01:13 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_63_1'..
+19:01:13 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_63_1
+19:01:13   Pass (Pass)
+19:01:13 
+19:01:13 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_63_2'..
+19:01:13 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_63_2
+19:01:13   Pass (Pass)
+19:01:13 
+19:01:13 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_63_4'..
+19:01:13 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_63_4
+19:01:13   Pass (Pass)
+19:01:13 
+19:01:13 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_63_8'..
+19:01:13 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_63_8
+19:01:13   Pass (Pass)
+19:01:13 
+19:01:13 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgb888_39_1'..
+19:01:13 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgb888_39_1
+19:01:13   Pass (Pass)
+19:01:13 
+19:01:13 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgb888_39_2'..
+19:01:13 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgb888_39_2
+19:01:13   Pass (Pass)
+19:01:13 
+19:01:13 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgb888_39_4'..
+19:01:13 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgb888_39_4
+19:01:13   Pass (Pass)
+19:01:13 
+19:01:13 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgb888_39_8'..
+19:01:13 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgb888_39_8
+19:01:13   Pass (Pass)
+19:01:13 
+19:01:13 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba4444_51_1'..
+19:01:13 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba4444_51_1
+19:01:13   Pass (Pass)
+19:01:13 
+19:01:13 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba4444_51_2'..
+19:01:13 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba4444_51_2
+19:01:13   Pass (Pass)
+19:01:13 
+19:01:13 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba4444_51_4'..
+19:01:13 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba4444_51_4
+19:01:13   Pass (Pass)
+19:01:13 
+19:01:13 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba4444_51_8'..
+19:01:14 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba4444_51_8
+19:01:14   Pass (Pass)
+19:01:14 
+19:01:14 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba8888_47_1'..
+19:01:14 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba8888_47_1
+19:01:14   Pass (Pass)
+19:01:14 
+19:01:14 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba8888_47_2'..
+19:01:14 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba8888_47_2
+19:01:14   Pass (Pass)
+19:01:14 
+19:01:14 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba8888_47_4'..
+19:01:14 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba8888_47_4
+19:01:14   Pass (Pass)
+19:01:14 
+19:01:14 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba8888_47_8'..
+19:01:14 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba8888_47_8
+19:01:14   Pass (Pass)
+19:01:14 
+19:01:14 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_1_1'..
+19:01:14 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_1_1
+19:01:14   Pass (Pass)
+19:01:14 
+19:01:14 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_1_2'..
+19:01:14 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_1_2
+19:01:14   Pass (Pass)
+19:01:14 
+19:01:14 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_1_4'..
+19:01:14 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_1_4
+19:01:14   Pass (Pass)
+19:01:14 
+19:01:14 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_1_8'..
+19:01:14 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_1_8
+19:01:14   Pass (Pass)
+19:01:14 
+19:01:14 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_63_1'..
+19:01:14 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_63_1
+19:01:14   Pass (Pass)
+19:01:14 
+19:01:14 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_63_2'..
+19:01:14 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_63_2
+19:01:14   Pass (Pass)
+19:01:14 
+19:01:14 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_63_4'..
+19:01:14 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_63_4
+19:01:14   Pass (Pass)
+19:01:14 
+19:01:14 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_63_8'..
+19:01:14 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_63_8
+19:01:14   Pass (Pass)
+19:01:14 
+19:01:14 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgb888_39_1'..
+19:01:14 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgb888_39_1
+19:01:14   Pass (Pass)
+19:01:14 
+19:01:14 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgb888_39_2'..
+19:01:14 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgb888_39_2
+19:01:14   Pass (Pass)
+19:01:14 
+19:01:14 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgb888_39_4'..
+19:01:14 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgb888_39_4
+19:01:14   Pass (Pass)
+19:01:14 
+19:01:14 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgb888_39_8'..
+19:01:14 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgb888_39_8
+19:01:14   Pass (Pass)
+19:01:14 
+19:01:14 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba4444_51_1'..
+19:01:15 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba4444_51_1
+19:01:15   Pass (Pass)
+19:01:15 
+19:01:15 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba4444_51_2'..
+19:01:15 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba4444_51_2
+19:01:15   Pass (Pass)
+19:01:15 
+19:01:15 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba4444_51_4'..
+19:01:15 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba4444_51_4
+19:01:15   Pass (Pass)
+19:01:15 
+19:01:15 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba4444_51_8'..
+19:01:15 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba4444_51_8
+19:01:15   Pass (Pass)
+19:01:15 
+19:01:15 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba8888_47_1'..
+19:01:15 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba8888_47_1
+19:01:15   Pass (Pass)
+19:01:15 
+19:01:15 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba8888_47_2'..
+19:01:15 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba8888_47_2
+19:01:15   Pass (Pass)
+19:01:15 
+19:01:15 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba8888_47_4'..
+19:01:15 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba8888_47_4
+19:01:15   Pass (Pass)
+19:01:15 
+19:01:15 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba8888_47_8'..
+19:01:15 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba8888_47_8
+19:01:15   Pass (Pass)
+19:01:15 
+19:01:15 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.a16f_2d'..
+19:01:15 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.a16f_2d
+19:01:15   Pass (Pass)
+19:01:15 
+19:01:15 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.a16f_cube'..
+19:01:16 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.a16f_cube
+19:01:16   Pass (Pass)
+19:01:16 
+19:01:16 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.a8_2d'..
+19:01:16 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.a8_2d
+19:01:16   Pass (Pass)
+19:01:16 
+19:01:16 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.a8_cube'..
+19:01:16 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.a8_cube
+19:01:16   Pass (Pass)
+19:01:16 
+19:01:16 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.l16f_2d'..
+19:01:16 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.l16f_2d
+19:01:16   Pass (Pass)
+19:01:16 
+19:01:16 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.l16f_cube'..
+19:01:16 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.l16f_cube
+19:01:16   Pass (Pass)
+19:01:16 
+19:01:16 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.l8_2d'..
+19:01:16 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.l8_2d
+19:01:16   Pass (Pass)
+19:01:16 
+19:01:16 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.l8_cube'..
+19:01:16 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.l8_cube
+19:01:16   Pass (Pass)
+19:01:16 
+19:01:16 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.la16f_2d'..
+19:01:16 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.la16f_2d
+19:01:16   Pass (Pass)
+19:01:16 
+19:01:16 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.la16f_cube'..
+19:01:16 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.la16f_cube
+19:01:16   Pass (Pass)
+19:01:16 
+19:01:16 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.la88_2d'..
+19:01:16 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.la88_2d
+19:01:16   Pass (Pass)
+19:01:16 
+19:01:16 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.la88_cube'..
+19:01:16 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.la88_cube
+19:01:16   Pass (Pass)
+19:01:16 
+19:01:16 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgb16f_2d'..
+19:01:16 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgb16f_2d
+19:01:16   Pass (Pass)
+19:01:16 
+19:01:16 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgb16f_cube'..
+19:01:16 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgb16f_cube
+19:01:16   Pass (Pass)
+19:01:16 
+19:01:16 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgb565_2d'..
+19:01:16 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgb565_2d
+19:01:16   Pass (Pass)
+19:01:16 
+19:01:16 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgb565_cube'..
+19:01:16 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgb565_cube
+19:01:16   Pass (Pass)
+19:01:16 
+19:01:16 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgb888_2d'..
+19:01:16 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgb888_2d
+19:01:16   Pass (Pass)
+19:01:16 
+19:01:16 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgb888_cube'..
+19:01:16 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgb888_cube
+19:01:16   Pass (Pass)
+19:01:16 
+19:01:16 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba16f_2d'..
+19:01:16 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba16f_2d
+19:01:16   Pass (Pass)
+19:01:16 
+19:01:16 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba16f_cube'..
+19:01:16 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba16f_cube
+19:01:16   Pass (Pass)
+19:01:16 
+19:01:16 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba4444_2d'..
+19:01:16 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba4444_2d
+19:01:16   Pass (Pass)
+19:01:16 
+19:01:16 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba4444_cube'..
+19:01:17 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba4444_cube
+19:01:17   Pass (Pass)
+19:01:17 
+19:01:17 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba5551_2d'..
+19:01:17 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba5551_2d
+19:01:17   Pass (Pass)
+19:01:17 
+19:01:17 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba5551_cube'..
+19:01:17 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba5551_cube
+19:01:17   Pass (Pass)
+19:01:17 
+19:01:17 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba8888_2d'..
+19:01:17 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba8888_2d
+19:01:17   Pass (Pass)
+19:01:17 
+19:01:17 Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba8888_cube'..
+19:01:17 deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba8888_cube
+19:01:17   Pass (Pass)
+19:01:17 
+19:01:17 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_linear_clamp'..
+19:01:17 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_linear_clamp
+19:01:17   Pass (Pass)
+19:01:17 
+19:01:17 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_linear_mirror'..
+19:01:17 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_linear_mirror
+19:01:17   Pass (Pass)
+19:01:17 
+19:01:17 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_linear_repeat'..
+19:01:18 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_linear_repeat
+19:01:18   Pass (Pass)
+19:01:18 
+19:01:18 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_clamp'..
+19:01:18 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_clamp
+19:01:18   Pass (Pass)
+19:01:18 
+19:01:18 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_mirror'..
+19:01:18 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_mirror
+19:01:18   Pass (Pass)
+19:01:18 
+19:01:18 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_repeat'..
+19:01:18 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_repeat
+19:01:18   Pass (Pass)
+19:01:18 
+19:01:18 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_clamp'..
+19:01:18 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_clamp
+19:01:18   Pass (Pass)
+19:01:18 
+19:01:18 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_mirror'..
+19:01:18 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_mirror
+19:01:18   Pass (Pass)
+19:01:18 
+19:01:18 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_repeat'..
+19:01:18 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_repeat
+19:01:18   Pass (Pass)
+19:01:18 
+19:01:18 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_clamp'..
+19:01:18 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_clamp
+19:01:18   Pass (Pass)
+19:01:18 
+19:01:18 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_mirror'..
+19:01:18 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_mirror
+19:01:18   Pass (Pass)
+19:01:18 
+19:01:18 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_repeat'..
+19:01:19 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_repeat
+19:01:19   Pass (Pass)
+19:01:19 
+19:01:19 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_clamp'..
+19:01:19 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_clamp
+19:01:19   Pass (Pass)
+19:01:19 
+19:01:19 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_mirror'..
+19:01:19 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_mirror
+19:01:19   Pass (Pass)
+19:01:19 
+19:01:19 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_repeat'..
+19:01:19 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_repeat
+19:01:19   Pass (Pass)
+19:01:19 
+19:01:19 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_nearest_clamp'..
+19:01:19 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_nearest_clamp
+19:01:19   Pass (Pass)
+19:01:19 
+19:01:19 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_nearest_mirror'..
+19:01:19 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_nearest_mirror
+19:01:19   Pass (Pass)
+19:01:19 
+19:01:19 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_nearest_repeat'..
+19:01:19 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_nearest_repeat
+19:01:19   Pass (Pass)
+19:01:19 
+19:01:19 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_linear_clamp'..
+19:01:19 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_linear_clamp
+19:01:19   Pass (Pass)
+19:01:19 
+19:01:19 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_linear_mirror'..
+19:01:19 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_linear_mirror
+19:01:19   Pass (Pass)
+19:01:19 
+19:01:19 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_linear_repeat'..
+19:01:19 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_linear_repeat
+19:01:19   Pass (Pass)
+19:01:19 
+19:01:19 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_clamp'..
+19:01:20 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_clamp
+19:01:20   Pass (Pass)
+19:01:20 
+19:01:20 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_mirror'..
+19:01:20 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_mirror
+19:01:20   Pass (Pass)
+19:01:20 
+19:01:20 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_repeat'..
+19:01:20 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_repeat
+19:01:20   Pass (Pass)
+19:01:20 
+19:01:20 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_clamp'..
+19:01:20 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_clamp
+19:01:20   Pass (Pass)
+19:01:20 
+19:01:20 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_mirror'..
+19:01:20 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_mirror
+19:01:20   Pass (Pass)
+19:01:20 
+19:01:20 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_repeat'..
+19:01:20 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_repeat
+19:01:20   Pass (Pass)
+19:01:20 
+19:01:20 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_clamp'..
+19:01:21 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_clamp
+19:01:21   Pass (Pass)
+19:01:21 
+19:01:21 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_mirror'..
+19:01:21 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_mirror
+19:01:21   Pass (Pass)
+19:01:21 
+19:01:21 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_repeat'..
+19:01:21 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_repeat
+19:01:21   Pass (Pass)
+19:01:21 
+19:01:21 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_clamp'..
+19:01:21 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_clamp
+19:01:21   Pass (Pass)
+19:01:21 
+19:01:21 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_mirror'..
+19:01:21 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_mirror
+19:01:21   Pass (Pass)
+19:01:21 
+19:01:21 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_repeat'..
+19:01:21 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_repeat
+19:01:21   Pass (Pass)
+19:01:21 
+19:01:21 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_nearest_clamp'..
+19:01:21 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_nearest_clamp
+19:01:21   Pass (Pass)
+19:01:21 
+19:01:21 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_nearest_mirror'..
+19:01:21 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_nearest_mirror
+19:01:21   Pass (Pass)
+19:01:21 
+19:01:21 Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_nearest_repeat'..
+19:01:21 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_nearest_repeat
+19:01:21   Pass (Pass)
+19:01:21 
+19:01:21 Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.clamp_clamp'..
+19:01:21 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.wrap.clamp_clamp
+19:01:21   Pass (Pass)
+19:01:21 
+19:01:21 Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.clamp_mirror'..
+19:01:21 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.wrap.clamp_mirror
+19:01:21   Pass (Pass)
+19:01:21 
+19:01:21 Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.clamp_repeat'..
+19:01:21 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.wrap.clamp_repeat
+19:01:21   Pass (Pass)
+19:01:21 
+19:01:22 Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.mirror_clamp'..
+19:01:22 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.wrap.mirror_clamp
+19:01:22   Pass (Pass)
+19:01:22 
+19:01:22 Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.mirror_mirror'..
+19:01:22 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.wrap.mirror_mirror
+19:01:22   Pass (Pass)
+19:01:22 
+19:01:22 Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.mirror_repeat'..
+19:01:22 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.wrap.mirror_repeat
+19:01:22   Pass (Pass)
+19:01:22 
+19:01:22 Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.repeat_clamp'..
+19:01:22 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.wrap.repeat_clamp
+19:01:22   Pass (Pass)
+19:01:22 
+19:01:22 Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.repeat_mirror'..
+19:01:22 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.wrap.repeat_mirror
+19:01:22   Pass (Pass)
+19:01:22 
+19:01:22 Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.repeat_repeat'..
+19:01:23 deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.wrap.repeat_repeat
+19:01:23   Pass (Pass)
+19:01:23 
+19:01:23 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_linear_clamp'..
+19:01:24 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_linear_clamp
+19:01:24   Pass (Pass)
+19:01:24 
+19:01:24 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_linear_mirror'..
+19:01:24 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_linear_mirror
+19:01:24   Pass (Pass)
+19:01:24 
+19:01:24 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_linear_repeat'..
+19:01:24 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_linear_repeat
+19:01:24   Pass (Pass)
+19:01:24 
+19:01:24 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_clamp'..
+19:01:24 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_clamp
+19:01:24   Pass (Pass)
+19:01:24 
+19:01:24 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_mirror'..
+19:01:24 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_mirror
+19:01:24   Pass (Pass)
+19:01:24 
+19:01:24 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_repeat'..
+19:01:24 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_repeat
+19:01:24   Pass (Pass)
+19:01:24 
+19:01:24 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_clamp'..
+19:01:24 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_clamp
+19:01:24   Pass (Pass)
+19:01:24 
+19:01:24 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_mirror'..
+19:01:24 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_mirror
+19:01:24   Pass (Pass)
+19:01:24 
+19:01:24 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_repeat'..
+19:01:24 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_repeat
+19:01:24   Pass (Pass)
+19:01:24 
+19:01:24 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_clamp'..
+19:01:24 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_clamp
+19:01:24   Pass (Pass)
+19:01:24 
+19:01:24 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_mirror'..
+19:01:24 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_mirror
+19:01:24   Pass (Pass)
+19:01:24 
+19:01:24 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_repeat'..
+19:01:24 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_repeat
+19:01:24   Pass (Pass)
+19:01:24 
+19:01:24 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_clamp'..
+19:01:24 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_clamp
+19:01:24   Pass (Pass)
+19:01:24 
+19:01:24 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_mirror'..
+19:01:24 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_mirror
+19:01:24   Pass (Pass)
+19:01:24 
+19:01:24 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_repeat'..
+19:01:25 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_repeat
+19:01:25   Pass (Pass)
+19:01:25 
+19:01:25 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_nearest_clamp'..
+19:01:25 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_nearest_clamp
+19:01:25   Pass (Pass)
+19:01:25 
+19:01:25 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_nearest_mirror'..
+19:01:25 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_nearest_mirror
+19:01:25   Pass (Pass)
+19:01:25 
+19:01:25 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_nearest_repeat'..
+19:01:25 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_nearest_repeat
+19:01:25   Pass (Pass)
+19:01:25 
+19:01:25 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_linear_clamp'..
+19:01:25 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_linear_clamp
+19:01:25   Pass (Pass)
+19:01:25 
+19:01:25 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_linear_mirror'..
+19:01:25 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_linear_mirror
+19:01:25   Pass (Pass)
+19:01:25 
+19:01:25 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_linear_repeat'..
+19:01:25 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_linear_repeat
+19:01:25   Pass (Pass)
+19:01:25 
+19:01:25 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_clamp'..
+19:01:25 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_clamp
+19:01:25   Pass (Pass)
+19:01:25 
+19:01:25 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_mirror'..
+19:01:26 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_mirror
+19:01:26   Pass (Pass)
+19:01:26 
+19:01:26 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_repeat'..
+19:01:26 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_repeat
+19:01:26   Pass (Pass)
+19:01:26 
+19:01:26 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_clamp'..
+19:01:26 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_clamp
+19:01:26   Pass (Pass)
+19:01:26 
+19:01:26 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_mirror'..
+19:01:27 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_mirror
+19:01:27   Pass (Pass)
+19:01:27 
+19:01:27 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_repeat'..
+19:01:27 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_repeat
+19:01:27   Pass (Pass)
+19:01:27 
+19:01:27 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_clamp'..
+19:01:27 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_clamp
+19:01:27   Pass (Pass)
+19:01:27 
+19:01:27 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_mirror'..
+19:01:27 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_mirror
+19:01:27   Pass (Pass)
+19:01:27 
+19:01:27 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_repeat'..
+19:01:27 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_repeat
+19:01:27   Pass (Pass)
+19:01:27 
+19:01:27 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_clamp'..
+19:01:27 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_clamp
+19:01:27   Pass (Pass)
+19:01:27 
+19:01:27 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_mirror'..
+19:01:27 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_mirror
+19:01:27   Pass (Pass)
+19:01:27 
+19:01:27 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_repeat'..
+19:01:27 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_repeat
+19:01:27   Pass (Pass)
+19:01:27 
+19:01:27 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_nearest_clamp'..
+19:01:27 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_nearest_clamp
+19:01:27   Pass (Pass)
+19:01:27 
+19:01:27 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_nearest_mirror'..
+19:01:27 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_nearest_mirror
+19:01:27   Pass (Pass)
+19:01:27 
+19:01:27 Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_nearest_repeat'..
+19:01:27 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_nearest_repeat
+19:01:27   Pass (Pass)
+19:01:27 
+19:01:27 Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.clamp_clamp'..
+19:01:27 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.wrap.clamp_clamp
+19:01:27   Pass (Pass)
+19:01:27 
+19:01:27 Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.clamp_mirror'..
+19:01:28 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.wrap.clamp_mirror
+19:01:28   Pass (Pass)
+19:01:28 
+19:01:28 Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.clamp_repeat'..
+19:01:28 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.wrap.clamp_repeat
+19:01:28   Pass (Pass)
+19:01:28 
+19:01:28 Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.mirror_clamp'..
+19:01:28 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.wrap.mirror_clamp
+19:01:28   Pass (Pass)
+19:01:28 
+19:01:28 Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.mirror_mirror'..
+19:01:28 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.wrap.mirror_mirror
+19:01:28   Pass (Pass)
+19:01:28 
+19:01:28 Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.mirror_repeat'..
+19:01:28 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.wrap.mirror_repeat
+19:01:28   Pass (Pass)
+19:01:28 
+19:01:28 Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.repeat_clamp'..
+19:01:28 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.wrap.repeat_clamp
+19:01:28   Pass (Pass)
+19:01:28 
+19:01:28 Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.repeat_mirror'..
+19:01:29 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.wrap.repeat_mirror
+19:01:29   Pass (Pass)
+19:01:29 
+19:01:29 Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.repeat_repeat'..
+19:01:30 deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.wrap.repeat_repeat
+19:01:30   Pass (Pass)
+19:01:30 
+19:01:30 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_etc1'..
+19:01:30 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_etc1
+19:01:30   Pass (Pass)
+19:01:30 
+19:01:30 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_l8'..
+19:01:30 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_l8
+19:01:30   Pass (Pass)
+19:01:30 
+19:01:30 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_rgb888'..
+19:01:30 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_rgb888
+19:01:30   Pass (Pass)
+19:01:30 
+19:01:30 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_rgba4444'..
+19:01:30 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_rgba4444
+19:01:30   Pass (Pass)
+19:01:30 
+19:01:30 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_rgba8888'..
+19:01:30 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_rgba8888
+19:01:30   Pass (Pass)
+19:01:30 
+19:01:30 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_etc1'..
+19:01:30 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_etc1
+19:01:30   Pass (Pass)
+19:01:30 
+19:01:30 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_l8'..
+19:01:30 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_l8
+19:01:30   Pass (Pass)
+19:01:30 
+19:01:30 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_rgb888'..
+19:01:30 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_rgb888
+19:01:30   Pass (Pass)
+19:01:30 
+19:01:30 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_rgba4444'..
+19:01:30 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_rgba4444
+19:01:30   Pass (Pass)
+19:01:30 
+19:01:30 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_rgba8888'..
+19:01:30 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_rgba8888
+19:01:30   Pass (Pass)
+19:01:30 
+19:01:30 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_etc1'..
+19:01:30 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_etc1
+19:01:30   Pass (Pass)
+19:01:30 
+19:01:30 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_l8'..
+19:01:30 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_l8
+19:01:30   Pass (Pass)
+19:01:30 
+19:01:30 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_rgb888'..
+19:01:30 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_rgb888
+19:01:30   Pass (Pass)
+19:01:30 
+19:01:30 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_rgba4444'..
+19:01:30 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_rgba4444
+19:01:30   Pass (Pass)
+19:01:30 
+19:01:30 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_rgba8888'..
+19:01:31 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_rgba8888
+19:01:31   Pass (Pass)
+19:01:31 
+19:01:31 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_etc1'..
+19:01:31 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_etc1
+19:01:31   Pass (Pass)
+19:01:31 
+19:01:31 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_l8'..
+19:01:31 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_l8
+19:01:31   Pass (Pass)
+19:01:31 
+19:01:31 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_rgb888'..
+19:01:31 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_rgb888
+19:01:31   Pass (Pass)
+19:01:31 
+19:01:31 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_rgba4444'..
+19:01:31 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_rgba4444
+19:01:31   Pass (Pass)
+19:01:31 
+19:01:31 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_rgba8888'..
+19:01:31 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_rgba8888
+19:01:31   Pass (Pass)
+19:01:31 
+19:01:31 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_mirror_linear_pot_etc1'..
+19:01:31 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_mirror_linear_pot_etc1
+19:01:31   Pass (Pass)
+19:01:31 
+19:01:31 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_mirror_linear_pot_rgba8888'..
+19:01:31 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_mirror_linear_pot_rgba8888
+19:01:31   Pass (Pass)
+19:01:31 
+19:01:31 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_mirror_nearest_pot_etc1'..
+19:01:31 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_mirror_nearest_pot_etc1
+19:01:31   Pass (Pass)
+19:01:31 
+19:01:31 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_mirror_nearest_pot_rgba8888'..
+19:01:31 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_mirror_nearest_pot_rgba8888
+19:01:31   Pass (Pass)
+19:01:31 
+19:01:31 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_repeat_linear_pot_etc1'..
+19:01:31 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_repeat_linear_pot_etc1
+19:01:31   Pass (Pass)
+19:01:31 
+19:01:31 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_repeat_linear_pot_rgba8888'..
+19:01:31 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_repeat_linear_pot_rgba8888
+19:01:31   Pass (Pass)
+19:01:31 
+19:01:31 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_repeat_nearest_pot_etc1'..
+19:01:31 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_repeat_nearest_pot_etc1
+19:01:31   Pass (Pass)
+19:01:31 
+19:01:31 Test case 'dEQP-GLES2.functional.texture.wrap.clamp_repeat_nearest_pot_rgba8888'..
+19:01:31 deqp: Pass dEQP-GLES2.functional.texture.wrap.clamp_repeat_nearest_pot_rgba8888
+19:01:31   Pass (Pass)
+19:01:31 
+19:01:31 Test case 'dEQP-GLES2.functional.texture.wrap.mirror_clamp_linear_pot_etc1'..
+19:01:32 deqp: Pass dEQP-GLES2.functional.texture.wrap.mirror_clamp_linear_pot_etc1
+19:01:32   Pass (Pass)
+19:01:32 
+19:01:32 Test case 'dEQP-GLES2.functional.texture.wrap.mirror_clamp_linear_pot_rgba8888'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.mirror_clamp_linear_pot_rgba8888
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.mirror_clamp_nearest_pot_etc1'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.mirror_clamp_nearest_pot_etc1
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.mirror_clamp_nearest_pot_rgba8888'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.mirror_clamp_nearest_pot_rgba8888
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.mirror_mirror_linear_pot_etc1'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.mirror_mirror_linear_pot_etc1
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.mirror_mirror_linear_pot_rgba8888'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.mirror_mirror_linear_pot_rgba8888
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.mirror_mirror_nearest_pot_etc1'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.mirror_mirror_nearest_pot_etc1
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.mirror_mirror_nearest_pot_rgba8888'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.mirror_mirror_nearest_pot_rgba8888
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.mirror_repeat_linear_pot_etc1'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.mirror_repeat_linear_pot_etc1
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.mirror_repeat_linear_pot_rgba8888'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.mirror_repeat_linear_pot_rgba8888
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.mirror_repeat_nearest_pot_etc1'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.mirror_repeat_nearest_pot_etc1
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.mirror_repeat_nearest_pot_rgba8888'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.mirror_repeat_nearest_pot_rgba8888
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.repeat_clamp_linear_pot_etc1'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.repeat_clamp_linear_pot_etc1
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.repeat_clamp_linear_pot_rgba8888'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.repeat_clamp_linear_pot_rgba8888
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.repeat_clamp_nearest_pot_etc1'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.repeat_clamp_nearest_pot_etc1
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.repeat_clamp_nearest_pot_rgba8888'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.repeat_clamp_nearest_pot_rgba8888
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_etc1'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_etc1
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_l8'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_l8
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_rgb888'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_rgb888
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_rgba4444'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_rgba4444
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_rgba8888'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_rgba8888
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_etc1'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_etc1
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_l8'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_l8
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_rgb888'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_rgb888
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_rgba4444'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_rgba4444
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_rgba8888'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_rgba8888
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.repeat_repeat_linear_pot_etc1'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.repeat_repeat_linear_pot_etc1
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.repeat_repeat_linear_pot_rgba8888'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.repeat_repeat_linear_pot_rgba8888
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.repeat_repeat_nearest_pot_etc1'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.repeat_repeat_nearest_pot_etc1
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 Test case 'dEQP-GLES2.functional.texture.wrap.repeat_repeat_nearest_pot_rgba8888'..
+19:01:33 deqp: Pass dEQP-GLES2.functional.texture.wrap.repeat_repeat_nearest_pot_rgba8888
+19:01:33   Pass (Pass)
+19:01:33 
+19:01:33 DONE!
+19:01:33 
+19:01:33 Test run totals:
+19:01:33   Passed:        452/452 (100.0%)
+19:01:33   Failed:        0/452 (0.0%)
+19:01:33   Not supported: 0/452 (0.0%)
+19:01:33   Warnings:      0/452 (0.0%)
+19:01:33   Waived:        0/452 (0.0%)
+19:01:33 deqp: done: 452 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+19:01:33 deqp: summary: 452 cases begun, 452 with a result, 0 without
+19:01:33 I: dss stats before hold t=39293 ms: vsyncs 2296 app_frames 0 underflows 0 sync_lost 0 go_timeouts 0 go_waits 0 safety_flips 0 app 0
+19:01:53 I: dss stats after hold t=59304 ms: vsyncs 3473 app_frames 0 underflows 0 sync_lost 0 go_timeouts 0 go_waits 0 safety_flips 0 app 0
+19:01:53 I: sample done (0): resetting the SoC
+19:01:54 �
+19:01:54 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+19:01:54 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+19:01:54 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+19:01:54 SPL initial stack usage: 17088 bytes
+19:01:54 Trying to boot from MMC1
+19:01:54 Authentication passed
+19:01:54 Authentication passed
+19:01:54 Authentication passed
+19:01:54 Loading Environment from nowhere... OK
+19:01:54 init_env from device 9 not supported!
+19:01:54 Authentication passed
+19:01:54 Authentication passed
+19:01:54 Starting ATF on ARM64 core...
+19:01:54 
+19:01:54 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+19:01:54 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+19:01:54 
+19:01:54 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+19:01:54 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+19:01:54 SPL initial stack usage: 1920 bytes
+19:01:54 HW CFG: 0x00
+19:01:54 Trying to boot from MMC1
+19:01:54 Authentication passed
+19:01:54 Authentication passed
+19:01:55 
+19:01:55 
+19:01:56 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+19:01:56 
+19:01:56 SoC:   AM62PX SR1.0 HS-FS
+19:01:56 DRAM:  2 GiB
+19:01:56 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+19:01:56 Core:  161 devices, 34 uclasses, devicetree: separate
+19:01:56 MMC:   <userhost>: 0, <userhost>: 1
+19:01:56 Loading Environment from MMC... OK
+19:01:56 In:    serial@2800000
+19:01:56 Out:   serial@2800000
+19:01:56 Err:   serial@2800000
+19:01:56 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+19:01:56 Serial#: <serial>
+19:01:56 Carrier: Toradex Dahlia V1.1C, Serial# <serial>
+19:01:56 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+19:01:56 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for <userhost>: addr 7
+19:01:56 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+19:01:56 
+19:01:56 Hit any key to stop autoboot:  0 
+19:01:56 6188160 bytes read in 56 ms (105.4 MiB/s)
+19:01:56 288 bytes read in 20 ms (13.7 KiB/s)
+19:01:56 Failed to load '/safeui/zephyr_a53.bin'
+19:01:56 SafeUI images not found, booting Linux
+19:01:56 7[r[999;999H[6n8MMC: no card present
+19:01:56 No EFI system partition
+19:01:56 No EFI system partition
+19:01:56 Failed to persist EFI variables
+19:01:56 No EFI system partition
+19:01:56 Failed to persist EFI variables
+19:01:56 No EFI system partition
+19:01:56 Failed to persist EFI variables
+19:01:56 ** Booting bootflow '<NULL>' with efi_mgr
+19:01:56 Loading Boot0000 'mmc 0' failed
+19:01:56 EFI boot manager: Cannot load any image
+19:01:56 Boot failed (err=-14)
+19:01:56 MMC: no card present
+19:01:56 MMC: no card present
+19:01:56 MMC: no card present
+19:01:56 MMC: no card present
+19:01:56 ** Booting bootflow 'mmc@fa10000.bootdev.part_1' with script
+19:01:56 6956 bytes read in 21 ms (323.2 KiB/s)
+19:01:56 75135 bytes read in 21 ms (3.4 MiB/s)
+19:01:56 65 bytes read in 21 ms (2.9 KiB/s)
+19:01:56 Working FDT set to 90200000
+19:01:56 Applying Overlay: verdin-am62p_panel-cap-touch-7inch-dsi_overlay.dtbo
+19:01:56 4693 bytes read in 22 ms (208 KiB/s)
+19:01:56 11272338 bytes read in 83 ms (129.5 MiB/s)
+19:01:56 13381763 bytes read in 95 ms (134.3 MiB/s)
+19:01:56    Uncompressing Kernel Image to 0
+19:01:57 ## Flattened Device Tree blob at 90200000
+19:01:57    Booting using the fdt blob at 0x90200000
+19:01:57 Working FDT set to 90200000
+19:01:57    Loading Ramdisk to fc1d3000, end fce96083 ... OK
+19:01:57    Loading Device Tree to 00000000fc19d000, end 00000000fc1d2fff ... OK
+19:01:57 Working FDT set to fc19d000
+19:01:57 
+19:01:57 Starting kernel ...
+19:01:57 
+19:01:58 [    1.059227] tps65219 0-0030: Error IRQ trap residual voltage for LDO4
+19:01:58 [    1.083944] debugfs: File ':<userhost>:bus@48000000:interrupt-controller@48000000' in directory 'domains' already present!
+19:01:58 [    1.084275] debugfs: File ':<userhost>:bus@4e000000:interrupt-controller@4e400000' in directory 'domains' already present!
+19:01:59 [    1.727261] OF: graph: no port node found in /<userhost>/dss@30220000/oldi-txes/oldi@1/ports
+19:01:59 [    1.784886] OF: graph: no port node found in /<userhost>/dss@30220000/oldi-txes/oldi@1/ports
+19:01:59 [    1.794570] cdns-dsi 30500000.dsi: [drm] *ERROR* modalias failure on /<userhost>/dsi@30500000/port@1
+19:01:59 [    1.803710] cdns-dsi 30500000.dsi: [drm] *ERROR* modalias failure on /<userhost>/dsi@30500000/port@0
+19:01:59 [    1.815999] OF: graph: no port node found in /<userhost>/dss@30220000/oldi-txes/oldi@1/ports
+19:01:59 Starting systemd-udevd version 255.21^
+19:02:00 sysroot.readonly configuration value: 0 (fs writable: 1)
+19:02:00 Using legacy ostree bind mount for /
+19:02:06 [    8.020218] omap-mailbox 29000000.mailbox: no available mbox devices found
+19:02:06 [    8.171795] omap-mailbox 29020000.mailbox: no available mbox devices found
+19:02:06 [    8.197100] vdec 30210000.video-codec: OPP table not found in device tree
+19:02:06 [    8.210961] omap-mailbox 29030000.mailbox: no available mbox devices found
+19:02:06 [    8.688929] remoteproc remoteproc0: request_firmware failed: -2
+19:02:06 [    8.883055] platform 78000000.r5f: mbox_request_channel: can't parse "mboxes" property
+19:02:06 [    8.892699] platform 78000000.r5f: error -ENOENT: mbox_request_channel failed
+19:02:06 [    8.902571] k3_r5_rproc <userhost>:<userhost>:r5fss@78000000: k3_r5_cluster_rproc_init failed, ret = -2
+19:02:30 
+19:02:30 Torizon OS 7.6.1+build.38 <board-host> ttyS2
+19:02:30 
+19:02:45 <board-host> login: 
