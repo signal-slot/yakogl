@@ -177,6 +177,20 @@ impl<'a> Lower<'_, 'a> {
         Ok(true)
     }
 
+    /// Whether the chain `e` over a local, with the run-time indices `dyns`,
+    /// denotes one whole slot, which [`Lower::chain_write`] takes, and not a
+    /// lane of one. Nothing is emitted.
+    #[inline(never)]
+    pub(super) fn chain_names_slot(&mut self, e: ExprId, dyns: &[(ExprId, u8)]) -> R<'a, bool> {
+        let mut first: AVec<(ExprId, u8)> = AVec::new();
+        for &(idx, _) in dyns {
+            first.push(self.a, (idx, 0))?;
+        }
+        let l = self.local_chain(e, first.as_slice())?;
+        first.release(self.a);
+        Ok(l.is_some_and(|l| l.run == Run::Single && l.value.is_none()))
+    }
+
     /// The destination `lhs` of an assignment that is lanes of a vector
     /// (`.yx`, `.x`, `[k]`) of a structure below a run-time index that
     /// [`Lower::resolve_lref`] does not take (`x[i].w[j].yx`, `x[i].v[k]`).
