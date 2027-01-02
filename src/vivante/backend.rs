@@ -1818,7 +1818,8 @@ fn ms_sample_image(gl: &GlesDraw, slot: u8) -> bool {
 /// share ([`colour_area`]), as single-sampled targets are. An image beside
 /// one without samples (a half float) is GL_FRAMEBUFFER_UNSUPPORTED before
 /// it gets here (`framebuffer::gc_colour_list_ok`): the core has one sample
-/// count for all targets of a draw (GL_MULTI_SAMPLE_CONFIG).
+/// count for all targets of a draw (GL_MULTI_SAMPLE_CONFIG). So is one image
+/// on two draw buffers; the refusal of it here is a guard.
 fn ms_in_place_refusal(gl: &GlesDraw) -> Option<&'static str> {
     if !fbo_draw(gl) || one_target(gl) {
         return None;
