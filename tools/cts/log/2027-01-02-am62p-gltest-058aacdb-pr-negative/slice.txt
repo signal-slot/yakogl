@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-am62p-gltest-058aacdb-pr-negative: AM62P: gl_test case 217 stops with the partial-render knob off and passes with it on (tools/cts/pr-session.sh)
+board=am62p
+set=gltest
+commit=058aacdb421c188bd106ed464b1b88032ad13744
+date=2027-01-02
+result=none
