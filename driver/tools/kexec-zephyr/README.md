@@ -15,8 +15,11 @@ no kexec-tools). No serial console or U-Boot access is needed: the image is
 placed at its link address and the kernel jumps to it with the MMU off.
 
 ```sh
-# host: freestanding, so any aarch64 GCC works (no libc or sysroot needed)
-aarch64-linux-gcc -O2 -static -nostdlib -ffreestanding -fno-stack-protector -o kexec_zephyr driver/tools/kexec-zephyr/kexec_zephyr.c
+# host: freestanding (no libc or sysroot needed): clang compiles and the Zephyr SDK's linker links
+# (ZEPHYR_SDK_INSTALL_DIR names the SDK)
+clang --target=aarch64-linux-gnu -O2 -static -nostdlib -ffreestanding -fno-stack-protector -c driver/tools/kexec-zephyr/kexec_zephyr.c -o kexec_zephyr.o
+"$ZEPHYR_SDK_INSTALL_DIR"/gnu/aarch64-zephyr-elf/bin/aarch64-zephyr-elf-ld.bfd -m aarch64elf -static -o kexec_zephyr kexec_zephyr.o
+rm kexec_zephyr.o
 scp kexec_zephyr build/zephyr/zephyr.bin torizon@<board>:/tmp/
 # board
 sudo rmmod pvrsrvkm          # the stock GPU driver must let go of the GPU
@@ -374,11 +377,14 @@ development run (the direct boot is an unrun plan,
 `docs/notes/x2-direct-boot.md`).
 
 ```sh
-# host, once per checkout: the loader and the record tool (never committed)
-cd driver/tools/kexec-zephyr
-for t in kexec_zephyr snvs_lpgpr; do
-  aarch64-linux-gcc -O2 -static -nostdlib -ffreestanding -fno-stack-protector -o $t $t.c
-done   # or: clang --target=aarch64-linux-gnu -fuse-ld=lld, the same flags
+# host, once per checkout: the loader and the record tool (never committed).
+# ZEPHYR_SDK_INSTALL_DIR names the Zephyr SDK; no AArch64 Linux GCC, libc or lld is needed.
+(cd driver/tools/kexec-zephyr &&
+ for t in kexec_zephyr snvs_lpgpr; do
+   clang --target=aarch64-linux-gnu -O2 -static -nostdlib -ffreestanding -fno-stack-protector -c $t.c -o $t.o &&
+   "$ZEPHYR_SDK_INSTALL_DIR"/gnu/aarch64-zephyr-elf/bin/aarch64-zephyr-elf-ld.bfd -m aarch64elf -static -o $t $t.o &&
+   rm $t.o || exit 1
+ done)
 BOARD_HOST=root@<x2> tools/board.sh x2 status
 BOARD_HOST=root@<x2> tools/board.sh x2 run build/x2/gl_test/zephyr/zephyr.bin <logdir>
 ```

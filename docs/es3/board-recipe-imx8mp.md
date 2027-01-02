@@ -1290,16 +1290,22 @@ Board constraints of every X2 session:
   on the X2 and a row runs at most 40 pages, so a row with more than 160 fails is named only in part. If any row of
   the entry is above that, keep the entry at counts (pass 1 only) and say so in the slice README.
 - **Deps on a fresh machine** (nothing of the toolchain or stage 1 is there; none of it is committed):
-  1. `tools/cts/deps-env.sh --build WEST_VENV` (builds the west workspace's venv; the entry `requires` `ZEPHYR_WS`, so
-     the west workspace is made first; the SDK is its own entry: `deps-env.sh --build ZEPHYR_SDK_INSTALL_DIR`),
-     then `eval "$(tools/cts/deps-env.sh --present imx8mp)"` for the paths and `tools/cts/deps-env.sh --check imx8mp`
-     for what is still missing.
-  2. The VK-GL-CTS clone at the pinned commit and `external/fetch_sources.py` ("1. Stage 1").
-  3. `IMX8MP_BOARD=x2 DEQP_MODULE=gles3 tools/cts/imx8mp-deqp-stage1.sh gles3` (stage 1 into
-     `$IMX8MP_OUT/deqp-stage1-gles3`), then `IMX8MP_BOARD=x2 DEQP_MODULE=gles3 tools/cts/imx8mp-deqp-build.sh
-     es3-$HEAD8 'dEQP-GLES3.info.*' --table tools/cts/imx8mp-gles3-tree.txt` in a worktree of the campaign commit.
-  4. `export DEQP_STAGE1=$IMX8MP_OUT/deqp-stage1-gles3` in the shell that runs the preflight and the sessions
-     (the build scripts set it for themselves; the preflight reads it).
+  1. What `deps-env.sh` does not make: the distribution packages (`tools/cts/deps-env.sh --packages apt`, or
+     `portage` or `brew`, lists those of every entry), Python 3.11 or later, `clang` (the loader, step 2 below), and
+     a rustup Rust toolchain with both bare-metal targets, which the image's library and drivers are built for:
+     `rustup target add aarch64-unknown-none aarch64-unknown-none-softfloat`.
+  2. `tools/cts/deps-env.sh --build WEST_VENV ZEPHYR_SDK_INSTALL_DIR HAL_NXP_DIR IMX8MP_OUT` (the west workspace,
+     which `WEST_VENV` `requires`, is made first), then `set -a; eval "$(tools/cts/deps-env.sh --present imx8mp)"; set +a`
+     for the paths and `tools/cts/deps-env.sh --check imx8mp` for what is still missing. That check names every
+     entry of the gate too; these steps need the ones built here.
+  3. The VK-GL-CTS clone at the pinned commit and `external/fetch_sources.py` ("1. Stage 1"), and
+     `export CTS=<absolute path of that checkout>`.
+  4. In a worktree of the campaign commit: `IMX8MP_BOARD=x2 DEQP_MODULE=gles3 tools/cts/imx8mp-deqp-stage1.sh gles3`
+     (stage 1 into `$IMX8MP_OUT/deqp-stage1-gles3`), then `IMX8MP_BOARD=x2 tools/cts/imx8mp-deqp-build.sh --gles3
+     es3-$HEAD8 'dEQP-GLES3.info.*' --table tools/cts/imx8mp-gles3-tree.txt`.
+  5. `export DEQP_STAGE1=$IMX8MP_OUT/deqp-stage1-gles3` in the shell that runs the preflight and the sessions
+     (the build scripts set it for themselves; the preflight reads it). Export it after the `eval` of item 2, and
+     again after any later one: once a gles2 stage 1 exists, the `eval` sets `DEQP_STAGE1` to that directory.
 
 Session steps (names only; `BOARD_HOST` comes from the board resource's environment, `BOARD_UART` from the console
 resource's environment; never write their values):
@@ -1320,11 +1326,14 @@ resource's environment; never write their values):
    integration tip's checkout.
 2. **The loader and the record tool** (once per checkout, never committed; `driver/tools/kexec-zephyr/README.md`):
    ```sh
-   cd driver/tools/kexec-zephyr
-   for t in kexec_zephyr snvs_lpgpr; do
-     aarch64-linux-gcc -O2 -static -nostdlib -ffreestanding -fno-stack-protector -o $t $t.c
-   done   # or: clang --target=aarch64-linux-gnu -fuse-ld=lld, the same flags
+   (cd driver/tools/kexec-zephyr &&
+    for t in kexec_zephyr snvs_lpgpr; do
+      clang --target=aarch64-linux-gnu -O2 -static -nostdlib -ffreestanding -fno-stack-protector -c $t.c -o $t.o &&
+      "$ZEPHYR_SDK_INSTALL_DIR"/gnu/aarch64-zephyr-elf/bin/aarch64-zephyr-elf-ld.bfd -m aarch64elf -static -o $t $t.o &&
+      rm $t.o || exit 1
+    done)
    ```
+   `clang` compiles and the Zephyr SDK's linker links, so no AArch64 Linux GCC, libc or `lld` is needed.
 3. **Artefacts**: `tools/cts/imx8mp-gles3-artefacts.sh x2/es3-$HEAD8 | tee $TMPDIR/artefacts.txt`.
 4. **Preflight** (read-only; with `BOARD_HOST` set it reads the board over ssh):
    ```sh
@@ -1483,22 +1492,29 @@ environment and `BOARD_UART` from the console resource's; never write their valu
    ```
    Without `set -a` the assignments stay shell variables and `imx8mp-deqp-build.sh`, the preflight and
    `board.sh` do not see them.
-2. **Building on a fresh machine** (nothing of the toolchain, stage 1 or the loader is there; none is committed):
-   `tools/cts/deps-env.sh --build WEST_VENV` (and `--build ZEPHYR_SDK_INSTALL_DIR`; the west workspace is made
-   first because the venv entry requires it), the VK-GL-CTS clone at the pinned commit with
-   `external/fetch_sources.py`, then, in a worktree of the campaign commit:
+2. **Building on a fresh machine** (nothing of the toolchain, stage 1 or the loader is there; none is committed).
+   The distribution packages, `clang` and a rustup toolchain come first (item 1 of "Deps on a fresh machine",
+   above). Then make what is missing and repeat the export of step 1, which now finds it:
    ```sh
-   IMX8MP_BOARD=x2 DEQP_MODULE=gles3 tools/cts/imx8mp-deqp-stage1.sh gles3     # stage 1, shared, kept in the deps dir
-   export DEQP_STAGE1=$IMX8MP_OUT/deqp-stage1-gles3     # imx8mp-deqp-build.sh and the preflight read DEQP_STAGE1
+   rustup target add aarch64-unknown-none aarch64-unknown-none-softfloat
+   tools/cts/deps-env.sh --build WEST_VENV ZEPHYR_SDK_INSTALL_DIR HAL_NXP_DIR IMX8MP_OUT
+   set -a; eval "$(tools/cts/deps-env.sh --present imx8mp)"; set +a
+   ```
+   Make the VK-GL-CTS clone at the pinned commit and run its `external/fetch_sources.py` ("1. Stage 1"). Then, in
+   a worktree of the campaign commit:
+   ```sh
+   export CTS=<absolute path of the VK-GL-CTS checkout>
+   IMX8MP_BOARD=x2 DEQP_MODULE=gles3 tools/cts/imx8mp-deqp-stage1.sh gles3     # stage 1, shared, kept in $IMX8MP_OUT
+   export DEQP_STAGE1=$IMX8MP_OUT/deqp-stage1-gles3     # after the eval: the preflight reads DEQP_STAGE1
    IMX8MP_BOARD=x2 tools/cts/imx8mp-deqp-build.sh --gles3 es3-$HEAD8 'dEQP-GLES3.info.*' \
      --table tools/cts/imx8mp-gles3-tree.txt
    ```
-   `--gles3` sets `DEQP_STAGE1` from `DEQP_STAGE1_GLES3` (default `$IMX8MP_OUT/deqp-stage1-gles3`); without it the
-   script stops for a missing `DEQP_STAGE1`. Build paths are compiled in, so an image rebuilt from another
-   worktree path has another sha256: the README names the image it ran. The loader and the record tool are built
-   as in step 2 of "Running a GLES3 slice on the Armadillo-X2" (clang, `--target=aarch64-linux-gnu`; link with the
-   SDK's `aarch64-zephyr-elf-ld.bfd -m aarch64elf` when there is no lld). Then the artefacts and the preflight
-   (`preflight: all ok`) as in steps 3-4 there.
+   The `eval` can set `DEQP_STAGE1` to the gles2 stage 1 directory, so export the gles3 one again after any later
+   `eval`. `--gles3` sets `DEQP_STAGE1` for the build itself, from `DEQP_STAGE1_GLES3` (default
+   `$IMX8MP_OUT/deqp-stage1-gles3`). Build paths are compiled in, so an image rebuilt from another worktree path
+   has another sha256: the README names the image it ran. The loader and the record tool are built as in step 2 of
+   "Running a GLES3 slice on the Armadillo-X2". Then the artefacts and the preflight (`preflight: all ok`) as in
+   steps 3-4 there.
 3. **The run: `board.sh x2`.** One `tools/cts/imx8mp-gles3-board.sh --board x2 tree "$REC"` call per slice (or per
    entry for a risk entry), `NAMES=0`, with `TREE_ROWS`, `TREE_IMAGE`, `BOARD_MUSTPASS=tools/cts/gles3-mustpass.txt`,
    `X2_PING=ssh` and `X2_KEEP_KEY=1` set, under a host `timeout` sized to the session's wall. It stages the image
@@ -1707,9 +1723,13 @@ name) under `$TMPDIR` (never `/tmp`), and
 rebuilding it gave the same bytes:
 
 ```sh
-export ZEPHYR_WS=<deps>/zephyr-ws ZEPHYR_VENV=$ZEPHYR_WS/.venv ZEPHYR_SDK_INSTALL_DIR=<deps>/zephyr-sdk-1.0.1 \
-       IMX8MP_OUT=<deps>/imx8mp-out HAL_NXP_DIR=$ZEPHYR_WS/modules/hal/nxp \
-       CTS=<deps>/VK-GL-CTS DEQP_STAGE1=$IMX8MP_OUT/deqp-stage1-gles2
+export ZEPHYR_WS=<deps>/zephyr-ws
+export ZEPHYR_VENV=$ZEPHYR_WS/.venv
+export ZEPHYR_SDK_INSTALL_DIR=<deps>/zephyr-sdk-1.0.1
+export IMX8MP_OUT=<deps>/imx8mp-out
+export HAL_NXP_DIR=$ZEPHYR_WS/modules/hal/nxp
+export CTS=<deps>/VK-GL-CTS
+export DEQP_STAGE1=$IMX8MP_OUT/deqp-stage1-gles2
 D=tools/cts/log/2026-12-15-x2-es2-5b091df8; HEAD8=${D##*-}; COMMIT=$(git rev-parse "$HEAD8^{commit}")
 git worktree add --detach "$TMPDIR/yakogl-$HEAD8" "$COMMIT"; cd "$TMPDIR/yakogl-$HEAD8"
 IMX8MP_BOARD=x2 DEQP_MODULE=gles2 tools/cts/imx8mp-deqp-stage1.sh      # only without $DEQP_STAGE1's package
