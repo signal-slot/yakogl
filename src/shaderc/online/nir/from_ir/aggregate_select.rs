@@ -106,6 +106,12 @@ fn graft_of(m: &Module<'_>, roles: &[Role], first: u32, n: u32) -> Result<Option
         return Ok(None);
     }
     if rhs != ir::MatRhs::Constructor {
+        /* a call's `<name>_retval`, an `assignment_tmp` or a
+         * `conditional_tmp`: GLSL grafts none of these */
+        let temporary = |x: &Aggregate<'_>| matches!(*x, Aggregate::Temporary { first: f } if f.0 == first);
+        if m.aggregates.iter().any(temporary) {
+            return Ok(None);
+        }
         return Err(shape(
             "a structure assigned whole once from a variable or an expression and copied whole once \
              (GLSL grafts the right-hand side: not built)",

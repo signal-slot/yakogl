@@ -1297,6 +1297,7 @@ fn lower_ordered<'a>(
     })
 }
 
+mod argument_temporary;
 mod index_order;
 mod matrix_builtins;
 mod self_read;
@@ -5563,7 +5564,7 @@ impl<'a> Lower<'_, 'a> {
         if UNMEASURED.with(|u| u.get()) {
             self.cur = call_ctx.0;
         }
-        for (slot, (p, &arg)) in bound.iter_mut().zip(param_ids.iter().zip(arg_ids)) {
+        for (k, (slot, (p, &arg))) in bound.iter_mut().zip(param_ids.iter().zip(arg_ids)).enumerate() {
             let Some(pname) = p.name else {
                 return Err(self.err(name, "this call's parameter has no name"));
             };
@@ -5715,7 +5716,13 @@ impl<'a> Lower<'_, 'a> {
                 }
                 self.slot_prec = None;
                 let param = Local { name: pname, id, comps, run, value: None };
-                if p.direction != ParamDirection::Out {
+                if self.origins
+                    && p.direction == ParamDirection::In
+                    && matches!(run, Run::Matrix(_) | Run::Struct(_) | Run::Array(_))
+                    && self.in_temporary(arg, &arg_ids[k + 1..])
+                {
+                    self.argument_through_temporary(arg, param, p.ty.base, out)?;
+                } else if p.direction != ParamDirection::Out {
                     /* `out` does not read the argument -- the parameter
                      * starts undefined, which is what the specification says
                      * (section 6.1) and what a copy in would quietly
