@@ -5,6 +5,8 @@
 //! ring and the sync object), first op by op, then with the GL stack on
 //! top: the L2 triangle (`the_l2_triangle_draws_through_the_osal`).
 
+use core::cell::{Cell, RefCell};
+
 use super::*;
 use crate::board::nanopc_t6_fw::tests::{backings, B, TABLES_PA};
 use crate::board::nanopc_t6_submit::tests::{need_chunks, Fail, VM_TABLES_PA, Z4};
@@ -350,6 +352,102 @@ fn hundreds_of_kicks(mut r: Rig) {
     assert_eq!(r.osal.wait(&*r.z, 1, -1, &mut no_delay), 0);
     assert_eq!(r.osal.wait(&*r.z, KICKS as i64 + 1, -1, &mut no_delay), -EINVAL);
     assert_eq!(r.osal.dead(), None);
+}
+
+/// The model with the ring's pointers watched: what the input page's
+/// `insert` and `extract` hold after every write that touches them, which is
+/// what the firmware could read between two stores. A [`Mmio::write64`] is
+/// one store here, as the hardware's is, and a [`Mmio::read64`] one load;
+/// `halves` counts the 32-bit accesses to the three pointers.
+struct PointerWatch<'a> {
+    z: &'a Z4,
+    /// The input page's `insert` and `extract`, the output page's `extract`.
+    at: [usize; 3],
+    insert: RefCell<Vec<u64>>,
+    extract: RefCell<Vec<u64>>,
+    halves: Cell<u32>,
+}
+
+impl PointerWatch<'_> {
+    fn load(&self, a: usize) -> u64 {
+        u64::from(self.z.read32(a)) | u64::from(self.z.read32(a + 4)) << 32
+    }
+    fn half(&self, a: usize) {
+        if self.at.contains(&(a & !7)) {
+            self.halves.set(self.halves.get() + 1);
+        }
+    }
+    fn stored(&self, a: usize) {
+        for (at, seen) in [(self.at[0], &self.insert), (self.at[1], &self.extract)] {
+            if a & !7 == at {
+                seen.borrow_mut().push(self.load(at));
+            }
+        }
+    }
+}
+
+impl Mmio for PointerWatch<'_> {
+    fn read32(&self, a: usize) -> u32 {
+        self.half(a);
+        self.z.read32(a)
+    }
+    fn write32(&self, a: usize, v: u32) {
+        self.half(a);
+        self.z.write32(a, v);
+        self.stored(a);
+    }
+    fn read8(&self, a: usize) -> u8 {
+        self.z.read8(a)
+    }
+    fn write8(&self, a: usize, v: u8) {
+        self.z.write8(a, v)
+    }
+    fn read64(&self, a: usize) -> u64 {
+        self.load(a)
+    }
+    fn write64(&self, a: usize, v: u64) {
+        self.z.write64(a, v);
+        self.stored(a);
+    }
+}
+
+/// The ring's byte position passes 2^32 (2^25 jobs of 128 bytes, issue
+/// #29208): the ring starts four jobs below it and runs forty. No write
+/// leaves `insert` or `extract` lower than before, no pointer is accessed in
+/// halves, and every kick completes. What the board's firmware does with a
+/// pointer that goes back is not known, and no host test shows it.
+#[test]
+fn the_ring_pointers_never_go_back_across_4_gib_of_jobs() {
+    const START: u64 = (1 << 32) - 4 * 128;
+    const KICKS: u64 = 40;
+    let mut r = rig();
+    let s = stream(&mut r);
+    let started = r.osal.up.unwrap().started;
+    let at = [
+        started.input_cpu + core::mem::offset_of!(csf::RingbufInput, insert),
+        started.input_cpu + core::mem::offset_of!(csf::RingbufInput, extract),
+        started.output_cpu + core::mem::offset_of!(csf::RingbufOutput, extract),
+    ];
+    for a in at {
+        r.z.write64(a, START);
+    }
+    r.z.published.set(START);
+    let w = PointerWatch { z: &r.z, at, insert: RefCell::default(), extract: RefCell::default(), halves: Cell::new(0) };
+    for k in 1..=KICKS as i64 {
+        assert_eq!(r.osal.submit(&w, s.gpu, 24, &mut no_delay), k);
+    }
+    assert_eq!(r.osal.wait(&w, KICKS as i64, -1, &mut no_delay), 0);
+    let insert = w.insert.take();
+    let back = insert.windows(2).find(|p| p[1] < p[0]);
+    assert_eq!(back, None, "insert went back: {back:#x?}");
+    assert_eq!(insert, (1..=KICKS).map(|k| START + 128 * k).collect::<Vec<_>>());
+    let extract = w.extract.take();
+    assert!(extract.is_sorted(), "extract went back: {extract:#x?}");
+    assert!(extract.last().is_some_and(|&e| e > 1 << 32), "extract passed 2^32 too: {extract:#x?}");
+    assert_eq!(w.halves.get(), 0, "32-bit accesses to the ring's pointers");
+    assert_eq!(r.osal.completed(&*r.z, &mut no_delay), KICKS as i64);
+    assert_eq!((word(&s), u64::from(r.z.calls())), (KICKS, KICKS));
+    assert_eq!((r.osal.restarts, r.osal.last_error(), r.osal.dead()), (0, None, None));
 }
 
 /// A stream of `words` in a fresh 4 KiB allocation.

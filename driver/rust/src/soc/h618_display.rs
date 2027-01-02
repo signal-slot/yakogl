@@ -304,6 +304,18 @@ impl<M: Mmio> Mmio for Guard<M> {
             self.m.write8(addr, val)
         }
     }
+    fn read64(&self, addr: usize) -> u64 {
+        if self.may(addr) {
+            self.m.read64(addr)
+        } else {
+            0
+        }
+    }
+    fn write64(&self, addr: usize, val: u64) {
+        if self.may(addr) {
+            self.m.write64(addr, val)
+        }
+    }
 }
 
 // ---- the dump ----

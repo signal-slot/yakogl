@@ -384,6 +384,20 @@ impl<M: Mmio> Mmio for Window<'_, M> {
             self.m.write8(addr, val)
         }
     }
+    // both halves inside the window, or refused; absent, each half reads as
+    // read32's
+    fn read64(&self, addr: usize) -> u64 {
+        if self.ok(addr) && self.ok(addr + 4) {
+            self.m.read64(addr)
+        } else {
+            0xdead_de00_dead_de00
+        }
+    }
+    fn write64(&self, addr: usize, val: u64) {
+        if self.ok(addr) && self.ok(addr + 4) {
+            self.m.write64(addr, val)
+        }
+    }
 }
 
 fn window_err(off: usize) -> YdMp2GpuErr {

@@ -1179,6 +1179,12 @@ impl<M: Mmio> Mmio for Mapped<'_, M> {
     fn write8(&self, addr: usize, val: u8) {
         self.0.write8(Self::at(addr), val)
     }
+    fn read64(&self, addr: usize) -> u64 {
+        self.0.read64(Self::at(addr))
+    }
+    fn write64(&self, addr: usize, val: u64) {
+        self.0.write64(Self::at(addr), val)
+    }
 }
 
 /// The chain's bases as the probe passes them: [`virt`] of the physical ones.

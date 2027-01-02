@@ -124,6 +124,14 @@ impl Mmio for Port {
         // SAFETY: as read32.
         BUS.with(|b| unsafe { &*b.get().expect("no bus installed") }.write8(a, v))
     }
+    fn read64(&self, a: usize) -> u64 {
+        // SAFETY: as read32.
+        BUS.with(|b| unsafe { &*b.get().expect("no bus installed") }.read64(a))
+    }
+    fn write64(&self, a: usize, v: u64) {
+        // SAFETY: as read32.
+        BUS.with(|b| unsafe { &*b.get().expect("no bus installed") }.write64(a, v))
+    }
 }
 
 fn ip_config(cfg: &YdMp25I2cConfig) -> Config {

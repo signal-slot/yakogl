@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! 32-bit register access.
+//! Register access, 32 bits at a time unless a caller asks for another width.
 //!
 //! A driver holds the base address of each block it uses (what the shim's
 //! `device_map()` returned) and reads and writes through an [`Mmio`]. On the
@@ -16,11 +16,32 @@
 /// consecutive byte addresses (the Synopsys HDMI TX controller of the
 /// i.MX 8M Plus, IMX8MPRM Rev. 3 13.9.3: "Width 8", offsets 0h, 1h, 2h...);
 /// a 32-bit access there would touch four registers at once.
+///
+/// `read64` / `write64` are for a 64-bit word in memory that another
+/// processor reads or writes while the driver runs (the ring pointers of a
+/// command-stream Mali, gpu::mali::sched): [`Hw`] makes each one access, so
+/// neither side sees half of a change. The address is 8-byte aligned and the
+/// memory takes a 64-bit access. The default is two 32-bit accesses, low half
+/// first, for the register models and for buses with 32-bit accesses only; a
+/// wrapper that hands its accesses on to another `Mmio` must hand these on
+/// too, or the single access is lost. A device register specified with 32-bit
+/// accesses stays with `read32` / `write32`.
 pub trait Mmio {
     fn read32(&self, addr: usize) -> u32;
     fn write32(&self, addr: usize, val: u32);
     fn read8(&self, addr: usize) -> u8;
     fn write8(&self, addr: usize, val: u8);
+
+    /// A 64-bit word, its low half at `addr`.
+    fn read64(&self, addr: usize) -> u64 {
+        let lo = self.read32(addr);
+        u64::from(lo) | u64::from(self.read32(addr + 4)) << 32
+    }
+
+    fn write64(&self, addr: usize, val: u64) {
+        self.write32(addr, val as u32);
+        self.write32(addr + 4, (val >> 32) as u32);
+    }
 
     /// Read-modify-write: clear `mask`, then set `val & mask`.
     fn modify32(&self, addr: usize, mask: u32, val: u32) {
@@ -46,7 +67,9 @@ pub struct Hw(());
 impl Hw {
     /// # Safety
     /// Every address later passed to `read32` / `write32` must be a mapped,
-    /// 4-byte aligned device register (the shim's `device_map()` ranges).
+    /// 4-byte aligned device register (the shim's `device_map()` ranges);
+    /// every address passed to `read64` / `write64` mapped, 8-byte aligned
+    /// memory that takes a 64-bit access.
     pub const unsafe fn new() -> Hw {
         Hw(())
     }
@@ -113,6 +136,36 @@ impl Mmio for Hw {
             );
         }
     }
+
+    #[inline(always)]
+    fn read64(&self, addr: usize) -> u64 {
+        let val: u64;
+        // SAFETY: `Hw::new`'s contract. One `ldr x` then `dmb sy`, as sys_read64.
+        unsafe {
+            core::arch::asm!(
+                "ldr {v:x}, [{a}]",
+                "dmb sy",
+                v = out(reg) val,
+                a = in(reg) addr,
+                options(nostack, preserves_flags),
+            );
+        }
+        val
+    }
+
+    #[inline(always)]
+    fn write64(&self, addr: usize, val: u64) {
+        // SAFETY: `Hw::new`'s contract. `dmb sy` then one `str x`, as sys_write64.
+        unsafe {
+            core::arch::asm!(
+                "dmb sy",
+                "str {v:x}, [{a}]",
+                v = in(reg) val,
+                a = in(reg) addr,
+                options(nostack, preserves_flags),
+            );
+        }
+    }
 }
 
 /// Other architectures (a host `cargo check` of the staticlib): volatile
@@ -137,6 +190,16 @@ impl Mmio for Hw {
     fn write8(&self, addr: usize, val: u8) {
         // SAFETY: `Hw::new`'s contract.
         unsafe { core::ptr::write_volatile(addr as *mut u8, val) }
+    }
+
+    fn read64(&self, addr: usize) -> u64 {
+        // SAFETY: `Hw::new`'s contract.
+        unsafe { core::ptr::read_volatile(addr as *const u64) }
+    }
+
+    fn write64(&self, addr: usize, val: u64) {
+        // SAFETY: `Hw::new`'s contract.
+        unsafe { core::ptr::write_volatile(addr as *mut u64, val) }
     }
 }
 
@@ -194,5 +257,51 @@ impl Mmio16 for Hw {
     fn write16(&self, addr: usize, val: u16) {
         // SAFETY: `Hw::new`'s contract.
         unsafe { core::ptr::write_volatile(addr as *mut u16, val) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::cell::RefCell;
+
+    /// A bus with 32-bit accesses only: the trait's default `read64` /
+    /// `write64`.
+    #[derive(Default)]
+    struct Halves(RefCell<Vec<(char, usize, u32)>>);
+
+    impl Mmio for Halves {
+        fn read32(&self, addr: usize) -> u32 {
+            let v = if addr == 0x10 { 0x89ab_cdef } else { 0x0123_4567 };
+            self.0.borrow_mut().push(('r', addr, v));
+            v
+        }
+        fn write32(&self, addr: usize, val: u32) {
+            self.0.borrow_mut().push(('w', addr, val));
+        }
+        fn read8(&self, _: usize) -> u8 {
+            unreachable!()
+        }
+        fn write8(&self, _: usize, _: u8) {
+            unreachable!()
+        }
+    }
+
+    #[test]
+    fn a_64_bit_word_is_two_halves_by_default_and_whole_on_the_hardware() {
+        let m = Halves::default();
+        assert_eq!(m.read64(0x10), 0x0123_4567_89ab_cdef);
+        m.write64(0x20, 0x0011_2233_4455_6677);
+        assert_eq!(
+            m.0.into_inner(),
+            [('r', 0x10, 0x89ab_cdef), ('r', 0x14, 0x0123_4567), ('w', 0x20, 0x4455_6677), ('w', 0x24, 0x0011_2233)]
+        );
+        let mut word = [1u64, 2, 3];
+        let at = word.as_mut_ptr() as usize + 8;
+        // SAFETY: `at` is the middle word, aligned and live.
+        let hw = unsafe { Hw::new() };
+        hw.write64(at, 0x0123_4567_89ab_cdef);
+        assert_eq!(hw.read64(at), 0x0123_4567_89ab_cdef);
+        assert_eq!(word, [1, 0x0123_4567_89ab_cdef, 3]);
     }
 }

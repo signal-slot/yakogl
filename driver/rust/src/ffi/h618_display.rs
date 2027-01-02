@@ -197,6 +197,13 @@ impl<M: Mmio> Mmio for Traced<M> {
     fn write8(&self, a: usize, v: u8) {
         self.around(a as u32 | TRACE_WRITE | TRACE_BYTE, v.into(), || self.hw.write8(a, v))
     }
+    // one record, the value's low half in it
+    fn read64(&self, a: usize) -> u64 {
+        self.around(a as u32, 0, || self.hw.read64(a))
+    }
+    fn write64(&self, a: usize, v: u64) {
+        self.around(a as u32 | TRACE_WRITE, v as u32, || self.hw.write64(a, v))
+    }
 }
 
 /// The callbacks.

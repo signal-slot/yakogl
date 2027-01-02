@@ -268,6 +268,27 @@ impl Mmio for Bus<'_> {
             None => unsafe { Hw::new() }.write8(addr, val),
         }
     }
+
+    // No register of the layer is accessed so (its 64-bit registers are two
+    // 32-bit accesses, [`write64`] below); the hooks get the two halves.
+    fn read64(&self, addr: usize) -> u64 {
+        match self.0 {
+            Some(_) => u64::from(self.read32(addr)) | u64::from(self.read32(addr + 4)) << 32,
+            // SAFETY: as above.
+            None => unsafe { Hw::new() }.read64(addr),
+        }
+    }
+
+    fn write64(&self, addr: usize, val: u64) {
+        match self.0 {
+            Some(_) => {
+                self.write32(addr, val as u32);
+                self.write32(addr + 4, (val >> 32) as u32);
+            }
+            // SAFETY: as above.
+            None => unsafe { Hw::new() }.write64(addr, val),
+        }
+    }
 }
 
 impl Bus<'_> {
