@@ -9,7 +9,8 @@ others `src/vivante/shader.rs` `vs_halti5_unk008a0`'s, why that is not Mesa
 26.2.1's word for two outputs or more on the i.MX8MP, and how those words
 compare with NXP's driver and Mesa 26.3. The speed was measured with gl_test
 case 262 `vsfscost` on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), record
-slice `tools/cts/log/2026-12-21-x2-gltest-9a0f677b-vsfscost/`.
+slice `tools/cts/log/2026-12-21-x2-gltest-9a0f677b-vsfscost/`. The slow long
+vertex programs of the STM32MP257F-DK are in section 3.
 
 ## 1. The words and their fields
 
@@ -182,7 +183,64 @@ Mesa's commit `05e6c9622e13` reports that constants taken from one core made
 transform feedback drop vertices on others where the result window was too
 large.
 
-## 3. What this is not
+## 3. Long vertex programs on the STM32MP257F-DK
+
+A long vertex program is slow on the DK in a way it was not on the X2:
+`tools/cts/log/2026-12-30-mp2-gltest-1a28d2f9-vsout/` found it and did not
+look for the cause. Case 262 was then run with the bytes the GPU read printed
+for each line, under arms of the lane-z test knob
+(`tools/cts/log/2027-01-01-mp2-gltest-b4363be9-vsfs-ab/`, whose README has the
+arms and the figures). Three candidates:
+
+| candidate | state |
+| --- | --- |
+| 1. programs are fetched again from memory inside a draw | supported |
+| 2. `GL_USC_CONTROL` (0x3884) = 0x20000 | supported in part; the rest is open |
+| 3. 0x008B8 = 0x330 | refuted: no effect seen |
+
+### 1. Programs fetched again
+
+- The draw's time follows the bytes read.
+- Covered pixels, where vertex and fragment programs take turns, make it much
+  worse. They are not needed: one long program is enough. It also happens with
+  no pixel covered, and with a long fragment program behind a short vertex
+  program.
+- That the bytes are instructions is concluded by exclusion: the vertices and
+  indices are too few to explain them, the target is not read, and some of the
+  programs that show it read no texture and no uniform block. The counter does
+  not name the GPU client.
+
+### 2. `GL_USC_CONTROL`
+
+0x20000 is the value ST's driver writes. yakogl does not write it; only test
+knobs do. It was measured only on top of 0x008B8 = 0x330, so what it does
+alone is open.
+
+- It removes much of the effect for programs with uniform blocks or varyings,
+  and some of it for long fragment programs behind a long vertex program.
+- It does not help a long vertex program that has no uniform blocks, varyings
+  or fragment work, so it is not the whole cause.
+- It slows draws of a short vertex program with several varyings.
+
+### 3. 0x008B8
+
+No effect was seen on time, on bytes read or on uniform values (cases 182 and
+189 of the same slice).
+
+### Comparing lines
+
+Some lines change between arms that compile the same shaders and write the
+same words. A line has to be compared over several arms and boots before a
+difference is put down to a word.
+
+The X2 slice of section 2
+(`tools/cts/log/2026-12-21-x2-gltest-9a0f677b-vsfscost/`) is older and is not a
+clean comparison for lines with covered pixels. It was measured before owned
+tiled storage became the default (`020b7c735`): its colour target, a texture,
+was linear, and the DK runs above draw to a tiled one. How much of the
+difference on those lines comes from that was not measured.
+
+## 4. What this is not, on the GC7000UL
 
 - Not a vertex-fragment interaction. Without varyings the vertex time and
   the fragment time simply add up in every arm of the grid (vertex
@@ -196,7 +254,7 @@ large.
   quads along their length), and an 8x2 strip of two triangles shades 6
   quads where 4 would cover it.
 
-## 4. Checks
+## 5. Checks
 
 - `shader.rs` `unk008a0_tests`: the quarter's and Mesa's word for every output
   count 1..17, their fields A and B as Mesa 26.2.1's, and the built part's word
