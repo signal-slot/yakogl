@@ -13,6 +13,8 @@
  *                            do not
  *   stall_dump_test pixel    the dump with those the other way round, and a
  *                            perf setting chosen before it
+ *   stall_dump_test reset    a perf setting chosen, a reset, then the dump:
+ *                            both selects end at 0
  *   stall_dump_test zero     the dump on a GPU whose shader counters, and the
  *                            rasterizer's and the pixel engine's, read 0
  *   stall_dump_test run      200 submits and no stall, a perf setting chosen
@@ -206,6 +208,19 @@ static int run(void)
 	return bad;
 }
 
+static int reset_then_dump(void)
+{
+	s_ready = true;
+	gc_dev_get()->fence_next = 1;
+	gc_render_perf_select(CHOSEN, CHOSEN1);
+	if (gc_render_reset_idle() != 0) {
+		printf("FAIL  the idle reset\n");
+		return 1;
+	}
+	gc_render_stall_dump("test");
+	return expect_selects("chosen, reset, after the dump", 0, 0);
+}
+
 int main(int argc, char **argv)
 {
 	const char *mode = argc > 1 ? argv[1] : "dump";
@@ -214,6 +229,9 @@ int main(int argc, char **argv)
 	gc_dev_get()->regs = REGS;
 	if (strcmp(mode, "run") == 0) {
 		return run();
+	}
+	if (strcmp(mode, "reset") == 0) {
+		return reset_then_dump();
 	}
 	if (strcmp(mode, "pixel") == 0) {
 		ps_runs = true;

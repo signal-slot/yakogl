@@ -8,7 +8,8 @@
 # beside POWER_CONTROLS (0x100), and no read at or above 0x800. Then the
 # "counter:" lines: a rising and a constant one of each counter, "not counting"
 # for a shader counter that reads 0 twice, the
-# gc_render_perf_select() setting the same after the dump, the same lines once
+# gc_render_perf_select() setting the same after the dump, both selects 0 when
+# a reset came between that setting and the dump, the same lines once
 # from a GPU that draws with CONFIG_YAKOGL_DRV_GPU_VIVANTE_COUNTER_CHECK, and
 # without it no register access in a run that does not stall. Host only, under
 # a second.
@@ -91,6 +92,14 @@ lines "a shader counter that reads 0 twice is not counting, the others are const
 [err] counter: rasterizer quads 0 then 0 after 5000 us: constant
 [err] counter: rasterizer primitives 0 then 0 after 5000 us: constant
 ok    MC_PROFILE_CONFIG0/1 0x00000000 0x00000000 after the dump, none chosen'
+lines "a reset forgets both selects: the dump after it puts 0 back in both" stall_dump_test reset \
+'[err] counter: vertex shader instructions 4294966000 then 4294966000 after 5000 us: constant
+[err] counter: rasterizer pixels 6000 then 6000 after 5000 us: constant
+[err] counter: pixel shader instructions 2000 then 2000 after 5000 us: constant
+[err] counter: pixels drawn 3000 then 3000 after 5000 us: constant
+[err] counter: rasterizer quads 106000 then 106000 after 5000 us: constant
+[err] counter: rasterizer primitives 306000 then 306000 after 5000 us: constant
+ok    MC_PROFILE_CONFIG0/1 0x00000000 0x00000000 chosen, reset, after the dump'
 # the two accesses are gc_render_perf_select()'s own writes, CONFIG0 and CONFIG1
 lines "option off, no stall: no register access but the perf setting's" stall_dump_test run \
 'ok    MC_PROFILE_CONFIG0/1 0x00000000 0x00000000 after a reset
