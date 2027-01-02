@@ -1,5 +1,5 @@
 {
- "trace": "late_mat_fh.trace",
+ "trace": "late_mat_fh_P.trace",
  "secondary_offset": 256,
  "regions": {
   "vs.position": {
@@ -71,23 +71,37 @@
     "00000004",
     "00000008",
     "0000000c",
-    "41800000"
+    "00000000"
    ]
   },
   "vs.varying": {
    "va": "7fffffffc100",
    "found": true,
    "words": [
-    "0866800622117d7c",
-    "00b2c0000041428b",
-    "105e820440000d7b",
-    "786140029a000042"
+    "005e800400000d7b",
+    "1866820662117d7c",
+    "006142029a000000",
+    "0091c60000000088",
+    "0091c700000000c0",
+    "21abc60000070046",
+    "006143021a000046",
+    "0091c20000000089",
+    "0091c300000000c0",
+    "09abc00000074042",
+    "786144025a000040"
    ],
    "text": [
-    "LD_ATTR_IMM.v3.f32.slot0.wait0 @r0:r1:r2, r60^, r61^, index:0x1, table:0x1",
-    "FMA.f32 r0, u5.w1, r2^, r1^",
-    "LEA_BUF_IMM.slot1.wait1 @r2:r3, r59^, table:0xD, index:0x0",
-    "STORE.i32.estream.slot2.end @r0, [r2^:r3^], offset:0"
+    "LEA_BUF_IMM.slot0 @r0:r1, r59^, table:0xD, index:0x0",
+    "LD_ATTR_IMM.v3.f32.slot1.wait01 @r2:r3:r4, r60^, r61^, index:0x1, table:0x1",
+    "STORE.i32.estream.slot2 @r2, [r0:r1], offset:0",
+    "MOV.i32 r6, u4.w0",
+    "MOV.i32 r7, 0x0",
+    "SHADDX.s64.wait2 [r6:r7], [r6^:r7^], [r0:r1], shift:0x0",
+    "STORE.i32.estream.slot0 @r3, [r6^:r7^], offset:0",
+    "MOV.i32 r2, u4.w1",
+    "MOV.i32 r3, 0x0",
+    "SHADDX.s64.wait0 [r0:r1], [r2^:r3^], [r0^:r1^], shift:0x0",
+    "STORE.i32.estream.slot1.end @r4, [r0^:r1^], offset:0"
    ],
    "work_reg_count": 32,
    "preload": "0x3800000000000000",
@@ -103,14 +117,15 @@
     "00000004",
     "00000008",
     "0000000c",
-    "41800000"
+    "00000000"
    ]
   },
   "fs.fragment": {
    "va": "7fffffffc180",
    "found": true,
    "words": [
-    "405c80020200007d",
+    "085c80062200007d",
+    "40b2c00000414240",
     "087dbc0200ea007c",
     "6891c10000000000",
     "0091c20000000000",
@@ -120,7 +135,8 @@
     "002fc1100000f1c0"
    ],
    "text": [
-    "LD_VAR_BUF_IMM.f32.slot0.src_f32.center.store.wait0126 @r0, r61^, index:0x0",
+    "LD_VAR_BUF_IMM.f32.slot0.v3.src_f32.center.store.wait0 @r0:r1:r2, r61^, index:0x0",
+    "FMA.f32.wait0126 r0, r0^, r2^, r1^",
     "ATEST.wait0 @r60, r60^, r0, atest_datum.w0",
     "MOV.i32.discard r1, r0",
     "MOV.i32 r2, r0",

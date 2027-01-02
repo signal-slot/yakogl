@@ -11,6 +11,8 @@
 //! indices are made first and kept ([`Lower::keep_indices`]), and every later
 //! evaluation of the same index gives the value kept: an assignment has one
 //! element, read by a compound form, written, and read again as its value.
+//!
+//! The arguments of a call have an order too ([`Lower::argument_is_early`]).
 
 use super::self_read::any_expr;
 use super::*;
@@ -103,6 +105,87 @@ impl<'a> Lower<'_, 'a> {
         right.release(self.a);
         left.release(self.a);
         Ok(found)
+    }
+
+    /// Whether the argument `arg` of a call is made at its own place: one of
+    /// the arguments `later` writes a variable it reads. "All arguments are
+    /// evaluated at call time, exactly once, in order, from left to right"
+    /// (GLSL ES 1.00 and 3.00, section 6.1.1), so in `f(a, g())` a `g` that
+    /// writes `a` does not change the first argument.
+    ///
+    /// Only with the origin table. Without it every argument is made where
+    /// it stands. With it the shader NIR path makes an argument where the
+    /// call is, as Mesa does, which reads the variable after `g` wrote it:
+    /// there this departs from Mesa, and the program is the one Mesa has for
+    /// `T t = a; f(t, g());`.
+    #[inline(never)]
+    pub(super) fn argument_is_early(&self, arg: ExprId, later: &[ExprId]) -> R<'a, bool> {
+        if !self.origins || !later.iter().any(|&x| self.has_side_effects(x, 0)) {
+            return Ok(false);
+        }
+        let (mut reads, mut writes) = (Uses::new(), Uses::new());
+        self.place_reads(arg, &mut reads)?;
+        if !reads.vars.is_empty() {
+            for &x in later {
+                self.uses(x, &mut writes)?;
+            }
+        }
+        let written = |l: &Use| {
+            writes.unknown
+                || writes.vars.as_slice().iter().any(|r| r.written && l.name == r.name && l.global == r.global)
+        };
+        let found = reads.vars.as_slice().iter().any(written);
+        writes.release(self.a);
+        reads.release(self.a);
+        Ok(found)
+    }
+
+    /// Add the variables `e` reads where its value is made. The value of a
+    /// function's call, of an assignment and of `?:` is in a variable of its
+    /// own by then, whatever it was made of.
+    fn place_reads(&self, e: ExprId, acc: &mut Uses<'a>) -> R<'a, ()> {
+        match *self.ast.expr(e) {
+            Expr::Assign(..) | Expr::Select(..) => return Ok(()),
+            Expr::Call { name, args } if self.user_function(name, args).is_some() => return Ok(()),
+            Expr::Call { args, .. } | Expr::ArrayCtor { args, .. } => {
+                return args.indices().try_for_each(|i| self.place_reads(self.ast.expr_ids[i], acc));
+            }
+            _ => self.node_uses(e, false, acc)?,
+        }
+        let mut c = [ExprId(0); 3];
+        let n = self.expr_children(e, &mut c);
+        c[..n].iter().try_for_each(|&x| self.place_reads(x, acc))
+    }
+
+    /// `v`, the value of the argument `arg` of the type `base`, kept in a
+    /// variable from here on.
+    #[inline(never)]
+    pub(super) fn early_value(
+        &mut self,
+        arg: ExprId,
+        base: BaseType<'a>,
+        v: Src,
+        out: &mut AVec<'a, Node>,
+    ) -> R<'a, Src> {
+        let tmp = self.variable_of(arg, "arg_tmp", base, 0)?;
+        self.store_local(tmp, v, out)?;
+        let v = self.push_instr(Op::LoadLocal { local: tmp.id, index: None, comps: tmp.comps })?;
+        out.push(self.a, Node::Instr(ir::InstrId(v.0)))?;
+        Ok(Src::id(v))
+    }
+
+    /// A variable `name` for the value of the argument `arg`, declared as
+    /// the program would declare it (`T t = m;`): with `arg`'s precision,
+    /// not that of the expression the call stands in.
+    pub(super) fn variable_of(&mut self, arg: ExprId, name: &'a str, base: BaseType<'a>, len: u32) -> R<'a, Local<'a>> {
+        let medium = self.precs.class(arg) == Prec::Medium;
+        let outer = (self.cur, self.cur_class, self.slot_prec, self.slot_word);
+        (self.cur, self.cur_class) = (Prec::High, Prec::None);
+        self.slot_prec = Some(if medium { Prec::Medium } else { Prec::High });
+        self.slot_word = if medium { ir::GlslPrecision::Medium } else { ir::GlslPrecision::None };
+        let tmp = self.alloc_var(name, base, len, self.line);
+        (self.cur, self.cur_class, self.slot_prec, self.slot_word) = outer;
+        tmp
     }
 
     /// Add what evaluating `e` reads and writes to `acc`.
