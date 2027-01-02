@@ -63,10 +63,11 @@ texture would be read as float.
 - Descriptor: `gc_texfmt` rows `src/vivante/texture.rs:135-136`
   (`EXT_R32I` / `EXT_G32R32I`, `decoded`, no `no_alpha`, no `int_filter`);
   `format_words` writes the word into CONFIG1's FORMAT_EXT field. A texel is
-  4 or 8 bytes: an R32 texel is sampled from the linear storage as the GL core
-  holds it, an RG32 texel is an 8-byte "wide" texel taken from the page-aligned
-  tiled copy as RGBA16F's is (`src/vivante/tiled_copy.rs` `wide_texels`;
-  `tests/es3_r32_gc.rs:138-145`).
+  4 or 8 bytes. History: when this was written an R32 texel was sampled from
+  the linear storage and an RG32 texel, an 8-byte "wide" texel, from the
+  page-aligned copy `src/vivante/tiled_copy.rs` made (deleted since). Both are
+  now sampled from the texture's owned TILED resource, RG32's on a page
+  (`vivante::owned::layout_of`).
 - Integer samplers: `isampler*` / `usampler*` select on the GC through
   `src/shaderc/online/vivante/int_tex.rs` (`docs/es3/gc-formats.md` section 3).
 - Render side (not this note's subject): the four classes are also colour

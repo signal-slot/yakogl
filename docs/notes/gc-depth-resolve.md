@@ -9,12 +9,14 @@
 > functions: every depth and stencil image is its GL object's own owned
 > resource, read and written on the CPU through the texel hooks
 > (`gc-tiled-storage.md` section 6). What this note says of `ds_cache` is
-> history.
+> history, and so is the resolve itself with its test
+> `tests/gc_depth_resolve.rs`: the GC7000UL samples the owned D24S8 resource in
+> place (`src/vivante/owned_desc.rs`).
 
-`ds_cache::resolve_depth` (`src/vivante/ds_cache.rs`) turns the D24S8 depth
-surface of a depth texture into the texture's floats on the CPU. glmark2
-`shadow` and `refract` do it once a frame (`docs/notes/imx8mp-glmark2-cpu.md`,
-"Fix items, in order", item 2).
+History: `ds_cache::resolve_depth` (`src/vivante/ds_cache.rs`, deleted since)
+turned the D24S8 depth surface of a depth texture into the texture's floats on
+the CPU. glmark2 `shadow` and `refract` did it once a frame
+(`docs/notes/imx8mp-glmark2-cpu.md`, "Fix items, in order", item 2).
 
 ## What was wrong
 

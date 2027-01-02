@@ -56,11 +56,13 @@ a separate register (`:117-123`; section 4).
 
 - `mipmap::tiled_sample` (a level draw of an owned mip chain) takes only a
   one-level binding (`mip_levels <= 1`), so its BASELOD base stays 0.
-- A binding sampled from its tiled copy (`tiled_copy::lookup`: a vertex-stage
-  or 64-bit-texel texture) has only `mip_levels` levels in the copy. With
-  GL_TEXTURE_MAX_LEVEL below the base level the copy has no base level, and
-  the base level's address is the copy's start (level 0), as before this
-  change.
+- History: a binding sampled from its tiled copy (`tiled_copy::lookup`: a
+  vertex-stage or 64-bit-texel texture) had only `mip_levels` levels in the
+  copy. With GL_TEXTURE_MAX_LEVEL below the base level the copy had no base
+  level, and the base level's address was the copy's start (level 0). The copy
+  is deleted: such a binding is sampled from its owned storage, and
+  `fill_descriptor` (`src/vivante/texture.rs`) lays out at least
+  `base_level + 1` levels, so the base level has its own address.
 - The sampler's LOD range (SAMP_LOD_MINMAX) is not part of the descriptor;
   section 4 says how it is written.
 

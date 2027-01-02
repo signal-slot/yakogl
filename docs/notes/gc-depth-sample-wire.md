@@ -35,7 +35,9 @@
 > (with `resolve_depth`), `src/vivante/wide_target.rs`, and the tests of the
 > depth view, among them `tests/gc_depth_sample.rs`,
 > `tests/gc_depth_view_golden.rs` and `tests/gc_depth_sample_default.rs`. "On
-> main" and "exist" below are of their day.
+> main" and "exist" below are of their day. What this note says of `ds_cache`
+> and `wide_target`, names and line numbers included, is history: depth and
+> colour images are owned resources (`gc-tiled-storage.md` section 6).
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 

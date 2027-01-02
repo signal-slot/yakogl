@@ -32,7 +32,7 @@ study and the record of the deleted design; this block is the present.
   for an owned depth texture (`gl::texture::depth_for_draw` returns first).
   There is no CPU depth resolve on the GC: `src/vivante/ds_cache.rs` and its
   `resolve_depth` are deleted too, the table's `depth_resolve` entry is empty,
-  and every `ds_cache::` name below is history.
+  and every `ds_cache::` name and `ds_cache.rs` line below is history.
 - Between a depth write and a draw that samples the same storage there is
   the flush every draw starts with (`emit_flushes`, `backend.rs`:
   `FLUSH_CACHE` COLOR, DEPTH, TEXTURE and SHADER_L1, then TEXTUREVS, and
@@ -67,8 +67,9 @@ the kexec loader, the second, and a rerun on 2026-11-28 (full image sha256,
 same words), gave verdict code 3 (check 3 passed, check 7 failing), read
 then as outcome (a) plus the texture-cache flush.
 
-A read-only study. `ds_cache::resolve_depth` (`src/vivante/ds_cache.rs:906`)
-turns the depth surface into R32F texels on the CPU, behind a `finish()`, once
+A read-only study. When it was made, `ds_cache::resolve_depth`
+(`src/vivante/ds_cache.rs:906`, deleted since)
+turned the depth surface into R32F texels on the CPU, behind a `finish()`, once
 a frame in glmark2 `shadow` and `refract` (`docs/notes/gc-depth-resolve.md`,
 `docs/notes/imx8mp-glmark2-cpu.md` "Fix items, in order", item 2). The V3D
 samples its depth buffer itself and says so through

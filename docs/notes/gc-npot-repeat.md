@@ -239,6 +239,12 @@ texture incomplete.
 returns before any GL call when the extension is listed, so it has no wrap and
 no draw; `tests/es2_npot.rs` has it.
 
+History: the LINEAR addressing of a 2D texture, the cube copy and the
+`tiled_copy.rs` names in the table below and under "What it found" are of this
+item's tree. The copy is deleted: `tests/gc_npot_repeat.rs` now asserts TILED
+addressing with HALIGN SIXTEEN for the 2D texture and the cube alike, each
+sampled from its owned storage (`vivante::owned`, `vivante::owned_desc`).
+
 Every complete case asserts, each with the register field in its failure text:
 
 | register / word | field | value asserted | source of the meaning |
