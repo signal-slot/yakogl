@@ -3223,6 +3223,11 @@ fn image_of_renderbuffer(name: GLuint) -> Option<EglImage> {
         glog_once!("yakogl: an EGLImage of a renderbuffer with a back-end-owned tiled layout: refused");
         return None;
     }
+    /* a clear parked on a framebuffer that was left goes out now, after the
+     * refusals: a sibling writes this storage with no rebind in between, and
+     * the clear must not land on that later write */
+    super::draw::flush_parked_clear(c);
+    let rb = c.renderbuffer(super::names::slot_of(c, super::names::Kind::Renderbuffer, name)?)?;
     let img = EglImage {
         used: false,
         owned: !rb.external,
