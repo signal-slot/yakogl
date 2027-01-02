@@ -2,17 +2,21 @@
 # SPDX-FileCopyrightText: 2027 Signal Slot, Inc.
 # gc-msaa-wide-lines: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), measured on the Armadillo-X2.
 # What is seen: wide lines (dEQP draws widths 5, 10 and the range's maximum) into a multisampled renderbuffer do not pass dEQP's multisample
-# check, which expects a rectangle centred on the segment with its width perpendicular to it (VK-GL-CTS 93bca01, tcuRasterizationVerifier.cpp,
-# strict mode). For a width other than 1 on a multisampled target dEQP reports a failed check as CompatibilityWarning, not Fail, whatever made
-# it fail (es3fRasterizationTests.cpp, "multisampled wide lines might not be supported"). One failed width is enough.
-# Cause: open. The records hold the status and message only, no picture, so they show neither the shape drawn nor whether coverage or colour
-# fails the check. The single-sample wide lines of the same slice pass the coverage cases, but dEQP's single-sample rule differs, so that
-# says nothing about the 4x shape. Our line words (PA_CONFIG WIDE_LINE, half the width in PA_LINE_WIDTH and PA_WIDE_LINE_WIDTH0/1,
-# src/vivante/backend.rs) are the ones Mesa 26.2.1's etnaviv programs, and its etnaviv_rasterizer.c takes none of them from the multisample
-# state; that does not show whether the deviation is the hardware's or a state neither driver sets.
-# What would settle it: the resolved picture of these lines on the X2 (dEQP's result and error images, or a probe that draws one wide line
-# into a 4x renderbuffer and reads it back), and the same cases run with NXP's driver on the same GPU.
-# Verdict: CompatibilityWarning, dEQP's own allowance; no fix planned while the cause is open.
+# check (slice tools/cts/log/2027-01-02-x2-gles3-56fcd3f4-rows01-27p134), which expects a rectangle centred on the segment with its width
+# perpendicular to it (VK-GL-CTS 93bca01, tcuRasterizationVerifier.cpp, strict mode). For a width other than 1 on a multisampled target dEQP
+# reports a failed check as CompatibilityWarning, not Fail, whatever made it fail (es3fRasterizationTests.cpp, "multisampled wide lines might
+# not be supported"). One failed width is enough.
+# Cause: the lines have the axis-aligned shape of non-strict lines, not that rectangle: a parallelogram whose ends are parallel to the minor
+# axis and whose width is measured along the minor axis. YakoGL's sloped lines of width 5, 10 and 16 at 4 samples have this shape, and their
+# colour follows the major axis wherever the picture can tell the two rules apart (slice
+# tools/cts/log/2027-01-02-x2-probe-56fcd3f4-ms-wide-line; its horizontal, vertical and width 1 lines cannot tell the shapes apart).
+# Not YakoGL's alone: NXP's driver (Vivante GC7000UL, OpenGL ES 3.1 V6.4.11.p4) draws the same lines in the same shape and colour on the same
+# board (issue #37760); each picture's crc32 there equals the one in the probe slice.
+# Not shown: the pictures are the probe's own lines, not dEQP's, and dEQP was not run with NXP's driver (issue #37760), so the same warning
+# there is likely but not measured. Nor was it tested whether some hardware state gives the rectangle: the probe slice and issue #37760 each
+# show one driver with the state it sets, and no other value of our line words (PA_CONFIG, PA_LINE_WIDTH, PA_WIDE_LINE_WIDTH0/1,
+# src/vivante/backend.rs) was tried.
+# Verdict: CompatibilityWarning, dEQP's own allowance; no fix planned, because NXP's driver gives the same shape on this GPU (issue #37760).
 # issue: #24
 # No commit scope on the rules: the message names the deviation, so they hold for a slice of any commit, and another message stays unclassified.
 dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.interpolation.lines_wide	^Interpolation of multisampled wide lines failed$
