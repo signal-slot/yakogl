@@ -123,7 +123,10 @@ Left linear, as in Mesa or because another plan owns them:
   `ds_cache.rs`, `depth_sample.rs` and `depth_format.rs` (all three deleted
   since, issue #24); `GLES_TEXFMT_DEPTH_COPY` stays as it is;
 - EGLImage-backed and external textures (`GlTexture::external`): their
-  storage is shared with something that reads it linear;
+  storage is shared with something that reads it linear. That is the design's
+  answer for all of them; today an image made from an owned texture or
+  renderbuffer carries the tiled layout (`EglImage::tiled`), and only external
+  storage without one is read linear (section 6);
 - the window surface and renderbuffers: not textures.
 
 The layout is Mesa's TILED with `rs_align`: 16x4 padding, HALIGN SIXTEEN, at
@@ -429,10 +432,12 @@ only while the installed `g_backend` table is the GC7000's):
   depth/stencil renderbuffer's and window's below);
 - a colour renderbuffer that stores one sample a pixel and whose texel is its
   surface's pixel: every multisampled one of a default build, and with
-  `msaa-fbo` one of 8 bytes a pixel or more, which the resolve engine cannot
-  average; and every depth or stencil renderbuffer, a 4x one at twice its
-  size each way (`framebuffer::rb_owned_layout`);
-- with `msaa-fbo`, a 4x colour renderbuffer of 32 bits a pixel or fewer
+  `msaa-fbo` a half-float one (R16F, RG16F, RGB16F, RGBA16F) or another of 8
+  bytes a pixel or more, which the resolve engine cannot average
+  (`framebuffer::rb_ms_colour_owned`); and every depth or stencil
+  renderbuffer, a 4x one at twice its size each way
+  (`framebuffer::rb_owned_layout`);
+- with `msaa-fbo`, every other 4x colour renderbuffer
   (`framebuffer::rb_ms_colour_samples`): its storage is the image of its
   samples, one SUPER_TILED level of 2 x 2 samples a pixel on a page
   (`ms_colour::layout_of`, asked as `GLES_TEXTYPE_2D_MS`), and nothing else.
@@ -456,9 +461,7 @@ table's `depth_resolve`, `stencil_resolve` and `ds_write` entries are empty:
 the GL core reads and writes depth and stencil through `read_texels` /
 `write_texels` alone.
 
-Linear stays: compressed textures, the window's and pbuffer's colour, a 4x
-R16F renderbuffer (`msaa-fbo`; the resolve engine averages no half float,
-so the back end has no sample layout for it and draws it single-sampled),
+Linear stays: compressed textures, the window's and pbuffer's colour,
 and storage imported through an EGLImage
 that carries no layout. None of them has a tiled copy: the pixel engine
 draws a single-sampled linear colour target of 32 bits or fewer LINEAR under
@@ -531,26 +534,38 @@ with four samples asks the back end for `GLES_TEXTYPE_2D_MS`
 sRGB surfaces (RGBA8, RGB8, RGBA4, RGB5_A1, RGB565, R8, RG8, RGB10_A2 and
 SRGB8_ALPHA8 renderbuffers, which are all stored as one of the two), and the
 storage is that layout and nothing else: no linear rows, no scratch, no slot
-and no reload draw. When the hook answers `None` (4x R16F) the renderbuffer
-keeps linear rows. A 4x RGBA16F renderbuffer is one TILED level of one
-sample a pixel, as before.
+and no reload draw.
+
+A 4x half-float renderbuffer (R16F, RG16F, RGB16F, RGBA16F) is not asked as
+samples (`framebuffer::rb_ms_colour_owned`): it is one TILED level of one
+sample a pixel, drawn single-sampled, as the resolve engine averages no half
+float (`msaa_fbo::unsupported`).
 
 - **Draw and clear.** The draw names the storage as an owned target
   (`GlesDraw::target_tiled`), and the back end draws into it in place, one
-  target or several in one draw (`backend::ms_in_place`, `owned_mrt`). A later
-  draw draws on in the same samples.
+  target or several in one draw (`backend::ms_in_place`, `owned_mrt`). The
+  targets may differ in size; the draw is clipped to the area they share
+  (`backend::colour_area`). A later draw draws on in the same samples.
 - **Read.** The binding is `GLES_TEXBIND_OWNED_MS` with the size in pixels
   (`framebuffer::rb_owned_bind`). `framebuffer::owned_read` hands a colour
   read straight to `read_texels`, and `storage::read_averaged` has the
   resolve engine average the rectangle's window into a temporary and copies
   the rectangle out. The samples are not changed.
 - **The one event that averages.** A colour glBlitFramebuffer out of the
-  renderbuffer (`blit.rs` `owned_scratch`). glReadPixels and glCopyTexImage2D
-  refuse a multisampled read framebuffer. The end of a stream, a change of
-  framebuffer, glInvalidateFramebuffer and deleting the renderbuffer resolve
-  nothing.
-- **No memory for the temporary.** The blit gives `GL_OUT_OF_MEMORY` and
-  writes no pixel of its destination.
+  renderbuffer. glReadPixels and glCopyTexImage2D refuse a multisampled read
+  framebuffer. The end of a stream, a change of framebuffer,
+  glInvalidateFramebuffer and deleting the renderbuffer resolve nothing.
+- **Two ways a blit averages.** Straight into the destination's storage,
+  with no temporary and no CPU copy (`blit.rs` `resolve_direct`,
+  `gl::hooks::resolve_direct`), when both images are RGBA8888 or both
+  SRGB8_A8 with every channel 8 bits or absent, in GL's row order and one
+  channel order, the destination is an owned texture or renderbuffer that no
+  EGLImage shares, and the resolve engine's window writes no pixel of the
+  destination level but the blit's (`ms_colour::direct_window`). Every other
+  colour blit goes through `framebuffer::owned_read` (`blit.rs`
+  `owned_scratch`), as under **Read**.
+- **No memory for the temporary.** A blit that needs one and gets none gives
+  `GL_OUT_OF_MEMORY` and writes no pixel of its destination.
 - **Never written by the CPU.** `framebuffer::owned_write` refuses the
   binding: the order of the texels in a colour super-tile is not measured,
   and no GL call writes pixels into a multisampled image.
@@ -559,12 +574,16 @@ sample a pixel, as before.
 - **EGLImage.** A multisampled renderbuffer is no EGLImage source:
   `egl::image_of_renderbuffer` refuses any stored sample count but 0 with
   `EGL_BAD_PARAMETER`, which is what EGL_KHR_gl_renderbuffer_image asks for.
-- **Refused draws.** A 4x framebuffer whose colour targets differ in size,
-  or that has one image on two draw buffers, is refused by the back end at
-  the draw (`backend::ms_in_place_refusal`). A half-float target beside
-  another is `GL_FRAMEBUFFER_UNSUPPORTED` (`gc_colour_list_ok`, rule 2).
+- **Refused draws.** The back end refuses, at the draw, one image that holds
+  samples on two draw buffers, and a list with an image that holds samples
+  beside one that does not (`backend::ms_in_place_refusal`). The GL core
+  answers `GL_FRAMEBUFFER_UNSUPPORTED` for the second: a multisampled list
+  with a half float is drawn only when every target is a half float of one
+  surface and there is no depth or stencil image (`gc_colour_list_ok`,
+  rule 2). It still calls the first complete.
 
-Tests: `gc_ms_colour_in_place`, `es3_msaa_gc` and its `es3_msaa_gc_*` files;
+Tests: `gc_ms_colour_in_place`, `gc_ms_r16f`, `gc_ms_mixed_targets`,
+`gc_ms_resolve_direct`, `es3_msaa_gc` and its `es3_msaa_gc_*` files;
 the back end alone in `gc_ms_inplace_draw`, `gc_ms_inplace_mrt`,
 `gc_ms_inplace_read`.
 
@@ -577,8 +596,8 @@ one place that chooses the padding.
 
 - `src/gl/hooks.rs`: `OwnedLevel`, `OwnedLayout`, `TexelRect` (with
   `aspect`: depth or stencil of an owned D24S8 texel) and the wrappers
-  `owned_layout`, `write_texels`, `read_texels`. The V3D, the PowerVR and the
-  Mali own no layout.
+  `owned_layout`, `write_texels`, `read_texels`, `resolve_direct`. The V3D,
+  the PowerVR and the Mali own no layout.
 - GL core: `texture::owned_layout_of` asks again what the allocation fixed;
   `owned_bind` builds the binding of the texel hooks; `owned_or` takes level
   offsets and bytes from the layout; `owned_base_ok` refuses storage off the
@@ -613,13 +632,13 @@ OSAL runs no GPU.
 | 9 | render to texture: attach | `framebuffer::owned_attachment_storage`, `attachment_owned_n`, `depth_owned_place`; `chain_back` before a level above 0 is attached; `texture::widen_owned` for R8/RG8 | `gc_tiled_storage_render`, `_depth_rt`, `_widen` |
 | 10 | render to texture: draw, clear | `backend::owned_target`, `owned_mrt` (several targets, every one an owned level drawn TILED in place), `owned_depth`; a 128-bit level is two targets; `owned_target_refusal` refuses a linear partner and a bottom-up draw (one image on two draw buffers is drawn); `draw_one` refuses a target of 64 bits or more in linear storage | `gc_tiled_storage_render`, `_clear`, `_mrt`, `_rt128`, `_rt_scratch`; `gc_owned_mrt_earlyz`, `gc_owned_depth_area`, `gc_es2ctx_more_clears` |
 | 10 | renderbuffers and window depth | `framebuffer::rb_owned_layout`, `bind_window_depth`, then as row 10 | `gc_owned_rb_colour`, `gc_owned_rb_depth`, `gc_owned_window_depth` |
-| 10 | 4x colour renderbuffers (`msaa-fbo`) | `framebuffer::rb_ms_colour_samples`, `backend::ms_in_place`; read averaged by `storage::read_averaged` for a colour blit | `gc_ms_colour_in_place`, `es3_msaa_gc` and its files |
+| 10 | 4x colour renderbuffers (`msaa-fbo`) | `framebuffer::rb_ms_colour_samples`, `backend::ms_in_place`; a colour blit averages straight into its destination (`gl::hooks::resolve_direct`) or through `storage::read_averaged` | `gc_ms_colour_in_place`, `gc_ms_mixed_targets`, `gc_ms_resolve_direct`, `es3_msaa_gc` and its files |
 | 11 | glReadPixels, PBO pack | `framebuffer::owned_read`, `hooks::read_texels`, `storage::gc_read_texels` | `gc_tiled_storage_readback`, `_pbo` |
-| 12 | glBlitFramebuffer colour | `blit.rs` `owned_scratch` (untile), the blit on the scratch, `owned_write_back` | `gc_tiled_storage_blit` |
+| 12 | glBlitFramebuffer colour | `blit.rs` `owned_scratch` (untile), the blit on the scratch, `owned_write_back`; out of a 4x renderbuffer `resolve_direct` where it can | `gc_tiled_storage_blit`, `gc_ms_resolve_direct` |
 | 13 | glBlitFramebuffer depth and stencil | `blit.rs` `copy_depth` with `owned_depth_read` and `TexelRect::aspect`: textures, renderbuffers and the window | `es3_blit_ds_gc`, `es3_blit_ds_layers_gc`, `es3_blit_ds_window_gc` |
 | 14 | CPU sampling in transform-feedback capture | `tf_capture.rs` `settle_for_read` (with `chain_back`), `owned_scratch` through `read_texels` | `gc_tiled_storage_tfcapture` |
 | 15 | re-layout keeping levels | `relayout_keeping_levels`, `relayout_3d_keeping_levels` through `owned_level_out` / `owned_level_in` | `gc_tiled_storage_relayout`, `_relayout_outchain` |
-| 16 | EGLImage | `egl::image_of_texture` shares an owned 2D texture, or a level-0 face of an owned cube, with its layout (`EglImage::tiled`), and `egl::image_of_renderbuffer` a colour renderbuffer that `framebuffer::rb_is_image_source` takes; a sibling attaches through `texture_attach_external_laid_out` or `framebuffer::renderbuffer_attach_external_laid_out`, the latter for an RGBA8888 image only (else `GL_INVALID_VALUE`). What is not a source is under "Open work" | `gc_tiled_storage_eglimage`, `gc_owned_rb_eglimage` (the renderbuffer source), `egl_image_multisampled` |
+| 16 | EGLImage | `egl::image_of_texture` shares an owned 2D texture, or a level-0 face of an owned cube, with its layout (`EglImage::tiled`), and `egl::image_of_renderbuffer` a colour renderbuffer that `framebuffer::rb_is_image_source` takes; a sibling attaches through `texture_attach_external_laid_out` or `framebuffer::renderbuffer_attach_external_laid_out`, the latter for an RGBA8888 image only (else `GL_INVALID_VALUE`). What is not a source is under "Open work" | `gc_tiled_storage_eglimage`, `gc_owned_rb_eglimage` (the renderbuffer source), `egl_image_multisampled`, `egl_image_source_rules` (levels and cube faces) |
 | 17 | `storage_back` / `storage_current` | owned storage has nothing to write back; `gc_storage_current` is empty (the shadows and chains it wrote back, W10 and W11, are deleted) | none of its own |
 | 18 | debug dumps | `dump_cube_atlas`, `dump_bound_texture` through `read_texels` | none |
 | 19 | sampling | `fill_descriptor`, `owned_desc::owned_descriptor`; a float depth compare is the shader's | `gc_owned_desc`, `gc_owned_layout`, `gc_tiled_storage_vs2d`, `_depth_sample`, `_cube_mixed`, `_units`, `_terrain`; `es3_tex3d_lod_addr_gc`, `es3_gc_units_cube`, `es3_shadow_state_gc`, `es3_shadow32f_gc`, `es3_depth_image_switch_gc` |
@@ -640,10 +659,8 @@ and stencil image is `GL_FRAMEBUFFER_UNSUPPORTED`
   slot limit is the 4x sample store of `msaa_fbo.rs` (`msaa-fbo` builds):
   its super-tiled scratches hold the samples of 4x pbuffers and lent
   surfaces only. No renderbuffer uses it.
-- **A 4x R16F renderbuffer** (`msaa-fbo`) keeps linear storage and is drawn
-  single-sampled.
-- **4x framebuffers the in-place draw refuses**: colour targets of
-  different sizes.
+- **One 4x image on two draw buffers** (`msaa-fbo`): the framebuffer is
+  complete and the back end refuses the draw (`backend::ms_in_place_refusal`).
 - **EGLImage sources.** Colour renderbuffers of the formats in
   `framebuffer::rb_is_image_source` (RGBA8, RGB8, RGBA4, RGB5_A1, RGB565 and
   the RGBA of an image's own renderbuffer), tiled 2D textures and each level-0
@@ -652,8 +669,11 @@ and stencil image is `GL_FRAMEBUFFER_UNSUPPORTED`
   compressed nor decoded from a compressed format (`egl::image_of_texture`).
   Not sources: renderbuffers of other formats, depth and stencil among them,
   and multisampled ones (`egl::image_of_renderbuffer`); 2D arrays and 3D
-  slices. A level above 0 cannot be named: `eglCreateImage` does not read its
-  attribute list, and the image is of level 0.
+  textures. Of a 2D texture or a cube face only level 0 is made: a level above
+  0 that the texture has is `EGL_BAD_PARAMETER`, and one it has no image of
+  `EGL_BAD_MATCH`. Level 0 is `EGL_BAD_PARAMETER` without an image of it, on
+  a cube map without level 0 on all six faces, and on a texture that has other
+  levels and is not complete (`egl::texture_level_error`).
 - **A linear external image beside depth or stencil** whose width is not a
   multiple of 16 or whose height is not a multiple of 4 costs a CPU copy and
   a wait for the GPU in every kick that draws it.
