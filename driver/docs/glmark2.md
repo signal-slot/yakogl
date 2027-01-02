@@ -874,35 +874,24 @@ in `id`, and the frame it may belong to gets no total.
 ### The Vivante experiment options
 
 The options below change how the Vivante back end runs, to test a cause on a
-board: the slot count and the cache invalidation here, and the two one-boot
-A/B options in the next part (chain-open kick and lane-z mode). All of these
-are off by default, and **none of them is for a scored run**.
+board: the slot count here, and the two one-boot A/B options in the next part
+(chain-open kick and lane-z mode). All of these are off by default, and **none of them is for a scored run**.
 
 | Option | Default | What it changes |
 |---|---|---|
 | `CONFIG_GLMARK2_GC_STREAM_SLOTS` (3 to 5) | 4, the back end's own number | how many command-stream slots (a stream and an arena each) the back end uses in turn |
-| `CONFIG_GLMARK2_GC_KICK_INVALIDATE` (a mask, 0x0 to 0x1fff) | 0x0, nothing | which caches are flushed or invalidated at the start of every GPU kick, followed by a stall until the pixel engine is done; bit 0x1000 then sends the front-end command SNAP_PAGES (meaning unknown, not run on a board yet) |
 
 - **Slot count.** It tells a state kept per slot, whose period follows the
   number, from one that follows the work done. With 3 the fourth slot's memory
   stays allocated, so the other buffers keep their addresses. 5 takes 1.5 MiB
   more of the GPU memory pool, so buffers allocated later move. The kick log's
   `slot` field shows which slot each kick used.
-- **Cache invalidation.** The bits name the depth, colour, texture, vertex
-  texture, shader L1 and L2, tile-status, texture-descriptor and vertex
-  instruction caches, two flush bits of unknown meaning and the MMU's address
-  translations. The option's help in the sample's `Kconfig` lists each bit;
-  it also says which were already done at a kick's start and which to run only
-  on a board that can be reset. No bit covers the front end's vertex cache.
-  With a mask that is not 0, each kick's command stream (the kick log's `cmd`
-  bytes) is longer by the added words.
-
-Either option away from its default builds `src/gm_gc_experiment.c`, selects
-`YAKOGL_TEST_KNOBS`, sets both values before `main()` for the whole run and
+The slot count away from its default builds `src/gm_gc_experiment.c`, selects
+`YAKOGL_TEST_KNOBS`, sets the value before `main()` for the whole run and
 prints one line at boot (`REFUSED` follows a value the back end did not take):
 
 ```text
-glmark2: gc experiment: gc_debug_set_stream_slots(N), gc_debug_set_kick_invalidate(0xMMM) (a measurement, not a score)
+glmark2: gc experiment: gc_debug_set_stream_slots(N) (a measurement, not a score)
 ```
 
 ### The Vivante one-boot A/B images
