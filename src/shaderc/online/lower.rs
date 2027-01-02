@@ -3604,6 +3604,15 @@ impl<'a> Lower<'_, 'a> {
                 }
             }
         }
+        /* `x[i].w[j].yx = v`, `x[i].v[k] = f`: lanes below a run-time index,
+         * written in every element the indices can name */
+        if op.is_none() {
+            if let Some(r) = self.indexed_lanes(lhs, out)? {
+                let w = self.width(lhs)?;
+                let x = value_of(self, w, out)?;
+                return self.store_lref(r, x, out);
+            }
+        }
         /* ES 3.00 section 5.8: an array is assignable as a whole, from an
          * array value of the same type and size. */
         if self.ast.es3 && self.types.of(lhs).is_array() {
