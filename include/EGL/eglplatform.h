@@ -79,7 +79,14 @@ struct gles_native_window {
 typedef struct gles_native_window *EGLNativeWindowType;
 
 /* eglCreateImage target for a native buffer (the EGL_KHR_image_pixmap token):
- * the client buffer is a struct gles_native_window describing it. */
+ * the client buffer is a struct gles_native_window describing it.
+ *
+ * The pixels stay owned by the application, and the GPU reads and writes them
+ * through the image and its siblings (glEGLImageTarget*, and images made from
+ * those). They may be freed once the image is destroyed AND every sibling is
+ * deleted or respecified (a deleted object that a framebuffer still holds is
+ * not yet gone): the call that releases the last of these waits for the GPU
+ * before it returns. A wait that fails is logged. */
 #ifndef EGL_NATIVE_PIXMAP_KHR
 #define EGL_NATIVE_PIXMAP_KHR 0x30B0
 #endif
