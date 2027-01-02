@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-x2-probe-56fcd3f4-ms-wide-line: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the Armadillo-X2
+board=x2
+set=probe
+commit=56fcd3f4aa871ac4b25e4108a6670109f036dca1
+date=2027-01-02
+result=none
+scope=tools/probes/armadillo_x2/ms_wide_line, two runs; on the Armadillo-X2, not the Verdin i.MX8MP
