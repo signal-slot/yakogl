@@ -56,7 +56,9 @@ use std::process::Command;
 use std::sync::{Mutex, OnceLock};
 use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
-/// The compiler keeps its output in one arena that every compile resets.
+/// The compiler keeps its output in one arena that [`fs_prog_data`] resets:
+/// every test that compiles holds this lock, the one through the GL core too,
+/// over its compiles, its link and its draw.
 static COMPILING: Mutex<()> = Mutex::new(());
 
 const VS: &str = "#version 300 es\n\
@@ -784,13 +786,12 @@ mod gl_api {
 
     /* ---- the context ---- */
 
-    static LOCK: Mutex<()> = Mutex::new(());
     static ONCE: Once = Once::new();
 
     /// The one context and back end of the module; the tests take turns and
     /// each starts with nothing recorded and nothing pending.
     fn rig() -> MutexGuard<'static, ()> {
-        let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let g = super::COMPILING.lock().unwrap_or_else(|e| e.into_inner());
         ONCE.call_once(|| {
             // SAFETY: statics; the lock serialises every GL call of the module.
             unsafe {
