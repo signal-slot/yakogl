@@ -786,7 +786,8 @@ pub(super) fn owned_texel_bytes(c: &GlContext, img: &OwnedImage) -> u32 {
 /// into `dst` (rows `dst_pitch` bytes apart, the storage's texels) through
 /// [`crate::gl::hooks::read_texels`]: the binding carries the kick that
 /// last rendered the image ([`texture_target_use`], [`rb_target_use`]),
-/// which the back end waits for.
+/// which the back end waits for. False when the texels could not be read:
+/// what `dst` holds is then not the image's.
 ///
 /// # Safety
 /// `dst` holds `r.h` rows of `r.w` texels of the image's format,
@@ -796,13 +797,19 @@ pub(super) fn owned_texel_bytes(c: &GlContext, img: &OwnedImage) -> u32 {
 /// each pixel's first sample, the texel at (2x, 2y) of its level: what ES
 /// 3.0 4.3.2 lets a depth or stencil resolve take; `r` and `dst` are in
 /// pixels.
-pub(super) unsafe fn owned_read(c: &GlContext, img: &OwnedImage, r: &backend::TexelRect, dst: *mut u8, dst_pitch: u32) {
+#[must_use]
+pub(super) unsafe fn owned_read(
+    c: &GlContext,
+    img: &OwnedImage,
+    r: &backend::TexelRect,
+    dst: *mut u8,
+    dst_pitch: u32,
+) -> bool {
     let b = owned_image_bind(c, img, true);
     let k = owned_image_scale(c, img);
     if k == 1 {
         // SAFETY: the caller's contract is the hook's.
-        unsafe { super::hooks::read_texels(&b, r, dst, dst_pitch) };
-        return;
+        return unsafe { super::hooks::read_texels(&b, r, dst, dst_pitch) };
     }
     let esz = ms_element_bytes(r.aspect);
     let mut row = [0u8; MS_ROW_PIXELS * 2 * 8];
@@ -814,7 +821,9 @@ pub(super) unsafe fn owned_read(c: &GlContext, img: &OwnedImage, r: &backend::Te
             // SAFETY: `row` holds one row of `n * k` texels of the aspect
             // (at most MS_ROW_PIXELS * 2 of 8 bytes); the rectangle lies
             // inside the level, `k` times the caller's each way.
-            unsafe { super::hooks::read_texels(&b, &part, row.as_mut_ptr(), row.len() as u32) };
+            if !unsafe { super::hooks::read_texels(&b, &part, row.as_mut_ptr(), row.len() as u32) } {
+                return false;
+            }
             for i in 0..n as usize {
                 // SAFETY: the caller's contract: pixel (x + i, y) of `dst`.
                 unsafe {
@@ -825,6 +834,7 @@ pub(super) unsafe fn owned_read(c: &GlContext, img: &OwnedImage, r: &backend::Te
             x += n;
         }
     }
+    true
 }
 
 /// Pixels of a multisampled image [`owned_read`] and [`owned_write`] move
@@ -4966,7 +4976,7 @@ pub unsafe fn read_pixels(
     }
     let mut stage = [0u8; OWNED_CHUNK * 16];
 
-    for j in 0..height {
+    'rows: for j in 0..height {
         let gy = y.wrapping_add(j); /* GL window row (bottom-up) */
 
         /* rows/columns outside the target are left undefined (GL) */
@@ -5010,7 +5020,12 @@ pub unsafe fn read_pixels(
                     // bytes (checked above) and `count` is at most that; the
                     // span lies inside the attached level (row < th, x1 <=
                     // tw: the level's size, `attachment_storage`) and layer.
-                    unsafe { owned_read(c, &img, &r, stage.as_mut_ptr(), (count * bpp) as u32) };
+                    if !unsafe { owned_read(c, &img, &r, stage.as_mut_ptr(), (count * bpp) as u32) } {
+                        /* nothing more of it can be read either: the rest of
+                         * the application's buffer stays as it is */
+                        io_failed = true;
+                        break 'rows;
+                    }
                     (stage.as_ptr(), 0)
                 }
                 None => (storage_cpu, toff as usize + (row as usize * pitch + x0 as usize) * bpp),

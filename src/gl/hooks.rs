@@ -92,7 +92,7 @@ pub struct BackendHooks {
     /// [`write_texels`].
     pub write_texels: unsafe fn(b: &GlesTextureBind, r: &TexelRect, src: *const u8, src_pitch: u32),
     /// [`read_texels`].
-    pub read_texels: unsafe fn(b: &GlesTextureBind, r: &TexelRect, dst: *mut u8, dst_pitch: u32),
+    pub read_texels: unsafe fn(b: &GlesTextureBind, r: &TexelRect, dst: *mut u8, dst_pitch: u32) -> bool,
     /// The open frame a context switch sets aside ([`OpenFrameHooks`]).
     pub open_frame: OpenFrameHooks,
     /// [`index_bounds`].
@@ -322,10 +322,15 @@ pub unsafe fn write_texels(b: &GlesTextureBind, r: &TexelRect, src: *const u8, s
 /// reads). The GL core has waited for the kicks that write the texture.
 /// Never called for a texture that is not owned.
 ///
+/// False when the texels could not be read (no memory for the back end's
+/// temporary, GPU work that did not complete, a rectangle outside the
+/// image): `dst` is then as it was, and the GL command that needed the
+/// texels raises GL_OUT_OF_MEMORY instead of using it.
+///
 /// # Safety
 /// `dst` holds `r.h` rows of `r.w` texels `dst_pitch` bytes apart; `r`
 /// lies inside the level and layer.
-pub unsafe fn read_texels(b: &GlesTextureBind, r: &TexelRect, dst: *mut u8, dst_pitch: u32) {
+pub unsafe fn read_texels(b: &GlesTextureBind, r: &TexelRect, dst: *mut u8, dst_pitch: u32) -> bool {
     // SAFETY: the caller's contract is the entry's.
     unsafe { (hooks().read_texels)(b, r, dst, dst_pitch) }
 }
@@ -443,11 +448,13 @@ pub fn owns_no_layout(_: GlesTexType, _: u8, _: u32, _: u32, _: u32, _: u8) -> O
 pub unsafe fn no_texels_written(_: &GlesTextureBind, _: &TexelRect, _: *const u8, _: u32) {}
 
 /// [`BackendHooks::read_texels`] of a back end that owns no texture's
-/// layout ([`owns_no_layout`]): never called; does nothing.
+/// layout ([`owns_no_layout`]): never called; reads nothing and says so.
 ///
 /// # Safety
 /// None needed: it touches nothing.
-pub unsafe fn no_texels_read(_: &GlesTextureBind, _: &TexelRect, _: *mut u8, _: u32) {}
+pub unsafe fn no_texels_read(_: &GlesTextureBind, _: &TexelRect, _: *mut u8, _: u32) -> bool {
+    false
+}
 
 /// The answers in this crate's own unit tests, whose binary holds no back
 /// end: what each GPU's back end answers under a mock table (it is not

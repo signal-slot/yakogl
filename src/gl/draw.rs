@@ -5488,7 +5488,9 @@ fn cube_face_mean_owned(t: &GlTexture, lv: u32, face: u32, lw: u32, lh: u32) -> 
             let mut px = [0u8; 8];
             // SAFETY: `px` holds the one RGBA16F texel of `r`, which lies
             // inside the level and layer.
-            unsafe { super::hooks::read_texels(&b, &r, px.as_mut_ptr(), 8) };
+            if !unsafe { super::hooks::read_texels(&b, &r, px.as_mut_ptr(), 8) } {
+                continue;
+            }
             for c in 0..3 {
                 sum += half_to_float(u16::from_le_bytes([px[c * 2], px[c * 2 + 1]]));
             }
@@ -5666,7 +5668,9 @@ fn dump_bound_texture(t: &GlTexture, binding: u8, tw: u32, rows: u32) {
             let r = super::hooks::TexelRect { level: 0, layer: y / lh, x, y: y % lh, w: 1, h: 1, ..Default::default() };
             // SAFETY: `b` holds the one texel of `r` (bpt <= 8), which lies
             // inside level 0 of the layer.
-            unsafe { super::hooks::read_texels(&super::texture::owned_bind(t), &r, b.as_mut_ptr(), bpt as u32) };
+            if !unsafe { super::hooks::read_texels(&super::texture::owned_bind(t), &r, b.as_mut_ptr(), bpt as u32) } {
+                continue;
+            }
         } else {
             let off = (y as usize)
                 .checked_mul(pitch)

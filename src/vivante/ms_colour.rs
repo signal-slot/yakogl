@@ -57,7 +57,7 @@ const TILED_STRIDE_SHIFT: u32 = 2;
 
 /// The RS destination alignment: `ETNA_PE_ALIGNMENT` (etnaviv_internal.h:59),
 /// which every surface and level starts on.
-const DEST_ALIGN: u32 = 64;
+pub const DEST_ALIGN: u32 = 64;
 
 /// The storage of a 4x colour image: one SUPER_TILED level, one layer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -234,6 +234,25 @@ pub const fn resolve_words(l: &Layout, src_gpu: u32, win: Rect, dst: &Dest) -> O
         dst_stride: dst.pitch << shift,
         window: hw::rs_window_resolve(win.w, win.h),
     })
+}
+
+/// [`resolve_words`] into memory that holds the pixels of `win` and nothing
+/// else: linear rows of `win.w` pixels, `win.h` of them, from `dst_gpu` on.
+///
+/// The window's corner is a super-tile's, so the image from there on is laid
+/// out as an image of its own and the window is at that one's origin.
+pub const fn window_words(l: &Layout, src_gpu: u32, win: Rect, dst_gpu: u32) -> Option<ResolveWords> {
+    if !win.x.is_multiple_of(WINDOW_ORIGIN)
+        || !win.y.is_multiple_of(WINDOW_ORIGIN)
+        || !inside(win, l.padded_width / hw::MS_SCALE, l.padded_height / hw::MS_SCALE)
+    {
+        return None;
+    }
+    let (sx, sy) = sample_origin(win.x, win.y);
+    let corner = layout::offset(layout::Layout::SuperTiled, sx, sy, BPP, l.pitch);
+    let Some(src) = address(src_gpu, corner) else { return None };
+    let dst = Dest { gpu: dst_gpu, layout: DestLayout::Linear, pitch: win.w * BPP, rows: win.h };
+    resolve_words(l, src, Rect { x: 0, y: 0, w: win.w, h: win.h }, &dst)
 }
 
 /// Is `r` inside an image of `w` x `h` pixels?

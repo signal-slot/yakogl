@@ -605,19 +605,22 @@ fn owned_depth_rect(o: &OwnedDepth, plane: u32, cut: Rect) -> backend::TexelRect
 
 /// Rectangle `cut` (GL's rows) of plane `plane` of owned depth image `o`
 /// untiled into `m` (`o.w` x `o.h` elements of `esz` bytes, pitch `o.w`,
-/// zeroed) at its own place, in GL's row order.
-fn owned_depth_read(c: &GlContext, o: &OwnedDepth, plane: u32, cut: Rect, m: &OsalGpuMem, esz: usize) {
+/// zeroed) at its own place, in GL's row order. False when it could not be
+/// read.
+#[must_use]
+fn owned_depth_read(c: &GlContext, o: &OwnedDepth, plane: u32, cut: Rect, m: &OsalGpuMem, esz: usize) -> bool {
     let cut = o.stored(cut);
     let r = owned_depth_rect(o, plane, cut);
     // SAFETY: `m` holds `o.h` rows of `o.w` elements (scratch_zeroed's
     // size); `cut` lies inside the level (cut to its size).
-    unsafe {
+    let read = unsafe {
         let at = (m.cpu as *mut u8).add((cut.y as usize * o.w as usize + cut.x as usize) * esz);
-        framebuffer::owned_read(c, &o.image(), &r, at, o.w * esz as u32);
-    }
+        framebuffer::owned_read(c, &o.image(), &r, at, o.w * esz as u32)
+    };
     if o.flip {
         mirror_rows(m, o.w, o.h, esz);
     }
+    read
 }
 
 /// A sized internal format with its sRGB encoding folded away (the
@@ -1098,8 +1101,8 @@ fn blit_colour(
 /// its owned level and layer, untiled through `framebuffer::owned_read`,
 /// when `img` is owned; `Some(None)` for any other image, which is read
 /// and written in place. `None` (said in the log) when no scratch could be
-/// had or the texture's texels are not the image's pixel size: the blit
-/// cannot reach it.
+/// had, the texels could not be read or they are not the image's pixel
+/// size: the blit cannot reach it.
 fn owned_scratch(c: &GlContext, img: &Image, cut: Rect) -> Option<Option<Image>> {
     let Some(o) = img.owned else { return Some(None) };
     let texel = framebuffer::owned_texel_bytes(c, &o) as usize;
@@ -1118,9 +1121,14 @@ fn owned_scratch(c: &GlContext, img: &Image, cut: Rect) -> Option<Option<Image>>
     let r = owned_rect(&s, cut);
     // SAFETY: `scratch` holds w x h texels of `bpp` bytes; `r` is a cut
     // rectangle of the image (inside its level) placed at its own texels.
-    unsafe {
+    let read = unsafe {
         let at = scratch.add(pixel_off(&s, r.x, r.y));
-        framebuffer::owned_read(c, &o, &r, at, (s.pitch * s.bpp) as u32);
+        framebuffer::owned_read(c, &o, &r, at, (s.pitch * s.bpp) as u32)
+    };
+    if !read {
+        glog!("{}: owned image {:?} could not be read", FN, o.obj);
+        free_scratch(Some(s));
+        return None;
     }
     Some(Some(s))
 }
@@ -1499,7 +1507,10 @@ fn copy_depth(
             }
             let Some(m) = scratch_zeroed(s.w as usize * s.h as usize * esz) else { return false };
             scratch = m;
-            owned_depth_read(c, &s, job.plane, src_cut, &scratch, esz);
+            if !owned_depth_read(c, &s, job.plane, src_cut, &scratch, esz) {
+                osal::gpu_free(&mut scratch);
+                return false;
+            }
             (scratch.cpu as *const u8, s.w as usize)
         }
         DepthSource::Renderbuffer { id } | DepthSource::Window { id } | DepthSource::TexturePlane { id } => {
@@ -1532,7 +1543,11 @@ fn copy_depth(
                 return false;
             };
             dst_mem = m;
-            owned_depth_read(c, &d, job.plane, dst_cut, &dst_mem, esz);
+            if !owned_depth_read(c, &d, job.plane, dst_cut, &dst_mem, esz) {
+                osal::gpu_free(&mut scratch);
+                osal::gpu_free(&mut dst_mem);
+                return false;
+            }
             (dst_mem.cpu as *mut u8, d.w as usize)
         }
         PlaneDst::Renderbuffer { id, w, h } | PlaneDst::Window { id, w, h } | PlaneDst::TexturePlane { id, w, h } => {

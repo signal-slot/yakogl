@@ -11,7 +11,7 @@
 
 use crate::gl::context::CAP_MIP_LEVELS;
 use crate::gl::hooks::BackendHooks;
-use crate::vivante::owned;
+use crate::vivante::{ms_colour, owned};
 pub use yakogl_gl::backend::*;
 
 /// `crate::backend::samples_rendered_depth`'s GC answer: never. A depth
@@ -64,9 +64,19 @@ fn hook_defers_depth_storage() -> bool {
 /// Asked with `GLES_TEXFMT_D24S8`, the answer is a depth texture's
 /// SUPER_TILED D24S8 layout ([`owned::depth_layout`]), which the GL core
 /// asks for every depth 2D texture, cube and 2D array.
+///
+/// Asked with `GLES_TEXTYPE_2D_MS`, the answer is where a 4x colour image of
+/// `w` x `h` pixels keeps its samples ([`ms_layout`]): one level, its `pitch`
+/// that of a row of samples.
 fn hook_owned_layout(type_: GlesTexType, texfmt: u8, w: u32, h: u32, layers: u32, levels: u8) -> Option<OwnedLayout> {
     if !vivante_table_installed() || usize::from(levels) > CAP_MIP_LEVELS {
         return None;
+    }
+    if type_ == GLES_TEXTYPE_2D_MS {
+        let l = ms_layout(texfmt, w, h).filter(|_| layers == 1 && levels == 1)?;
+        let mut level = [OwnedLevel::default(); CAP_MIP_LEVELS];
+        level[0] = OwnedLevel { off: 0, pitch: l.pitch, layer_stride: l.bytes };
+        return Some(OwnedLayout { bytes: l.bytes, align: l.align, levels: 1, level });
     }
     let l = owned::layout_of(type_, texfmt, w, h, layers, levels)?;
     let mut level = [OwnedLevel::default(); CAP_MIP_LEVELS];
@@ -74,6 +84,17 @@ fn hook_owned_layout(type_: GlesTexType, texfmt: u8, w: u32, h: u32, layers: u32
         *to = OwnedLevel { off: from.off, pitch: from.pitch, layer_stride: from.layer_stride };
     }
     Some(OwnedLayout { bytes: l.bytes, align: l.align, levels: l.levels, level })
+}
+
+/// The sample storage of a 4x colour image of `w` x `h` pixels whose texels
+/// are `texfmt` ([`ms_colour::layout_of`], which takes the surface format).
+fn ms_layout(texfmt: u8, w: u32, h: u32) -> Option<ms_colour::Layout> {
+    let surface = match texfmt {
+        GLES_TEXFMT_RGBA8 => GLES_SURF_RGBA8888,
+        GLES_TEXFMT_SRGB8_A8 => GLES_SURF_SRGB8_A8,
+        _ => return None,
+    };
+    ms_colour::layout_of(w, h, surface)
 }
 
 /// Is the installed `g_backend` table the GC7000's? Compared by its name
@@ -107,8 +128,13 @@ fn depth_words(b: &GlesTextureBind) -> bool {
 /// `r.level` that is not empty and the storage has a CPU view.
 /// `None` (said once) for anything else: a binding [`owned::layout_of`]
 /// does not own, storage with no CPU view or shorter than the layout, a
-/// rectangle outside the level or the layer.
+/// rectangle outside the level or the layer; and for a 4x image's samples,
+/// which have no texel the CPU can address ([`ms_rect`] bounds those).
 pub(crate) fn owned_rect(b: &GlesTextureBind, r: &TexelRect) -> Option<owned::Layout> {
+    if b.owned == GLES_TEXBIND_OWNED_MS {
+        crate::glog_once!("yakogl/vivante: the samples of a 4x image are not the CPU's to move: refused");
+        return None;
+    }
     let sized_as = GlesTextureBind { owned: if depth_words(b) { GLES_TEXBIND_OWNED_DEPTH } else { b.owned }, ..*b };
     let found = owned::bind_layout(&sized_as, b.mip_levels.max(1)).and_then(|l| {
         let lv = *l.level[..usize::from(l.levels)].get(usize::from(r.level))?;
@@ -121,6 +147,26 @@ pub(crate) fn owned_rect(b: &GlesTextureBind, r: &TexelRect) -> Option<owned::La
         crate::glog_once!("yakogl/vivante: a texel rectangle outside an owned texture's layout: not moved");
     }
     found.filter(|_| r.w != 0 && r.h != 0)
+}
+
+/// [`owned_rect`] for a 4x image that holds its samples
+/// (`GLES_TEXBIND_OWNED_MS`): its layout when `r`, in pixels, is a rectangle
+/// of it that is not empty and the storage is as long as the layout. The
+/// storage needs no CPU view.
+pub(crate) fn ms_rect(b: &GlesTextureBind, r: &TexelRect) -> Option<ms_colour::Layout> {
+    let found = ms_layout(b.format, b.width, b.height).filter(|l| {
+        r.level == 0
+            && r.layer == 0
+            && r.w != 0
+            && r.h != 0
+            && r.x.checked_add(r.w).is_some_and(|e| e <= l.width)
+            && r.y.checked_add(r.h).is_some_and(|e| e <= l.height)
+            && b.bytes >= l.bytes
+    });
+    if found.is_none() {
+        crate::glog_once!("yakogl/vivante: a pixel rectangle outside a 4x image's layout: not read");
+    }
+    found
 }
 
 /// The bytes of the storage of `b` a rectangle of `l` touches: the range of
@@ -180,7 +226,8 @@ pub(crate) fn read_owned(
 /// texel; an owned depth texture's R32F depth or stencil bytes converted
 /// into its D24S8 words, [`owned::write_depth_rect`]; a window's into its
 /// rows, [`owned::write_window_depth_rect`]), and the bytes written flushed
-/// from the CPU's cache.
+/// from the CPU's cache. The samples of a 4x image are refused
+/// ([`owned_rect`]).
 ///
 /// # Safety
 /// The entry's: `src` holds `r.h` rows of `r.w` texels of `b.format` (of

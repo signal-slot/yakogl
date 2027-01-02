@@ -1387,7 +1387,10 @@ fn owned_scratch(a: &Arena<'_>, t: &GlTexture, b: &mut Bound) -> Result<(), Refu
             let at = offs[l as usize] + k as usize * h as usize * row;
             // SAFETY: layer k's h rows of `row` bytes lie inside `buf`
             // (sized above from the same level size).
-            unsafe { super::hooks::read_texels(&bind, &r, buf.as_mut_ptr().add(at), row as u32) };
+            if !unsafe { super::hooks::read_texels(&bind, &r, buf.as_mut_ptr().add(at), row as u32) } {
+                let why = Fault::new(format_args!("the texels of a tiled texture could not be read"));
+                return Err(Refusal { err: GL_OUT_OF_MEMORY, why });
+            }
         }
         b.level_off[l as usize] = offs[l as usize] as u32;
         b.pitch[l as usize] = w;

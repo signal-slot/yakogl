@@ -265,6 +265,12 @@ pub const GLES_TEXBIND_OWNED_DEPTH: u8 = 2;
 /// renderbuffer's: the GC7000's pixel engine lays a depth surface out as it
 /// does the colour beside it, and a window's colour is row-linear.
 pub const GLES_TEXBIND_OWNED_WINDOW_DEPTH: u8 = 3;
+/// `GlesTextureBind::owned`: a 4x colour image whose storage holds its
+/// samples, laid out as the back end answers for [`GLES_TEXTYPE_2D_MS`].
+/// `width` and `height` are the image's pixels, and so is a texel rectangle
+/// of it: a read gives each pixel's averaged colour, and no texel is ever
+/// written. `cpu` may be null: the CPU reads no sample.
+pub const GLES_TEXBIND_OWNED_MS: u8 = 4;
 
 /// Is the texel format stored as four bytes R,G,B,A (RGBA8, or the sRGB
 /// class whose bytes are the same and only sample differently)?
@@ -1222,6 +1228,11 @@ pub const GLES_TEXTYPE_2D_ARRAY_TWIDDLED: GlesTexType = 5;
 /// level 0, to be described as the TPU's TEXTYPE_3D, whose image word carries
 /// the depth (docs/notes/pvr-3d-native.md).
 pub const GLES_TEXTYPE_3D_TWIDDLED: GlesTexType = 6;
+/// A 4x colour image that keeps its samples in its own storage. Never a
+/// sampled binding's type: only the question a back end's `owned_layout`
+/// hook is asked for such an image's layout, its size in pixels, one layer
+/// and one level (`GlesTextureBind::owned` == [`GLES_TEXBIND_OWNED_MS`]).
+pub const GLES_TEXTYPE_2D_MS: GlesTexType = 7;
 
 /// `struct gles_texture_bind`: one texture bound to a sampler binding.
 #[repr(C)]
@@ -1252,7 +1263,8 @@ pub struct GlesTextureBind {
     /// depth texture, whose storage is laid out as [`GLES_TEXFMT_D24S8`]
     /// while `format` keeps the GL core's depth class (R32F).
     /// [`GLES_TEXBIND_OWNED_WINDOW_DEPTH`] (3) for the default
-    /// framebuffer's depth and stencil.
+    /// framebuffer's depth and stencil. [`GLES_TEXBIND_OWNED_MS`] (4) for a
+    /// 4x colour image that holds its samples.
     pub owned: u8,
     pub base_gpu: u64,
     pub width: u32,
