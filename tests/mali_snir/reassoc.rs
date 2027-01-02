@@ -176,3 +176,11 @@ fn equal_programs_are_mesa_s_words_in_the_product() {
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
+
+/// tools/mali/testdata/g310/returned_sum: a sum in a shader that calls
+/// functions of its own; product_bifrost_tests.rs holds the same programs to
+/// Mesa's words for the G31.
+#[test]
+fn a_sum_beside_a_call_is_added_in_mesa_s_order() {
+    crate::compare_order::programs_are_mesa_s("returned_sum");
+}

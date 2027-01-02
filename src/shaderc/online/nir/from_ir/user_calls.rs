@@ -1130,6 +1130,17 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
             }
         }
     }
+    /* the lists that name values, in the new numbers */
+    let moved = |list: &[ValueId]| -> Result<&'a mut [ValueId], PassError> {
+        let list = arena.alloc_copy(list).map_err(oom)?;
+        for v in list.iter_mut() {
+            v.0 = e.map[v.0 as usize];
+        }
+        Ok(list)
+    };
+    let returns = moved(m.returns)?;
+    let degrees = moved(m.degrees)?;
+    degrees.sort_unstable_by_key(|v| v.0);
     let Emit { instrs, comps, lanes, prec, origin, splat, nodes, bodies, args, .. } = e;
     let module = Module {
         instrs: instrs.into_slice(),
@@ -1147,6 +1158,8 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         local_init: local_init.into_slice(),
         aggregates: aggregates.into_slice(),
         user_calls: &[],
+        returns,
+        degrees,
         ..*m
     };
     Ok(Some((module, Calls { bodies, roles })))

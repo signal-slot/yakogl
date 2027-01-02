@@ -1546,6 +1546,16 @@ fn loads_that_share_uniform_words_are_mesa_s() {
     programs_are_mesa_s("uniform_overlap");
 }
 
+/// tools/mali/testdata/v7/returned_sum: a sum assigned to a variable, in a
+/// shader that calls functions of its own before and after it. Which values
+/// are a function's `return`s is a list by value number (`Module::returns`),
+/// which the expansion of the calls renumbers (from_ir/user_calls.rs); with
+/// the old numbers the sum is taken for one and added in another order.
+#[test]
+fn a_sum_beside_a_call_is_added_in_mesa_s_order() {
+    programs_are_mesa_s("returned_sum");
+}
+
 /// tools/mali/testdata/v7/min_max: mins, maxes and clamps in each other with
 /// constants and uniforms. `limits_*`: a value between two constants keeps
 /// both; `dropped_*`: an operand that changes nothing is dropped; `saturate_*`:
