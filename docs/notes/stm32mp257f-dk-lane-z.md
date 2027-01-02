@@ -233,12 +233,11 @@ shaders are not changed.
 None of them is open. With the flop reset on, which the ring init does by
 default, no case of the whole dEQP-GLES2 list fails with all four lowerings or
 with none, and gl_test 6, 11, 47, 182 and 189 pass. With the two lowerings the
-default build keeps, shards 0..91 of the list have run without a Fail, and a
-set of shards chosen from those that had failed, and those gl_test cases,
-pass (6.14 names the slices). The slices in the tree hold no run of shards
-92..137 as a whole at the default; the colour `texture.*` cases are among
-them. What follows sorts the failures of earlier images, which
-ran without the flop-reset job. The names in bold are used below.
+default build keeps, a set of shards chosen from those that had failed, and
+those gl_test cases, pass, and the whole list has since run (6.14 names the
+slices, which hold the results, and says what those boots do not show). What
+follows sorts the failures of earlier images, which ran without the flop-reset
+job. The names in bold are used below.
 
 - **The fragment-split runs**: after the fragment split (6.8, `87ac0838c`) and
   before the vertex split (6.9, `326b51bdf`).
@@ -270,7 +269,7 @@ of the targeted dEQP slice, which fail beside their float `*_vec4_vertex` twins
 | 6.1 per-power-on lane-z gain | closed: right results rest on the flop reset; why the gain took two values is not explained and nothing waits for it |
 | 6.2 per-boot alpha excess | closed with Cause 2 of 6.10; no issue of its own |
 | 6.3 div vec3 Pass-to-Fail | closed |
-| 6.4 shards without a level reading | closed; shards 96 and 119-121 have not run at the present default |
+| 6.4 shards without a level reading | closed |
 | 6.5 mp2_bootstate abort | closed |
 | 6.6 boot after a real power-off | open: needs a person at the board |
 | 6.7 lane shape and stage | closed: the sort of the earlier sweeps |
@@ -386,9 +385,10 @@ for shards 96 and 119-121 (the fragment-split sweep's `level=exact` is the
 split level draw, not a reading; section 6's introduction), and gl_test's
 five-case slice records none. None of that waits for a reading now: with the
 flop reset on, these shards pass with all four lowerings and with none. At
-the present default, shards 75, 82 and 85 have run and pass
-(`tools/cts/log/2027-01-02-mp2-gles2-6c04d9ea-shards046-091`); 96 and 119-121
-are outside shards 0..91, and a run of them at the default would settle them.
+the present default they have run too, as part of the whole list: 75, 82 and 85
+in `tools/cts/log/2027-01-02-mp2-gles2-6c04d9ea-shards046-091`, 96 and 119-121
+in `tools/cts/log/2027-01-02-mp2-gles2-6c04d9ea-shards092-137` (6.14 gives the
+limit of those boots).
 
 The integer immediates (`imm_s20`, `imm_u20`) are not a cause, and no issue is
 filed for them. The integer-immediate study read same-boot pairs where an
@@ -1001,7 +1001,7 @@ Comment for #1281 (STM32MP257F-DK):
 > lane-z f20-immediate hypothesis of P9 is refuted by a board A/B. With the
 > job those failures are gone over the whole dEQP-GLES2 list with all four
 > compiler lowerings and with none. The default build keeps two of them, for
-> speed; the parts of the list it has run are named in
+> speed; the whole list has run with that build too, in the slices named in
 > `docs/notes/stm32mp257f-dk-lane-z.md` 6.14. The varying-row link failure of
 > `random.exponential.fragment.66` is fixed by `1c08f3451`. Not run: a boot
 > after a real power-off. The farm's reset is a warm NRST reset, so that
@@ -1043,12 +1043,13 @@ The default build now keeps two of the four (the table below). At that
 combination a part of the list's shards, chosen from those that had failed, and
 gl_test 6, 11, 47, 182 and 189 pass
 (`tools/cts/log/2026-12-30-mp2-gles2-fba8554f-newprofile`,
-`2026-12-30-mp2-gltest-fba8554f-newprofile`). Later, shards 0..91 of the list
-ran at it without a Fail
-(`tools/cts/log/2027-01-02-mp2-gles2-6c04d9ea-shards000-045` and
-`-shards046-091`; the first of these slices says which cases are NotSupported
-there, by a change that is not a lowering). The slices in the tree hold no run
-of shards 92..137 as a whole at it; that run would settle the whole list.
+`2026-12-30-mp2-gltest-fba8554f-newprofile`). Later, the whole list ran at it
+(`tools/cts/log/2027-01-02-mp2-gles2-6c04d9ea-shards000-045`,
+`-shards046-091` and `-shards092-137`; the first of these slices says which
+cases are NotSupported there, by a change that is not a lowering). Every boot
+of that run was a warm boot whose lane-z level read `exact`, so it does not
+show the lowerings working on a boot that has the fault, and it shows nothing
+about a cold boot (6.6).
 
 **Speed decides.** The evidence is glmark2 on the board, one image a mode, each
 boot with mode 0 beside it: the ladder on terrain and refract
