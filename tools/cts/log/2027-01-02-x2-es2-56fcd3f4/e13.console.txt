@@ -1,0 +1,178 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-x2-es2-56fcd3f4: entry 13 console (UART2) of image es2-56fcd3f4, from the crash jump to the image's own SoC reset and U-Boot's reset cause, redacted, without the yk-record lines; measured on the Armadillo-X2
+[   50.348128] sysrq: Trigger a crash
+[   50.355390] Kernel panic - not syncing: sysrq triggered crash
+[   50.364968] CPU: 0 UID: 0 PID: 1916 Comm: kexec_zephyr Kdump: loaded Not tainted 6.12.105-0-at #1-Alpine
+[   50.378344] Hardware name: Atmark-Techno Armadillo-X2 Board (DT)
+[   50.388263] Call trace:
+[   50.394569]  dump_backtrace.part.0+0xcc/0xe0
+[   50.402689]  show_stack+0x18/0x30
+[   50.409794]  dump_stack_lvl+0x60/0x80
+[   50.417195]  dump_stack+0x18/0x24
+[   50.424133]  panic+0x154/0x34c
+[   50.430704]  sysrq_reset_seq_param_set+0x0/0x9c
+[   50.438713]  __handle_sysrq+0xac/0x1dc
+[   50.445878]  write_sysrq_trigger+0xb0/0xe0
+[   50.453366]  proc_reg_write+0x88/0xe4
+[   50.460394]  vfs_write+0xd0/0x414
+[   50.467070]  ksys_write+0x68/0x104
+[   50.473834]  __arm64_sys_write+0x18/0x24
+[   50.481116]  invoke_syscall.constprop.0+0x40/0xe0
+[   50.489158]  el0_svc_common.constprop.0+0x38/0xe0
+[   50.497154]  do_el0_svc+0x1c/0x28
+[   50.503725]  el0_svc+0x24/0x68
+[   50.510004]  el0t_64_sync_handler+0xc8/0xdc
+[   50.517387]  el0t_64_sync+0x174/0x178
+[   50.524469] Starting crashdump kernel...
+[   50.531474] Bye!
+sample: build tree=56fcd3f4a table=6c5b8a70
+I: GPC: gpu-share-logic on
+I: GPC: gpu-3d on
+gc_power: rev6204 gating diagnosis: gpipe-cg-off off
+I: identity 0x14010000: GC7000 rev 0x6204 product 0x70003 customer 0x11 eco 0 (built 20181228 13363800)
+I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+I: GC7000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0x80000000+128M)
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+Secondary CPU core 1 (MPID:0x1) is up
+Secondary CPU core 2 (MPID:0x2) is up
+Secondary CPU core 3 (MPID:0x3) is up
+deqp: selector 13
+deqp: case filter 'dEQP-GLES2.functional.texture.format.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-<1.4.6-2>-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+I: carveout: 0x80000000 (128 MiB) at 0x77e00000
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: MTLB at 0x80000000, carveout 0x80000000+131072K identity-mapped in 32 slave tables
+I: irq 35 connected
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+I: render service up: 30 events, pool 130688 KiB free
+I: osal(gc): ready
+Test case 'dEQP-GLES2.functional.texture.format.a8_2d_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.a8_2d_npot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.a8_2d_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.a8_2d_pot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.a8_cube_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.a8_cube_npot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.a8_cube_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.a8_cube_pot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.etc1_2d_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.etc1_2d_npot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.etc1_2d_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.etc1_2d_pot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.etc1_cube_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.etc1_cube_npot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.etc1_cube_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.etc1_cube_pot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.l8_2d_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.l8_2d_npot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.l8_2d_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.l8_2d_pot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.l8_cube_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.l8_cube_npot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.l8_cube_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.l8_cube_pot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.la88_2d_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.la88_2d_npot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.la88_2d_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.la88_2d_pot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.la88_cube_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.la88_cube_npot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.la88_cube_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.la88_cube_pot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.rgb565_2d_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.rgb565_2d_npot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.rgb565_2d_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.rgb565_2d_pot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.rgb565_cube_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.rgb565_cube_npot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.rgb565_cube_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.rgb565_cube_pot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.rgb888_2d_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.rgb888_2d_npot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.rgb888_2d_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.rgb888_2d_pot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.rgb888_cube_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.rgb888_cube_npot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.rgb888_cube_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.rgb888_cube_pot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.rgba4444_2d_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.rgba4444_2d_npot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.rgba4444_2d_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.rgba4444_2d_pot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.rgba4444_cube_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.rgba4444_cube_npot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.rgba4444_cube_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.rgba4444_cube_pot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.rgba5551_2d_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.rgba5551_2d_npot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.rgba5551_2d_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.rgba5551_2d_pot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.rgba5551_cube_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.rgba5551_cube_npot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.rgba5551_cube_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.rgba5551_cube_pot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.rgba8888_2d_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.rgba8888_2d_npot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.rgba8888_2d_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.rgba8888_2d_pot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.rgba8888_cube_npot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.rgba8888_cube_npot
+  Pass (Pass)
+Test case 'dEQP-GLES2.functional.texture.format.rgba8888_cube_pot'..
+deqp: Pass dEQP-GLES2.functional.texture.format.rgba8888_cube_pot
+  Pass (Pass)
+DONE!
+Test run totals:
+  Passed:        36/36 (100.0%)
+  Failed:        0/36 (0.0%)
+  Not supported: 0/36 (0.0%)
+  Warnings:      0/36 (0.0%)
+  Waived:        0/36 (0.0%)
+deqp: done: 36 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 36 cases begun, 36 with a result, 0 without
+I: sample done (0): resetting the SoC
+reset cause: watchdog
