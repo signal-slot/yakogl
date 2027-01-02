@@ -607,6 +607,12 @@
  *               the renderbuffer is then tested beside a 4x colour one and
  *               every resolved pixel compared. Every GPU; SKIP as 275. Not
  *               in the set; by number
+ * 282 msblitrect  a 4x RGBA8 renderbuffer resolved from a rectangle away
+ *               from the origin: a colour in every 4x4 block under a white
+ *               lower-right triangle, then (32,32) 32x16 and (37,41) 20x9,
+ *               each blitted to the same place of a cleared 1x texture; all
+ *               4096 pixels compared, outside the rectangle too. Every GPU;
+ *               SKIP as 275. Not in the set; by number
  * 266 offscreen800  an 800x800 RGBA8 offscreen picture read back whole against
  *               a CPU reference of the same scene (a clear, a textured and a
  *               coloured triangle, a 128-gon mask the shape of the round
@@ -8983,6 +8989,7 @@ static const char *const case_names[] = {
 	[271] = "prvariants",
 	[272] = "ditrpwide",
 	[273] = "vtxorder",
+	[282] = "msblitrect",
 	[283] = "parkedjob",
 	[284] = "lodbound",
 	[274] = "fetchgang",
@@ -21052,6 +21059,149 @@ static int case_msdepth(void)
 	return ok ? 0 : -1;
 }
 
+/* ---- case 282: a 4x resolve away from the origin (msblitrect) --------------
+ *
+ * Case 223 resolves the whole framebuffer. Here a 64x64 4x RGBA8 renderbuffer
+ * gets a colour of its own in every 4x4 block (red and green at most 188,
+ * blue 0), so samples taken from the wrong place show, and then case 207's
+ * white lower-right triangle, its hypotenuse the line y = x in pixels from the
+ * bottom left. For each rectangle the 1x destination is cleared blue and
+ * glBlitFramebuffer resolves the rectangle to the same place in it. All 4096
+ * pixels are compared, in GL's bottom-left coordinates:
+ *
+ *   in the rectangle, x > y   white
+ *   in the rectangle, x < y   the block's colour (tolerance 1)
+ *   in the rectangle, x = y   each channel that differs between the two
+ *                             strictly between them
+ *   outside the rectangle     blue: a resolve engine writes a whole aligned
+ *                             window, none of which may reach the destination
+ *
+ * SKIP as case 275 (msl_skip). All GPUs; not in the set, opt-in by number. */
+static uint32_t msr_block(uint32_t x, uint32_t y)
+{
+	return rgba_u32((uint8_t)(8 + 12 * (x / 4)), (uint8_t)(8 + 12 * (y / 4)), 0, 255);
+}
+
+/* The bound 64x64 framebuffer after the resolve of (rx, ry) rw x rh */
+static bool msr_compare(uint32_t rx, uint32_t ry, uint32_t rw, uint32_t rh)
+{
+	const uint32_t white = 0xffffffffu, blue = 0xffff0000u;
+	uint32_t bad = 0, bx = 0, by = 0, got = 0, want = 0;
+
+	glReadPixels(0, 0, TW, TH, GL_RGBA, GL_UNSIGNED_BYTE, s_rows);
+	for (uint32_t y = 0; y < TH; y++) {
+		for (uint32_t x = 0; x < TW; x++) {
+			const bool in = x >= rx && x < rx + rw && y >= ry && y < ry + rh;
+			const uint32_t g = s_rows[y * TW + x];
+			const uint32_t e = !in ? blue : x > y ? white : msr_block(x, y);
+			const bool ok = in && x == y ? msd_between(g, white, e) : chan_diff(g, e) <= (in && x < y ? 1 : 0);
+
+			if (!ok && !bad++) {
+				bx = x;
+				by = y;
+				got = g;
+				want = e;
+			}
+		}
+	}
+	pr_info("gl_test:   msblitrect: (%u,%u) %ux%u: %u of %u pixels wrong  want 0  %s  [check %d]\n", rx, ry, rw, rh,
+		bad, TW * TH, bad ? "MISMATCH" : "ok", gl_test_check_no + 1);
+	if (bad)
+		pr_info("gl_test:   msblitrect: (%u,%u) %ux%u: first wrong pixel (%u,%u) from the bottom left: 0x%08x, want %s0x%08x\n",
+			rx, ry, rw, rh, bx, by, got,
+			bx == by && bx >= rx && bx < rx + rw && by >= ry && by < ry + rh ? "between white and " : "",
+			want);
+	return gl_test_check(!bad, got, want);
+}
+
+static int case_msblitrect(void)
+{
+	static const uint32_t rect[2][4] = { { 32, 32, 32, 16 }, { 37, 41, 20, 9 } };
+	/* two triangles a block, and the white one */
+	static const float quad[6][2] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 0 }, { 1, 1 }, { 0, 1 } };
+	static const float tri[3][2] = { { -1, -1 }, { 1, -1 }, { 1, 1 } };
+	const uint32_t blocks = (TW / 4) * (TH / 4);
+	GLuint rb = 0, fbo[2] = { 0, 0 }, tex = 0, vbo, prog;
+	struct cuv_vertex v[6];
+	bool ok = true;
+
+	if (msl_skip(282, "msblitrect", false))
+		return -3;
+	free_all_objects();
+	prog = link_program(gl_test_vs_src, gl_test_fs_src);
+	if (!prog)
+		return -1;
+	/* fbo 0 the 4x one, 1 the destination */
+	glGenRenderbuffers(1, &rb);
+	glBindRenderbuffer(GL_RENDERBUFFER, rb);
+	glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_RGBA8, TW, TH);
+	glGenFramebuffers(1, &fbo[0]);
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo[0]);
+	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb);
+	msl_resolve_target(&tex, &fbo[1]);
+	ok &= msl_complete("msblitrect 4x framebuffer", fbo[0]);
+	ok &= msl_complete("msblitrect destination", fbo[1]);
+	ok &= gl_test_check(check_gl_error("msblitrect setup"), 0, 0);
+	if (!ok)
+		goto out;
+
+	glUseProgram(prog);
+	vbo = upload_vbo(NULL, (blocks * 6 + 3) * sizeof(v[0]));
+	for (uint32_t b = 0; b < blocks; b++) {
+		const uint32_t x = (b % (TW / 4)) * 4, y = (b / (TW / 4)) * 4;
+		const uint32_t c = msr_block(x, y);
+
+		for (int i = 0; i < 6; i++)
+			cuv_set(&v[i], ((float)x + 4 * quad[i][0]) * 2 / TW - 1,
+				((float)y + 4 * quad[i][1]) * 2 / TH - 1, 0.0f, (float)(c & 0xff) / 255.0f,
+				(float)((c >> 8) & 0xff) / 255.0f, 0.0f);
+		glBufferSubData(GL_ARRAY_BUFFER, (GLintptr)(b * sizeof(v)), sizeof(v), v);
+	}
+	for (int i = 0; i < 3; i++)
+		cuv_set(&v[i], tri[i][0], tri[i][1], 0.0f, 1, 1, 1);
+	glBufferSubData(GL_ARRAY_BUFFER, (GLintptr)(blocks * sizeof(v)), 3 * sizeof(v[0]), v);
+	cuv_attribs();
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo[0]);
+	glViewport(0, 0, TW, TH);
+	glDisable(GL_BLEND);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_STENCIL_TEST);
+	glDisable(GL_SCISSOR_TEST);
+	glDisable(GL_CULL_FACE);
+	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+	glClear(GL_COLOR_BUFFER_BIT);
+	glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(blocks * 6 + 3));
+	ok &= gl_test_check(check_gl_error("msblitrect draw"), 0, 0);
+
+	for (int i = 0; i < 2; i++) {
+		const GLint x0 = (GLint)rect[i][0], y0 = (GLint)rect[i][1];
+		const GLint x1 = x0 + (GLint)rect[i][2], y1 = y0 + (GLint)rect[i][3];
+
+		glBindFramebuffer(GL_FRAMEBUFFER, fbo[1]);
+		glClearColor(0.0f, 0.0f, 1.0f, 1.0f);
+		glClear(GL_COLOR_BUFFER_BIT);
+		glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo[0]);
+		glBlitFramebuffer(x0, y0, x1, y1, x0, y0, x1, y1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+		glBindFramebuffer(GL_FRAMEBUFFER, fbo[1]);
+		ok &= gl_test_check(check_gl_error("msblitrect resolve"), 0, 0);
+		ok &= msr_compare(rect[i][0], rect[i][1], rect[i][2], rect[i][3]);
+		ok &= gl_test_check(check_gl_error("msblitrect read-back"), 0, 0);
+	}
+	glDeleteBuffers(1, &vbo);
+out:
+	glUseProgram(0);
+	glDeleteProgram(prog);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glBindRenderbuffer(GL_RENDERBUFFER, 0);
+	glDeleteFramebuffers(2, fbo);
+	glDeleteRenderbuffers(1, &rb);
+	glDeleteTextures(1, &tex);
+	glViewport(0, 0, TW, TH);
+	glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+	return ok ? 0 : -1;
+}
+
 /* ---- case 203: transform feedback capture, read back (tfcap) ---------------
  *
  * docs/es3/transform-feedback.md; open: #1226, #1227. The GL
@@ -31432,6 +31582,11 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 		break;
 	case 279:
 		rc = case_msdepth();
+		if (rc == -3)
+			return -3; /* skipped by name: as 275 */
+		break;
+	case 282:
+		rc = case_msblitrect();
 		if (rc == -3)
 			return -3; /* skipped by name: as 275 */
 		break;
