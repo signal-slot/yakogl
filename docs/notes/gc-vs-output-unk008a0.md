@@ -222,6 +222,11 @@ alone is open.
   or fragment work, so it is not the whole cause.
 - It slows draws of a short vertex program with several varyings.
 
+In glmark2's terrain it does not remove the slow first kicks:
+`tools/cts/log/2027-01-02-mp2-glmark2-6c04d9ea-terrain-usc/` left that
+undecided, and `tools/cts/log/2027-01-02-mp2-glmark2-a6430a51-terrain-start/`,
+with the word from the start of the boot, still had them.
+
 ### 3. 0x008B8
 
 No effect was seen on time, on bytes read or on uniform values (cases 182 and
