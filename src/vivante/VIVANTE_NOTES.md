@@ -984,18 +984,20 @@ instruction reads; both put the descriptor in slot 0.
    matters; ours already matches. (`gl_test` case 10 draws a normalised
    `GL_UNSIGNED_BYTE` colour array, so silicon will confirm it in passing.)
 6. **The two vertex-window words**: `VS_HALTI5_OUTPUT_COUNT` (0x870: the
-   output count and `SIZE`, ours `count * 0x10`) and `VS_HALTI5_UNK008A0`
-   (0x8A0: `ATTRIB_CACHE_SIZE`, `VERTEX_BATCH_SIZE` and
-   `RESULT_WINDOW_SIZE`, ours 14, 16 and `0x110 / count`), started from Mesa
-   26.2.1. The names are Mesa 26.3's. *Measured for the GC7000UL:* the result
-   window sets how fast a vertex shader with varyings runs, and that part
-   takes a quarter of Mesa 26.2.1's value from two outputs on; the
-   STM32MP257F keeps Mesa 26.2.1's word until it is measured there
-   (`vs_halti5_unk008a0` in `shader.rs`). Our default words still differ from
-   NXP's. NXP's values are in `src/core/gpu/vivante/vs_window.rs`, and a draw
-   writes them only under a test knob that is off by default
-   (`knob_loop_hang`, modes 4, 5 and 8). Both sets of words:
-   docs/notes/gc-vs-output-unk008a0.md.
+   output count and `SIZE`) and `VS_HALTI5_UNK008A0` (0x8A0:
+   `ATTRIB_CACHE_SIZE`, `VERTEX_BATCH_SIZE` and `RESULT_WINDOW_SIZE`). The
+   names are Mesa 26.3's. The i.MX 8M Nano writes NXP's words by default
+   (`src/core/gpu/vivante/vs_window.rs`): they end the GPU hang of glmark2's
+   `[loop]` scenes there (issue #36745). The i.MX8MP and the STM32MP257F are
+   unchanged: their words started from Mesa 26.2.1 (`SIZE` `count * 0x10`;
+   sizes 14, 16 and `0x110 / count`). *Measured for the i.MX8MP's GC7000UL:*
+   the result window sets how fast a vertex shader with varyings runs, and
+   that part takes a quarter of Mesa 26.2.1's value from two outputs on; the
+   STM32MP257F keeps Mesa 26.2.1's word (`vs_halti5_unk008a0` in
+   `shader.rs`). For one output the old word asked for a result window above
+   the chip's maximum. Two words with several fields changed together, so the
+   window is the likely cause of the hang, not a proven one. Both sets of
+   words and the board records: docs/notes/gc-vs-output-unk008a0.md.
 7. **How much flushing a draw really needs.** Every draw currently flushes
    colour, depth, texture and shader caches and stalls twice. Getting this
    wrong is the likeliest first class of bug: the picture is right but stale.
