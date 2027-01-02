@@ -12,8 +12,10 @@
 //! go in is commit e3be2786ead0 (src/etnaviv/hwdb/etna_hwdb.c).
 //!
 //! NXP's driver, captured on the i.MX 8M Nano EVK, writes the same two words
-//! for one output (docs/notes/gc-vs-output-unk008a0.md). A draw writes them
-//! only under the `[loop]` hang knob's modes 4, 5 and 8
+//! for one output (docs/notes/gc-vs-output-unk008a0.md). On the parts of
+//! [`DEFAULT_PARTS`] every draw writes them: on the i.MX 8M Nano they end the
+//! GPU hang of glmark2's `[loop]` scenes (issue #36745). On the i.MX8MP a draw
+//! writes them only under the `[loop]` hang knob's modes 4, 5 and 8
 //! ([`knob_loop_hang`](super::knob_loop_hang)).
 
 use super::profile::{ChipProfile, GC7000UL_IMX8MN, GC7000UL_IMX8MP};
@@ -55,12 +57,29 @@ impl VsWindowWords {
 /// `gc7000ULN_v123` (:18863, :18858, :19153, :18881, :18851).
 const GC7000UL: VsCache = VsCache { usc_kb: 8, l1_kb: 8, tessellation: false, window_max: 0x10, shader_cores: 2 };
 
+/// The parts whose draws write these words without a knob. This list is the
+/// one place that says so; a part in it needs its sizes in [`VsCache::of`].
+pub const DEFAULT_PARTS: &[&ChipProfile] = &[&GC7000UL_IMX8MN];
+
+/// Whether `a` and `b` are the same part, by the ids a lookup matches.
+fn same_part(a: &ChipProfile, b: &ChipProfile) -> bool {
+    (a.model, a.revision, a.product) == (b.model, b.revision, b.product)
+}
+
+/// The words a draw with `outputs` vertex outputs writes on `part` by
+/// default; `None` for a part that is not in [`DEFAULT_PARTS`].
+pub fn default_words(part: &ChipProfile, outputs: u32) -> Option<VsWindowWords> {
+    if !DEFAULT_PARTS.iter().any(|p| same_part(p, part)) {
+        return None;
+    }
+    VsCache::of(part).map(|c| c.words(outputs))
+}
+
 impl VsCache {
     /// The cache sizes of `part`; `None` for a part whose words are not
     /// taken from here (the STM32MP257F).
     pub fn of(part: &ChipProfile) -> Option<VsCache> {
-        let is = |p: &ChipProfile| (p.model, p.revision, p.product) == (part.model, part.revision, part.product);
-        (is(&GC7000UL_IMX8MN) || is(&GC7000UL_IMX8MP)).then_some(GC7000UL)
+        (same_part(part, &GC7000UL_IMX8MN) || same_part(part, &GC7000UL_IMX8MP)).then_some(GC7000UL)
     }
 
     /// The KB of the shader cache left for vertex results: what the L1's
@@ -134,6 +153,14 @@ mod tests {
                 assert_eq!(w.cache_config & !0x1ff7_f03f, 0, "{n} outputs: a bit outside the fields");
             }
         }
+    }
+
+    #[test]
+    fn the_words_are_the_default_of_the_imx8mn_only() {
+        let one = VsWindowWords { output_count: 0x0801, cache_config: 0x0100_8005 };
+        assert_eq!(default_words(&GC7000UL_IMX8MN, 1), Some(one));
+        assert_eq!(default_words(&GC7000UL_IMX8MP, 1), None);
+        assert_eq!(default_words(&GCNANOULTRA31_VIP2_ST, 1), None);
     }
 
     #[test]

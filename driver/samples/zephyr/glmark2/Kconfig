@@ -235,7 +235,9 @@ choice GLMARK2_GC_LOOP_HANG
 	  the first frame, for the whole run. One console line names the mode
 	  the backend then has:
 	    glmark2: gc_debug_set_loop_hang(<mode>) in force: <what it does> (...)
-	  A measurement knob: off for a score.
+	  On the i.MX 8M Nano NXP's vertex-window words are the default, so
+	  every mode there has them, and off or mode 0 is no longer the stream
+	  that hung. A measurement knob: off for a score.
 
 config GLMARK2_GC_LOOP_HANG_OFF
 	bool "Off: the knob is not built or called, and no line is printed"
@@ -265,7 +267,8 @@ config GLMARK2_GC_LOOP_HANG_MODE_4
 	help
 	  VS_HALTI5_OUTPUT_COUNT and VS_HALTI5_UNK008A0 from the chip's cache
 	  sizes, as NXP's driver and Mesa 26.3 give them
-	  (src/core/gpu/vivante/vs_window.rs).
+	  (src/core/gpu/vivante/vs_window.rs). On the i.MX 8M Nano these are
+	  the default: the stream is mode 0's.
 
 config GLMARK2_GC_LOOP_HANG_MODE_5
 	bool "Mode 5: NXP's vertex-window words and load-balancing byte"

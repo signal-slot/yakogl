@@ -1016,8 +1016,9 @@ fn a_second_draw_with_another_shift_rewrites_the_output_remap() {
 /// The vertex-output quarter knob (`knob_vs_out_quarter`) is in the shader
 /// group's key: a switch between two draws of one stream writes
 /// GC_VS_HALTI5_UNK008A0 again. The rig's vertex shader has two outputs. On
-/// the GC7000UL both settings give the quarter, so the second draw's group is
-/// equal to the first's and is not written.
+/// the GC7000UL both settings give one word (the quarter on the i.MX8MP, NXP's
+/// on the i.MX 8M Nano), so the second draw's group is equal to the first's and
+/// is not written.
 #[test]
 fn the_vs_out_quarter_knob_rewrites_the_word_of_the_next_draw() {
     use super::super::knob_vs_out_quarter::set;
@@ -1042,7 +1043,13 @@ fn the_vs_out_quarter_knob_rewrites_the_word_of_the_next_draw() {
         }
     });
     let (mesa, quarter) = (0x0881_000e, 0x0221_000e);
-    let want = if cfg!(feature = "vivante-st") { std::vec![mesa, quarter] } else { std::vec![quarter] };
+    let want = if cfg!(feature = "vivante-st") {
+        std::vec![mesa, quarter]
+    } else if cfg!(feature = "vivante-imx8mn") {
+        std::vec![0x0100_8005]
+    } else {
+        std::vec![quarter]
+    };
     assert_eq!(words, want);
 }
 

@@ -19,7 +19,11 @@
 //!
 //! Modes 4 to 8 are the differences from the stream NXP's driver was seen to
 //! write on the i.MX 8M Nano EVK. Modes 4, 5 and 8 change nothing on a part
-//! without window words (the STM32MP257F).
+//! without window words (the STM32MP257F). On the i.MX 8M Nano NXP's window
+//! words are the default ([`DEFAULT_PARTS`](super::vs_window::DEFAULT_PARTS)),
+//! so there every mode writes them: mode 4 is mode 0's stream, mode 5 changes
+//! only the load-balancing byte and mode 8 only adds `GL_USC_CONTROL`. The
+//! words the Nano wrote before are in no mode.
 //!
 //! The load-balancing word and the two window words are in the shader state
 //! group, which the open stream keeps while its key is unchanged; the key
@@ -66,7 +70,7 @@ pub const FRAME_END_STALL: i32 = 2;
 /// Mode 3: no instruction prefetch.
 pub const NO_PREFETCH: i32 = 3;
 
-/// Mode 4: the vertex-window words of NXP's driver.
+/// Mode 4: the vertex-window words of NXP's driver (the i.MX 8M Nano's default).
 pub const NXP_WINDOW: i32 = 4;
 /// Mode 5: mode 4 and NXP's low byte of `VS_LOAD_BALANCING`.
 pub const NXP_WINDOW_BALANCE: i32 = 5;
@@ -114,7 +118,8 @@ fn window_cache() -> Option<VsCache> {
 }
 
 /// The two window words of a draw with `outputs` vertex outputs under modes
-/// 4, 5 and 8; `None`: the draw writes its own.
+/// 4, 5 and 8; `None`: the draw writes the part's default
+/// (`vivante::shader::vs_window_words`).
 pub fn vs_window(outputs: u32) -> Option<VsWindowWords> {
     match mode() {
         NXP_WINDOW | NXP_WINDOW_BALANCE | NXP_WINDOW_USC => window_cache().map(|c| c.words(outputs)),

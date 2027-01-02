@@ -10,11 +10,14 @@
 //! * Against mode 0's stream, mode 1 changes the `VS_LOAD_BALANCING` value
 //!   and no other word, mode 2 adds one FE to PE semaphore and stall at the
 //!   end, and mode 3 lacks the prefetch writes.
+//! * Mode 0's two vertex-window words are the part's default: NXP's on the
+//!   i.MX 8M Nano, for 1 to 15 outputs, and on the i.MX8MP the ones it had.
 //! * Modes 4 to 8 are NXP's: mode 4 changes the two vertex-window values
 //!   (src/core/gpu/vivante/vs_window.rs), mode 5 those and the low byte of
 //!   `VS_LOAD_BALANCING`, mode 6 the stall before each draw, mode 7 lacks the
 //!   instruction cache invalidate at the stream's start, and mode 8 is mode 4
-//!   with one `GL_USC_CONTROL` write there; no other word moves.
+//!   with one `GL_USC_CONTROL` write there; no other word moves. On the
+//!   i.MX 8M Nano the window values are the default, so mode 4 is mode 0.
 //! * Mode 9 compiles the loops without the hidden guard counter: the vertex
 //!   program still branches backward, the counter's instructions are gone,
 //!   and the stream is mode 0's but for the words that hold a program's
@@ -64,7 +67,8 @@ use yakogl::vivante::knob_loop_hang::{
 };
 use yakogl::vivante::profile::ACTIVE;
 use yakogl::vivante::regs::*;
-use yakogl::vivante::vs_window::VsCache;
+use yakogl::vivante::shader::{gc_debug_vs_halti5_unk008a0, vs_window_words};
+use yakogl::vivante::vs_window::{VsCache, VsWindowWords};
 
 /* ---- the stand-in OSAL: host memory, and the streams the back end submits --------- */
 
@@ -302,9 +306,32 @@ const HALVED: u32 = 0x0f3f_0220;
 const NXP_BALANCE: u32 = 0x0f3f_0280;
 
 /// `VS_HALTI5_OUTPUT_COUNT` and `VS_HALTI5_UNK008A0` of one output and of
-/// [`LOOP_VS`]'s two: ours, then NXP's.
-const ONE_OUTPUT: [[u32; 2]; 2] = [[0x1001, 0x1101_000e], [0x0801, 0x0100_8005]];
-const TWO_OUTPUTS: [[u32; 2]; 2] = [[0x2002, 0x0221_000e], [0x1002, 0x0100_8005]];
+/// [`LOOP_VS`]'s two: the build's default, then NXP's. They are the same on
+/// the i.MX 8M Nano.
+const ONE_OUTPUT: [[u32; 2]; 2] =
+    [if NANO { [0x0801, 0x0100_8005] } else { [0x1001, 0x1101_000e] }, [0x0801, 0x0100_8005]];
+const TWO_OUTPUTS: [[u32; 2]; 2] =
+    [if NANO { [0x1002, 0x0100_8005] } else { [0x2002, 0x0221_000e] }, [0x1002, 0x0100_8005]];
+const NANO: bool = cfg!(feature = "vivante-imx8mn");
+
+/// `(outputs, VS_HALTI5_OUTPUT_COUNT, VS_HALTI5_UNK008A0)` of a draw with no
+/// knob: the i.MX 8M Nano's, NXP's words, and the i.MX8MP's.
+const NANO_WORDS: [(usize, u32, u32); 6] = [
+    (1, 0x0801, 0x0100_8005),
+    (2, 0x1002, 0x0100_8005),
+    (3, 0x1803, 0x00f0_8005),
+    (8, 0x4008, 0x0050_8005),
+    (10, 0x500a, 0x0030_8005),
+    (15, 0x780f, 0x0030_8005),
+];
+const PLUS_WORDS: [(usize, u32, u32); 6] = [
+    (1, 0x1001, 0x1101_000e),
+    (2, 0x2002, 0x0221_000e),
+    (3, 0x3003, 0x0161_000e),
+    (8, 0x8008, 0x0081_000e),
+    (10, 0xa00a, 0x0061_000e),
+    (15, 0xf00f, 0x0041_000e),
+];
 
 /// One stream with a draw under each of `modes`, in that order; the submit
 /// is under the last one. The knob is back at 0 after it.
@@ -516,10 +543,33 @@ fn the_window_words_for_1_2_3_and_8_outputs_and_no_window_above_16() {
 }
 
 #[test]
+fn a_draw_with_every_knob_off_writes_the_parts_own_window_words() {
+    for (n, count, config) in if NANO { NANO_WORDS } else { PLUS_WORDS } {
+        /* the position and n - 1 varyings of four components */
+        let of = |f: &dyn Fn(usize) -> String| (1..n).map(f).collect::<String>();
+        let decl = of(&|i| format!("varying vec4 v{i};\n"));
+        let sets = of(&|i| format!("v{i} = p * {i}.5; "));
+        let sum = of(&|i| format!(" + v{i}"));
+        let vs = format!("attribute vec4 p;\nuniform int n;\n{decl}void main() {{ {sets}gl_Position = p; }}\n");
+        let fs = format!("precision highp float;\n{decl}void main() {{ gl_FragColor = vec4(0.5){sum}; }}\n");
+        let s = stream_of(&vs, &fs, &[STREAM]);
+        assert_eq!(values(&s, GC_VS_OUTPUT_COUNT), [n as u32], "{n} outputs");
+        assert_eq!(values(&s, GC_VS_HALTI5_OUTPUT_COUNT), [count], "{n} outputs: 0x870");
+        assert_eq!(values(&s, GC_VS_HALTI5_UNK008A0), [config], "{n} outputs: 0x8a0");
+        /* what the draw writes is what the library says it writes */
+        assert_eq!(vs_window_words(n as u32), VsWindowWords { output_count: count, cache_config: config });
+        assert_eq!(gc_debug_vs_halti5_unk008a0(n as u32), config, "{n} outputs: the C query");
+    }
+}
+
+#[test]
 fn mode_4_changes_the_two_window_values_and_no_other_word() {
     for (vs, fs, w) in [(LOOP_VS, LOOP_FS, TWO_OUTPUTS), (ONE_OUTPUT_VS, ONE_OUTPUT_FS, ONE_OUTPUT)] {
         let want = changed(&stream_of(vs, fs, &[STREAM, STREAM]), &window(w));
         assert_eq!(commands(&stream_of(vs, fs, &[NXP_WINDOW, NXP_WINDOW])), want);
+        if NANO {
+            assert_eq!(want, commands(&stream_of(vs, fs, &[STREAM, STREAM])), "the Nano: mode 4 is mode 0");
+        }
     }
 }
 
@@ -574,9 +624,13 @@ fn a_switch_to_or_from_modes_4_5_and_8_writes_the_shader_words_again() {
     let s = stream(&[STREAM, NXP_WINDOW, NXP_WINDOW, NXP_WINDOW_BALANCE, STREAM, NXP_WINDOW_USC, STREAM]);
     let [ours, nxp] = TWO_OUTPUTS;
     for (i, reg) in [GC_VS_HALTI5_OUTPUT_COUNT, GC_VS_HALTI5_UNK008A0].into_iter().enumerate() {
-        assert_eq!(values(&s, reg), [ours[i], nxp[i], nxp[i], ours[i], nxp[i], ours[i]], "0x{reg:x}");
+        /* on the Nano only mode 5's balancing byte makes the group differ: a
+         * group whose words are equal is not written again */
+        let want = if NANO { vec![nxp[i]; 3] } else { vec![ours[i], nxp[i], nxp[i], ours[i], nxp[i], ours[i]] };
+        assert_eq!(values(&s, reg), want, "0x{reg:x}");
     }
-    assert_eq!(values(&s, GC_VS_LOAD_BALANCING), [WORD, WORD, NXP_BALANCE, WORD, WORD, WORD]);
+    let want = if NANO { vec![WORD, NXP_BALANCE, WORD] } else { vec![WORD, WORD, NXP_BALANCE, WORD, WORD, WORD] };
+    assert_eq!(values(&s, GC_VS_LOAD_BALANCING), want);
     /* the cache split only moves where a stream starts */
     assert_eq!(values(&s, GC_GL_USC_CONTROL), []);
 }
