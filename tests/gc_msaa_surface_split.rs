@@ -3,20 +3,23 @@
 //! GC7000UL (Vivante): a 4x pbuffer keeps its samples between two kicks
 //! (gl_test case 214, splitkick; issue #24, plan #583 item msaa-surface-key).
 //!
-//! In a `msaa-fbo` build a 4x pbuffer is drawn through the 4x framebuffer
-//! object path: into a scratch of `src/vivante/msaa_fbo.rs`, resolved into the
-//! pbuffer at each kick's end. A surface has no GL object, so its slot is keyed
-//! on the id EGL names it by, `0x8000_0000 | page`. Keyed on
-//! `GlesDraw::target_id`, which is 0 there, no slot was kept: the second kick
-//! of a frame began with a reload of the resolved colour into all four samples,
-//! and a half covered pixel drawn twice read 0xbf where 0x80 is right (0xc0
-//! here: the stand-in rounds to nearest).
+//! A 4x pbuffer owns the image of its samples (`EglSurface::samples_mem`,
+//! gl/framebuffer.rs `WINDOW_SAMPLES`): every draw goes into it, and each
+//! kick's end averages it into the pbuffer's rows. Nothing is kept for it in
+//! the sample store of `src/vivante/msaa_fbo.rs`, and nothing is loaded back:
+//! the samples are never stale. Before that the samples were a scratch of the
+//! store, keyed on the id EGL names the surface by (`0x8000_0000 | page`);
+//! and before that key, on `GlesDraw::target_id`, which is 0 there, so no slot
+//! was kept: the second kick of a frame began with a reload of the resolved
+//! colour into all four samples, and a half covered pixel drawn twice read
+//! 0xbf where 0x80 is right (0xc0 here: the stand-in rounds to nearest).
 //!
 //! The first case is gl_test 214's: clear, a triangle whose edge half covers the
 //! diagonal's pixels, glFinish, the same triangle, glFinish, read back; then
-//! eglDestroySurface leaves no slot. The others have two small pbuffers in one
-//! page, which share the key: neither may be drawn from the other's samples, and
-//! destroying one may not lose what the open frame drew into the other.
+//! eglDestroySurface frees the samples. The others have two small pbuffers in
+//! one page, which shared the store's key: neither is drawn from the other's
+//! samples, no kick reloads anything, and destroying one neither ends nor loses
+//! the frame that is open on the other.
 //!
 //! The stand-in OSAL packs its blocks at 64 bytes, or the alignment the flags
 //! ask for, as the board's does (`src/osal/zephyr_gc.c`, `alloc_align`), and
@@ -25,17 +28,23 @@
 //! freed in the middle of a frame.
 //! The stand-in OSAL executes the 4x part of a submitted stream, as
 //! `tests/es3_msaa_gc.rs` does: each application draw into the supertiled
-//! scratch paints the coverage the test queued for it, a draw more than that at
-//! the start of a kick is the back end's reload (the resolved pixel into its
-//! four samples), and the RS averages 2x2 samples into the pbuffer. Which
-//! samples the hardware covers is a board fact; two of four is the test's.
+//! image of samples paints the coverage the test queued for it, a draw more
+//! than that at the start of a kick would be a reload (the resolved pixel into
+//! its four samples; the cases check that there is none), and the RS averages
+//! 2x2 samples into the pbuffer. Which samples the hardware covers is a board
+//! fact; two of four is the test's.
 //!
 //! A file of its own: it counts the 4x draws of a kick process-wide, so its
 //! cases take a lock.
 //!
+//! The 4x config is offered only with `gc_debug_msaa` on (`test-knobs`); the
+//! samples need no `msaa-fbo`.
+//!
+//! gate: test host-test,gpu-vivante,shaderc-online,test-knobs
 //! gate: test host-test,gpu-vivante,shaderc-online,test-knobs,msaa-fbo
 //!
 //! ```text
+//! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_msaa_surface_split
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs,msaa-fbo --test gc_msaa_surface_split
 //! ```
 
@@ -44,7 +53,6 @@
     feature = "gpu-vivante",
     feature = "shaderc-online",
     feature = "test-knobs",
-    feature = "msaa-fbo",
     not(feature = "report-es2")
 ))]
 
@@ -101,7 +109,7 @@ struct Platform {
     side: u32,
     /// The application draws of the next kick.
     layers: VecDeque<Layer>,
-    /// The scratch address of every draw into a 4x scratch, in order.
+    /// The address of the image of samples of every 4x draw, in order.
     ms_draws: Vec<u64>,
     /// The pbuffer address each 4x kick resolved into, in order.
     resolved: Vec<u64>,
@@ -432,7 +440,7 @@ fn white_half(sx: u32, sy: u32) -> Option<u8> {
 }
 
 /// Submit what `gl` records as one kick whose application draws are
-/// `layers`; the scratch address of every 4x draw in it.
+/// `layers`; the address of the samples of every 4x draw in it.
 fn kick(layers: &[Layer], gl: impl FnOnce()) -> Vec<u64> {
     let (kicks0, draws0) = with_platform(|p| {
         p.layers = layers.iter().copied().collect();
@@ -612,19 +620,21 @@ fn a_4x_pbuffer_keeps_its_samples_between_two_kicks() {
     assert_eq!(pixel(20, 10), [0xff; 3], "inside");
     assert_eq!(pixel(10, 20), [0; 3], "outside");
     assert_eq!(second, [first[0]], "kick 2: the triangle alone, into kick 1's samples");
-    assert_eq!(msaa_fbo::slots(), 1, "the pbuffer's slot");
+    assert_eq!(first[1], first[0], "kick 1: both into the same samples");
+    assert_eq!(msaa_fbo::slots(), 0, "the samples are the surface's own: the store keeps none");
 
     egl.release_current();
-    assert_eq!(msaa_fbo::slots(), 1, "a surface that is not current keeps its samples");
+    assert!(with_platform(|p| p.allocs.contains_key(&first[0])), "a surface that is not current keeps its samples");
     egl.destroy(pb);
-    assert_eq!(msaa_fbo::slots(), 0, "the slot goes with the surface");
-    assert!(with_platform(|p| !p.allocs.contains_key(&first[0])), "its scratch is freed");
+    assert!(with_platform(|p| !p.allocs.contains_key(&first[0])), "the samples go with the surface");
+    assert_eq!(msaa_fbo::slots(), 0);
     egl.down();
 }
 
-/// Two live pbuffers of one size and format in one 4 KiB page have one slot key
-/// (`0x8000_0000 | page`): a draw into one must not begin from the samples of
-/// the other, which would show one surface's pixels in the other.
+/// Two live pbuffers of one size and format in one 4 KiB page had one key in
+/// the sample store (`0x8000_0000 | page`). Each has its own image of samples:
+/// a draw into one does not begin from the samples of the other, which would
+/// show one surface's pixels in the other, and nothing is loaded back.
 #[test]
 fn two_pbuffers_in_one_page_do_not_share_samples() {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -641,13 +651,13 @@ fn two_pbuffers_in_one_page_do_not_share_samples() {
     assert_ne!(at[0], at[1], "two pbuffers");
     assert_eq!(at[0] >> 12, at[1] >> 12, "in one page: {at:x?}");
 
-    /* `a`'s samples, all white, are the newest under the shared key */
+    /* `a`'s samples, all white, are the newest of the page */
     egl.current(b);
     let draws = kick(&[white_half], triangle);
     assert_eq!(pixel(4, 12), [0; 3], "outside the triangle: b's own black, not a's white");
     assert_eq!(pixel(12, 4), [0xff; 3], "inside");
     assert_diagonal(&[0, 7, SMALL as i32 - 1]);
-    assert_eq!(draws.len(), 2, "b's resolved image into its samples, then the triangle");
+    assert_eq!(draws.len(), 1, "the triangle alone, into b's own samples: nothing is loaded back");
     egl.current(a);
     for (x, y) in [(4, 12), (12, 4), (7, 7)] {
         assert_eq!(pixel(x, y), [0xff; 3], "a is still white at ({x}, {y})");
@@ -661,11 +671,11 @@ fn two_pbuffers_in_one_page_do_not_share_samples() {
     egl.down();
 }
 
-/// eglDestroySurface of `a`, in the page of the current `b`, while the open
-/// frame draws into `b`'s slot. At the page's start `a`'s id
-/// (`context::ds_window_id`) is the slot's key: what the frame drew must reach
-/// `b` before the slot goes. Elsewhere in the page the id is `a`'s alone, and
-/// the frame goes on.
+/// eglDestroySurface of `a`, in the page of the current `b`, while a frame is
+/// open on `b`. At the page's start `a`'s id (`context::ds_window_id`) was the
+/// key of `b`'s slot in the sample store, and the destroy had to submit the
+/// frame before the slot went. `b`'s samples are its own now: wherever `a`
+/// lies, the frame stays open and `b` gets all of it.
 #[test]
 fn destroying_a_page_neighbour_keeps_what_the_open_frame_drew() {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -702,14 +712,13 @@ fn destroy_a_page_neighbour(at_start: bool) {
     }
     with_platform(|p| {
         assert!(p.model_errors.is_empty(), "the GPU model: {:?}", p.model_errors);
-        /* a's kick, then b's: two when the destroy submitted its frame */
-        let at = &p.resolved[p.resolved.len() - if at_start { 3 } else { 2 }..];
+        /* a's kick, then b's one */
+        let at = &p.resolved[p.resolved.len() - 2..];
         assert_ne!(at[0], at[1], "two pbuffers");
         assert_eq!(at[0] >> 12, at[1] >> 12, "in one page: {at:x?}");
         assert_eq!(at[0] & 4095 == 0, at_start, "a's place: {at:x?}");
-        assert!(at[1..].iter().all(|&t| t == at[1]), "every later kick resolves into b");
     });
-    assert_eq!(open, !at_start, "the destroy submits b's frame only when a's id names b's slot");
+    assert!(open, "the destroy of a leaves b's frame open (at the page's start: {at_start})");
     assert_eq!(gc_refused_draws(), refused, "nothing refused");
 
     egl.release_current();

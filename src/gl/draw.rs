@@ -3678,6 +3678,18 @@ fn resolve_target(c: &mut GlContext, d: &mut GlesDraw) -> Result<(), DrawError> 
                 Some(Err(())) => return Err((GL_OUT_OF_MEMORY, "resolve_target")),
                 None => {}
             }
+            /* a multisampled default surface that keeps its samples in an
+             * image of its own (framebuffer::WINDOW_SAMPLES): drawn in that
+             * image, which the back end averages into the surface's rows;
+             * target_cpu stays the view of the rows. resolve_targets marks
+             * the image as the back end's layout, as the render resource
+             * above */
+            if c.bound_framebuffer == 0 {
+                if let Some((samples, samples_pitch)) = framebuffer::window_samples_place(c) {
+                    (d.target_resolve_gpu, d.target_resolve_pitch) = (d.target_gpu, crate::backend::draw_pitch(d));
+                    (d.target_gpu, d.target_pitch) = (samples, samples_pitch);
+                }
+            }
             Ok(())
         }
         _ => match framebuffer::fb_depth_stencil_only_size(c) {
@@ -3981,7 +3993,8 @@ fn resolve_targets(c: &GlContext, d: &mut GlesDraw) {
             d.target_layers[i] = framebuffer::attachment_owned_layers_n(c, (i + lead) as u8);
         }
     }
-    /* ...and the render resource of an image in linear rows (resolve_target) */
+    /* ...and the render resource of an image in linear rows, or the image
+     * of a default surface's samples (resolve_target) */
     if d.target_resolve_gpu != 0 && d.targets[0].gpu != 0 {
         d.target_tiled |= 1;
         d.target_layers[0] = 1;
@@ -4474,7 +4487,9 @@ fn resolve_ds_identity(c: &GlContext, d: &mut GlesDraw) {
     (d.depth_owned_gpu, d.depth_owned_pitch) = (0, 0);
     if c.bound_framebuffer == 0 {
         d.ds_persist = true;
-        d.ds_id = super::context::ds_window_id(d.target_gpu);
+        /* the surface's rows, not `target_gpu`: that is the image of the
+         * samples for a multisampled surface that keeps one (resolve_target) */
+        d.ds_id = super::context::ds_window_id(c.default_surface.gpu);
         /* the window surface's own D24S8: one object for both */
         (d.depth_id, d.stencil_id) = (d.ds_id, d.ds_id);
         (d.ds_w, d.ds_h) = (d.target_w, d.target_h);

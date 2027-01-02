@@ -7,9 +7,12 @@
 //! A draw names such a surface with no field of its own: `target_gpu` is the
 //! image of its samples (`vivante::ms_colour`), `target_resolve_gpu` and
 //! `target_resolve_pitch` are its rows, `target_cpu` the CPU view of the
-//! rows. The GL core hands no such draw over yet, so the draws here are its
-//! own draws into a 4x framebuffer with those fields replaced on the way
-//! into `gc_draw` (the table's `draw` hook). What is checked:
+//! rows. The GL core hands every 4x default surface over this way
+//! (tests/gc_ms_surface.rs checks that through EGL and the lend entries).
+//! Here the back end's side is checked on shapes of the test's choice: the
+//! draws are the GL core's own draws into a 4x framebuffer with those fields
+//! replaced on the way into `gc_draw` (the table's `draw` hook). What is
+//! checked:
 //!
 //! - the samples are the pixel engine's target and the rows the resolve
 //!   engine's, bottom-up and top-down, with no scratch, slot or reload;
@@ -32,8 +35,11 @@
 //! those of `tests/common/gc_msaa_model.rs`. What the part draws with these
 //! words is a board's to show.
 //!
-//! Without `msaa-fbo` there is no 4x surface; that build checks that such a
-//! draw is refused.
+//! A 4x surface needs no `msaa-fbo`: a lent surface has four samples in
+//! every build. Without the feature the GL core has no 4x framebuffer object
+//! to take the draws from, so that build checks one draw, handed over with
+//! four samples by the hook: it is drawn in the samples and averaged into
+//! the rows, not refused.
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online
 //! gate: test host-test,gpu-vivante,shaderc-online,msaa-fbo
@@ -100,7 +106,7 @@ struct Swap {
     inner: unsafe extern "C" fn(*const GlesDraw) -> i32,
     images: Vec<Image>,
     /// Hand every replaced draw over with four samples (the build without
-    /// `msaa-fbo`, whose GL core has none).
+    /// `msaa-fbo`, whose GL core has no 4x framebuffer object).
     force_samples: bool,
 }
 
@@ -869,22 +875,26 @@ mod surface_draws {
     }
 }
 
-/// Without `msaa-fbo` there is no 4x surface: a draw of that shape is
-/// refused by name, not drawn single-sampled over the samples or taken for
-/// a linear image's render resource.
+/// A 4x surface does not depend on `msaa-fbo` (a lent surface has four
+/// samples in every build): without the feature a draw of that shape is
+/// drawn in the surface's samples and averaged into its rows as with it,
+/// not refused and not drawn single-sampled over the samples.
 #[cfg(not(feature = "msaa-fbo"))]
 #[test]
-fn without_msaa_fbo_a_surface_draw_is_refused() {
+fn without_msaa_fbo_a_surface_draw_is_drawn_in_its_samples() {
     on_gc7000(|| {
         install_hook(true);
         /* GL_MAX_SAMPLES is 1 here: the hook gives the draw its four samples */
         let fb = framebuffer(0, None).unwrap();
         let s = surface(rb_gpu(fb.colour), PLAIN);
         let (mark, refused) = (kicked(), gc_refused_draws());
+        expect_layers([all(RED8)]);
         draw_no_finish(RED);
-        assert_eq!(gc_refused_draws(), refused + 1, "refused");
-        clear_errors();
-        assert_eq!(streams_since(mark), [[]; 0], "nothing is drawn");
-        assert_eq!(row_px(&s, 0, 0), [SENTINEL; 4]);
+        assert_eq!(err(), GL_NO_ERROR);
+        assert_eq!(streams_since(mark), [vec![Job::Draw4x(s.samples), Job::Rs(s.rows)]], "the samples, then the rows");
+        assert_eq!(gc_refused_draws(), refused, "not refused");
+        assert_eq!(sample_at(&s, 0, 0), stored(RED8), "the samples");
+        assert_eq!(row_px(&s, 0, 0), stored(RED8), "averaged into the rows");
+        assert_eq!(row_px(&s, SIZE - 1, SIZE - 1), stored(RED8));
     });
 }

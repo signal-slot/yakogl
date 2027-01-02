@@ -6,7 +6,8 @@
 //! `ms_in_place`), and a 4x surface's samples with the resolve into its rows
 //! (`backend.rs` `MsSurface`). The GL core allocates every 4x colour
 //! renderbuffer that [`layout_of`] answers for this way (gl/framebuffer.rs
-//! `rb_ms_colour_samples`); no surface yet.
+//! `rb_ms_colour_samples`), and the samples of every 4x default surface
+//! (gl/framebuffer.rs `WINDOW_SAMPLES`).
 //!
 //! Mesa's etnaviv keeps a multisampled renderbuffer as one resource that
 //! holds every sample, with no second copy. This is that resource for 4

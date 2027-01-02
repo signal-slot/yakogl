@@ -286,6 +286,16 @@ struct EglSurface {
     /// height (`framebuffer::ms_depth_scale`). ZERO where the back end keeps
     /// the plane itself.
     depth: OsalGpuMem,
+    /// The image of a multisampled surface's samples where the back end
+    /// lays one out (`framebuffer::window_samples_layout`; issue #24), for
+    /// the surface's life as `depth`: every frame is drawn into it and
+    /// averaged into the colour buffer's rows. One for every colour buffer
+    /// of a double-buffered window, so a swap neither marks nor reloads
+    /// anything: the samples are the last frame's, which is what
+    /// EGL_BUFFER_PRESERVED keeps and EGL_BUFFER_DESTROYED may leave. ZERO
+    /// for a surface of one sample and where the back end keeps the samples
+    /// itself.
+    samples_mem: OsalGpuMem,
     /// EGL_CONFIG_ID of the config it was created with.
     config_id: u8,
     /// EGL_SWAP_BEHAVIOR is EGL_BUFFER_DESTROYED: what eglQuerySurface
@@ -323,6 +333,7 @@ impl EglSurface {
         pitch: 0,
         mem: OsalGpuMem::ZERO,
         depth: OsalGpuMem::ZERO,
+        samples_mem: OsalGpuMem::ZERO,
         config_id: 0,
         swap_destroyed: false,
     };
@@ -1408,6 +1419,37 @@ fn surface_depth(config: EGLConfig, w: u32, h: u32) -> Option<OsalGpuMem> {
     Some(m)
 }
 
+/// The storage of the samples of a surface of `w` x `h` pixels and `format`
+/// (`GLES_SURF_*`) on `config` ([`EglSurface::samples_mem`]): zeroed, on the
+/// layout's alignment. `Some(ZERO)` for a config of one sample and where the
+/// back end keeps the samples itself; `None` when the back end has no layout
+/// for the surface, there is no memory or it cannot be zeroed.
+fn surface_samples(config: EGLConfig, w: u32, h: u32, format: u8) -> Option<OsalGpuMem> {
+    framebuffer::new_window_samples(w, h, format, config_samples(config))
+}
+
+/// Can the samples of a `w` x `h` window of `format` on `config` be averaged
+/// into each of the rows `bufs`? False only where the surface keeps its
+/// samples in an image of its own and the back end cannot write one of the
+/// buffers (`framebuffer::window_rows_averaged`: off the resolve engine's
+/// size or address, with no CPU view to copy through). Such a window would
+/// have every draw refused, so it is not created.
+fn window_rows_take_samples(config: EGLConfig, w: u32, h: u32, format: u8, bufs: &[OsalGpuMem]) -> bool {
+    !matches!(framebuffer::window_samples_layout(w, h, format, config_samples(config)), Ok(Some(_)))
+        || bufs.iter().all(|b| framebuffer::window_rows_averaged(w, h, b))
+}
+
+/// The refusal of a window [`window_rows_take_samples`] is false for.
+fn log_rows_without_samples(config: EGLConfig, w: u32, h: u32) {
+    glog!(
+        "eglCreateWindowSurface: a {}x{} window off the resolve engine's 16x4 pixels or 64 bytes has no CPU view \
+         for its {} samples",
+        w,
+        h,
+        config_samples(config)
+    );
+}
+
 /// A window's colour buffers lent by the board (`osal::scanout_acquire`).
 struct LentBuffers {
     bufs: [OsalGpuMem; WINDOW_BUFFERS],
@@ -1543,6 +1585,14 @@ unsafe fn create_window_surface(
         e.error = EGL_BAD_NATIVE_WINDOW;
         return NO_SURFACE;
     }
+    /* a window mapped with no CPU view (`mmu_map` alone) whose size the
+     * samples cannot be averaged into: known before anything is taken from
+     * the pool, which that mapping does not give back */
+    if map_phys.is_none() && !window_rows_take_samples(config, win.width, win.height, format, &[OsalGpuMem::ZERO]) {
+        log_rows_without_samples(config, win.width, win.height);
+        e.error = EGL_BAD_MATCH;
+        return NO_SURFACE;
+    }
     let Some(i) = e.alloc_surface_slot() else {
         e.error = EGL_BAD_ALLOC;
         return NO_SURFACE;
@@ -1551,6 +1601,12 @@ unsafe fn create_window_surface(
     let heap = backend::heap_base(GLES_HEAP_DATA);
     /* before the window is mapped: its mapping is not given back */
     let Some(mut depth) = surface_depth(config, win.width, win.height) else {
+        e.error = EGL_BAD_ALLOC;
+        return NO_SURFACE;
+    };
+    /* ...and so are the samples of a multisampled window */
+    let Some(mut samples_mem) = surface_samples(config, win.width, win.height, format) else {
+        osal::gpu_free(&mut depth);
         e.error = EGL_BAD_ALLOC;
         return NO_SURFACE;
     };
@@ -1567,6 +1623,7 @@ unsafe fn create_window_surface(
         // SAFETY: `s.mem` is a valid exclusive reference for the call.
         if unsafe { map_phys(heap, win.phys, bytes, 0, &mut s.mem) } != 0 {
             osal::gpu_free(&mut depth);
+            osal::gpu_free(&mut samples_mem);
             e.error = EGL_BAD_NATIVE_WINDOW;
             return NO_SURFACE;
         }
@@ -1575,21 +1632,40 @@ unsafe fn create_window_surface(
          * pages (the pool pages behind the VA stay unused) */
         if osal::gpu_alloc(heap, bytes, OSAL_MEM_DATA, &mut s.mem) != 0 {
             osal::gpu_free(&mut depth);
+            osal::gpu_free(&mut samples_mem);
             e.error = EGL_BAD_ALLOC;
             return NO_SURFACE;
         }
         // SAFETY: the VA range was just allocated with this size.
         if unsafe { mmu_map(s.mem.gpu, win.phys, bytes, 0) } != 0 {
             osal::gpu_free(&mut depth);
+            osal::gpu_free(&mut samples_mem);
             e.error = EGL_BAD_NATIVE_WINDOW;
             return NO_SURFACE;
         }
         s.mem.cpu = core::ptr::null_mut(); /* the pool copy is not the window; no CPU view */
         s.mem.phys = win.phys;
     }
+    /* rows the samples cannot be averaged into: the window is not made
+     * (its mapping stays, as after every failure past it; the board's
+     * buffers go back) */
+    let rows = lent.as_ref().map_or([s.mem; WINDOW_BUFFERS], |l| l.bufs);
+    if !window_rows_take_samples(config, win.width, win.height, format, &rows) {
+        log_rows_without_samples(config, win.width, win.height);
+        osal::gpu_free(&mut depth);
+        osal::gpu_free(&mut samples_mem);
+        if let Some(l) = &lent {
+            // SAFETY: the board's own function, once for this acquire;
+            // nothing was drawn into the buffers.
+            unsafe { (l.release)() };
+        }
+        e.error = EGL_BAD_MATCH;
+        return NO_SURFACE;
+    }
     s.used = true;
     s.window = true;
     s.depth = depth;
+    s.samples_mem = samples_mem;
     s.bottom_up = bottom_up;
     s.pipelined = pipelined;
     s.back = back;
@@ -1789,12 +1865,21 @@ pub unsafe extern "C" fn eglCreatePbufferSurface(
         e.error = EGL_BAD_ALLOC;
         return NO_SURFACE;
     }
-    let Some(depth) = surface_depth(config, w as u32, h as u32) else {
+    let Some(mut depth) = surface_depth(config, w as u32, h as u32) else {
         osal::gpu_free(&mut s.mem);
         e.error = EGL_BAD_ALLOC;
         return NO_SURFACE;
     };
+    /* a pbuffer's rows are pool memory with a CPU view: the samples of any
+     * size can be averaged into them */
+    let Some(samples_mem) = surface_samples(config, w as u32, h as u32, format) else {
+        osal::gpu_free(&mut s.mem);
+        osal::gpu_free(&mut depth);
+        e.error = EGL_BAD_ALLOC;
+        return NO_SURFACE;
+    };
     s.depth = depth;
+    s.samples_mem = samples_mem;
     s.used = true;
     s.config_id = config_id(config);
     s.samples = config_samples(config);
@@ -1901,6 +1986,8 @@ fn destroy_surface(e: &mut EglState, dpy: EGLDisplay, surface: EGLSurface) -> EG
      * keeps it until the kicks that may use it are done), or the plane the
      * back end keeps */
     osal::gpu_free(&mut s.depth);
+    /* ...and so does the image of its samples */
+    osal::gpu_free(&mut s.samples_mem);
     if let Some(release) = s.scanout_release {
         /* the board's buffers: none is freed. They go back when no frame
          * is on its way into them (one in flight when the surface was not
@@ -2460,6 +2547,8 @@ fn make_current(e: &mut EglState, dpy: EGLDisplay, draw: EGLSurface, read: EGLSu
     }
     // SAFETY: e.ctx[ci].gl is the live context just created or bound.
     framebuffer::bind_window_depth(unsafe { &*e.ctx[ci].gl }, &e.surf[si].depth);
+    // SAFETY: as above.
+    framebuffer::bind_window_samples(unsafe { &*e.ctx[ci].gl }, &e.surf[si].samples_mem);
     /* a window is scanned out top-down unless its display scans bottom row
      * first; a pbuffer is only read back. Both of those are drawn y-up as an
      * FBO is, and gl_FragCoord needs no mirroring */
@@ -2581,6 +2670,15 @@ fn window_buffers_ready(s: &mut EglSurface) -> bool {
         if osal::gpu_alloc(heap, bytes, OSAL_MEM_DATA, &mut s.bufs[k]) != 0 {
             glog!("eglSwapBuffers: no memory for the window's buffer {} ({} bytes): rendered in place", k, bytes);
             for b in s.bufs.iter_mut().take(k).skip(1) {
+                osal::gpu_free(b);
+            }
+            return false;
+        }
+        /* rows the window's samples cannot be averaged into
+         * (`window_rows_take_samples`, as at its creation) */
+        if s.samples_mem.gpu != 0 && !framebuffer::window_rows_averaged(s.width, s.height, &s.bufs[k]) {
+            glog!("eglSwapBuffers: the window's buffer {} cannot take its samples: rendered in place", k);
+            for b in s.bufs.iter_mut().take(k + 1).skip(1) {
                 osal::gpu_free(b);
             }
             return false;
@@ -2738,6 +2836,8 @@ fn swap_window_buffers(e: &mut EglState, i: usize) -> Option<bool> {
     /* the next frame's depth is the same storage beside another colour */
     if let Some(c) = context::current() {
         framebuffer::bind_window_depth(c, &s.depth);
+        /* ...and so are its samples: the last frame's, nothing to reload */
+        framebuffer::bind_window_samples(c, &s.samples_mem);
     }
     Some(waited)
 }

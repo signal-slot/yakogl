@@ -7,10 +7,9 @@
 //! The GL core's wrappers count what flush, finish and the kick wait return.
 //! The back end also ends a frame by itself, where no wrapper sees the
 //! result: before a draw the arena or the stream has no room for, before a
-//! draw that leaves a 4x target, before the samples of a destroyed surface are
-//! freed, before a mipmap chain; and it waits by itself for a stream slot, for
-//! a padded 4x resolve and before the CPU reads tiled storage. Each test makes
-//! one of those fail once and checks
+//! draw that leaves a 4x target, before a mipmap chain; and it waits by itself
+//! for a stream slot, for a padded 4x resolve and before the CPU reads tiled
+//! storage. Each test makes one of those fail once and checks
 //!
 //! - the count: one more, no matter which entry point met the failure;
 //! - glReadPixels: the caller's buffer is as it was, and the read after that
@@ -533,11 +532,16 @@ mod msaa {
         });
     }
 
-    /// A 4x surface in linear rows (a pbuffer) whose size the resolve engine
-    /// does not take is resolved into a temporary and copied out of it after
-    /// a wait for its kick. That wait fails in the submit that leaves the
-    /// surface, in glFlush and in glFinish. (A 4x renderbuffer has no such
-    /// copy: its samples stay in its own storage, whatever its size.)
+    /// A 4x surface (a pbuffer) whose size the resolve engine does not take:
+    /// its samples, an image of the surface's own, are averaged into a
+    /// temporary and copied out of it into the rows after a wait for the
+    /// kick. That wait fails in the submit that leaves the surface, in
+    /// glFlush and in glFinish. (A 4x renderbuffer has no such copy: it has
+    /// no rows, whatever its size.)
+    ///
+    /// No surface has samples in the back end's sample store any more (each
+    /// owns its image, tests/gc_ms_surface.rs), so the store's submit before
+    /// a destroyed surface's slot goes has no caller and no case here.
     #[cfg(feature = "test-knobs")]
     #[test]
     fn a_failed_wait_for_a_padded_resolve_is_counted_once() {
@@ -586,50 +590,6 @@ mod msaa {
                         end();
                     });
                 }
-                eglMakeCurrent(dpy, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut());
-                eglTerminate(dpy);
-            }
-            gc_debug_set_msaa(0);
-        });
-    }
-
-    /// Destroying a 4x surface ends the open frame before the samples kept
-    /// under its page are freed: here the frame drew into that surface's page
-    /// neighbour or, as the back end cannot tell, into the surface itself.
-    #[cfg(feature = "test-knobs")]
-    #[test]
-    fn a_refused_submit_before_a_surface_s_samples_go_is_counted() {
-        use yakogl::gl::egl::*;
-        use yakogl::gl::egl_consts::*;
-        use yakogl::vivante::backend::{gc_attachment_gone, gc_debug_set_msaa};
-        on_back_end(|| {
-            gc_debug_set_msaa(1); /* the 4x config is offered only then */
-            // SAFETY: the back end is up; each list ends with EGL_NONE.
-            unsafe {
-                let dpy = eglGetDisplay(core::ptr::null_mut());
-                assert_eq!(eglInitialize(dpy, core::ptr::null_mut(), core::ptr::null_mut()), 1);
-                let (mut cfg, mut n) = (core::ptr::null_mut(), 0);
-                let want = [EGL_SAMPLES, 4, EGL_RED_SIZE, 8, EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_NONE];
-                assert_eq!(eglChooseConfig(dpy, want.as_ptr(), &mut cfg, 1, &mut n), 1);
-                assert_eq!(n, 1, "a 4x config");
-                let list = [EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE];
-                let ctx = eglCreateContext(dpy, cfg, core::ptr::null_mut(), list.as_ptr());
-                let size = [EGL_WIDTH, 32, EGL_HEIGHT, 32, EGL_NONE];
-                let pb = eglCreatePbufferSurface(dpy, cfg, size.as_ptr());
-                assert_eq!(eglMakeCurrent(dpy, pb, pb, ctx), 1, "eglMakeCurrent: 0x{:x}", eglGetError());
-                draw_state();
-                quad();
-                assert!(read_fills());
-                let id = (0..=u32::MAX >> 12)
-                    .map(|page| 0x8000_0000 | page)
-                    .find(|&id| yakogl::vivante::msaa_fbo::kept_id(id).is_some())
-                    .expect("the surface's samples are kept");
-                lost_once("the open frame", || {
-                    quad();
-                    refuse_next_submit();
-                    gc_attachment_gone(id);
-                    assert_eq!(submits(), 1, "the frame ended first");
-                });
                 eglMakeCurrent(dpy, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut());
                 eglTerminate(dpy);
             }

@@ -13,9 +13,10 @@
 //!   owned layout's bytes on its alignment, zeroed; clears and depth-tested
 //!   and stencil-tested draws name it in place; blits move its values and
 //!   glReadPixels reads the lent colour;
-//! - a 4-sample surface's storage holds the samples. Without `test-knobs` the
-//!   back end draws no 4x window, and a draw is refused, not drawn
-//!   single-sampled beside it;
+//! - a 4-sample surface's storage holds the samples, and the context owns a
+//!   second allocation beside it, the image of the colour's samples
+//!   (`vivante::ms_colour`). A draw is in both, in every build and whatever
+//!   `gc_debug_msaa` says (tests/gc_ms_surface.rs has the colour's side);
 //! - a format with no sample layout (RGB565) asked for with 4 samples has
 //!   one: GL_SAMPLES says so, the storage is the 1x one and draws are not
 //!   refused; RGBA8888 and XRGB8888 keep 4;
@@ -387,6 +388,26 @@ fn made_since(before: &[u64], w: u32, h: u32) -> u64 {
     made[0]
 }
 
+/// The two allocations made since `before` for a 4-sample `w` x `h` surface:
+/// its depth, the owned layout of `2w` x `2h` texels, and after it the image
+/// of its colour samples (`ms_colour::layout_of`), each with its layout's
+/// bytes on its alignment, zeroed. The two have one size where both are
+/// padded to the same super-tiles, so they are told apart by their order;
+/// the draws of the cases name each in its place.
+fn made_4x_since(before: &[u64], w: u32, h: u32) -> (u64, u64) {
+    let made: Vec<u64> = live().into_iter().filter(|a| !before.contains(a)).collect();
+    assert_eq!(made.len(), 2, "the depth and the samples: {made:x?}");
+    let ms = yakogl::vivante::ms_colour::layout_of(w, h, FORMAT).expect("a layout of samples");
+    assert_eq!(size_of_alloc(made[0]), depth_bytes(2 * w, 2 * h), "the depth: the owned layout's bytes");
+    assert_eq!(made[0] % u64::from(layout(2 * w, 2 * h).align), 0, "the depth: on the layout's alignment");
+    assert_eq!(size_of_alloc(made[1]), (ms.bytes as usize).div_ceil(8) * 8, "the samples: their layout's bytes");
+    assert_eq!(made[1] % u64::from(ms.align), 0, "the samples: on their alignment");
+    for m in &made {
+        assert!(with_platform(|p| p.allocs[m].iter().all(|&v| v == 0)), "no earlier user's words");
+    }
+    (made[0], made[1])
+}
+
 /// How a surface is lent.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum By {
@@ -727,33 +748,38 @@ fn samples() -> (GLint, GLint) {
     (n, buffers)
 }
 
-/// The storage of a 4-sample surface holds 2 x 2 texels a pixel, a depth
-/// blit takes the first of them, and a draw is in it where the back end draws
-/// a 4x window (`test-knobs`) and refused where it does not.
+/// The storage of a 4-sample surface holds 2 x 2 texels a pixel, beside the
+/// image of its colour samples, and a draw is in both: in every build, with
+/// the 4x knob off and (`test-knobs`) on.
 #[test]
 fn a_4_sample_surface_s_storage_holds_its_samples() {
     const S: u32 = 64;
     let formats = [FORMAT, yakogl::backend::GLES_SURF_XRGB8888];
-    for (by, format) in [By::Creation, By::Bind].into_iter().flat_map(|by| formats.map(|f| (by, f))) {
+    let cases = [By::Creation, By::Bind].into_iter().flat_map(|by| formats.map(|f| (by, f)));
+    for ((by, format), knob) in cases.flat_map(|c| [false, true].map(|k| (c, k))) {
+        if knob && !cfg!(feature = "test-knobs") {
+            continue;
+        }
         on_gc7000(|| {
             #[cfg(feature = "test-knobs")]
-            let _off = msaa_on();
+            let _off = knob.then(msaa_on);
             let m = lend(S, S);
-            let depth = match by {
+            let (depth, colour) = match by {
                 By::Creation => {
                     let before = live();
                     assert!(!create_as(&m, S, S, format, 4).is_null());
-                    made_since(&before, 2 * S, 2 * S)
+                    made_4x_since(&before, S, S)
                 }
                 By::Bind => {
                     surface(By::Creation, S, S);
                     settle();
                     let before = live();
                     assert_eq!(bind_as(&m, S, S, format, 4), 0);
-                    made_since(&before, 2 * S, 2 * S)
+                    made_4x_since(&before, S, S)
                 }
             };
-            assert_eq!(samples(), (4, 1), "{by:?}, format {format}");
+            let by = format!("{by:?}, knob {knob}");
+            assert_eq!(samples(), (4, 1), "{by}, format {format}");
             let prog = program(FS);
             let refused = gc_refused_draws();
             let kicks0 = kicks();
@@ -763,17 +789,16 @@ fn a_4_sample_surface_s_storage_holds_its_samples() {
             let w = writes_since(kicks0);
             /* 0: the reload of the colour samples, which has no depth */
             let at: Vec<u32> = all(&w, pe_pipe_depth_addr(0)).into_iter().filter(|&v| v != 0).collect();
-            if cfg!(feature = "test-knobs") {
-                assert!(!at.is_empty() && at.iter().all(|&v| u64::from(v) == depth), "{by:?}: {at:x?}");
-                let strides = all(&w, GC_PE_DEPTH_STRIDE);
-                let pitch = layout(2 * S, 2 * S).level[0].pitch;
-                assert!(strides.contains(&pitch) && strides.iter().all(|&v| v == 0 || v == pitch), "{strides:x?}");
-                assert_eq!((e, gc_refused_draws()), (GL_NO_ERROR, refused), "{by:?}: refused");
-            } else {
-                assert!(at.is_empty(), "{by:?}: {at:x?}");
-                assert_eq!(e, GL_INVALID_OPERATION, "{by:?}");
-                assert!(gc_refused_draws() > refused, "{by:?}: drawn single-sampled");
-            }
+            assert!(!at.is_empty() && at.iter().all(|&v| u64::from(v) == depth), "{by}: {at:x?}");
+            let strides = all(&w, GC_PE_DEPTH_STRIDE);
+            let pitch = layout(2 * S, 2 * S).level[0].pitch;
+            assert!(strides.contains(&pitch) && strides.iter().all(|&v| v == 0 || v == pitch), "{strides:x?}");
+            assert_eq!((e, gc_refused_draws()), (GL_NO_ERROR, refused), "{by}: refused");
+            /* the colour is drawn in the image of its samples, never in the
+             * lent rows, which the resolve engine writes */
+            let at = all(&w, pe_pipe_color_addr(0));
+            assert!(!at.is_empty() && at.iter().all(|&v| u64::from(v) == colour), "{by}: the colour {at:x?}");
+            assert!(all(&w, rs_pipe_dest_addr(0)).contains(&(m.gpu as u32)), "{by}: averaged into the lent rows");
         });
     }
 }
@@ -876,8 +901,10 @@ fn another_size_or_sample_count_has_new_storage() {
                 }
                 let before = live();
                 assert_eq!(bind(&m, w, h, samples), 0, "{what}");
-                let k = if samples > 1 { 2 } else { 1 };
-                let depth = made_since(&before, w * k, h * k);
+                let depth = match samples > 1 {
+                    true => made_4x_since(&before, w, h).0,
+                    false => made_since(&before, w, h),
+                };
                 assert!(!drawn || live().contains(&s.depth), "{what}: held for the kick");
                 settle();
                 assert!(!drawn || all(&writes_since(kicks0), pe_pipe_depth_addr(0)).contains(&(s.depth as u32)));
