@@ -3138,11 +3138,20 @@ fn unpack_source(
 /// target stamp moves here: one that keeps the storage can still change the
 /// format an attachment of it is judged by (GL_RGBA16F to GL_RGBA32F, a
 /// sized depth format to an unsized one).
+///
+/// `last_use` is the newest pending user. A draw recorded after the render
+/// may have sampled the texture: its kick stays, and an upload into kept
+/// storage waits for it ([`settle_texture`]), as does a parked frame's
+/// ([`draw::stamp_over`]). The render kick is waited for either way: it is
+/// read from `texture_target_use`.
 fn note_target_use(c: &mut GlContext, ti: usize) {
     context::targets_changed();
     let tu = framebuffer::texture_target_use(c, ti);
     if backend::kick_pending(tu) {
-        c.objs().textures[ti].last_use = tu;
+        let t = &mut c.objs().textures[ti];
+        if !(backend::kick_pending(t.last_use) && crate::kick_order::before(tu, t.last_use)) {
+            t.last_use = draw::stamp_over(t.last_use, tu);
+        }
     }
 }
 
