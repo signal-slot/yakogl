@@ -55,15 +55,18 @@ pub(super) const MAX_SAMPLERS: usize = 32;
 
 /// A name handed out by glGen* is not an object until its first bind (ES 3.0
 /// 6.1.10), which is what glIs* reports; `used` is the name, `bound` the
-/// object.
+/// object. `held`: the name was deleted while its query was active; the
+/// object keeps the slot until the query ends (ES 3.0.6 2.14).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct Es3Name {
     used: bool,
     bound: bool,
+    held: bool,
 }
 
 impl Es3Name {
-    const FREE: Es3Name = Es3Name { used: false, bound: false };
+    const FREE: Es3Name = Es3Name { used: false, bound: false, held: false };
+    const HELD: Es3Name = Es3Name { used: false, bound: false, held: true };
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -268,8 +271,8 @@ unsafe fn gen_names(c: &mut GlContext, table: Table, pool: &mut [Es3Name], n: GL
         if made >= n {
             break;
         }
-        if !slot.used {
-            *slot = Es3Name { used: true, bound: false };
+        if !slot.used && !slot.held {
+            *slot = Es3Name { used: true, bound: false, held: false };
             high_water::took(table, c.index);
             util::app_set(names, made, h as GLuint);
             made += 1;
@@ -302,10 +305,8 @@ unsafe fn delete_names(
     }
     for i in 0..n as usize {
         let h = util::app_get(names, i) as usize;
-        if h != 0 && h < pool.len() {
-            if pool[h].used {
-                high_water::gave(table, c.index);
-            }
+        if h != 0 && h < pool.len() && pool[h].used {
+            high_water::gave(table, c.index);
             pool[h] = Es3Name::FREE;
         }
     }
@@ -441,8 +442,7 @@ fn settle_handle(handle: u32) {
     }
 }
 
-/// End the active occlusion query `h` of context `index` (glEndQuery, or its
-/// name deleted, or its context gone).
+/// End the active occlusion query `h` of context `index` (glEndQuery).
 fn end_occlusion(index: u8, h: usize) {
     let kick = backend::kick_id();
     let q = &mut qstate(index)[h];
@@ -452,6 +452,16 @@ fn end_occlusion(index: u8, h: usize) {
     if let Some(handle) = occlusion_handle_of(index, h) {
         *handle_kick(handle) = kick;
         backend::query_end(handle);
+    }
+}
+
+/// Query `h` of context `index` is no longer active: an object whose name
+/// was deleted while it was goes now, and its slot is free.
+fn release_deleted(index: u8, h: usize) {
+    if queries(index)[h].held {
+        queries(index)[h] = Es3Name::FREE;
+        qstate(index)[h] = Es3Query::NONE;
+        high_water::gave(Table::Queries, index);
     }
 }
 
@@ -533,11 +543,13 @@ pub unsafe extern "C" fn glDeleteQueries(n: GLsizei, ids: *const GLuint) {
             // SAFETY: the application passes `n` names (n > 0 checked above).
             let h = util::app_get(ids, i) as usize;
             if h != 0 && h < MAX_QUERIES && queries(c.index)[h].used {
-                let q = qstate(c.index)[h];
-                if q.active && is_occlusion(q.target) {
-                    end_occlusion(c.index, h); /* the handle keeps its kick */
+                if qstate(c.index)[h].active {
+                    /* ES 3.0.6 2.14, D.1.3: the name is unused at once, the
+                     * object lives until it is no longer active */
+                    queries(c.index)[h] = Es3Name::HELD;
+                } else {
+                    qstate(c.index)[h] = Es3Query::NONE;
                 }
-                qstate(c.index)[h] = Es3Query::NONE; /* an active query ends with its name */
             }
         }
     }
@@ -611,14 +623,20 @@ pub unsafe extern "C" fn glEndQuery(target: GLenum) {
         /* the binding point is shared: ending it with the other occlusion
          * target is an error (Mesa's _mesa_EndQueryIndexed target check) */
         match active_occlusion(c.index) {
-            Some(h) if qstate(c.index)[h].target == target => end_occlusion(c.index, h),
+            Some(h) if qstate(c.index)[h].target == target => {
+                end_occlusion(c.index, h);
+                release_deleted(c.index, h);
+            }
             _ => c.set_error(GL_INVALID_OPERATION, FUNC),
         }
         return;
     }
     match active_query(c.index, target) {
         /* the capture is synchronous: the result is complete at once */
-        Some(h) => qstate(c.index)[h].active = false,
+        Some(h) => {
+            qstate(c.index)[h].active = false;
+            release_deleted(c.index, h);
+        }
         None => c.set_error(GL_INVALID_OPERATION, FUNC), /* no query is active on the target */
     }
 }
@@ -1817,10 +1835,11 @@ pub unsafe extern "C" fn glProgramBinary(
     }
 }
 
-/// The generated query names of context slot `index` in use.
+/// The query slots of context slot `index` in use: the generated names, and
+/// the deleted objects that are still active.
 #[cfg(any(test, feature = "testutil"))]
 pub(super) fn queries_in_use(index: u8) -> usize {
-    queries(index)[1..].iter().filter(|q| q.used).count()
+    queries(index)[1..].iter().filter(|q| q.used || q.held).count()
 }
 
 /// The sampler objects of share group `group` in use, a deleted one that a
@@ -2290,15 +2309,15 @@ mod tests {
             assert_eq!(gl.error(), GL_NO_ERROR);
         }
 
-        /// Deleting an active query ends it; the name generated again and
-        /// begun again waits for the kick that still holds the old use's
+        /// A deleted active query counts until glEndQuery; the name generated
+        /// again and begun again then waits for the kick that still holds the old use's
         /// draws before the backend resets the counter (the mock faults a
         /// begin while such a kick is pending).
         ///
         /// Deliberate break: skip `settle_handle` in glBeginQuery and the
         /// mock reports query_begin with the kick pending.
         #[test]
-        fn a_deleted_active_query_ends_and_its_handle_waits_before_reuse() {
+        fn a_deleted_active_query_keeps_its_handle_which_waits_before_reuse() {
             let gl = counting();
             gl.set_draw_samples(1);
             let q = gen_query();
@@ -2308,11 +2327,14 @@ mod tests {
                 tri(&gl);
                 glDeleteQueries(1, &q);
                 assert_eq!(gl.error(), GL_NO_ERROR);
-                assert_eq!(current(GL_ANY_SAMPLES_PASSED), 0);
+                assert_eq!(current(GL_ANY_SAMPLES_PASSED), q);
                 assert_eq!(glIsQuery(q), GL_FALSE_B);
             }
             tri(&gl);
-            assert_eq!(gl.draws().last().unwrap().draw.occlusion_query, 0, "the query ended with its name");
+            assert_eq!(gl.draws().last().unwrap().draw.occlusion_query, handle(&gl, q), "still counting");
+            // SAFETY: plain GL call.
+            unsafe { glEndQuery(GL_ANY_SAMPLES_PASSED) };
+            assert_eq!(gl.error(), GL_NO_ERROR);
             assert_eq!(gen_query(), q, "the name comes back");
             let (f0, w0) = (gl.flushes(), gl.finishes());
             // SAFETY: plain GL call.

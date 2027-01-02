@@ -512,7 +512,7 @@ at a time.
 | bad pname | INVALID_ENUM | same |
 | `glGetQueryiv(GL_CURRENT_QUERY)` = active name or 0; bad pname/target INVALID_ENUM | | `:1005` |
 | `glIsQuery`: false until the first Begin, false after delete | | `es3fNegativeStateApiTests.cpp:1015-1050` |
-| `glDeleteQueries` of an active query: end it (`query_end`, the handle keeps the kick), then free; a pending result is dropped, and the next query on the handle waits for that kick | no error | `es3fLifetimeTests.cpp:195-215` |
+| `glDeleteQueries` of an active query: the name is unused at once (`glIsQuery` false), the object stays the active query and counts until `glEndQuery` (`query_end`, the handle keeps the kick) or the end of the context; only then is the name generated again, and the next query on the handle waits for that kick | no error | ES 3.0.6 2.14, D.1.3 |
 | `glGetQueryObjectuiv(QUERY_RESULT)` before End: the active-query rule above; after End: waits | | `es3fOcclusionQueryTests.cpp:383-393` |
 
 Order of checks in `glBeginQuery` must stay as `es3.rs:271-286` has it
@@ -585,8 +585,8 @@ State machine, one test per row of section 5:
   per poll that finds the open kick);
 * `RESULT` waits (`wait_kick` counted) and caches (second read: no wait);
 * a query across three kicks (fake returns the sum of three parts);
-* delete while active: no query active, and a new Begin on the name waits
-  for the kick holding the old use's draws;
+* delete while active: the query stays active until End, and a new Begin on
+  the name then waits for the kick holding the old use's draws;
 * context slot reset: names and records cleared, the handle keeps its kick;
 * `gpu_work_lost` path: `wait_kick` fails -> `RESULT` = 1, `AVAILABLE` = 1;
 * per-draw field: a draw built while a query is active carries the handle;
