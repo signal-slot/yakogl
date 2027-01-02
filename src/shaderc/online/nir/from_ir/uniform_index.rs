@@ -77,7 +77,7 @@ impl Tx<'_, '_, '_, '_> {
         if cols > 1 {
             return Err(shape("a matrix uniform array read at a run-time index"));
         }
-        if d.array_len <= 1 || at.elem != 0 || at.lane != 0 || at.col != 0 || comps != rows {
+        if !d.is_array || at.elem != 0 || at.lane != 0 || at.col != 0 || comps != rows {
             return Err(shape("a uniform read at a run-time index other than a whole element of an array"));
         }
         /* the index first (glsl_to_nir.cpp:2916-2929), one lane of it */

@@ -1050,28 +1050,6 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
             }
         }
     }
-    /* a matrix argument `u[0]` of a uniform array of one is the
-     * variable's copy (matrix_params.rs `array_of_one`) */
-    for (k, c) in calls.iter().enumerate() {
-        let Some(p) = plans[k] else { continue };
-        for q in c.params {
-            let CallParam::Matrix { first, cols, .. } = *q else { continue };
-            let s0 = arg_store(m, c, p.list, p.at_body, first)?;
-            if !matches!(
-                m.origin_of(ValueId(s0)),
-                Some(Origin::Column { rhs: crate::shaderc::online::ir::MatRhs::Expression, .. })
-            ) || !super::matrix_params::array_of_one(m, s0 as usize, cols)
-            {
-                continue;
-            }
-            for j in 0..u32::from(cols) {
-                let s = arg_store(m, c, p.list, p.at_body, LocalId(first.0 + j))?;
-                if let Some(Origin::Column { rhs, .. }) = e.origin.as_mut_slice().get_mut(e.map[s as usize] as usize) {
-                    *rhs = crate::shaderc::online::ir::MatRhs::Variable;
-                }
-            }
-        }
-    }
     /* a function that returns its parameter through a swizzle (a body of
      * no instruction, `return a.yzwx`): the call's value is the
      * argument's under that swizzle, and the front end records a caller's

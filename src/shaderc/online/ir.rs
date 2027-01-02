@@ -842,6 +842,7 @@ pub struct UniformDecl<'a> {
     pub dword_off: u16,
     pub dwords: u16,
     pub gl_type: u16,
+    /// The elements of an array, 1 for anything else ([`Self::is_array`]).
     pub array_len: u16,
     /// Samplers: the texture unit this binding names.
     pub binding: u8,
@@ -856,6 +857,9 @@ pub struct UniformDecl<'a> {
     /// flag and the back end applies the filter — neither side pretending the
     /// two questions are the same (`ir.md`, "One known asymmetry").
     pub statically_used: bool,
+    /// The declaration is an array, whatever its length: `array_len` is 1
+    /// for `float f[1]` and for `float f`.
+    pub is_array: bool,
 }
 
 /// The name of the local that holds a matrix constructor, or a call's

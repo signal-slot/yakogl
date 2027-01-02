@@ -275,6 +275,24 @@ fn an_es3_index_the_right_side_writes_is_read_first() {
     programs_are_mesa_s("es3_index_early");
 }
 
+/// tools/mali/testdata/v7/array_of_one: a uniform array of one element
+/// (`plain`), one that is a structure's member (`member`) and an array of
+/// one structure (`selem`), read at a constant index (`c`), at a loop's
+/// (`l`, `l2`) and at a run-time one (`r`), in the fragment shader (`f`) and
+/// the vertex shader (`v`): an array like any other. glmark2's terrain
+/// declares its lights so (issue #38381).
+#[test]
+fn a_uniform_array_of_one_element_is_an_array() {
+    programs_are_mesa_s("array_of_one");
+}
+
+/// The same in GLSL ES 3.00 (tools/mali/testdata/v7/es3_array_of_one).
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn an_es3_uniform_array_of_one_element_is_an_array() {
+    programs_are_mesa_s("es3_array_of_one");
+}
+
 /// A matrix constructor of computed arguments, and a function that returns
 /// one.
 #[test]
