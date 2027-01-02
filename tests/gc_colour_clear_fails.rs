@@ -80,10 +80,13 @@ unsafe extern "C" fn p_gpu_free(mem: *mut OsalGpuMem) -> i32 {
     // SAFETY: the caller passes a live descriptor; it is cleared (the OSAL contract).
     unsafe {
         let m = *mem;
-        with_platform(|p| match p.allocs.remove(&m.gpu) {
-            Some(b) => core::mem::forget(b),
-            None => p.bad_frees += 1,
-        });
+        /* an empty descriptor is a no-op (include/gles_osal.h, gpu_free) */
+        if !(m.cpu.is_null() && m.gpu == 0 && m.size == 0 && m.impl_.is_null()) {
+            with_platform(|p| match p.allocs.remove(&m.gpu) {
+                Some(b) => core::mem::forget(b),
+                None => p.bad_frees += 1,
+            });
+        }
         *mem = OsalGpuMem::ZERO;
     }
     0
