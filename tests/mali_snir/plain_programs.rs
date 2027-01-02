@@ -301,6 +301,16 @@ fn an_es3_uniform_array_of_one_element_is_an_array() {
     programs_are_mesa_s("es3_array_of_one");
 }
 
+/// tools/mali/testdata/v7/element_for_matrix: an element of a uniform array of
+/// matrices (`1`: of one element, `2`: of two) where a matrix variable can
+/// stand: `v * u[0]`, `u[0] * v`, both, a compound assignment, a copy to a
+/// local, a product of two matrices, an operation with a scalar, a
+/// constructor and `matrixCompMult` (issue #38381).
+#[test]
+fn an_element_of_a_matrix_array_stands_where_a_matrix_does() {
+    programs_are_mesa_s("element_for_matrix");
+}
+
 /// A matrix constructor of computed arguments, and a function that returns
 /// one.
 #[test]

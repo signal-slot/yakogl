@@ -95,7 +95,8 @@ fn product_at(m: &Module<'_>, uses: &[u16], i: usize) -> Option<Product> {
         _ => false,
     };
     let n = *uses.get(v.val.0 as usize)? as usize;
-    if !plain(i) || !whole || !read || !(2..=4).contains(&n) || column_load(m, v.val).is_some() {
+    let column = column_load(m, v.val).is_some_and(|(x, ..)| !matches!(x, Matrix::Element(..)));
+    if !plain(i) || !whole || !read || !(2..=4).contains(&n) || column {
         return None;
     }
     let (x, col, cols) = product_matrix(m, c.val)?;
@@ -415,7 +416,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let cols = columns(m, root, p.n);
         /* a 16-bit matrix: `f162f` of it, flattened ahead of the product */
         let half = match p.x {
-            Some(Matrix::Uniform(u)) => {
+            Some(Matrix::Uniform(u) | Matrix::Element(u, _)) => {
                 matches!(m.uniform_word_of(u), Some(GlslPrecision::Medium | GlslPrecision::Low))
             }
             Some(Matrix::Local(base)) => self.local_bits(crate::shaderc::online::ir::LocalId(base as u32)) == 16,
