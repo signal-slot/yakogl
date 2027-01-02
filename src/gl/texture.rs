@@ -984,12 +984,18 @@ fn deferred_storage_bytes(t: &GlTexture) -> usize {
 /// is held, and the refusal stands without a wait.
 pub(super) fn alloc_image_storage(heap: u64, bytes: usize, align: u32, mem: &mut OsalGpuMem) -> i32 {
     let rc = osal::gpu_alloc_aligned(heap, bytes, align, OSAL_MEM_DATA, mem);
+    if rc == 0 {
+        return rc;
+    }
+    /* was a frame open? `kick_pending(kick_id())` does not say: the PowerVR,
+     * the V3D and the Mali answer true for the next kick before anything is
+     * recorded. A flush does: the id moves on only when it submitted one */
     let next = backend::kick_id();
-    if rc == 0 || !(backend::kick_pending(next) || backend::kick_pending(next.wrapping_sub(1))) {
+    let submitted = backend::flush() != 0 || backend::kick_id() != next;
+    if !submitted && !backend::kick_pending(next.wrapping_sub(1)) {
         return rc;
     }
     /* a failure of either is counted as lost work; the second answer stands */
-    backend::flush();
     backend::finish();
     osal::gpu_alloc_aligned(heap, bytes, align, OSAL_MEM_DATA, mem)
 }
