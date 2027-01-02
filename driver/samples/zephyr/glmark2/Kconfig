@@ -192,39 +192,6 @@ config GLMARK2_GC_LANE_Z_MODE
 	  lowerings: they compile as mode 0 and only change state words, read
 	  when a frame is opened or drawn.
 
-config GLMARK2_GC_RS_CLEAR_FORM_AB
-	bool "GC7000/GC8000: one boot runs the scenes with today's clears, then with Mesa's layout or mask (measurement)"
-	depends on YAKOGL_DRV_GPU_VIVANTE
-	depends on !GLMARK2_GC_CHAIN_OPEN_KICK_AB && !GLMARK2_GC_LANE_Z_MODE_AB
-	select YAKOGL_TEST_KNOBS
-	help
-	  Runs the benchmark list twice in one boot like
-	  GLMARK2_GC_CHAIN_OPEN_KICK_AB, but the knob is how the Vivante
-	  backend describes the resolve engine's clears of textures and
-	  renderbuffers (gc_debug_set_rs_clear_form, src/vivante/backend.rs):
-	  arm=off runs at form 0 (today's words), arm=on at
-	  GLMARK2_GC_RS_CLEAR_FORM. The arm line names
-	  "gc_debug_set_rs_clear_form(<form>)". The window's own clears are the
-	  same in both arms. The end block, the GLMARK2 record and a GM or PERF
-	  page are the on arm's; the run passes only when both arms do.
-	  A measurement knob: off for a score.
-
-config GLMARK2_GC_RS_CLEAR_FORM
-	int "The clear form of the on arm, a bit mask"
-	default 1
-	range 1 3
-	depends on GLMARK2_GC_RS_CLEAR_FORM_AB
-	help
-	  1, the target's real layout: TILED for colour and SUPER_TILED for
-	  depth, where form 0 calls both linear. The pixels written are the
-	  same.
-	  2, a clear of depth alone writes whole words (byte mask 0xffff, not
-	  0xeeee), and so 0 into the stencil byte. Only for scenes whose depth
-	  targets are GL_DEPTH_COMPONENT, such as refract: the backend cannot
-	  tell a depth and stencil image attached at the depth point alone,
-	  and that one would lose its stencil.
-	  3, both.
-
 choice GLMARK2_GC_LOOP_HANG
 	prompt "GC7000UL: one change to the draw stream, to test the [loop] GPU hang (measurement)"
 	default GLMARK2_GC_LOOP_HANG_OFF

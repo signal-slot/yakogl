@@ -1,24 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2027 Signal Slot, Inc.
-//! GC7000/GC8000: `gc_debug_set_rs_clear_form` (src/vivante/backend.rs), which
-//! describes the resolve engine's clears of owned targets as Mesa does, for an
-//! A/B on a board. Over glmark2's refract in the scene harness, whose distance
-//! pass clears a 1600x1200 TILED colour and SUPER_TILED depth texture:
+//! GC7000/GC8000: the resolve engine's clears name the real layout of an owned
+//! target, as Mesa does (`rs_clear_of`, src/vivante/backend.rs). Over glmark2's
+//! refract in the scene harness, whose distance pass clears a 1600x1200 TILED
+//! colour and SUPER_TILED depth texture beside the window's linear pair, and
+//! over a packed depth and stencil image, whose depth-only clear leaves the
+//! stencil byte.
 //!
-//! * never set, set to 0 and put back to 0, every kick's words are the same,
-//!   and every fill is the linear one;
-//! * bit 0 changes RS_CONFIG and RS_DEST_STRIDE of the owned targets' fills,
-//!   bit 1 the byte mask of the owned depth's, and no other word; the
-//!   window's fills stay as they are;
-//! * a depth and stencil image keeps its byte mask under bit 1;
-//! * an unknown bit is refused and changes nothing.
-//!
-//! And through `rs_interp`: a fill by the real layout leaves the bytes the
+//! And through `rs_interp`: a fill by the real layout leaves the bytes a
 //! linear fill leaves. tests/gc_rs_clear.rs compares the words with Mesa's.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_rs_clear_form
-//! cargo test --no-default-features --features host-test,vivante-st,shaderc-online,test-knobs --test gc_rs_clear_form
+//! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_rs_clear_layout
+//! cargo test --no-default-features --features host-test,vivante-st,shaderc-online,test-knobs --test gc_rs_clear_layout
 //! ```
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online,test-knobs every-declared
@@ -36,7 +30,6 @@ use yakogl::gl::consts::*;
 use yakogl::gl::framebuffer::*;
 use yakogl::gl::state::{glClear, glViewport};
 use yakogl::osal::{osal_set_ops, OsalOps};
-use yakogl::vivante::backend::gc_debug_set_rs_clear_form;
 use yakogl::vivante::kick::GcKick;
 use yakogl::vivante::regs::*;
 use yakogl::vivante::rs_clear::{self, *};
@@ -44,7 +37,7 @@ use yakogl::vivante::rs_interp::{Memory, RsInterp};
 
 /* ---- the streams of a scene ---------------------------------------------- */
 
-/// The knob and the records are process-global.
+/// The records are process-global: one test at a time.
 static TEST: Mutex<()> = Mutex::new(());
 static KICKS: Mutex<Vec<Vec<u32>>> = Mutex::new(Vec::new());
 /// The CPU ranges flushed: `frame_submit` flushes the stream, then the
@@ -69,19 +62,8 @@ unsafe extern "C" fn submit(kick: *const c_void, len: usize) -> i64 {
 
 static RECORDING: OsalOps = OsalOps { cache_flush: Some(flush), submit: Some(submit), ..OSAL };
 
-/// One test's turn, the knob at its default before and after it.
-struct Turn<'a>(#[allow(dead_code)] MutexGuard<'a, ()>);
-
-impl Turn<'_> {
-    fn take() -> Self {
-        Turn(TEST.lock().unwrap_or_else(|e| e.into_inner()))
-    }
-}
-
-impl Drop for Turn<'_> {
-    fn drop(&mut self) {
-        gc_debug_set_rs_clear_form(0);
-    }
+fn turn() -> MutexGuard<'static, ()> {
+    TEST.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 fn run(scene: fn() -> Box<dyn FnMut()>) -> Vec<Vec<u32>> {
@@ -151,59 +133,19 @@ const fn window(w: u32, h: u32) -> u32 {
     h << 16 | w
 }
 
-/// Refract's fills under `form`: the window's 800x600 colour and its depth,
-/// then the distance target's 1600x1200 colour and its depth.
-fn refract_fills(form: u32) -> Vec<Fill> {
-    let (colour, depth) =
-        if form & 1 != 0 { ((0x4606, 0x6400), (0x4606, 0x8800_6400)) } else { ((0x0606, 0x1900), (0x0606, 0x1900)) };
-    let bits = if form & 2 != 0 { 0xffff } else { 0xeeee };
+/// Refract's fills: the window's 800x600 colour and its depth, linear, then
+/// the distance target's 1600x1200 colour, TILED, and its depth, SUPER_TILED.
+#[test]
+fn refracts_fills_name_each_targets_layout() {
+    let _t = turn();
     let mut want = vec![
         (window(800, 600), 0x0606, 0x0c80, 0xffff),
         (window(832, 640), 0x0606, 0x0d00, 0xeeee),
-        (window(1600, 1200), colour.0, colour.1, 0xffff),
-        (window(1600, 1216), depth.0, depth.1, bits),
+        (window(1600, 1200), 0x4606, 0x6400, 0xffff),
+        (window(1600, 1216), 0x4606, 0x8800_6400, 0xeeee),
     ];
     want.sort_unstable();
-    want
-}
-
-#[test]
-fn form_0_changes_no_word() {
-    let _t = Turn::take();
-    let untouched = run(refract);
-    assert_eq!(fills(&untouched), refract_fills(0), "today's words");
-    assert_eq!(gc_debug_set_rs_clear_form(0), 0);
-    assert!(untouched == run(refract), "0 is the default");
-    assert_eq!(gc_debug_set_rs_clear_form(3), 0);
-    assert!(untouched != run(refract));
-    assert_eq!(gc_debug_set_rs_clear_form(0), 0);
-    assert!(untouched == run(refract), "off again is off");
-}
-
-#[test]
-fn each_bit_changes_its_own_words_of_the_owned_targets_fills() {
-    let _t = Turn::take();
-    let off = run(refract);
-    for form in 1..=3 {
-        assert_eq!(gc_debug_set_rs_clear_form(form), 0);
-        let on = run(refract);
-        assert_eq!(fills(&on), refract_fills(form), "form {form}");
-        assert_eq!(on.len(), off.len());
-        let mut changed = std::collections::BTreeSet::new();
-        for (a, b) in on.iter().zip(&off) {
-            assert_eq!(a.len(), b.len(), "form {form}: no word more or less");
-            let regs = registers(b);
-            changed.extend((0..a.len()).filter(|&i| a[i] != b[i]).map(|i| regs[i]));
-        }
-        let mut want = Vec::new();
-        if form & 1 != 0 {
-            want.extend([GC_RS_CONFIG, GC_RS_DEST_STRIDE]);
-        }
-        if form & 2 != 0 {
-            want.push(GC_RS_CLEAR_CONTROL);
-        }
-        assert_eq!(changed.into_iter().collect::<Vec<_>>(), want, "form {form}");
-    }
+    assert_eq!(fills(&run(refract)), want);
 }
 
 /// A 128x128 framebuffer object whose D24S8 renderbuffer is its depth and its
@@ -237,25 +179,10 @@ fn packed_depth_stencil() -> Box<dyn FnMut()> {
 }
 
 #[test]
-fn an_attached_stencil_keeps_the_byte_mask() {
-    let _t = Turn::take();
-    for (form, config, stride) in [(0, 0x0606, 0x200), (2, 0x0606, 0x200), (3, 0x4606, 0x8800_0800)] {
-        assert_eq!(gc_debug_set_rs_clear_form(form), 0);
-        let got: Vec<Fill> =
-            fills(&run(packed_depth_stencil)).into_iter().filter(|f| f.0 == window(128, 128)).collect();
-        let want = [0xeeee, 0xffff].map(|bits| (window(128, 128), config, stride, bits));
-        assert_eq!(got, want, "form {form}");
-    }
-}
-
-#[test]
-fn an_unknown_bit_is_refused_and_changes_nothing() {
-    let _t = Turn::take();
-    assert_eq!(gc_debug_set_rs_clear_form(3), 0);
-    for bits in [4, 7, 0x8000_0000, u32::MAX] {
-        assert!(gc_debug_set_rs_clear_form(bits) < 0, "{bits:#x}");
-    }
-    assert_eq!(fills(&run(refract)), refract_fills(3));
+fn a_depth_only_clear_of_a_packed_image_keeps_the_byte_mask() {
+    let _t = turn();
+    let got: Vec<Fill> = fills(&run(packed_depth_stencil)).into_iter().filter(|f| f.0 == window(128, 128)).collect();
+    assert_eq!(got, [0xeeee, 0xffff].map(|bits| (window(128, 128), 0x4606, 0x8800_0800, bits)));
 }
 
 /* ---- what the fills leave in memory --------------------------------------- */
@@ -326,12 +253,6 @@ fn a_super_tiled_depth_fill_leaves_the_linear_fills_bytes() {
                 linear == fill(SurfaceLayout::SuperTiled, has_stencil, clear_stencil),
                 "{w}x{h}, stencil {has_stencil}, cleared {clear_stencil}"
             );
-        }
-        /* by words and by bytes: the depth is the same, the stencil byte is 0 */
-        let (bytes, words) =
-            (fill(SurfaceLayout::SuperTiled, true, false), fill(SurfaceLayout::SuperTiled, false, false));
-        for (b, w) in bytes.chunks(4).zip(words.chunks(4)) {
-            assert_eq!((&b[1..], 0), (&w[1..], w[0]));
         }
     }
 }

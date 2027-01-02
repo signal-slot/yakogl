@@ -702,6 +702,8 @@ fn is_glmark2s_frame(name: &str, p: &Program, looped: &Program, shown: &[u64]) {
         (GC_PE_DEPTH_CONFIG, 0x0004_1311),                /* late depth, linear rows */
         (GC_PE_COLOR_FORMAT, 0x0000_0705),                /* XRGB, its X byte not written */
         (GC_PE_LOGIC_OP, 0x000e_410c),                    /* single buffer mode of a linear target */
+        (GC_RS_CONFIG, 0x0000_0606),                      /* the depth clear: linear, not tiled */
+        (GC_RS_DEST_STRIDE, 832 * 4),                     /* a row of pixels */
         (FRAG_COORD_Y, (-1.0f32).to_bits()),              /* gl_FragCoord.y = 600 - y */
         (FRAG_COORD_Y + 4, 600.0f32.to_bits()),
     ]);

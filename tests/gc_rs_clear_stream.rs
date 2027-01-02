@@ -16,6 +16,9 @@
 //!   0x1111 for stencil, the word `lrint(z * 0xffffff) << 8 | stencil` in
 //!   fill values 0 and 2. A depth-only framebuffer (shadow's and refract's
 //!   depth passes) takes it too.
+//! * Each fill names its target's real layout, as Mesa's does: TILED for a
+//!   texture's colour, SUPER_TILED for a renderbuffer's depth, linear for the
+//!   window's colour and depth.
 //! * Refusals keep the quad: a scissored clear, a stencil write mask other
 //!   than 0xff, a masked colour channel, a colour target that is not 16x4
 //!   aligned (the depth plane of that clear stays the quad with it), a
@@ -348,10 +351,26 @@ fn stall_ra_pe() -> Vec<u32> {
     vec![load_state(GC_GL_SEMAPHORE_TOKEN, 1, false), t, load_state(GC_GL_STALL_TOKEN, 1, false), t]
 }
 
-/// One RS fill, A8R8G8B8, linear, as etna_compile_rs_state +
-/// etna_submit_rs_state coalesce it: 32 words.
-fn fill(addr: u32, stride: u32, w: u32, h: u32, bits: u32, values: [u32; 4]) -> Vec<u32> {
-    let cfg = rs_source_format(GC_RS_FORMAT_A8R8G8B8) | rs_dest_format(GC_RS_FORMAT_A8R8G8B8);
+/// What a fill calls its destination.
+#[derive(Clone, Copy)]
+enum Form {
+    Linear,
+    Tiled,
+    SuperTiled,
+}
+
+/// One RS fill, A8R8G8B8, of a surface laid out as `form` with `pitch` bytes
+/// a row of pixels, as etna_compile_rs_state + etna_submit_rs_state coalesce
+/// it: 32 words.
+fn fill(form: Form, addr: u32, pitch: u32, w: u32, h: u32, bits: u32, values: [u32; 4]) -> Vec<u32> {
+    let (tiled, stride) = match form {
+        Form::Linear => (0, pitch),
+        Form::Tiled => (GC_RS_DEST_TILED, pitch << 2),
+        Form::SuperTiled => {
+            (GC_RS_DEST_TILED, pitch << 2 | GC_RS_DEST_STRIDE_TILING | GC_RS_DEST_STRIDE_SUPER_TILED_NEW)
+        }
+    };
+    let cfg = rs_source_format(GC_RS_FORMAT_A8R8G8B8) | rs_dest_format(GC_RS_FORMAT_A8R8G8B8) | tiled;
     let mut v = vec![
         load_state(GC_RS_CONFIG, 1, false),
         cfg,
@@ -415,10 +434,10 @@ const fn d24s8(z24: u32, stencil: u32) -> u32 {
 }
 
 /// A whole clear of depth/stencil alone: flush, stall, one fill, stall.
-fn ds_only(addr: u32, bits: u32, word: u32) -> Vec<u32> {
+fn ds_only(form: Form, addr: u32, bits: u32, word: u32) -> Vec<u32> {
     let mut v = flush();
     v.extend(stall_ra_pe());
-    v.extend(fill(addr, DS_STRIDE, 64, 64, bits, [word, 0, word, 0]));
+    v.extend(fill(form, addr, DS_STRIDE, 64, 64, bits, [word, 0, word, 0]));
     v.extend(stall_ra_pe());
     v
 }
@@ -436,7 +455,7 @@ fn a_whole_colour_clear_is_one_fill_in_mesas_order() {
         assert_eq!(dests.len(), 1);
         let mut want = flush();
         want.extend(stall_ra_pe());
-        want.extend(fill(dests[0], 64 * 4, 64, 64, 0xffff, [0xffff_8000; 4]));
+        want.extend(fill(Form::Linear, dests[0], 64 * 4, 64, 64, 0xffff, [0xffff_8000; 4]));
         want.extend(stall_ra_pe());
         assert_eq!(words, want);
         /* de5860b5's source address write is gone: a fill has no source */
@@ -453,7 +472,7 @@ fn a_whole_depth_clear_is_one_fill_of_the_padded_surface() {
         assert_eq!(draws(&kicks), 0, "no clear quad");
         let (words, dests) = rs_clear_words(&kicks, 6 + 32 + 4);
         /* 0.5 * 0xffffff = 8388607.5, to even: 0x800000 */
-        assert_eq!(words, ds_only(dests[0], 0xeeee, d24s8(0x80_0000, 0)));
+        assert_eq!(words, ds_only(Form::Linear, dests[0], 0xeeee, d24s8(0x80_0000, 0)));
     });
 }
 
@@ -467,7 +486,7 @@ fn a_whole_stencil_clear_fills_the_stencil_byte() {
         let (words, dests) = rs_clear_words(&kicks, 6 + 32 + 4);
         /* the depth the GL core sends with a stencil-only clear (1.0) is in
          * the word, as Mesa packs it; bits 0x1111 leave it unwritten */
-        assert_eq!(words, ds_only(dests[0], 0x1111, d24s8(0xff_ffff, 0x5a)));
+        assert_eq!(words, ds_only(Form::Linear, dests[0], 0x1111, d24s8(0xff_ffff, 0x5a)));
     });
 }
 
@@ -482,7 +501,7 @@ fn a_whole_depth_and_stencil_clear_is_one_fill_of_every_byte() {
         let kicks = clear(GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
         assert_eq!(draws(&kicks), 0, "no clear quad");
         let (words, dests) = rs_clear_words(&kicks, 6 + 32 + 4);
-        assert_eq!(words, ds_only(dests[0], 0xffff, d24s8(0, 3)));
+        assert_eq!(words, ds_only(Form::Linear, dests[0], 0xffff, d24s8(0, 3)));
     });
 }
 
@@ -501,10 +520,10 @@ fn a_whole_colour_and_depth_clear_is_two_fills_with_a_flush_between() {
         assert_ne!(dests[0], dests[1], "the colour target, then the depth surface");
         let mut want = flush();
         want.extend(stall_ra_pe());
-        want.extend(fill(dests[0], 64 * 4, 64, 64, 0xffff, [0xff00_00ff; 4]));
+        want.extend(fill(Form::Linear, dests[0], 64 * 4, 64, 64, 0xffff, [0xff00_00ff; 4]));
         want.extend(flush());
         let z = d24s8(0xff_ffff, 0);
-        want.extend(fill(dests[1], DS_STRIDE, 64, 64, 0xeeee, [z, 0, z, 0]));
+        want.extend(fill(Form::Linear, dests[1], DS_STRIDE, 64, 64, 0xeeee, [z, 0, z, 0]));
         want.extend(stall_ra_pe());
         assert_eq!(words, want);
     });
@@ -519,7 +538,30 @@ fn a_depth_only_framebuffers_clear_is_a_fill() {
         let kicks = clear(GL_DEPTH_BUFFER_BIT);
         assert_eq!(draws(&kicks), 0, "no clear quad");
         let (words, dests) = rs_clear_words(&kicks, 6 + 32 + 4);
-        assert_eq!(words, ds_only(dests[0], 0xeeee, d24s8(0xff_ffff, 0)));
+        assert_eq!(words, ds_only(Form::SuperTiled, dests[0], 0xeeee, d24s8(0xff_ffff, 0)));
+    });
+}
+
+/// A texture's colour is TILED and a renderbuffer's depth SUPER_TILED: each
+/// fill says so, where the window's two fills (above) are linear.
+#[test]
+fn an_owned_targets_fills_name_its_layout() {
+    with_backend(|| {
+        fbo(64, 64, true);
+        // SAFETY: a plain GL call.
+        unsafe { glClearColor(1.0, 1.0, 1.0, 1.0) };
+        let kicks = clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        assert_eq!(draws(&kicks), 0, "no clear quad");
+        let (words, dests) = rs_clear_words(&kicks, 6 + 32 + 2 + 32 + 4);
+        assert_eq!(dests.len(), 2);
+        let mut want = flush();
+        want.extend(stall_ra_pe());
+        want.extend(fill(Form::Tiled, dests[0], 64 * 4, 64, 64, 0xffff, [0xffff_ffff; 4]));
+        want.extend(flush());
+        let z = d24s8(0xff_ffff, 0);
+        want.extend(fill(Form::SuperTiled, dests[1], DS_STRIDE, 64, 64, 0xeeee, [z, 0, z, 0]));
+        want.extend(stall_ra_pe());
+        assert_eq!(words, want);
     });
 }
 
@@ -537,7 +579,7 @@ fn an_unaligned_colour_target_keeps_the_quad() {
         let kicks = clear(GL_DEPTH_BUFFER_BIT);
         assert_eq!(draws(&kicks), 0, "no clear quad");
         let (words, dests) = rs_clear_words(&kicks, 6 + 32 + 4);
-        assert_eq!(words, ds_only(dests[0], 0xeeee, d24s8(0xff_ffff, 0)));
+        assert_eq!(words, ds_only(Form::SuperTiled, dests[0], 0xeeee, d24s8(0xff_ffff, 0)));
     });
 }
 
@@ -680,10 +722,10 @@ fn a_multisampled_clear_keeps_the_quad() {
         assert_eq!(dests[1], ds1.gpu as u32, "the single-sampled depth image");
         let mut want = flush();
         want.extend(stall_ra_pe());
-        want.extend(fill(dests[0], 64 * 4, 64, 64, 0xffff, [0xff00_00ff; 4]));
+        want.extend(fill(Form::Linear, dests[0], 64 * 4, 64, 64, 0xffff, [0xff00_00ff; 4]));
         want.extend(flush());
         let z = d24s8(0xff_ffff, 0);
-        want.extend(fill(dests[1], DS_STRIDE, 64, 64, 0xeeee, [z, 0, z, 0]));
+        want.extend(fill(Form::Linear, dests[1], DS_STRIDE, 64, 64, 0xeeee, [z, 0, z, 0]));
         want.extend(stall_ra_pe());
         assert_eq!(words, want);
     });

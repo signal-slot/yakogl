@@ -180,9 +180,6 @@ extern "C" void gc_debug_set_chain_open_kick(int on); /* the Vivante backend's t
 #if defined(CONFIG_GLMARK2_GC_LANE_Z_MODE_AB)
 extern "C" int gc_debug_set_lane_z_literals(int mode); /* the Vivante backend's test knob */
 #endif
-#if defined(CONFIG_GLMARK2_GC_RS_CLEAR_FORM_AB)
-extern "C" int gc_debug_set_rs_clear_form(uint32_t bits); /* the Vivante backend's test knob */
-#endif
 /* The [loop] hang knob's mode for the whole run (Kconfig GLMARK2_GC_LOOP_HANG) */
 #if defined(CONFIG_GLMARK2_GC_LOOP_HANG_MODE_0)
 #define GLMARK2_LOOP_HANG_MODE 0
@@ -221,18 +218,12 @@ extern "C" int gc_debug_set_loop_hang(int mode); /* the Vivante backend's test k
 /* A one-boot A/B image: the list runs once with a knob off, once on, every
  * per-scene line tagged "arm=off|on". GLMARK2_GC_CHAIN_OPEN_KICK_AB switches
  * chain_open_kick, GLMARK2_GC_LANE_Z_MODE_AB switches the lane-z mode (0, then
- * CONFIG_GLMARK2_GC_LANE_Z_MODE), GLMARK2_GC_RS_CLEAR_FORM_AB the form of the
- * clears (0, then CONFIG_GLMARK2_GC_RS_CLEAR_FORM); the arm lines differ only
- * in the setter they name and its argument. */
+ * CONFIG_GLMARK2_GC_LANE_Z_MODE); the arm lines differ only in the setter
+ * they name and its argument. */
 #if defined(CONFIG_GLMARK2_GC_LANE_Z_MODE_AB) && defined(CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB)
 #error "CONFIG_GLMARK2_GC_LANE_Z_MODE_AB excludes the chain_open_kick option"
 #endif
-#if defined(CONFIG_GLMARK2_GC_RS_CLEAR_FORM_AB) &&                                                 \
-    (defined(CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB) || defined(CONFIG_GLMARK2_GC_LANE_Z_MODE_AB))
-#error "CONFIG_GLMARK2_GC_RS_CLEAR_FORM_AB excludes the other A/B options"
-#endif
-#if defined(CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB) || defined(CONFIG_GLMARK2_GC_LANE_Z_MODE_AB) ||  \
-    defined(CONFIG_GLMARK2_GC_RS_CLEAR_FORM_AB)
+#if defined(CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB) || defined(CONFIG_GLMARK2_GC_LANE_Z_MODE_AB)
 #define GLMARK2_KNOB_AB 1
 #endif
 #if defined(CONFIG_YAKOGL_GPU_V3D)
@@ -2312,7 +2303,7 @@ int run()
 #endif
 #if defined(GLMARK2_KNOB_AB)
     /* One boot, both arms (docs/notes/gc-tiled-wire.md, session A): the list
-     * with the knob off (lane-z: mode 0, clears: form 0), then again with it on. Each scene
+     * with the knob off (lane-z: mode 0), then again with it on. Each scene
      * sets its targets and shaders up anew. The end block, the records and a
      * GM or PERF page are the on arm's; the pass needs both. */
     constexpr int ARMS = 2;
@@ -2328,10 +2319,6 @@ int run()
         const int knob_value = arm;
         gc_debug_set_chain_open_kick(knob_value);
 #define GLMARK2_AB_KNOB "gc_debug_set_chain_open_kick"
-#elif defined(CONFIG_GLMARK2_GC_RS_CLEAR_FORM_AB)
-        const int knob_value = arm == 0 ? 0 : CONFIG_GLMARK2_GC_RS_CLEAR_FORM;
-        (void)gc_debug_set_rs_clear_form(static_cast<uint32_t>(knob_value));
-#define GLMARK2_AB_KNOB "gc_debug_set_rs_clear_form"
 #else
         /* before the arm's first scene compiles; the compile cache is keyed
          * by the mode */
