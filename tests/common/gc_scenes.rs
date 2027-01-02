@@ -306,10 +306,20 @@ unsafe extern "C" fn p_submit(kick: *const c_void, len: usize) -> i64 {
     })
 }
 
-unsafe extern "C" fn p_wait(fence: i64, _timeout_us: i64) -> i32 {
+/// A wait with a timeout of 0 asks how a complete kick ended (the back end's
+/// `fence_outcome`): the driver answers it without blocking
+/// (`gc_render_wait`), so it is no wait of the frame's. Asked of a kick still
+/// running it would time out and reset the GPU: a fault.
+unsafe extern "C" fn p_wait(fence: i64, timeout_us: i64) -> i32 {
     with_platform(|p| {
         if fence > p.fence {
             p.faults.push(format!("wait for fence {fence}, which was never handed out (last {})", p.fence));
+        }
+        if timeout_us == 0 {
+            if fence > p.done {
+                p.faults.push(format!("fence {fence} asked with no timeout while it runs (completed {})", p.done));
+            }
+            return;
         }
         if p.in_swap {
             p.waits_swap += 1;
