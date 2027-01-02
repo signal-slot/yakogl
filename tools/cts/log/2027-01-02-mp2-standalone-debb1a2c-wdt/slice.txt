@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-mp2-standalone-debb1a2c-wdt: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=standalone
+commit=debb1a2cf366bfb8074933de108aedc20da87f99
+date=2027-01-02
+result=none
+scope=the OP-TEE watchdog refresh on the board: two images built -Werror (YAKOGL_WERROR=ON) from a clean worktree of the commit, each at its defaults. tools/probes/stm32mp257f_dk/mp2_wdt (zephyr.bin 41224 bytes, sha256 9faef8e81628650f42c95ac5e83f323b277acdd10f656cda856c60da5bad60af) and tools/probes/stm32mp257f_dk/mp2_product (zephyr.bin 45496 bytes, sha256 380430282b2c6a6a43a3d88180742f1f7da7c72ada9683ec8699b79511d2f86d, CONFIG_MP2_PRODUCT_LIFETIME_S=120). Runs made: (A) mp2_wdt as a one-shot by tools/board-stm32mp2.sh run --expect-watchdog: init ok, 12 pets to t=60, stopped petting, OP-TEE's panic 'Watchdog', then BL2's reset reason IWDG system reset, no lifetime line, back in OpenSTLinux; the runner printed rc=4 verdict=no_hang, because it knows only mp2_hello's hang line, so the run is judged from console.txt. (B) mp2_product as a one-shot by the same runner: verdict=done; refresh armed, alive at t=60 with 12 pets, its own PSCI SYSTEM_RESET at 120000 ms. (C) mp2_product from the board's own microSD as a counted default of 1 by tools/mp2s_session.sh over tools/board-stm32mp2-standalone.sh (install, default 1, one reboot, nodefault, uninstall): PASS, the same image lines, then OpenSTLinux by itself. Afterwards the one-shot hook and the standalone route were uninstalled, the environment restored and /boot byte for byte as before. Not run: the forever form and an image with lifetime 0 (no person present); no counted default above 1. The reset resource was not used. The date is the host's (UTC); the board's clock was not set. console.txt is an excerpt of the console, transcript.txt the runners' output.

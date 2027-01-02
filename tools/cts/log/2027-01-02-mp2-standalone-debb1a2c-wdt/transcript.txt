@@ -1,0 +1,267 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# STM32MP257F-DK at debb1a2c, mp2_wdt and mp2_product: the runners' and the session driver's own output in the order they ran ($ is the command, [exit N] its exit code; both streams; ssh's and the shell's warnings left out, paths shortened to <log>, <tmp> and the repository's root)
+
+=== 01 one-shot hook ===
+$ tools/board-stm32mp2.sh install
+board-stm32mp2.sh stm32mp257f-dk: UNDO, should anything below go wrong (the pristine environment image is kept as records/stm32mp257f-dk/uboot-env/20270102-191827-u-boot-env.bin and on the card as /boot/yakogl/backup/u-boot-env.bin):
+  host$ tail -c +507905 records/stm32mp257f-dk/uboot-env/20270102-191827-u-boot-env.bin | head -c 16384 | ssh <BOARD_HOST> 'dd of=/dev/mmcblk1p7 bs=512 seek=992 conv=fsync'
+  (/dev/mmcblk1p7 is this boot's name for the card's u-boot-env: after a reboot run 'tools/board-stm32mp2.sh restore records/stm32mp257f-dk/uboot-env/20270102-191827-u-boot-env.bin' to print the line with the card resolved again)
+  board$ rm -rf /boot/yakogl
+  (or: tools/board-stm32mp2.sh uninstall, which deletes preboot and the yako_* variables)
+board-stm32mp2.sh <board-host>: installed: U-Boot runs yako_hook from preboot=run yako_hook, before 'run bootcmd_stm32mp'; the one-shot loads from mmc ${boot_instance}:8. bootcmd was not written. Nothing was rebooted. Pristine image: records/stm32mp257f-dk/uboot-env/20270102-191827-u-boot-env.bin
+[exit 0]
+
+=== 02 run A, mp2_wdt ===
+$ MP2_NO_WATCHDOG=1 WDOG_BOUND=240 RUN_BOUND=420 tools/board-stm32mp2.sh run --expect-watchdog build/zephyr-werror/mp2_wdt/zephyr/zephyr.bin records/stm32mp257f-dk mp2_wdt
+board-stm32mp2.sh stm32mp257f-dk: WARNING: MP2_NO_WATCHDOG=1: this image relies on the IWDG BL2 started
+board-stm32mp2.sh <board-host>: mp2_wdt: build debb1a2cf boot uboot-sd image sha256 9faef8e81628650f footprint 634880
+board-stm32mp2.sh stm32mp257f-dk: UNDO, should this run be cut off (its exit does it itself while the board's Linux answers; what it could not do is recorded in <board lock>.mp2-left):
+  tools/board-stm32mp2.sh disarm   # unsets yako_once and yako_file, removes /boot/yakogl/once-*.bin and once-*.bin.part
+console lines of ours:
+  yakogl-mp2: hook
+  yakogl-mp2: once=mp2_wdt-9faef8e81628650f-1798917524
+  yakogl-mp2: cleared
+  yakogl-mp2: go 0xa0000000
+  MP2:A EL2
+  MP2:A1
+  MP2:B console up (USART2, polled)
+  mp2-handover: v=1 el=2 sctlr=0x30c50830 m=0 c=0 i=0 x0=0x1 x1=0xf8099c78 x2=0xf8099c78 x3=0xa0000000 pc=0xa0003878 cntfrq=40000000 mpidr=0x80000000 psci=0x10001
+  mp2: system counter at PRE_KERNEL_1: 146519303 ticks
+  mp2: no watchdog armed by this image; PSCI SYSTEM_RESET at 150 s of uptime at the latest
+  *** Booting Zephyr OS build af17c0c8aa2a ***
+  yakogl-mp2: hook
+board-stm32mp2.sh stm32mp257f-dk mp2_wdt rc=4 verdict=no_hang boot=uboot-sd row boot_verdict=image_started result=none back_after=151s
+board-stm32mp2.sh <board-host>: record records/stm32mp257f-dk/20270102-1918-mp2_wdt-9faef8e8/INDEX.txt
+[exit 4]
+
+=== 03 run B, mp2_product ===
+$ MP2_NO_WATCHDOG=1 RUN_BOUND=240 tools/board-stm32mp2.sh run build/zephyr-werror/mp2_product/zephyr/zephyr.bin records/stm32mp257f-dk mp2_product
+board-stm32mp2.sh stm32mp257f-dk: WARNING: MP2_NO_WATCHDOG=1: this image relies on the IWDG BL2 started
+board-stm32mp2.sh <board-host>: mp2_product: build debb1a2cf boot uboot-sd image sha256 380430282b2c6a6a footprint 638976
+board-stm32mp2.sh stm32mp257f-dk: UNDO, should this run be cut off (its exit does it itself while the board's Linux answers; what it could not do is recorded in <board lock>.mp2-left):
+  tools/board-stm32mp2.sh disarm   # unsets yako_once and yako_file, removes /boot/yakogl/once-*.bin and once-*.bin.part
+console lines of ours:
+  yakogl-mp2: hook
+  yakogl-mp2: once=mp2_product-380430282b2c6a6a-1798917959
+  yakogl-mp2: cleared
+  yakogl-mp2: go 0xa0000000
+  MP2:A EL2
+  MP2:A1
+  MP2:B console up (USART2, polled)
+  mp2-handover: v=1 el=2 sctlr=0x30c50830 m=0 c=0 i=0 x0=0x1 x1=0xf8099c78 x2=0xf8099c78 x3=0xa0000000 pc=0xa0003964 cntfrq=40000000 mpidr=0x80000000 psci=0x10001
+  mp2: system counter at PRE_KERNEL_1: 144504440 ticks
+  mp2: no watchdog armed by this image; PSCI SYSTEM_RESET at 3600 s of uptime at the latest
+  *** Booting Zephyr OS build af17c0c8aa2a ***
+  mp2: mp2_product lifetime over: PSCI SYSTEM_RESET at 120000 ms
+  yakogl-mp2: hook
+board-stm32mp2.sh stm32mp257f-dk mp2_product rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=none back_after=187s
+board-stm32mp2.sh <board-host>: record records/stm32mp257f-dk/20270102-1925-mp2_product-38043028/INDEX.txt
+[exit 0]
+
+=== 04 status after run B ===
+$ tools/board-stm32mp2.sh status
+ok  copy 1 (bytes 0x7e000..0x7ffff of <tmp>/env.status): CRC 0x396aee37, flags 0xe0, 80 variables, 6099 of 8187 data bytes used
+ok  copy 2 (bytes 0x7c000..0x7dfff of <tmp>/env.status): CRC 0xbfb4c10b, flags 0xdf, 81 variables, 6149 of 8187 data bytes used
+active: copy 1
+## Error: "yako_once" not defined
+## Error: "yako_ramlog" not defined
+## Error: "yako_ramlog_addr" not defined
+## Error: "yako_ramlog_size" not defined
+bootcmd=run bootcmd_stm32mp
+bootdelay=1
+boot_targets=mmc0
+preboot=run yako_hook
+yako_hook=echo yakogl-mp2: hook; if test -n "${yako_once}"; then echo yakogl-mp2: once=${yako_once}; setenv yako_once; if saveenv; then echo yakogl-mp2: cleared; run yako_mmc; else echo yakogl-mp2: saveenv failed, booting Linux; fi; fi
+yako_mmc=if ext4load mmc ${boot_instance}:${yako_part} ${yako_addr} ${yako_file}; then echo yakogl-mp2: go ${yako_addr}; dcache off; icache off; go ${yako_addr}; fi; echo yakogl-mp2: mmc load failed, booting Linux
+yako_addr=0xa0000000
+yako_part=8
+yako_bootcmd_prev=run bootcmd_stm32mp
+yako_file=/yakogl/once-mp2_product-380430282b2c6a6a-1798917959.bin
+
+/boot/yakogl:
+total 1
+drwxr-xr-x 2 root root 1024 Jan  1 05:02 backup
+
+/boot/yakogl/backup:
+total 515
+-rw-r--r-- 1 root root   2518 Jan  1 05:02 boot-sha256.txt
+-rw-r--r-- 1 root root 524288 Jan  1 05:02 u-boot-env.bin
+34798592
+46.72
+install: ok
+env partition: /dev/mmcblk2p7 (copies at 0x7e000, 0x7c000, size 0x2000); bootfs: /dev/mmcblk2p8 (U-Boot part 8, card /dev/mmcblk2)
+left behind: nothing recorded
+stock boot files: unchanged since install
+[exit 0]
+
+=== 05 hook removed ===
+$ tools/board-stm32mp2.sh uninstall
+board-stm32mp2.sh stm32mp257f-dk: UNDO, should the uninstall go wrong (the environment image as it is now is kept as records/stm32mp257f-dk/uboot-env/20270102-192917-u-boot-env.before-uninstall.bin):
+  host$ tail -c +507905 records/stm32mp257f-dk/uboot-env/20270102-192917-u-boot-env.before-uninstall.bin | head -c 16384 | ssh <BOARD_HOST> 'dd of=/dev/mmcblk2p7 bs=512 seek=992 conv=fsync'
+  (/dev/mmcblk2p7 is this boot's name for the card's u-boot-env: after a reboot run 'tools/board-stm32mp2.sh restore records/stm32mp257f-dk/uboot-env/20270102-192917-u-boot-env.before-uninstall.bin' to print the line with the card resolved again)
+  (or: tools/board-stm32mp2.sh install)
+board-stm32mp2.sh <board-host>: stock boot files: unchanged since install
+board-stm32mp2.sh <board-host>: unhooked: no preboot of ours, no yako_* variable, bootcmd 'run bootcmd_stm32mp' (not written), /boot/yakogl removed. Nothing was rebooted.
+[exit 0]
+
+=== 06 run C, mp2_product as a counted default of 1 ===
+$ MP2_SUDO= tools/mp2s_session.sh --count 1 --image-line 'mp2: mp2_product lifetime over: PSCI SYSTEM_RESET at [0-9]+ ms' build/zephyr-werror/mp2_product/zephyr/zephyr.bin
+# record directory: <log>
+# image name: mp2_product
++ tools/board-stm32mp2-standalone.sh printenv > <log>/env-precheck.txt
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 2
++ python3 -I tools/mp2s_guard.py --for standalone --printenv <log>/env-precheck.txt
+mp2s-guard: allow: no one-shot state (no yako_*, no mp2z_*, boot_prefixes free of /yakogl/standalone/) in <log>/env-precheck.txt
++ ssh $BOARD_HOST 'df -B1 --output=avail /boot | tail -n 1' > <log>/df.txt
++ python3 -I tools/mp2s_image_check.py build/zephyr-werror/mp2_product/zephyr/zephyr.bin --free-bytes 35328000
+ok: 45496 bytes, at least the 0x40-byte Image header
+ok: 45496 bytes, inside the 0x10000000-byte window at 0xa0000000
+ok: 45496 bytes, at most half the 35328000 free bytes (17664000)
+ok: ARM64 Image magic at byte 56
+ok: header image_size 638976 bytes of RAM, inside the 0x10000000-byte window
+skip: marker (no --require-marker given)
+ok: lifetime 120 s
++ ssh $BOARD_HOST 'findmnt -n -o SOURCE /boot' > <log>/findmnt.txt
++ ssh $BOARD_HOST 'lsblk -P -o NAME,PKNAME,TYPE,FSTYPE,LABEL,PARTLABEL' > <log>/lsblk.txt
++ ssh $BOARD_HOST 'blkid' > <log>/blkid.txt
++ ssh $BOARD_HOST 'cat /sys/block/mmcblk2/device/type' > <log>/disk-type.txt
++ python3 -I tools/mp2s_bootfs_check.py --findmnt <log>/findmnt.txt --lsblk <log>/lsblk.txt --blkid <log>/blkid.txt --disk-type <log>/disk-type.txt
+ok: /boot is /dev/mmcblk2p8, bootfs (ext4) of the SD card mmcblk2
++ ssh $BOARD_HOST 'head -c 1048576 -- /dev/mmcblk2p3' > <log>/fwu-metadata1.bin
++ ssh $BOARD_HOST 'head -c 1048576 -- /dev/mmcblk2p4' > <log>/fwu-metadata2.bin
++ python3 -I tools/fwu_metadata.py check <log>/fwu-metadata1.bin <log>/fwu-metadata2.bin
+fwu: bank 0 accepted
++ tools/board-stm32mp2-standalone.sh printenv > <log>/env-before.txt
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 2
++ ssh $BOARD_HOST 'cd /boot && find . -type f -exec sha256sum -- {} + | LC_ALL=C sort -k 2 && find . -type d | sed -n "s/^\.\//@dir	&/p" | LC_ALL=C sort' > <log>/boot-before.txt
++ ssh $BOARD_HOST 'cat /proc/sys/kernel/random/boot_id' > <log>/boot-id-before.txt
++ python3 -I tools/mp2s_boot_manifest.py record --from <log>/boot-before.txt -o <log>/manifest-before.txt
++ python3 -I tools/mp2s_console_watch.py watch file:$BOARD_CONSOLE_LOG <log>/raw.log <log>/console.log --boots 1 --timeout 1260 --linger 60 > <log>/console-verdict.txt &
+# the runner gets MP2_NO_WATCHDOG=0 and no BOARD_PERSON_PRESENT
++ tools/board-stm32mp2-standalone.sh install > <log>/install.txt
+board-stm32mp2-standalone.sh stm32mp257f-dk: script: boot.scr.uimg sha256 3a4679c55c40e442db4caa30fe030954a76f60f45b9a0b441efff403492898bc (driver/tools/mp2-standalone/build.sh, checked by mp2s_uimg_check.py)
+board-stm32mp2-standalone.sh stm32mp257f-dk: UNDO: tools/board-stm32mp2-standalone.sh uninstall
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 2
+board-stm32mp2-standalone.sh stm32mp257f-dk: installed: /boot/yakogl/standalone holds the script, its sha256, the pristine environment and the /boot record; the environment is unchanged.
++ tools/board-stm32mp2-standalone.sh default build/zephyr-werror/mp2_product/zephyr/zephyr.bin 1 > <log>/default.txt
+board-stm32mp2-standalone.sh stm32mp257f-dk: script: boot.scr.uimg sha256 3a4679c55c40e442db4caa30fe030954a76f60f45b9a0b441efff403492898bc (driver/tools/mp2-standalone/build.sh, checked by mp2s_uimg_check.py)
+board-stm32mp2-standalone.sh stm32mp257f-dk: UNDO, from Linux (before the reboot, or once Linux is back): tools/board-stm32mp2-standalone.sh nodefault
+board-stm32mp2-standalone.sh stm32mp257f-dk: UNDO, without Linux: none needed: after 1 boots the script restores boot_prefixes and boots Linux
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 2
+board-stm32mp2-standalone.sh stm32mp257f-dk: fwu: bank 0 accepted
+  UNDO, from Linux: tools/board-stm32mp2-standalone.sh nodefault
+  UNDO, without Linux: none needed: after 1 boots the script restores boot_prefixes and boots Linux
+  <tmp>/part-planned.bin: wrote copy 1 (bytes 0x7e000..0x7ffff of <tmp>/part-planned.bin) with flags 0xe2 (copy 2, flags 0xe1, was active and is left alone; copy 1 is active now); changed bytes 0x7e000..0x7f7d5; 76 variables, 5553 of 8187 data bytes used
+  env: <tmp>/part.bin, copy size 0x2000, data area 8187 bytes, active copy 2
+  used before: 5489 bytes (73 variables), free 2698
+  used after:  5553 bytes (76 variables), free 2634, margin 256
+  both copies re-parsed: CRC32 ok, flags 0xe2 and 0xe3, active copy 2
+  FITS with the margin
+board-stm32mp2-standalone.sh stm32mp257f-dk: the default record: boot_prefixes=/mmc0_ (kept in records/stm32mp257f-dk/standalone/default-prefixes.txt)
+board-stm32mp2-standalone.sh stm32mp257f-dk: read back from /dev/mmcblk2p7: verify default: ok, changed: 'boot_prefixes', 'mp2s_left', 'mp2s_prefixes', 'mp2s_ver'
+board-stm32mp2-standalone.sh stm32mp257f-dk: default set for 1 boots; nothing was rebooted.
++ tools/board-stm32mp2-standalone.sh printenv > <log>/env-default.txt
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
++ python3 -I tools/mp2s_env_diff.py <log>/env-before.txt <log>/env-default.txt --expect-default 1
+changed boot_prefixes: /mmc0_ -> /yakogl/standalone/ /mmc0_
+added   mp2s_left=1
+added   mp2s_prefixes=/mmc0_
+added   mp2s_ver=1
+mp2s-env: default set
++ ssh $BOARD_HOST 'systemctl reboot'
++ wait for the console watch (0: verdict ok)
+watch: following the console file from byte 0
+boot 1: boots left 0, image yes, end yes, linux no
+boot 2: boots left -, image no, end no, linux yes
+verdict: ok (2 cycle(s))
++ tools/mp2s_comeback.sh --wait 300 --before-boot-id <boot id before> > <log>/comeback.txt
+comeback: ok OpenSTLinux kernel 6.6.129, /boot on /dev/mmcblk2p8 (ext4, disk type SD), / on /dev/disk/by-partuuid/e91c4e10-16e6-4c0e-bd0e-77becf4a3582, the environment holds no mp2s_* and no /yakogl/standalone/ prefix, new boot, the boot id differs from the one before the reboot
+comeback: uptime 93 s
++ python3 -I tools/mp2s_record_check.py <log>/console.log --count 1 --image-line=mp2: mp2_product lifetime over: PSCI SYSTEM_RESET at [0-9]+ ms > <log>/record-verdict.txt
+boot  reset reason                              image  mp2s lines
+1     System reset (SYSRST)                     yes    undo: setenv mp2s_left 0; saveenv; boot   (or a PC: delete yakogl/standalone/boot.scr.uimg) | default /yakogl/standalone/default.bin, boots left 0 | loaded b1b8 bytes at 0xa0000000, RAM footprint 0x9c000 of the 0x10000000-byte window | go 0xa0000000
+2     System reset (SYSRST)                     no     undo: setenv mp2s_left 0; saveenv; boot   (or a PC: delete yakogl/standalone/boot.scr.uimg) | default used up, booting Linux
+VERDICT: PASS 1 image boot(s) then Linux, 2 boot(s) in the record
++ grep -aEq '^[[:alnum:]-]+ login:( ?| [[:alnum:]_.-]+ \(automatic login\))$' <(tr -d '\r' < <log>/raw.log)
++ tools/board-stm32mp2-standalone.sh nodefault > <log>/nodefault.txt
+board-stm32mp2-standalone.sh stm32mp257f-dk: nothing to undo: nodefault only removes
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
+board-stm32mp2-standalone.sh stm32mp257f-dk: no default is set in the environment: no environment write
+added: yakogl/standalone/boot-sha256.txt (allowed)
+added: yakogl/standalone/boot.scr.uimg (allowed)
+added: yakogl/standalone/boot.scr.uimg.sha256 (allowed)
+added: yakogl/standalone/u-boot-env.bin (allowed)
+mp2s-boot: allowed: 4 difference(s) under the allowed prefixes
+board-stm32mp2-standalone.sh stm32mp257f-dk: no default: ST's extlinux boots Linux again
++ tools/board-stm32mp2-standalone.sh uninstall > <log>/uninstall.txt
+board-stm32mp2-standalone.sh stm32mp257f-dk: UNDO: tools/board-stm32mp2-standalone.sh install
+board-stm32mp2-standalone.sh stm32mp257f-dk: nothing to undo: nodefault only removes
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
+board-stm32mp2-standalone.sh stm32mp257f-dk: no default is set in the environment: no environment write
+mp2s-boot: same: 25 files
+board-stm32mp2-standalone.sh stm32mp257f-dk: uninstalled: /boot is as the install record says. With no console and no Linux, the undo is tools/mp2s_card_undo.sh with the card in a PC
++ tools/board-stm32mp2-standalone.sh printenv > <log>/env-after.txt
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
++ python3 -I tools/mp2s_env_diff.py <log>/env-before.txt <log>/env-after.txt > <log>/env-diff.txt
+changed api_address: <redacted> -> <redacted>
+mp2s-env: restored
++ python3 -I tools/mp2s_guard.py --for oneshot --printenv <log>/env-after.txt
+mp2s-guard: allow: no standalone default (no mp2s_* in <log>/env-after.txt)
++ ssh $BOARD_HOST 'cd /boot && find . -type f -exec sha256sum -- {} + | LC_ALL=C sort -k 2 && find . -type d | sed -n "s/^\.\//@dir	&/p" | LC_ALL=C sort' > <log>/boot-after.txt
++ python3 -I tools/mp2s_boot_manifest.py compare-records <log>/boot-before.txt <log>/boot-after.txt > <log>/boot-compare.txt
+mp2s-boot: same: 25 files
+mp2s-session: image: mp2_product
+mp2s-session: step precheck: ok
+mp2s-session: step capture: ok
+mp2s-session: step console: ok
+mp2s-session: step runner: ok
+mp2s-session: step comeback: ok
+mp2s-session: step record: ok
+mp2s-session: step undo: ok
+mp2s-session: step env: ok
+mp2s-session: step manifest: ok
+mp2s-session: PASS
+[exit 0]
+
+=== 07 the environment and /boot against before the whole session (before 01) ===
+$ python3 -I tools/mp2s_env_diff.py <tmp>/env-start.txt <tmp>/env-end.txt
+mp2s-env: restored
+[exit 0]
+$ cmp <the sha256 list of /boot before> <the same after>   # 25 files
+[exit 0]
+
+=== 08 status at the end ===
+$ tools/board-stm32mp2.sh status
+ok  copy 1 (bytes 0x7e000..0x7ffff of <tmp>/env.status): CRC 0xb731b64e, flags 0xe4, 73 variables, 5489 of 8187 data bytes used
+ok  copy 2 (bytes 0x7c000..0x7dfff of <tmp>/env.status): CRC 0xaf9b3d73, flags 0xe3, 76 variables, 5553 of 8187 data bytes used
+active: copy 1
+## Error: "preboot" not defined
+## Error: "yako_hook" not defined
+## Error: "yako_mmc" not defined
+## Error: "yako_addr" not defined
+## Error: "yako_part" not defined
+## Error: "yako_bootcmd_prev" not defined
+## Error: "yako_once" not defined
+## Error: "yako_file" not defined
+## Error: "yako_ramlog" not defined
+## Error: "yako_ramlog_addr" not defined
+## Error: "yako_ramlog_size" not defined
+bootcmd=run bootcmd_stm32mp
+bootdelay=1
+boot_targets=mmc0
+
+35328000
+117.88
+install: absent
+env partition: /dev/mmcblk2p7 (copies at 0x7e000, 0x7c000, size 0x2000); bootfs: /dev/mmcblk2p8 (U-Boot part 8, card /dev/mmcblk2)
+left behind: nothing recorded
+stock boot files: no record (not installed)
+[exit 0]
+
+=== 09 status at the end ===
+$ tools/board-stm32mp2-standalone.sh status
+ls: cannot access '/boot/yakogl/standalone': No such file or directory
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
+boot_prefixes=/mmc0_
+[exit 0]
