@@ -138,9 +138,11 @@
 //!   GPU keeps both registers and mode 0 writes neither, so a mode 0 arm
 //!   after mode 8 or 9 is not a clean baseline. The board slice
 //!   tools/cts/log/2026-12-30-mp2-gltest-b59d5578-splitsoff ran both modes,
-//!   mode 8 with its former value 0x300; no board run has checked 0x330.
-//!   Read when the context init is written. Pinned in
-//!   tests/vivante_usc_vs_knob.rs.
+//!   mode 8 with its former value 0x300. The slice
+//!   tools/cts/log/2027-01-01-mp2-gltest-b4363be9-vsfs-ab ran 0x330: no
+//!   effect of mode 8 was seen, and mode 9 changed the time of long programs
+//!   a lot. Mode 9 was measured there only on top of mode 8's word. Read when
+//!   the context init is written. Pinned in tests/vivante_usc_vs_knob.rs.
 //! - [`LANE_Z_FS_DP_SPLIT`] (10, debug name `fs-dp-split`): mode 4, and no
 //!   fragment-shader dot product (`dp2`, `dp3`, `dp4`: GLSL `dot`,
 //!   `length`, `distance`, `normalize`, `vec4 * mat4`) writes lane z or w
