@@ -7623,6 +7623,19 @@ fn tex_image_3d_level(
     true
 }
 
+/// Level `level` of 2D array `t` was specified at its size in the chain;
+/// `same_format`: in level 0's internal format, without which the array is
+/// incomplete under a mipmap filter.
+fn record_array_level(t: &mut GlTexture, level: u32, same_format: bool) {
+    let bit = 1u16 << level.min(15);
+    t.level_defined |= bit;
+    if same_format {
+        t.level_bad &= !bit;
+    } else {
+        t.level_bad |= bit;
+    }
+}
+
 /// 2D texture arrays: `depth` layers stacked in one linear texture; 3D
 /// textures: `depth` slices tiled in a grid, or stacked where the backend
 /// walks the stack, with every level of the chain
@@ -7764,6 +7777,11 @@ unsafe fn tex_image_3d(
         note_level_format(c, ti, 0, internalformat as GLenum);
     } else {
         let (lw, lh) = level_size(t, level as u32);
+        /* A level of another internal format than level 0's is no error (ES
+         * 3.0 3.8.3): it is recorded as wrong, and the array is incomplete
+         * under a mipmap filter while it stands (3.8.13). */
+        let same_format = same_format_as_level_0(c, ti, internalformat as GLenum);
+        let t = &mut c.objs().textures[ti];
 
         /* A level of a non-power-of-two array's chain (ES 3.0 3.8.14: floor
          * sizes down to 1x1, the layer count the same at every level). The
@@ -7777,8 +7795,7 @@ unsafe fn tex_image_3d(
             && t.grid_cols == 0
             && !(is_pot(t.width) && is_pot(t.height))
             && (level as u32) < u32::from(context::gl_mip_levels(t.width, t.height))
-            && (width as u32, height as u32, depth as u32) == (lw, lh, t.layers as u32)
-            && t.format == format;
+            && (width as u32, height as u32, depth as u32) == (lw, lh, t.layers as u32);
         if npot_level && (npot_mip_chains(t.layers as u32) || stacked_decoded_array(t)) {
             let unwritten = texels_unwritten(c, ti);
             if !settle_texture(c, ti) {
@@ -7799,8 +7816,7 @@ unsafe fn tex_image_3d(
          * (grown above, packed on the PowerVR (packed_npot_array), or a
          * power-of-two chain). */
         if npot_level && t.chain_levels == 1 {
-            t.level_defined |= 1u16 << (level as u32).min(15);
-            t.level_bad &= !(1u16 << (level as u32).min(15));
+            record_array_level(t, level as u32, same_format);
             note_level_format(c, ti, level as u32, internalformat as GLenum);
             return true;
         }
@@ -7812,13 +7828,19 @@ unsafe fn tex_image_3d(
             c.set_error(GL_INVALID_VALUE, FUNC);
             return false;
         }
+        record_array_level(t, level as u32, same_format);
+        /* over a chain of blocks, or of texels decoded from them: held
+         * nowhere, as glTexImage2D has it */
+        if !same_format && (t.block_bytes != 0 || t.decoded_from != 0) {
+            note_level_format(c, ti, level as u32, internalformat as GLenum);
+            return true;
+        }
         if level as u32 + 1 > t.levels as u32 {
             t.levels = (level + 1) as u8;
         }
         if (t.levels_written as u32) < level as u32 + 1 {
             t.levels_written = (level + 1) as u8;
         }
-        t.level_defined |= 1u16 << (level as u32).min(15);
         note_level_format(c, ti, level as u32, internalformat as GLenum);
     }
     end_target_use(c, ti);
@@ -8478,6 +8500,14 @@ fn note_level_format(c: &GlContext, ti: usize, level: u32, internalformat: GLenu
     if let Some(code) = level_formats(c.group, ti, serial).code.get_mut(level as usize) {
         *code = format_code(internalformat).unwrap_or(0);
     }
+}
+
+/// Was level 0 of texture `ti` specified with `internalformat`? By the
+/// levels' record: the storage is the same for GL_RGBA8 and GL_RGBA4. Never
+/// for a level 0 held in blocks, which is of a compressed format.
+fn same_format_as_level_0(c: &GlContext, ti: usize, internalformat: GLenum) -> bool {
+    let t = &c.objs_ref().textures[ti];
+    t.block_bytes == 0 && level_formats(c.group, ti, t.serial).code[0] == format_code(internalformat).unwrap_or(0)
 }
 
 /// Every level of texture `ti` is of `internalformat` (glTexStorage*, an
