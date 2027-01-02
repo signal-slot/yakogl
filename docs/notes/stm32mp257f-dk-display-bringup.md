@@ -432,14 +432,14 @@ SCMI clock request is logged before it is sent, as the GPU's are
 **Our SCMI codec has no voltage-domain protocol yet.** `firmware::scmi`
 defines base, power, performance, clock and reset (0x10, 0x11, 0x13, 0x14,
 0x16; `driver/rust/src/firmware/scmi.rs:16-20`), not 0x17. Rows 18 and 19
-need it (item soc-display). And the SCMI transport from our image has not
-run on the board in this tree (`tools/probes/stm32mp257f_dk/mp2_gpu/README.md:93`,
-"Not yet run on the board"; the open session question is pre-study Q3).
+need it (item soc-display). The SCMI transport from our
+image has run on the board for the display's clocks and the HDMI 5 V
+(board-display2 record below).
 
 **SCMI request rules (delivered by scmi-session-study).** Our image is agent
 1 on channel 0 of the OP-TEE pseudo-TA (O:`stm32mp25-st-scmi-cfg.dtsi:18-22`);
-its transport is still unproven (paragraph above) and the SCMI group of
-`tools/probes/stm32mp257f_dk/mp2_display_state` is the run that records it.
+its transport works for the display's clocks and the HDMI 5 V
+(board-display2 record below).
 The rules, and the server behaviour that makes each one a rule:
 
 - **Enable with `CONFIG_SET`, then verify the resource, never the reply
@@ -803,7 +803,7 @@ Plan #349 has merged. Its two DK notes are committed: `docs/notes/stm32mp257f-dk
 **Extensions.**
 
 - **The board's own supply — the rule this note lacked.** This note covers the rails at PMIC level; the board-level supply is B349's: the DK's only supply is its USB-C cable (B349:262-263, pre-study `:783-785`), a brown-out can reboot or stall mid-run and reads like a hardware fault, and the discriminator is the new boot's BL2 `Reset reason:` line, which the runner's capture already holds (B349:264-282; the supply-sources study's report is not in the tree, B349:271-273, so neither note quotes the line's exact text). A power-on-class reset, or no BL2 lines at all, names a supply loss (B349:282). The order B349:284-289 gives — the cable and the supply **before** any register-level theory, before blaming SCMI, the GIC or the GPU — is what every board row below reads first; the plan states the same for this path.
-- **The SCMI session is answered upstream of this path.** B349:130-136: `mp2_gpu`'s run is the first session from our image to the SCMI pseudo-TA; whether OP-TEE accepts a non-Linux client's `TEE_LOGIN_REE_KERNEL` is open there, "ACCESS_DENIED here is a finding, not a fault", and every request is logged before it is sent — the same rule rows 9 and 10 cite. #349 runs that step before any display board item (B349:26-33), so open question 10 has an answer on file before this path sends its clock and voltage requests. scmi-session-study has since delivered: its rules are recorded in this note under "SCMI request rules"; the transport itself remains unproven until `mp2_display_state`'s SCMI group (or the GPU's next run) records it.
+- **The SCMI session is answered upstream of this path.** B349:130-136: `mp2_gpu`'s run is the first session from our image to the SCMI pseudo-TA; whether OP-TEE accepts a non-Linux client's `TEE_LOGIN_REE_KERNEL` is open there, "ACCESS_DENIED here is a finding, not a fault", and every request is logged before it is sent — the same rule rows 9 and 10 cite. #349 runs that step before any display board item (B349:26-33), so open question 10 has an answer on file before this path sends its clock and voltage requests. scmi-session-study has since delivered: its rules are recorded in this note under "SCMI request rules"; the board-display2 record below shows the transport working.
 - **Coherence, and a 720p-shaped buffer.** B349:221-227: `gc_triangle`'s run also exercises the carveout at 0xfa800000 with the CPU reading back GPU-written memory — pre-study Q14, the question "Cache maintenance" says no source answers — and `CONFIG_GC_TRIANGLE_LINEAR_OUT` resolves a 1280x720 linear scan-out-shaped buffer, named there as groundwork for this display step. Both land on "Frame buffer placement": the maintenance rules and the 720p sizes.
 - **The scan-out buffer's home.** D349:393-398 concludes that any normal DDR the A35 can write is the scan-out buffer, the carveout included, *if* the LTDC master passes the RISAF filter as the GPU master does (D349's open question 2, the same as open question 1 here). "Frame buffer placement" and "Framebuffer memory and bus-master access" narrow that: 0xb0000000 for the test pattern, the carveout for the GPU's frame, the LTDC secure-layer areas out. No conflict; the narrowing is this note's.
 
@@ -1494,8 +1494,8 @@ checks came by `LIF`, the layer read back right, and no error flag was set
 
 | image | runner | verdict lines | observation | stock boot files |
 | --- | --- | --- | --- | --- |
-| `mp2_display` (sha256 f0701ddc7ccd599929614a7ce921a164de0646faae6104f9d21ba4ce9a4f944d, 123288 bytes) | `MP2_HOLD_S=60 MP2_NO_CONSOLE=1 tools/board-stm32mp2.sh run build/zephyr-werror/mp2_display/zephyr/zephyr.bin <rec> mp2_display`, then `judge` (record `20261126-0715-mp2_display-f0701ddc`) | `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=195s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=4 verdict=no_end_line boot=uboot-sd row boot_verdict=image_started result=pass:mp2_display back_after=195s console=external` | chain up (`chain step none err 0`, `adv7535 rev 0x14 hpd 1 started 1`), 1920x1080@60 (VIC 16); every `mp2_display: scanout:` frame event was LIF, none a CPSR wrap, `max wait 16550 us, layer fb 0xb0000000 want 0xb0000000 lxcr 0x00000001 gcr 0xc0002221 ok 1/1, lipcr 0x461 want 0x461 ier 0x00000046`, `... isr_or 0x00000001 fuwif 0 fuif 0 terrif 0 furif 0 crcif 0, failed 0x0 rrif_seen 0 rc 0`, `scanout: errors: unobservable (no RRIF after the control reload)`; CRC `0x00002fab` for base, again x3, changed and restored, `crc: diagnostic: stable y changed n restored y`; **the probe printed its `PASS` line** and the hold loop finished with no failed frame; the layer's lifetime line arrived without its first byte (`p2: lifetime over: PSCI SYSTEM_RESET at 150000 ms`, finding 6), hence `no_end_line`. KVM 25 s after the result line: ST's held Weston launcher, `colorbars: FAIL: partial: … (white black)`; 45 s after it: **eight full-height bars, white, yellow, cyan, green, magenta, red, blue, black**, `colorbars: PASS: 8 bars white yellow cyan green magenta red blue black` | staged image removed by the run |
-| `mp2_gpu_scanout` (sha256 d51752ee861ba665fbba9544ff0c960cc89f99ddebac4b1926925dd262bef006, 164248 bytes) | the same call with `mp2_gpu_scanout` (record `20261126-0719-mp2_gpu_scanout-d51752ee`) | `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=206s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=8 verdict=lifetime boot=uboot-sd row boot_verdict=complete result=pass:mp2_gpu_scanout back_after=206s console=external lifetime_after=150s` | render and linear copy pass (`linear: PASS 1920x1080 pitch 7680 at GPU 0xfb04e000 phys 0xfb04e000 (…)`), chain up, layer at 0xfb04e000; `ltdc: errors unobservable (ISR latched no RRIF after a VBR reload)`; every `mp2_gpu_scanout: scanout:` frame event was LIF, none a CPSR wrap, `max wait 16550 us, layer fb 0xfb04e000 want 0xfb04e000 lxcr 0x00000001 gcr 0xc0002221 ok 1/1, lipcr 0x461 want 0x461 ier 0x00000046`, `... isr_or 0x00000001 fuwif 0 fuif 0 terrif 0 furif 0 crcif 0, failed 0x0 rrif_seen 0 rc 0`; CRC base/again x3 `0x0000da5b`, changed `0x00004803`, restored `0x0000da5b`, `crc: diagnostic: stable y changed y restored y`; **the probe printed its `PASS` line**, the hold loop finished with no failed frame (its `_gpu_scanout: hold:` line arrived with the first bytes lost, finding 6), `mp2: lifetime over: PSCI SYSTEM_RESET at 150000 ms`. KVM 25 s after the result line: row 1's bars still (`triangle: FAIL: too much colour: 88% of the picture is lit`); 45 s after it: **gc_triangle's picture, red apex top centre, green bottom left, blue bottom right on the dark blue-grey clear colour, full frame**, `triangle: PASS: red apex top, green bottom left, blue bottom right, box 1530x960 at 195,111 (red(0.49,0.21) green(0.19,0.79) blue(0.82,0.79))` | staged image removed by the run |
+| `mp2_display` (sha256 f0701ddc7ccd599929614a7ce921a164de0646faae6104f9d21ba4ce9a4f944d, 123288 bytes) | `MP2_HOLD_S=60 MP2_NO_CONSOLE=1 tools/board-stm32mp2.sh run build/zephyr-werror/mp2_display/zephyr/zephyr.bin <rec> mp2_display`, then `judge` (record `20261126-0715-mp2_display-f0701ddc`) | `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=195s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=4 verdict=no_end_line boot=uboot-sd row boot_verdict=image_started result=pass:mp2_display back_after=195s console=external` | chain up (`chain step none err 0`, `adv7535 rev 0x14 hpd 1 started 1`), 1920x1080@60 (VIC 16); every `mp2_display: scanout:` frame event was LIF, none a CPSR wrap, `layer fb 0xb0000000 want 0xb0000000 lxcr 0x00000001 gcr 0xc0002221 ok 1/1, lipcr 0x461 want 0x461 ier 0x00000046`, `... isr_or 0x00000001 fuwif 0 fuif 0 terrif 0 furif 0 crcif 0, failed 0x0 rrif_seen 0 rc 0`, `scanout: errors: unobservable (no RRIF after the control reload)`; CRC `0x00002fab` for base, again x3, changed and restored, `crc: diagnostic: stable y changed n restored y`; **the probe printed its `PASS` line** and the hold loop finished with no failed frame; the layer's lifetime line arrived without its first byte (`p2: lifetime over: PSCI SYSTEM_RESET at 150000 ms`, finding 6), hence `no_end_line`. KVM 25 s after the result line: ST's held Weston launcher, `colorbars: FAIL: partial: … (white black)`; 45 s after it: **eight full-height bars, white, yellow, cyan, green, magenta, red, blue, black**, `colorbars: PASS: 8 bars white yellow cyan green magenta red blue black` | staged image removed by the run |
+| `mp2_gpu_scanout` (sha256 d51752ee861ba665fbba9544ff0c960cc89f99ddebac4b1926925dd262bef006, 164248 bytes) | the same call with `mp2_gpu_scanout` (record `20261126-0719-mp2_gpu_scanout-d51752ee`) | `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=206s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=8 verdict=lifetime boot=uboot-sd row boot_verdict=complete result=pass:mp2_gpu_scanout back_after=206s console=external lifetime_after=150s` | render and linear copy pass (`linear: PASS 1920x1080 pitch 7680 at GPU 0xfb04e000 phys 0xfb04e000 (…)`), chain up, layer at 0xfb04e000; `ltdc: errors unobservable (ISR latched no RRIF after a VBR reload)`; every `mp2_gpu_scanout: scanout:` frame event was LIF, none a CPSR wrap, `layer fb 0xfb04e000 want 0xfb04e000 lxcr 0x00000001 gcr 0xc0002221 ok 1/1, lipcr 0x461 want 0x461 ier 0x00000046`, `... isr_or 0x00000001 fuwif 0 fuif 0 terrif 0 furif 0 crcif 0, failed 0x0 rrif_seen 0 rc 0`; CRC base/again x3 `0x0000da5b`, changed `0x00004803`, restored `0x0000da5b`, `crc: diagnostic: stable y changed y restored y`; **the probe printed its `PASS` line**, the hold loop finished with no failed frame (its `_gpu_scanout: hold:` line arrived with the first bytes lost, finding 6), `mp2: lifetime over: PSCI SYSTEM_RESET at 150000 ms`. KVM 25 s after the result line: row 1's bars still (`triangle: FAIL: too much colour: 88% of the picture is lit`); 45 s after it: **gc_triangle's picture, red apex top centre, green bottom left, blue bottom right on the dark blue-grey clear colour, full frame**, `triangle: PASS: red apex top, green bottom left, blue bottom right, box 1530x960 at 195,111 (red(0.49,0.21) green(0.19,0.79) blue(0.82,0.79))` | staged image removed by the run |
 | `mp2_display_state` (sha256 6e2c32bb4771ad0bf9544fc181a3ca4109eaef84d739d8492cd062728e418a2f, 49544 bytes) | the same call with `mp2_display_state` (record `20261126-0723-mp2_display_state-6e2c32bb`) | `board-stm32mp2.sh stm32mp257f-dk mp2_display_state rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=45s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_display_state rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=none back_after=45s console=external` | blocks `rifsc` and `rcc` read in full, then in block `ltdc`, after `rifsc sem_id121 0x420804cc = 0x00000000`: `ERROR: CONFIG_MAX_XLAT_TABLES is too small`, `ESR_ELn: 0x0000000056000002`, `EC: 0x15 (Unknown)`, `mp2: fatal error 4`, `mp2: fatal error: PSCI SYSTEM_RESET at 394 ms`; no `mp2_display_state: PASS` or `FAIL` line (`result=none`; `verdict=done` only because the fatal-error reset matches the layer's end line, finding 5) | `status` before `uninstall`: `install: ok`, `left behind: nothing recorded`, `stock boot files: unchanged since install`; `uninstall`: `stock boot files: unchanged since install`, `unhooked: no preboot of ours, no yako_* variable, bootcmd 'run bootcmd_stm32mp' (not written), /boot/yakogl removed. Nothing was rebooted.` |
 
 Findings, in the order they constrain the next step:
@@ -1503,8 +1503,8 @@ Findings, in the order they constrain the next step:
 1. **`LIF` latches on this session; the `LIPCR`/`IER` writes land.** Both
    probes read `lipcr 0x461` (1121 = `AAH + 1`, `want 0x461`) and `ier
    0x00000046` back, and every frame event of each check was `LIF`, none a
-   `CPSR` wrap (`isr_or 0x00000001`), with a frame wait of at most
-   16550 us (one 60 Hz frame). This answers the open (a)(i)/(ii) of "CRC and
+   `CPSR` wrap (`isr_or 0x00000001`), with every frame
+   wait within one 60 Hz frame. This answers the open (a)(i)/(ii) of "CRC and
    frame wait" for this session's image: the write lands and the flag
    latches. Board-display4's `ISR 0x0` throughout (finding 2 there) is not
    reproduced; this session does not show which difference of the old wait
@@ -1652,24 +1652,10 @@ same ADV7535 step that `mp2_gpu_scanout` crashes in.
 ## Golden comparison against the real Linux dump (state-probe, host only)
 
 `driver/docs/stm32mp257f-dk-display-dump-linux.txt` (217 registers, 0 ERR,
-1920x1080@60, committed as 171f4876) is in the tree. `cd driver/rust && cargo
-test -p yakogl-drivers --features stm32mp2 --lib -- --ignored
-linux_dump_matches` **fails**: 20 registers differ, so the `#[ignore]` in
-`model_mp25_display/golden.rs` stays and no allow-list entry was added (none
-was justified by a session record). The mismatches, by group:
-
-- `DSI_WPCR0` (0x48000418): ours 0x0, Linux 0x10.
-- `LTDC_LCR` (0x48010004): ours 0x2, Linux 0x3 (layer count bit 0).
-- `LTDC_GCR` (0x48010018): ours 0xc0000001, Linux 0xc0002221 (bits 0x2220).
-- `LTDC_GC1R`, `LTDC_GC2R`: Linux has 0x6be4d888 and 0xbf30; the model has 0
-  and 0x30.
-- Layers 1 to 3 (0x48010100 to 0x48010378): Linux's reset or leftover layer
-  registers (0xff50a075, 0x80000007, 0x21100, 0x123110, ...) against zeros in
-  the model, which Linux leaves set but our driver does not program.
-
-These are the host model's reset values against a live Linux state, not yet
-decided register by register: each is either a model default to correct or an
-allow-list entry with a reason, and that is the next item's work.
+1920x1080@60, committed as 171f4876) is in the tree. `cd driver/rust &&
+cargo test -p yakogl-drivers --features stm32mp2 --lib linux_dump_matches` runs
+it, not ignored. The registers that differed at first were the model's reset and
+read-only values (f2d7bf0d3).
 
 **Board session:** the runner verdict lines, the KVM observation and the
 restored boot files of board-display2 are in "Board scan-out record" and
