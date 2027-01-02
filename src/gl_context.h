@@ -398,6 +398,8 @@ void    gl_group_release(uint8_t group);
 struct gl_context *gl_context_create_for_surface(struct osal_gpu_mem *surface,
 						 uint32_t w, uint32_t h, uint8_t format,
 						 uint8_t samples, uint8_t group);
+/* May return before the GPU is done with a lent surface: see "Before a
+ * lent surface's memory is freed" below, at gl_context_bind_surface(). */
 void gl_context_destroy(struct gl_context *c);
 /* EGL hooks: make a context current (NULL = none) and repoint the current
  * context's default surface without resetting its state.
@@ -413,7 +415,16 @@ void gl_context_destroy(struct gl_context *c);
  * out on the surface it was issued for, and the GPU has finished it when the
  * call returns. The surface bound before the call must therefore still be
  * mapped for the GPU during the call: do not free it first. A refused call
- * leaves the clear pending. */
+ * leaves the clear pending.
+ *
+ * Before a lent surface's memory is freed: that wait is for a pending clear
+ * only. Otherwise neither this call nor gl_context_destroy() submits or
+ * waits for the draws recorded for a surface lent before it, so the GPU may
+ * write that surface after either returns. Call glFinish() (before
+ * gl_context_destroy(), while the context is current) before freeing,
+ * unmapping, reusing or reading that memory by any other means than the
+ * OSAL's gpu_free() of a block its gpu_alloc() gave, which holds the block
+ * until the GPU is done. */
 void gl_context_set_current(struct gl_context *c);
 int gl_context_bind_surface(struct osal_gpu_mem *surface, uint32_t w, uint32_t h, uint8_t format,
 			    uint8_t samples);
