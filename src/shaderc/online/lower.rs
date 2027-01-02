@@ -1154,6 +1154,7 @@ fn lower_ordered<'a>(
         ready: None,
         slot: None,
         ready_columns: None,
+        held_columns: None,
         nest: 0,
         origins,
         aggregates: AVec::new(),
@@ -1300,6 +1301,7 @@ fn lower_ordered<'a>(
 mod argument_temporary;
 mod index_order;
 mod matrix_builtins;
+mod matrix_value;
 mod self_read;
 mod struct_value;
 
@@ -1368,6 +1370,9 @@ struct Lower<'x, 'a> {
     slot: Option<(ExprId, Local<'a>)>,
     /// The same for [`Lower::matrix_value`].
     ready_columns: Option<(ExprId, [Src; 4])>,
+    /// [`Lower::held`] of a matrix, or the right side of an assignment whose
+    /// value is read ([`Lower::matrix_assignment`]).
+    held_columns: Option<(ExprId, [Src; 4])>,
     /// How deep [`Lower::value`] and [`Lower::matrix_value`] are.
     nest: u32,
     /// The caller asked for the origin table ([`ir::Module::origin`]).
@@ -3365,6 +3370,10 @@ impl<'a> Lower<'_, 'a> {
                 self.expr_statement(e, out)
             }
             _ => {
+                let ty = self.types.of(e);
+                if let (BaseType::Mat(n, _), false) = (ty.base, ty.is_array()) {
+                    return self.matrix_value(e, n, out).map(|_| ());
+                }
                 let w = self.width(e)?;
                 self.value(e, w, out)?;
                 Ok(())
@@ -3642,6 +3651,16 @@ impl<'a> Lower<'_, 'a> {
         if let (BaseType::Mat(n, _), Expr::Index(base, _)) = (self.types.of(lhs).base, *self.ast.expr(lhs)) {
             if matches!(self.local_chain(base, &[])?.map(|l| l.run), Some(Run::MatrixArray { .. })) {
                 let Some(l) = self.local_chain(lhs, &[])? else {
+                    let made = match op {
+                        None => {
+                            let cols = self.matrix_value(rhs, n, out)?;
+                            self.chain_write_slots(lhs, Some(0), &cols[..usize::from(n)], out)?
+                        }
+                        Some(bop) => self.matrix_compound(bop, lhs, rhs, n, out)?.is_some(),
+                    };
+                    if made {
+                        return Ok(());
+                    }
                     return Err(self.err("[]", "a matrix element chosen at run time is not lowered yet"));
                 };
                 let cols = match op {
@@ -3694,6 +3713,12 @@ impl<'a> Lower<'_, 'a> {
                 let mut dyns: AVec<(ExprId, u8)> = AVec::new();
                 if self.chain_dyn_indices(lhs, &mut dyns)? && !dyns.is_empty() {
                     if op.is_some() && !self.lvalue_rereads_cleanly(lhs) {
+                        /* `s[i + 1].m += a` */
+                        if let (Some(bop), BaseType::Mat(n, _)) = (op, self.types.of(lhs).base) {
+                            if self.matrix_compound(bop, lhs, rhs, n, out)?.is_some() {
+                                return Ok(());
+                            }
+                        }
                         return Err(self
                             .err("[]", "a compound assignment through an index with side effects is not lowered yet"));
                     }
@@ -4815,8 +4840,12 @@ impl<'a> Lower<'_, 'a> {
         if let BaseType::Mat(n, r) = self.types.of(base).base {
             let Some(j) = reflect::const_int_expr(self.ast, idx) else {
                 /* A column chosen at run time: every column, and a select. */
+                let first = if self.writes_matrix(base) { Some(self.matrix_value(base, n, out)?) } else { None };
                 let i = self.index_value(idx, out)?;
-                let cols = self.matrix_value(base, n, out)?;
+                let cols = match first {
+                    Some(cols) => cols,
+                    None => self.matrix_value(base, n, out)?,
+                };
                 return self.select_among(&cols[..n as usize], i, r, out);
             };
             if j < 0 || j as u32 >= u32::from(n) {
@@ -6318,6 +6347,11 @@ impl<'a> Lower<'_, 'a> {
                      * qualification_order.parameters.valid expects it to
                      * build. */
                     Want::Nothing => {
+                        let t = self.types.of(e);
+                        if let (BaseType::Mat(n, _), false) = (t.base, t.is_array()) {
+                            self.matrix_value(e, n, out)?;
+                            return Ok(Ret::Value(Src::id(ValueId(0))));
+                        }
                         let w = self.width(e)?;
                         let v = self.value(e, w, out)?;
                         self.last_ret = Some(self.own_constant(v, out)?);
@@ -6947,6 +6981,11 @@ impl<'a> Lower<'_, 'a> {
             _ => {
                 if let Some(r) = self.resolve_place(target, out)? {
                     return self.step_lref(op, target, r, out).map(|_| ());
+                }
+                if let BaseType::Mat(n, _) = self.types.of(target).base {
+                    if self.step_chosen_matrix(op, target, n, out)?.is_some() {
+                        return Ok(());
+                    }
                 }
                 let k = self.ast.expr(target).kind_name();
                 return Err(self.err(k, "assignment to this is not lowered yet"));
@@ -8226,6 +8265,11 @@ impl<'a> Lower<'_, 'a> {
             let cols = self.columns_of(l, n, out)?;
             return self.columns_times_vec(&cols, vec, n, out);
         }
+        if self.writes_matrix(m) || self.writes_matrix(v) {
+            let cols = self.matrix_value(m, n, out)?;
+            let vec = self.value(v, n, out)?;
+            return self.columns_times_vec(&cols, vec, n, out);
+        }
         let vec = self.value(v, n, out)?;
         self.mat_times_lowered(m, vec, n, out)
     }
@@ -8438,6 +8482,9 @@ impl<'a> Lower<'_, 'a> {
         /* `n` is the column count; the rows are the expression's own type's
          * (ES 3.00's matCxR has C != R). */
         let r = self.rows_of(m);
+        if let Some((_, cols)) = self.held_columns.filter(|h| h.0 == m) {
+            return Ok(cols);
+        }
         /* A matrix member of an ES 3.00 structure input: its columns from
          * consecutive locations. */
         if self.stage == Stage::Fragment {
@@ -8606,6 +8653,9 @@ impl<'a> Lower<'_, 'a> {
             /* `m++` and `++m` as values: the columns before or after the
              * step, as `step_value` does for a vector. */
             Expr::Unary(op @ (UnOp::PreInc | UnOp::PreDec | UnOp::PostInc | UnOp::PostDec), x) => {
+                if let Some((old, new)) = self.step_chosen_matrix(op, x, n, out)? {
+                    return Ok(if matches!(op, UnOp::PostInc | UnOp::PostDec) { old } else { new });
+                }
                 if matches!(op, UnOp::PostInc | UnOp::PostDec) {
                     let before = self.matrix_value(x, n, out)?;
                     self.step_by_one(op, x, out)?;
@@ -8632,6 +8682,12 @@ impl<'a> Lower<'_, 'a> {
                 }
                 return Ok(cols);
             }
+            /* The left for what it does, the right as the value. */
+            Expr::Comma(a, b) => {
+                self.evaluate_and_discard(a, out)?;
+                return self.matrix_value(b, n, out);
+            }
+            Expr::Assign(..) => return self.matrix_assignment(m, n, out),
             _ => {}
         }
         let mut cols = [Src::id(ValueId(0)); 4];
@@ -8951,12 +9007,18 @@ impl<'a> Lower<'_, 'a> {
                  * (a matCxR times a matPxC: P columns, each a sum over C). */
                 /* a built-in's matrix is made once, each column of the
                  * product reading it */
-                let left = self.matrix_builtin(lhs, out)?;
+                let once = self.writes_matrix(lhs) || self.writes_matrix(rhs);
+                let first = if once { Some(self.matrix_value(lhs, c1, out)?) } else { None };
+                let left = if once { None } else { self.matrix_builtin(lhs, out)? };
                 let right = match self.matrix_builtin(rhs, out)? {
                     Some(l) => self.columns_of(l, n, out)?,
                     None => self.matrix_value(rhs, n, out)?,
                 };
                 for (j, c) in cols.iter_mut().enumerate().take(n as usize) {
+                    if let Some(a) = &first {
+                        *c = self.columns_times_vec(a, right[j], c1, out)?;
+                        continue;
+                    }
                     if let Some(l) = left {
                         let a = self.columns_of(l, c1, out)?;
                         *c = self.columns_times_vec(&a, right[j], c1, out)?;
@@ -13424,7 +13486,7 @@ mod tests {
             /* A gap on line 6, by a token: `v * m` stood here until it was
              * lowered (2026-09-23). */
             (
-                "precision mediump float;\nuniform int i;\nvarying vec4 v;\nvoid main() {\n\n  mat2 a[2]; int j = i; a[j++] += 1.0; gl_FragColor = v;\n}",
+                "precision mediump float;\nuniform int i;\nvarying vec4 v;\nvoid main() {\n\n  mat2 a[2]; a[i][1] = v.xy; gl_FragColor = v;\n}",
                 Stage::Fragment,
             ),
         ] {
@@ -14127,18 +14189,17 @@ mod frag_data_tests {
     /// An index assignment that is NOT gl_FragData still says what it is,
     /// rather than being swallowed by the branch above. `v[0] = 1.0` lowers
     /// and so does a lane or an element chosen at run time; the case is the
-    /// gap that remains: a compound assignment to a matrix member of an
-    /// array's structure through an index that is an operation (a scalar or
-    /// vector member is resolved once, [`Lower::compound_in_place`]).
+    /// gap that remains: a column of an element, chosen at run time, of an
+    /// array of matrices.
     #[test]
     fn another_indexed_destination_still_reports_itself() {
         let mut buf = [0u8; 1 << 18];
         let msg = err(
             &mut buf,
-            "precision mediump float;\nuniform int i;\nstruct S { mat2 f; };\nvoid main() { S a[2]; int j = i; a[j + 1].f += 1.0; gl_FragColor = vec4(a[0].f[0][0]); }",
+            "precision mediump float;\nuniform int i;\nvoid main() { mat2 a[2]; a[i][1] = vec2(1.0); gl_FragColor = vec4(a[0][0][0]); }",
             Stage::Fragment,
         );
-        assert_eq!(msg, "a compound assignment through an index with side effects is not lowered yet");
+        assert_eq!(msg, "assignment to this is not lowered yet");
     }
 }
 
