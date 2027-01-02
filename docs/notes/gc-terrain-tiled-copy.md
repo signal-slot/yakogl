@@ -38,18 +38,17 @@ the CPU otherwise.
 
 ## With owned storage: no copy
 
-`owned::layout_of` answers for every uncompressed colour 2D texture (Mesa's
-rule: every sampler resource TILED from its creation,
-`etna_resource_create`). For each map:
+`owned::layout_of` answers for every uncompressed colour 2D texture (Mesa too
+gives none of them linear storage, `etna_resource_create`). For each map:
 
-- glTexImage2D allocates the layout (16x4 padding, HALIGN SIXTEEN) and tiles
-  the texels in through `write_texels`; glTexSubImage2D tiles its rectangle
-  into the same storage. Those are the only CPU writes, one per content
-  change.
+- glTexImage2D allocates the layout (16x4 padding, HALIGN SIXTEEN). The CPU
+  writes only what an application uploads (glTexImage2D with pixels,
+  glTexSubImage2D), tiled into the same storage through `write_texels`;
+  terrain uploads nothing into its maps.
 - A render into the map (terrain's FBO pass) draws into the TILED level in
-  place (`GlesDraw::target_tiled`, SINGLE_BUFFER(2)). The first render swaps
-  its R and B bytes once for the texture's life (the GL core's
-  `take_pe_order`).
+  place (`GlesDraw::target_tiled`, SINGLE_BUFFER(2)). The first render of a
+  map swaps no byte, because the CPU never wrote it (the GL core's
+  `take_pe_order`, `GlTexture::cpu_wrote`): only the channel order is noted.
 - The vertex stage and the fragment stage both sample the storage itself:
   the descriptor is `owned_desc`'s (TILED, HALIGN SIXTEEN, LINEAR_STRIDE the
   16-padded row, level 0 at the storage's base). No RS copy, no CPU tiling
@@ -67,4 +66,5 @@ the texture unit reads the tiles right is the Armadillo-X2's to show.
 
 ## Not done
 
-- Board: terrain's picture and ms a frame with owned storage (#16, #24).
+- Board: a look at the display (#16, #24). The X2 terrain slice on tiled
+  storage under `tools/cts/log/` has the picture values and the frame time.

@@ -20,7 +20,9 @@
 > history. What stays: an owned target drawn in place with early depth
 > (`backend::owned_takes`, `tiled_ez`), SINGLE_BUFFER 2 for a draw with only a
 > super-tiled depth surface (`backend::depth_only_super`), and the pure word
-> builders of `rs_clear.rs` and `ts.rs`, which no draw path calls.
+> builders of `rs_clear.rs` and `ts.rs`. The external-image draw calls
+> `rs_clear::copy_in` and `rs_clear::swap_resolve`; only the tile-status
+> builders have no caller in a draw (the probe `ts_probe.rs` uses `ts.rs`).
 >
 > Today: a colour texture or single-sample colour renderbuffer the library
 > allocates is owned TILED storage, its depth is owned SUPER_TILED storage,
@@ -1447,7 +1449,7 @@ Why W1 to W5 is the least risk for terrain's early depth:
   (item x2-ts-probe-c)"); #8's 4x scratch was super-tiled and came back empty.
   **What is not proven** is the RA's early depth against a super-tiled depth
   surface under SINGLE_BUFFER(2). Session A answers it with the knob. Turning the knob off restores today's
-  streams byte for byte.
+  streams byte for byte. (Answered since: "What this note does not settle".)
 - **No TS is needed**, so it never depended on the TS probe.
 
 ## Plan #310: what it shares with this work
@@ -1489,7 +1491,9 @@ private; `YakoglBackend` is not touched by any item).
 ## Session A: the run sheet
 
 **History: this sheet cannot be run from main.** The knob `gc_tiled_rt` and
-its images' options are deleted (issue #24).
+its images' options are deleted (issue #24). What the session was to answer
+is answered by the code that shipped or can no longer be run ("What this note
+does not settle").
 
 **Session A (2026-11-29): the knob-on arm ran, measured on the Armadillo-X2.**
 One three-scene glmark2 image with `CONFIG_GLMARK2_GC_TILED_RT=y`, read from
@@ -1792,10 +1796,14 @@ record"):
 
 ## Rule: TS register writes belong to the PE group, and a change of TS state must reach it
 
-W7 to W9 write the `TS_COLOR_*` and `TS_DEPTH_*` registers from
-`emit_pe_state`, so they sit in `Group::Pe` (`dedup.rs`, `enum Group`), the group that
+History: W7 to W9 are deleted (issue #24), and `emit_pe_state` writes no
+`TS_COLOR_*` or `TS_DEPTH_*` register today (`TS_MEM_CONFIG` is 0). The rule
+holds for any later wiring.
+
+W7 to W9 wrote the `TS_COLOR_*` and `TS_DEPTH_*` registers from
+`emit_pe_state`, so they sat in `Group::Pe` (`dedup.rs`, `enum Group`), the group that
 `dedup::group_keyed` skips when its key is equal (`backend.rs:3081`). Two
-consequences, both checked by the W7 host test:
+consequences, both checked at that time by the W7 host test:
 
 - `pe_key` (`backend.rs:2868`) must key every input of those words: the TS
   base, the valid bit and the clear value. A TS word the key does not name is
@@ -1841,22 +1849,26 @@ by design.
 
 ## What this note does not settle
 
-- The RS rate for an 800x600 tiled→linear copy, and so W4's cost. Session A
-  measures it.
-- Whether the RA's early depth agrees with a super-tiled depth surface when
-  the colour is TILED under SINGLE_BUFFER(2). Mesa emits that combination only
-  for 128-bit targets. Session A answers it.
+- The RS rate for an 800x600 tiled→linear copy, and so W4's cost. This can no
+  longer be run as session A: W4's copy is deleted.
+- Answered by the code that shipped: the RA's early depth against a
+  super-tiled depth surface when the colour is TILED under SINGLE_BUFFER(2).
+  Owned targets take early depth so, with no knob (`backend::tiled_ez`); the
+  depth's base is on a page (`owned::SUPER_BASE_ALIGN`, which records what the
+  board showed).
 - The TS beyond the probe: the PE updating the TS on a draw, compressed tile
   data, and the depth TS. Every probe arm (0 to 3: 128B TILED, `AUTO_DISABLE`,
   256B with Mesa's `0x382`, SUPER_TILED) works on the Armadillo-X2
   (`gc-ts-probe.md`, "Result (item x2-ts-probe-c)" and "Result (item
   x2-ts-probe-d)").
-- Whether the CPU resolve survives depth-sample-design. (The depth layout
-  under SINGLE_BUFFER(2) with SUPER_TILED is answered: `Interleaved`, case
-  247 mode 1, item x2-ts-probe-d.)
+- Answered by the code that shipped: the CPU depth resolve did not survive. A
+  depth texture is sampled from its owned SUPER_TILED storage. (The depth
+  layout under SINGLE_BUFFER(2) with SUPER_TILED is `Interleaved`, case 247
+  mode 1, item x2-ts-probe-d.)
 - How many of terrain's fragments early depth rejects: `gc-terrain-overdraw.md`
   models 0.019 to 0.030 of them in `make_grid`'s order, which the model finds
-  already at the per-pixel floor. Session A measures it on the board.
+  already at the per-pixel floor. Session A's off/on measurement of it can no
+  longer be run: the knob is deleted.
   The knob-on arm of 2026-11-29 bounds it from above: terrain with W4 and W5
   on was not measurably faster than off (see the slice directories
   `tools/cts/log/<date>-x2-glmark2-<sha8>/`).
