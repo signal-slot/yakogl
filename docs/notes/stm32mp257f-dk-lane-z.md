@@ -942,8 +942,9 @@ answers false to both.
   `mul`/`mad` splits do not reach). Design: a profile bit that makes
   `knobs_lane_z::dp_mul_mad_for` follow the profile under mode 0; codegen
   already asked it in both stages. Board evidence: session `dk-mode12-session`,
-  cited in the code as `tools/cts/log/2026-12-23-mp2-gles2-32cf2fe3-mode12` (no
-  directory of that name is in the tree), and session `mode12-session`, slices
+  which has no slice (no
+  `tools/cts/log/2026-12-23-mp2-gles2-32cf2fe3-mode12` directory is in the
+  tree), and session `mode12-session`, slices
   `tools/cts/log/2026-12-25-mp2-gles2-769b7a3c-mode12` and
   `tools/cts/log/2026-12-25-mp2-gles2-769b7a3c-mode12-default` (6.10).
 - `vs-out-default` (commit `c8a66147d`, `ChipProfile::vs_out_zw_split`).

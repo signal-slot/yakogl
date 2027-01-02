@@ -24,16 +24,18 @@
 //! [`super::zw_split`]'s copies are, and `T` is the same register as that
 //! split's: the first above the allocator's count, dead after each copy.
 //!
-//! Not a profile's default: a diagnostic knob mode, which no board run has
-//! checked yet. Pinned in tests/vivante_lane_z_dp_split.rs.
+//! Not a profile's default: a diagnostic knob mode, which on the DK added a
+//! failure of gl_test case 47 and did not repair case 182 (slice
+//! tools/cts/log/2026-12-23-mp2-gltest-820b658f-lanezab). Pinned in
+//! tests/vivante_lane_z_dp_split.rs.
 //!
 //! The board session dk-residual-1011 (plan #443) found that mode 10 does
 //! not clear R1. [`lower_dp_encoded`] is the knob's mode 12 (`dp-mul-mad`,
 //! r1-study's H1): no `dp3` or `dp4` is left in either stage, each is a
 //! `mul`/`mad` chain in one lane. The board session dk-mode12-session
-//! (slice tools/cts/log/2026-12-23-mp2-gles2-32cf2fe3-mode12) found that
-//! mode 12 clears every residual arithmetic case. The ST row lowered its
-//! dot products this way by default until the ring-init flop reset made it
+//! (plan #443) ran it against mode 0 on the DK: every residual arithmetic
+//! case passed under it at both boot levels. The ST row lowered its dot
+//! products this way by default until the ring-init flop reset made it
 //! unnecessary; it costs time, so no profile does it now
 //! (`vivante::profile::ChipProfile::dp_mul_mad`,
 //! docs/notes/stm32mp257f-dk-lane-z.md 6.14). Pinned in
