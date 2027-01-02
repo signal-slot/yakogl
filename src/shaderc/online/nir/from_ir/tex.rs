@@ -384,6 +384,12 @@ pub(super) fn look_ups<'a>(
         match uses[i] {
             0 => return Err(shape("a look-up nothing reads (GLSL's dead code removal drops it)")),
             1 => {}
+            /* the vector of `m * v`, read by the term of each column: one
+             * `mat_op_to_vec` assignment holds the look-up
+             * (matrix.rs `mat_vec_chains`) */
+            n if matrix_terms(m, v) == n => {}
+            /* that of `v * m`, read by each column's dot product */
+            n if super::alu::dot_vector(m, v, n) => {}
             _ => return Err(shape("a look-up read for several users (the front end shares it)")),
         }
         /* each copy of an argument reads it once (a value passed twice is
@@ -407,6 +413,16 @@ pub(super) fn look_ups<'a>(
         out.push(arena, l).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
     }
     Ok(())
+}
+
+/// How many terms of the front end's `m * v` products (`Origin::MatVec`)
+/// read `v` as the vector.
+fn matrix_terms(m: &Module<'_>, v: ValueId) -> u16 {
+    let term = |(k, op): &(usize, &Op)| {
+        matches!(**op, Op::Alu(AluOp::Fmul | AluOp::Ffma, [_, x, _]) if x.val == v)
+            && m.origin_of(ValueId(*k as u32)) == Some(Origin::MatVec)
+    };
+    m.instrs.iter().enumerate().filter(term).count() as u16
 }
 
 /// The GLSL width of a projective look-up's `P`, 3 or 4: `width`, the

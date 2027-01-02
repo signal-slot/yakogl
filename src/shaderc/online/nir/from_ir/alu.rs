@@ -84,7 +84,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             | Chain::Dead
             | Chain::VecMatPart => return Ok(()),
             /* a vector times a matrix (vec_mat.rs) */
-            Chain::VecMat => return self.vec_mat(v),
+            Chain::VecMat => return self.vec_mat(v, v),
             Chain::CtorFirst(l) => {
                 self.ctor_constants(l as usize)?;
                 if matches!(self.m.def(v), Some(Op::StoreLocal { src, .. }) if int_bool::is_konst(self.m, src.val)) {

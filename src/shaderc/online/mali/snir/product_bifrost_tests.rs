@@ -1529,6 +1529,36 @@ fn a_product_in_an_argument_goes_ahead_of_that_argument() {
     programs_are_mesa_s("argument_product");
 }
 
+/// tools/mali/testdata/v7/product_vector: the vector of `m * v` or `v * m`
+/// that is no whole variable is stored in a temporary ahead of the product's
+/// terms (from_ir/matrix.rs `expression_vector`, vec_mat.rs `vec_mat`).
+/// `look_up_*`: a look-up, which the terms of every column read; `local_*`: a
+/// local that is its right-hand side; `product_*`: another product, or an
+/// operation with one; `*_row*`: the vector stands left of the matrix;
+/// `*_half`, `half_*`: a mediump product, or a mediump matrix, whose other
+/// operand is converted; `*_array`, `*_index*`, `*_element`, `*_member*`: a
+/// matrix that is an array's element or a structure's member.
+#[test]
+fn a_product_s_vector_is_any_expression() {
+    programs_are_mesa_s("product_vector");
+}
+
+/// tools/mali/testdata/v7/product_order: the matrix products of one
+/// statement, `m * v` and `v * m`, are flattened ahead of it in one order,
+/// that in which GLSL's visitor leaves the operations that read them
+/// (from_ir/matrix.rs `left_at`, vec_mat.rs `of_statements`).
+/// `*row_first*`, `*row_last*`: a `v * m` is the first or the last of a
+/// built-in's arguments; `*_half`: a mediump call, whose arguments are
+/// converted, in their order; `reflect_*`, `step_*`: the body reads its
+/// second argument first; `nested_*`: one product inside another call;
+/// `local*`: a local that is its right-hand side; `greater`: `a > b`, which
+/// is `b < a`; `if_seventeen`, `if_twenty_half`: that many products in one
+/// condition.
+#[test]
+fn a_statement_s_products_are_made_in_one_order() {
+    programs_are_mesa_s("product_order");
+}
+
 /// tools/mali/testdata/v7/half_argument: a mediump variable, or
 /// a mediump call's value, passed to a built-in that computes at 32 bits and
 /// reads it more than once or inside its `if`: converted once, ahead of the
