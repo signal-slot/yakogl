@@ -3,7 +3,8 @@
 //! GC7000: the kick log (`gc_debug_set_kick_log`, src/vivante/kick_log.rs)
 //! over the scene harness: one report a submitted kick, in order, with its
 //! own draws; a draw that did not fit its stream and was recorded again in
-//! the next kick counts once; no report without a sink; and the same kicks
+//! the next kick counts once; the addresses are the largest draw's, each list
+//! with its whole count; no report without a sink; and the same kicks
 //! and streams with a sink as without.
 //!
 //! ```text
@@ -19,7 +20,11 @@ mod gc_scenes;
 
 use gc_scenes::{program, quad_vbo, run_full, snapshot, terrain, Counts, Gpu, Hooks, StreamCounts, FLAT_FS, QUAD_VS};
 use std::sync::Mutex;
-use yakogl::gl::consts::GL_TRIANGLE_STRIP;
+use yakogl::gl::buffer::{glBindBuffer, glBufferData, glGenBuffers};
+use yakogl::gl::consts::*;
+use yakogl::gl::draw::glDrawElements;
+use yakogl::gl::program::glUseProgram;
+use yakogl::gl::vertex::{glDisableVertexAttribArray, glEnableVertexAttribArray, glVertexAttribPointer};
 use yakogl::vivante::kick_log::{gc_debug_set_kick_log, GcKickLog};
 
 /// The sink is process-global and the tests are threads of one process.
@@ -115,4 +120,67 @@ fn a_draw_recorded_again_in_the_next_kick_counts_once() {
     }
     assert_eq!(draws, 0, "the last frame is whole");
     assert!(frames >= counts.len());
+}
+
+/// A quad, an indexed draw of 96 vertices from five buffers with nine
+/// textures, and a quad again, in one kick.
+fn largest_in_the_middle() -> Box<dyn FnMut()> {
+    const VS: &str = "attribute vec2 a0;\nattribute vec2 a1;\nattribute vec2 a2;\nattribute vec2 a3;\n\
+        attribute vec2 a4;\nvarying vec2 v;\n\
+        void main() { v = a1 + a2; gl_Position = vec4(a0 + a3 * a4, 0.0, 1.0); }\n";
+    let names: Vec<String> = (0..9).map(|i| format!("t{i}")).collect();
+    let decl: String = names.iter().map(|n| format!("uniform sampler2D {n};\n")).collect();
+    let sum: Vec<String> = names.iter().map(|n| format!("texture2D({n}, v)")).collect();
+    let fs = format!(
+        "precision mediump float;\n{decl}varying vec2 v;\nvoid main() {{ gl_FragColor = {}; }}\n",
+        sum.join(" + ")
+    );
+    let samplers: Vec<(&str, i32)> = names.iter().enumerate().map(|(i, n)| (n.as_str(), i as i32)).collect();
+    let (big, small, quad) = (program(VS, &fs, &samplers), program(QUAD_VS, FLAT_FS, &[]), quad_vbo());
+    let vbos: Vec<u32> = (0..5).map(|_| gc_scenes::model_vbo()).collect();
+    let textures: Vec<u32> = (0..9).map(|_| gc_scenes::image(16, 16, false)).collect();
+    let indices: Vec<u16> = (0..96).collect();
+    let mut ib = 0;
+    // SAFETY: plain GL calls; `indices` lives across glBufferData.
+    unsafe {
+        glGenBuffers(1, &mut ib);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ib);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, 192, indices.as_ptr().cast(), GL_STATIC_DRAW);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+    }
+    Box::new(move || {
+        gc_scenes::draw(small, quad, GL_TRIANGLE_STRIP, 4);
+        for (i, &t) in textures.iter().enumerate() {
+            gc_scenes::bind(GL_TEXTURE0 + i as u32, t);
+        }
+        // SAFETY: plain GL calls; the attributes and the indices read buffers.
+        unsafe {
+            glUseProgram(big);
+            for (i, &b) in vbos.iter().enumerate() {
+                glBindBuffer(GL_ARRAY_BUFFER, b);
+                glEnableVertexAttribArray(i as u32);
+                glVertexAttribPointer(i as u32, 2, GL_FLOAT, 0, 0, core::ptr::null());
+            }
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ib);
+            glDrawElements(GL_TRIANGLES, 96, GL_UNSIGNED_SHORT, core::ptr::null());
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+            (0..5).for_each(|i| glDisableVertexAttribArray(i));
+        }
+        gc_scenes::draw(small, quad, GL_TRIANGLE_STRIP, 4);
+    })
+}
+
+#[test]
+fn the_addresses_are_the_largest_draws_and_a_count_tells_what_is_left_out() {
+    let (_, got, _) = run(largest_in_the_middle, true);
+    assert!(!got.is_empty());
+    let distinct = |l: &[u32]| l.iter().filter(|g| **g != 0).collect::<std::collections::BTreeSet<_>>().len();
+    for k in &got {
+        let a = &k.addrs;
+        assert_eq!((k.draws, k.vertices, k.largest_vertices), (3, 104, 96), "{k:?}");
+        assert_eq!((a.num_streams, a.num_vs_textures, a.num_fs_textures), (5, 0, 9), "{k:?}");
+        assert_eq!((distinct(&a.stream_gpu), distinct(&a.fs_texture_gpu)), (4, 8), "{k:?}");
+        assert!(a.index_gpu != 0 && a.vs_texture_gpu == [0; 4], "{k:?}");
+        assert_eq!(a, &got[0].addrs, "static buffers and textures stay where they are");
+    }
 }

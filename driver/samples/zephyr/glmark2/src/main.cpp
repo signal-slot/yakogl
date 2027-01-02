@@ -645,6 +645,9 @@ void kicks_print(const char *name)
     printk("%s\n", line);
     for (uint32_t i = 0; i < s_kicks.submits; i++) {
         board_watchdog_feed();
+        if (gm_kick_series_set_line(line, sizeof(line), name, &s_kicks, i) > 0) {
+            printk("%s\n", line);
+        }
         if (gm_kick_series_line(line, sizeof(line), name, &s_kicks, i) != 0) {
             printk("glmark2-kick: kick %u not printed (it does not fit a line)\n", i);
             continue;

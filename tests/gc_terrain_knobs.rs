@@ -12,6 +12,9 @@
 //!   no other word;
 //! * a value out of range is refused and changes nothing.
 //!
+//! And the kick log itself over the same words: they are the same with its
+//! sink as without, and hold the addresses it reports.
+//!
 //! The words come from a `submit` put in front of the harness's own.
 //!
 //! ```text
@@ -43,7 +46,7 @@ use yakogl::vivante::regs::*;
 static TEST: Mutex<()> = Mutex::new(());
 /// Each submitted kick's stream address and words.
 static KICKS: Mutex<Vec<(u64, Vec<u32>)>> = Mutex::new(Vec::new());
-static SLOTS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+static LOGS: Mutex<Vec<GcKickLog>> = Mutex::new(Vec::new());
 /// The CPU range flushed last but one: `frame_submit` flushes the stream,
 /// then the arena, then submits.
 static FLUSHED: Mutex<Vec<(usize, usize)>> = Mutex::new(Vec::new());
@@ -69,12 +72,13 @@ static RECORDING: OsalOps = OsalOps { cache_flush: Some(flush), submit: Some(sub
 
 unsafe extern "C" fn sink(k: *const GcKickLog) {
     // SAFETY: the back end passes a live record.
-    SLOTS.lock().unwrap().push(unsafe { (*k).slot });
+    LOGS.lock().unwrap().push(unsafe { *k });
 }
 
 struct Run {
     kicks: Vec<(u64, Vec<u32>)>,
     slots: Vec<u32>,
+    logs: Vec<GcKickLog>,
     counts: Vec<Counts>,
 }
 
@@ -102,23 +106,29 @@ impl Drop for Turn<'_> {
 }
 
 fn run() -> Run {
+    run_logged(true)
+}
+
+/// Terrain's frames, with the kick log's sink set or not.
+fn run_logged(log: bool) -> Run {
     KICKS.lock().unwrap().clear();
-    SLOTS.lock().unwrap().clear();
+    LOGS.lock().unwrap().clear();
     let hooks = Hooks {
         after_init: Some(Box::new(|| {
             FLUSHED.lock().unwrap().clear();
             // SAFETY: the harness is single-threaded here; the table is a static.
             unsafe { osal_set_ops(&RECORDING) };
-            gc_debug_set_kick_log(Some(sink));
+            gc_debug_set_kick_log(log.then_some(sink));
         })),
         ..Hooks::default()
     };
     let (counts, _, _) = run_full(Gpu::Lag, terrain, hooks);
     gc_debug_set_kick_log(None);
     let kicks = std::mem::take(&mut *KICKS.lock().unwrap());
-    let slots = std::mem::take(&mut *SLOTS.lock().unwrap());
-    assert!(kicks.len() > 20 && kicks.len() == slots.len(), "terrain's kicks were recorded");
-    Run { kicks, slots, counts }
+    let logs = std::mem::take(&mut *LOGS.lock().unwrap());
+    assert!(kicks.len() > 20, "terrain's kicks were recorded");
+    assert_eq!(logs.len(), if log { kicks.len() } else { 0 });
+    Run { kicks, slots: logs.iter().map(|k| k.slot).collect(), logs, counts }
 }
 
 /// The words a writer makes.
@@ -241,4 +251,22 @@ fn an_unknown_value_is_refused_and_changes_nothing() {
         assert!(gc_debug_set_kick_invalidate(mask) < 0, "mask {mask:#x}");
     }
     assert!(off.kicks == run().kicks);
+}
+
+#[test]
+fn the_kick_log_changes_no_word_and_names_addresses_in_the_stream() {
+    let _t = Turn::take();
+    let (with, without) = (run_logged(true), run_logged(false));
+    assert!(with.kicks == without.kicks, "the same words at the same addresses, kick for kick");
+    assert_eq!(with.counts, without.counts);
+    for (k, (_, words)) in with.logs.iter().zip(&with.kicks) {
+        let a = &k.addrs;
+        assert!(a.num_streams != 0 && a.stream_gpu[0] != 0, "{k:?}");
+        /* the textures' addresses are in descriptors, outside the stream */
+        for gpu in a.stream_gpu.iter().chain([&a.index_gpu, &a.depth_gpu]).filter(|g| **g != 0) {
+            assert!(words.contains(gpu), "{gpu:#x} is not in its kick's stream: {k:?}");
+        }
+    }
+    /* the terrain draw: two textures in its vertex stage, a depth target */
+    assert!(with.logs.iter().any(|k| k.addrs.num_vs_textures == 2 && k.addrs.depth_gpu != 0));
 }

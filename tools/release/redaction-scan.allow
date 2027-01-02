@@ -37,7 +37,9 @@ drop | bridge-port | tools/cts/log/*/*.console.txt | \byakogl/v3d: [A-Za-z -]+ a
 drop | bridge-port | tools/cts/log/* | ^glmark2-series: (?:(?!(?<!\d)3593\d(?!\d)).)*: @\d+:(?: \d+/\d+/\d+)+$ | glmark2 frame times, not a port
 # The same for the times and counts of a whole kick line
 # (gm_kick_series.h), its fields in the printed order.
-drop | bridge-port | tools/cts/log/* | ^glmark2-kick: (?:(?!(?<!\d)3593\d(?!\d)).)*: f=\d+ n=\d+ id=\d+ to=0x[0-9a-f]{8}/\d+x\d+ targets=\d+ draws=\d+ clears=\d+ verts=\d+ slot=\d+ cmd=0x[0-9a-f]{8}\+\d+ arena=0x[0-9a-f]{8}\+\d+ ring=\d+ vs=0x[0-9a-f]{8}/\d+ fs=0x[0-9a-f]{8}/\d+ sub=\d+ ret=\d+ busy=[01?] cyc=\d+ idle=\d+ rd=\d+ wr=\d+ mc=\d+ sh=\d+ tx=\d+ ra=\d+(?: shared=\d+)?$ | glmark2 kick time or count, not a port
+drop | bridge-port | tools/cts/log/* | ^glmark2-kick: (?:(?!(?<!\d)3593\d(?!\d)).)*: f=\d+ n=\d+ id=\d+ to=0x[0-9a-f]{8}/\d+x\d+ targets=\d+ draws=\d+ clears=\d+ verts=\d+ slot=\d+ cmd=0x[0-9a-f]{8}\+\d+ arena=0x[0-9a-f]{8}\+\d+ ring=\d+ vs=0x[0-9a-f]{8}/\d+ fs=0x[0-9a-f]{8}/\d+(?: ad=\d+)? sub=\d+ ret=\d+ busy=[01?] cyc=\d+ idle=\d+ rd=\d+ wr=\d+ mc=\d+ sh=\d+ tx=\d+ ra=\d+(?: shared=\d+)?$ | glmark2 kick time or count, not a port
+# And for the GPU addresses of a whole address-set line of that log.
+drop | bridge-port | tools/cts/log/* | ^glmark2-kick: (?:(?!(?<!\d)3593\d(?!\d)).)*: ad=\d+ vb=\d+(?::0x[0-9a-f]{8}(?:,0x[0-9a-f]{8})*)? ib=0x[0-9a-f]{8} vt=\d+(?::0x[0-9a-f]{8}(?:,0x[0-9a-f]{8})*)? ft=\d+(?::0x[0-9a-f]{8}(?:,0x[0-9a-f]{8})*)? zs=0x[0-9a-f]{8}$ | GPU addresses of a glmark2 kick, not a port
 # Product defaults and keywords.
 drop | som-serial | * | verdin-(am62p|imx8mp)-00000000 | zeroed serial: the product's default host name
 drop | password | * | NOPASSWD: | sudoers keyword, not a password
