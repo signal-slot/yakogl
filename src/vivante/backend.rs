@@ -3909,13 +3909,11 @@ fn frame_submit() -> i32 {
      * draw that leaves the 4x target ends the stream (`draw_one`,
      * docs/notes/gc-kick-continue.md D2). */
     let mut pad_copy = None;
+    let mut resolved = 0;
     if g.ms_dest_gpu != 0 {
         emit_resolve(&mut f.w);
         pad_copy = g.ms_pad_copy.take();
-        /* a 4x framebuffer object's scratch now holds every sample of the
-         * job, and the stream resolves it into the storage (msaa_fbo.rs) */
-        super::msaa_fbo::stored(g.ms_dest_gpu);
-        g.ms_dest_gpu = 0;
+        resolved = core::mem::take(&mut g.ms_dest_gpu);
     }
     if flip_mode() == FLIP_STUDY_RS_COPY {
         rs_flip_study(&mut g.frames[g.cur].w);
@@ -3966,6 +3964,12 @@ fn frame_submit() -> i32 {
         return -1;
     }
     f.fence = fence;
+    /* a 4x framebuffer object's scratch holds every sample of the job, and
+     * the stream resolves it into the storage (msaa_fbo.rs): only now, a
+     * stream that was lost stored nothing */
+    if resolved != 0 {
+        super::msaa_fbo::stored(resolved);
+    }
     g.kick_id = kick_order::next(g.kick_id);
     g.frames[g.cur].kick_id = g.kick_id;
     g.kicks = g.kicks.wrapping_add(1);
