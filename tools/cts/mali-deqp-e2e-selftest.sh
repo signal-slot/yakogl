@@ -20,7 +20,7 @@
 #
 #   tools/cts/mali-deqp-e2e-selftest.sh    prints "mali-deqp-e2e-selftest: N checks passed"
 #
-# Host only, about 15 s (the hang waits for a 2 s timeout). Not in
+# Host only, about 15 s. Not in
 # tools/check.sh yet; the gate row is
 #   bash tools/cts/mali-deqp-e2e-selftest.sh
 # gate-row: row: tools   mali-deqp-e2e-selftest.sh (the Mali runner's fake-board slices through the tally)
@@ -59,6 +59,26 @@ check() { # <what> <command...>
 mkdir -p "$tmp/bin" "$tmp/board-bin"
 cp "$RUNFIX"/bin/* "$tmp/bin/"
 cp "$RUNFIX"/board-bin/* "$tmp/board-bin/"
+# The board's timeout(1), called as "timeout -k 10 <seconds> <command>": it cuts
+# the command off when the fake deqp says that it hangs, not after a time, so a
+# slow host never turns a chunk that would end into a hang. The real timeout and
+# its seconds are mali-deqp-selftest.sh's to check.
+cat > "$tmp/board-bin/timeout" <<'EOF'
+#!/bin/bash
+shift 3
+rm -f "$FAKE_BOARD/hanging"
+"$@" &
+p=$!
+while kill -0 "$p" 2>/dev/null; do
+  if [ -e "$FAKE_BOARD/hanging" ]; then
+    kill -TERM "$p"
+    wait "$p"
+    exit 124
+  fi
+  sleep 0.05
+done
+wait "$p"
+EOF
 chmod +x "$tmp"/bin/* "$tmp"/board-bin/*
 
 # The throwaway repository the runner and the tally take "on main" from.
@@ -95,7 +115,7 @@ run() {
 S=$tmp/slices
 echo "mali-deqp-e2e-selftest: the runner over E1 (clean, one Fail), E2 (hang), E3 (crash)"
 run clean clean 1-1
-run hang hang 2-2 CHUNK_LIMIT=2
+run hang hang 2-2
 run crash crash 3-3
 for n in clean hang crash; do
   check "runner $n exits 0" bash -c "[ \"\$(cat '$tmp/$n/rc')\" = 0 ]"
@@ -212,7 +232,7 @@ env PATH="$tmp/bin:$PATH" BOARD_HOST=root@board.invalid BOARD_LOCK="$tmp/board.l
   FAKE_FIXTURES="$RUNFIX" FAKE_SCENARIO="$FIX/scenarios/gles3.tsv" \
   MALI_DEQP_MAIN_REPO="$tmp/repo" MALI_DEQP_MAIN_REF=main \
   MALI_DEQP_MUSTPASS="$FIX/gles3-mustpass.txt" RAW_DIR="$d/raw" \
-  KMSG_SETTLE_S=0.3 STAGE_MARGIN_KB=0 HOLD_MAX=21600 CHUNK_LIMIT=2 \
+  KMSG_SETTLE_S=0.3 STAGE_MARGIN_KB=0 HOLD_MAX=21600 \
   bash "$RUN" --module gles3 --build "$d/build" --out "$G3" --rows 1-4 \
   --tree "$FIX/gles3-tree.txt" --session smoke > "$d/out.txt" 2>&1
 echo $? > "$d/rc"
