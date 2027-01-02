@@ -1917,19 +1917,19 @@ fn destroy_surface(e: &mut EglState, dpy: EGLDisplay, surface: EGLSurface) -> EG
     if let Some(kick) = s.left_kick.filter(|_| s.window) {
         backend::wait_kick(kick).unwrap_or_else(backend::finish);
     }
-    if !s.mem.impl_.is_null() {
-        surface_buffer_gone(&s.mem);
-    }
-    if !s.window && !s.mem.impl_.is_null() {
-        osal::gpu_free(&mut s.mem);
-    }
-    /* the library's own colour buffers of a double-buffered window, with
-     * their depth/stencil; [0] is the window's mapping, left as above */
     if s.window {
-        for b in s.bufs.iter_mut().skip(1).filter(|b| b.gpu != 0) {
+        /* every colour buffer once, whichever is current (`mem` is a copy of
+         * it). [0] is the window's mapping, left as above; the others, of a
+         * double-buffered window, are the library's own */
+        for (k, b) in s.bufs.iter_mut().enumerate().filter(|(_, b)| b.gpu != 0) {
             surface_buffer_gone(b);
-            osal::gpu_free(b);
+            if k != 0 {
+                osal::gpu_free(b);
+            }
         }
+    } else if !s.mem.impl_.is_null() {
+        surface_buffer_gone(&s.mem);
+        osal::gpu_free(&mut s.mem);
     }
     *s = EglSurface::ZERO;
     TRUE
