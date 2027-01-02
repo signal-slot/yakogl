@@ -1130,6 +1130,31 @@ int gc_render_reset_idle(void)
 	return rc;
 }
 
+/* The wait in front of gc_render_reset_idle() (gc_render.h). A fence is done
+ * once its event came from the pixel engine, behind the epilogue's cache
+ * flushes and stall, so the kick's writes are in memory by then. Polled, not
+ * gc_render_wait(): a timeout there recovers the GPU, which abandons kicks. */
+int gc_render_reset_when_idle(uint32_t timeout_ms)
+{
+	struct gc_dev *g = gc_dev_get();
+	const int64_t t0 = k_uptime_get();
+	uint32_t last;
+
+	if (!s_ready) {
+		return -ENODEV;
+	}
+	last = gc_render_issued();
+	while (!fence_done(g, last)) {
+		if (k_uptime_get() - t0 >= (int64_t)timeout_ms) {
+			LOG_WRN("idle reset refused: fences through %u submitted, %u done after %u ms",
+				last, g->fence_done, timeout_ms);
+			return -ETIMEDOUT;
+		}
+		k_sleep(K_MSEC(1));
+	}
+	return gc_render_reset_idle();
+}
+
 /*
  * Stop the GPU for good, with nothing in flight (gc_render.h). The submit lock
  * is taken and never given back: a submit already past its s_ready check

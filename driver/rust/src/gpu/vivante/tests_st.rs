@@ -570,6 +570,38 @@ impl Mmio for FollowDma<'_> {
     }
 }
 
+/// What `reset_reinit` (driver/src/vivante/gc_render.c) runs for a recovery
+/// and for a requested reset alike: the core reset, hw init, MMU enable and
+/// ring init of the ST part with its flop reset on.
+fn reset_reinit(b: &mut Bringup, phys: u64, what: &str) {
+    b.c.fe_running = false;
+    b.c.mmu_on = false;
+    let regs = b.c.regs;
+    // the core reset clears the MMU's enable (the model keeps it)
+    b.m.poke(GC, VIVS_MMUv2_SEC_CONTROL, 0);
+    // the reset stops the ring and the FE goes idle; it runs the
+    // END-terminated PTA-config stream, then spins in the new ring
+    b.m.set_gc_idle_state(None);
+    let bus = FollowDma {
+        m: &b.m,
+        pta_end: (phys + OFF_MMU_CMD as u64) as u32 + 64,
+        ring: (phys + OFF_RING as u64) as u32,
+        done: job_done_at(phys),
+        dma: Default::default(),
+        after_start: Default::default(),
+        dma_reads: Default::default(),
+    };
+    hw::reset_with(&bus, regs, &b.e, &b.id, ON).unwrap();
+    hw::init_with(&bus, regs, &b.e, ON);
+    bus.reset();
+    mmu::enable(&mut b.c, &bus, &b.e).unwrap();
+    assert_eq!(bus.dma.get(), bus.pta_end, "{what}: after the reset the FE sits at the PTA stream");
+    b.m.set_gc_idle_state(Some(FE_IN_WAIT));
+    assert_eq!(cmdbuf::ring_init_with(&mut b.c, &bus, &b.e, CLOCK_HZ, ON), Ok(()), "{what}");
+    assert_eq!(bus.dma.get(), job_done_at(phys), "{what}: the FE left the PTA stream for the ring's idle loop");
+    assert!(bus.dma_reads.get() >= 4, "{what}: the wait polled until the loop, {} reads", bus.dma_reads.get());
+}
+
 /// Every ring init runs it: the bring-up's (power-on), a power cycle's
 /// (`gc_reinit`: reset, hw init, MMU enable, ring init) and a recovery's
 /// (`reset_reinit`: the same after a reset) -- once each, each time before
@@ -590,38 +622,58 @@ fn flop_reset_runs_once_at_init_resume_and_recover() {
             }
             let (walk, h) = b.submit_and_retire(gpu, 64, n);
             assert!(walk.idle && h.ours, "{what}: the client's fence retires");
-            b.c.fe_running = false;
-            b.c.mmu_on = false;
-            let regs = b.c.regs;
-            // the core reset clears the MMU's enable (the model keeps it)
-            b.m.poke(GC, VIVS_MMUv2_SEC_CONTROL, 0);
-            // the reset stops the ring and the FE goes idle; it runs the
-            // END-terminated PTA-config stream, then spins in the new ring
-            b.m.set_gc_idle_state(None);
-            let bus = FollowDma {
-                m: &b.m,
-                pta_end: (phys + OFF_MMU_CMD as u64) as u32 + 64,
-                ring: (phys + OFF_RING as u64) as u32,
-                done: job_done_at(phys),
-                dma: Default::default(),
-                after_start: Default::default(),
-                dma_reads: Default::default(),
-            };
-            hw::reset_with(&bus, regs, &b.e, &b.id, ON).unwrap();
-            hw::init_with(&bus, regs, &b.e, ON);
-            bus.reset();
-            mmu::enable(&mut b.c, &bus, &b.e).unwrap();
-            assert_eq!(bus.dma.get(), bus.pta_end, "{what}: after the reset the FE sits at the PTA stream");
-            b.m.set_gc_idle_state(Some(FE_IN_WAIT));
-            assert_eq!(cmdbuf::ring_init_with(&mut b.c, &bus, &b.e, CLOCK_HZ, ON), Ok(()), "{what}");
-            assert_eq!(bus.dma.get(), job_done_at(phys), "{what}: the FE left the PTA stream for the ring's idle loop");
-            assert!(bus.dma_reads.get() >= 4, "{what}: the wait polled until the loop, {} reads", bus.dma_reads.get());
+            reset_reinit(b, phys, what);
         }
         assert_eq!(ring_words(&b.c, JOB_AT, flop_reset::COMMAND_WORDS as u32), job.commands, "{what}");
         let walk = FrontEnd { c: &b.c, states: Default::default() }.run();
         assert!(walk.idle && walk.cl_kicks == 1, "{what}: {walk:?}");
         assert_eq!(flop_lines(&b.e), n as usize, "{what}: one job per ring init");
     }
+}
+
+/// A reset asked for between two kicks (`gc_render_reset_when_idle`) finds
+/// every fence retired, a recovery finds a kick the GPU never finished and the
+/// front end inside it. Both run `reset_reinit`, and what it does to the GPU
+/// must not depend on that: the same registers read, the same words written in
+/// the same order (the ST part's MMU setup among them), the same ring with the
+/// flop-reset job in it. The fences and the events of the idle one go on as
+/// they were, and the next kick runs after the job. That the C calls the four
+/// steps in this order for both is driver/src/vivante/host/reset_idle_test.c's.
+#[test]
+fn a_requested_reset_writes_what_a_recovery_writes() {
+    let phys = BASE_STM32MP257F;
+    let run = |in_flight: bool| {
+        let mut b = bring_up_opts(phys, true, ON, true, Some(job_done_at(phys))).b;
+        let (off_p, gpu) = b.pool(0);
+        for i in 0..16 {
+            b.c.mem().w32(off_p + i * 4, VIV_FE_NOP_HEADER_OP_NOP);
+        }
+        let (walk, h) = b.submit_and_retire(gpu, 64, 1);
+        assert!(walk.idle && h.ours);
+        if in_flight {
+            let event = irq::claim(&mut b.c, 2).unwrap().expect("a free event");
+            let s = GcSubmit { cmd_gpu: gpu, cmd_bytes: 64, flags: 0 };
+            cmdbuf::ring_submit(&mut b.c, &b.e, &s, event, 2, CLOCK_HZ).unwrap();
+        }
+        b.m.clear_log();
+        reset_reinit(&mut b, phys, if in_flight { "recovery" } else { "requested" });
+        let gc = gc_only(b.m.accesses());
+        (b, gc, gpu)
+    };
+    let (rec, recovery, _) = run(true);
+    let (mut req, requested, gpu) = run(false);
+    assert!(writes(&recovery).iter().any(|w| w.0 == VIVS_MMUv2_AHB_CONTROL), "the trace holds the reset");
+    assert!(writes(&recovery).iter().any(|w| w.0 == VIVS_FE_COMMAND_ADDRESS), "and the ring's start");
+    assert_eq!(requested, recovery, "every register access");
+    let n = JOB_WAIT + cmdbuf::IDLE_LOOP_WORDS;
+    assert_eq!(ring_words(&req.c, 0, n), ring_words(&rec.c, 0, n), "the ring");
+    assert_eq!((req.c.wait_pos, req.c.ring_pos), (rec.c.wait_pos, rec.c.ring_pos));
+
+    assert_eq!((req.c.fence_done(), req.c.event_free), (1, EVENT_ALL), "no fence moved, no event taken");
+    let (walk, h) = req.submit_and_retire(gpu, 64, 2);
+    assert!(walk.idle && h.ours && h.freed == 1, "{walk:?} {h:?}");
+    assert_eq!((walk.cl_kicks, walk.events.len()), (1, 1), "the job once, then the kick");
+    assert_eq!(req.c.fence_done(), 2);
 }
 
 /// A job that does not finish: the stall dump and -ETIMEDOUT from the ring

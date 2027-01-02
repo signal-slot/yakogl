@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! gate: test host-test,gpu-vivante,shaderc-online
+//! gate: test host-test,gpu-vivante,shaderc-online,test-knobs
 //!
 //! GC7000 (i.MX8MP), issue #24: a kick that a GPU reset threw away is
 //! reported as lost, once, although its fence reads as complete.
@@ -513,5 +514,36 @@ fn an_osal_without_completed_is_not_asked() {
         assert_eq!(losses(|| (0..8).for_each(|_| kick())), 0);
         assert_eq!(losses(finish), 0);
         assert_eq!(with_platform(|p| p.waits.clone()), []);
+    });
+}
+
+/// A GPU reset asked for between two kicks (a measurement's,
+/// `gc_render_reset_when_idle`) loses nothing, but the registers are gone: the
+/// kick after it is, word for word, the one a fresh back end sends first.
+#[cfg(feature = "test-knobs")]
+#[test]
+fn the_kick_after_a_requested_reset_sends_the_whole_state() {
+    use yakogl::vivante::backend::gc_debug_gpu_was_reset;
+    let stream = || with_platform(|p| p.stream.clone());
+    on_gc7000(&OSAL, || {
+        kick();
+        let first = stream();
+        /* the other three stream slots, then the first one's again: its
+         * addresses are the first kick's */
+        (0..3).for_each(|_| kick());
+        finish();
+        kick();
+        assert_ne!(stream(), first, "the control: a later kick leaves a register out");
+        assert_eq!(last_component_use(), []);
+
+        (0..3).for_each(|_| kick());
+        finish();
+        assert_eq!(losses(|| gc_debug_gpu_was_reset()), 0);
+        kick();
+        assert_eq!(stream(), first, "after the reset nothing is left out");
+        assert_eq!(losses(finish), 0);
+        assert!(read_fills(), "no kick was lost");
+        kick();
+        assert_eq!(last_component_use(), [], "known again");
     });
 }

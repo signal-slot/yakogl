@@ -4420,6 +4420,18 @@ pub(crate) fn component_use_needs_write(marks: bool) -> bool {
     marks || was
 }
 
+/// A test knob's caller reset the GPU between two kicks, with none in flight
+/// and none lost (`gc_render_reset_when_idle`, driver/src/vivante/gc_render.h).
+/// A stream writes all its state itself ([`frame_open`]) but for
+/// GL_VARYING_COMPONENT_USE, which is left out while the register is known to
+/// hold GENERIC: unknown now, so the next draw writes it. Call it with no
+/// stream open (after glFlush).
+#[cfg(feature = "test-knobs")]
+#[no_mangle]
+pub extern "C" fn gc_debug_gpu_was_reset() {
+    g().component_use_marked = true;
+}
+
 pub extern "C" fn gc_init() -> i32 {
     let g = g();
 

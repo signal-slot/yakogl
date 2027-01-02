@@ -184,6 +184,46 @@ config GLMARK2_GC_LANE_Z_START
 	depends on GLMARK2_GC_LANE_Z_MODE_START != 0
 	select YAKOGL_TEST_KNOBS
 
+config GLMARK2_GC_RESET_BEFORE_SCENE
+	int "GC7000/GC8000: reset the GPU once, before this scene (measurement)"
+	default 0
+	range 0 999
+	depends on YAKOGL_DRV_GPU_VIVANTE
+	help
+	  0: no reset, and the image is as without the option. N: once in the
+	  boot, before the set-up of the N-th scene of the list (counted from
+	  1; entries that only set options are not scenes), the image submits
+	  what is recorded, waits up to 2 s for the GPU to finish it, and runs
+	  the driver's reset and init, the code a recovery runs
+	  (gc_render_reset_when_idle, driver/src/vivante/gc_render.h). In a
+	  one-boot A/B image the count goes on through the second arm.
+	  It tells a state inside the GPU from one in memory or on the CPU
+	  (terrain's slow first kicks, issue #1281).
+	  One line before the scene gives the result:
+	    glmark2: gc reset before scene N NAME: done (...)
+	    glmark2: gc reset before scene N NAME: REFUSED: WHY (ERRNO)
+	  REFUSED, also printed at the end when the list has fewer than N
+	  scenes, fails the run. The reset is no recovery: no kick is lost, and
+	  neither the GPU resets of the end block nor the GL reset status count
+	  it.
+	  Cleared: the GPU's registers (the 3D state, the MMU's set-up, the
+	  clock gating, the counter selects); the init writes its own again,
+	  on the STM32MP257F with the MMU set-up's two extra words and, where
+	  the board turns it on, the flop-reset job. The front end starts again
+	  at the ring's first word. The next kick carries its whole state.
+	  Kept: all memory (page tables, buffers, textures, programs, command
+	  streams and their addresses), the fence numbers, the back end's stream
+	  slot, the CPU's side, and the GPU's power and clocks.
+	  Not known: whether the reset empties the GPU's caches and internal
+	  memories, and whether the cycle and byte counters restart. The driver
+	  reads back neither.
+	  Anything but 0 is a measurement, not a score.
+
+config GLMARK2_GC_RESET
+	def_bool y
+	depends on YAKOGL_DRV_GPU_VIVANTE && GLMARK2_GC_RESET_BEFORE_SCENE != 0
+	select YAKOGL_TEST_KNOBS
+
 choice GLMARK2_GC_LOOP_HANG
 	prompt "GC7000UL: one change to the draw stream, to test the [loop] GPU hang (measurement)"
 	default GLMARK2_GC_LOOP_HANG_OFF
