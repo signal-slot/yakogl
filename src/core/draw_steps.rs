@@ -86,7 +86,8 @@ pub enum Step {
     /// the job's target and the draw's job state.
     BackRest,
     /// The depth/stencil surface chosen. GC7000: the draw's owned image
-    /// made current, or the draw refused by name without one. PowerVR: the frame's depth/stencil
+    /// made current, or no surface set for a draw with no depth or stencil.
+    /// PowerVR: the frame's depth/stencil
     /// buffers made room for, resolved, seeded and refused. Mali: the clear
     /// and the depth/stencil buffer (the wait for the frames before depth
     /// texels the CPU wrote are copied is here); on arch 7 also the frame
@@ -94,8 +95,9 @@ pub enum Step {
     /// submitted (a wait for a kick is here) or begun, with its depth/stencil
     /// buffers, the depth texels seeded and the clears.
     BackDs,
-    /// The textures' data or state the draw needs. GC7000: the tiled copies
-    /// of mipmapped layered textures. PowerVR: the texture descriptors of
+    /// The textures' data or state the draw needs. GC7000: the back end has
+    /// no work in it (the texture state is written with the draw, under
+    /// BackEmit). PowerVR: the texture descriptors of
     /// both stages. Mali arch 10: the textures of both stages staged and the
     /// depth a sampled depth texture reads (the wait for the kick that
     /// rendered a texture the draw copies is here). V3D 4.2: the stale tiled
@@ -109,8 +111,12 @@ pub enum Step {
     /// V3D 4.2: the program's three stages found and checked, or its
     /// render-target variant built; a submit is not here but under BackDs.
     BackFrame,
-    /// The uniforms and uniform blocks. GC7000: copied into the stream or
-    /// memory. PowerVR: the snapshots, the block address pairs and the
+    /// The uniforms and uniform blocks. GC7000: each stage's uniforms taken
+    /// for the draw, and what its code loads from memory readied (a uniform
+    /// array read at a run-time index copied; a block's bound range used in
+    /// place, or copied); the constant registers are written into the stream
+    /// under BackEmit.
+    /// PowerVR: the snapshots, the block address pairs and the
     /// common-store DMA programs that fill the shared registers. Mali: the two
     /// stages' words put together. V3D 4.2 counts nothing here: its job
     /// builder writes the uniform streams (BackEmit).
