@@ -8,8 +8,9 @@
 //!
 //! * a program's own vertex and fragment code;
 //! * its blend variant (the gl_FrontFacing twin);
-//! * its sampler-state variant (a build that reports ES 2.0);
-//! * its 128-bit plane variant (a build that reports ES 3.0).
+//! * the state variant the build has: the sampler-state variant (a build
+//!   that reports ES 2.0) or the 128-bit plane variant (a build that reports
+//!   ES 3.0).
 //!
 //! The back end's own programs are uploaded by `gc_init`, before the first
 //! draw, and are not asked about here.
@@ -320,11 +321,20 @@ fn a_blend_variant_asks_for_the_boundary() {
     });
 }
 
+/* One test in every build, so that each row runs every test declared here:
+ * which of the two variants it draws depends on the ES version reported. */
+#[test]
+fn the_builds_state_variant_asks_for_the_boundary() {
+    #[cfg(feature = "report-es2")]
+    a_sampler_state_variant();
+    #[cfg(not(feature = "report-es2"))]
+    a_128_bit_plane_variant();
+}
+
 /* The GC7000's sampler-state variant is the magnification switch's, which
  * only a build that reports ES 2.0 has (shaderc::online::lodkey). */
 #[cfg(feature = "report-es2")]
-#[test]
-fn a_sampler_state_variant_asks_for_the_boundary() {
+fn a_sampler_state_variant() {
     const LOD_VS: &str = "attribute vec4 p;\nuniform sampler2D s;\nvarying vec4 c;\n\
                           void main() { c = texture2DLod(s, p.xy, 0.25); gl_Position = p; }\n";
     const FS: &str = "precision mediump float;\nvarying vec4 c;\nvoid main() { gl_FragColor = c; }\n";
@@ -338,8 +348,7 @@ fn a_sampler_state_variant_asks_for_the_boundary() {
 }
 
 #[cfg(not(feature = "report-es2"))]
-#[test]
-fn a_128_bit_plane_variant_asks_for_the_boundary() {
+fn a_128_bit_plane_variant() {
     const VS3: &str = "#version 300 es\nin vec4 p;\nvoid main() { gl_Position = p; }\n";
     const FS3: &str = "#version 300 es\nprecision highp float;\nuniform highp usampler2D s;\n\
                        out uvec4 o;\nvoid main() { o = texture(s, vec2(0.5)); }\n";
