@@ -282,7 +282,9 @@ a frame that rendered in under two periods took three, and the copy of a window
 into `ltdc_fb` took a period of its own (P1). Every show in the 33-scene slice is in place and none is copied, so
 the scenes that draw faster than the refresh sit at it; their frame rate says
 nothing about the GPU. The 5x5 blur (13), terrain (22) and refract (24) take
-longer than a period. Terrain and refract are bound by the GPU (P2, P3).
+longer than a period. Terrain and refract are bound by the GPU (P2, P3):
+nothing in the present path waits for refract, whose frames leave the GPU
+almost never idle.
 
 ### 6.4 The lane-z fault
 
@@ -302,6 +304,7 @@ longer than a period. Terrain and refract are bound by the GPU (P2, P3).
   fragment and vertex `mul`/`mad` splits for speed (6.14 there). The dot-product lowering
   (a40822e0c) and the vertex output split (c8a66147d) were taken out again
   (1a28d2f91). An image built with the flop reset off has neither of them.
+  The vertex split is not free: it costs refract GPU time (P3).
 
 ### 6.5 What the host models
 
@@ -370,9 +373,32 @@ their symptoms is in the slices of 6.1.
     with the per-kick log: the default scene, which is row 22 of the table, is
     not free of them. It had none in some boots, and in one boot every frame of
     it was slow. The slow kick is the frame's first, the terrain's own pass,
-    which then reads much more memory for the same writes and the same quads.
-    The slice reads this as a phase, set by the work done before and moved by
-    each frame, not as a fault of a stream slot. What holds that state is open.
+    which draws and writes what a fast one does, with the same quads, and
+    reads far more memory. The reads account for the extra time. In that
+    slice's scene list the slow frames follow a phase: the work done before
+    sets it, each frame of a scene moves it by a fixed step, and the default
+    scene, whose step is nothing, is slow in every frame or in none. Ruled out
+    there: a bad stream slot; a conflict of the stream, arena, shader or target
+    addresses (vertex-buffer and texture addresses are not logged); leftover
+    bytes behind the stream, for the default scene and the one without
+    tilt-shift; a lock to the CPU or the display.
+  - `tools/cts/log/2027-01-01-mp2-glmark2-fa7426f5-terrain-phase/`, with
+    another scene list, other scene options and a later commit: no kick was
+    slow. So a phase that the work alone sets and moves is refuted. Something
+    else has to hold for slow frames to come at all, and this run does not say
+    which of its differences removed it.
+  - `tools/cts/log/2027-01-01-mp2-glmark2-68afa407-terrain-knobs/`, the first
+    list again on a later commit: the slow frames are there. Another number of
+    stream slots changes none of them, and neither does emptying, at the start
+    of every kick, each cache that the invalidate mask names, the MMU's
+    translations included. Shown: the phase is not a state kept per slot, and
+    not old contents of those caches; its period follows the work done. Not
+    ruled out: a cache that misses all through the kick, a state that an
+    invalidation keeps, and the front end's vertex cache. The cause is open,
+    and so is which client does the extra reads: the log's module counters
+    read nothing on this part in these runs.
+  - So compare two terrain runs only when the scenes, their options and their
+    frame counts before terrain are the same.
 - **P3, refract is GPU time that shows up in `swap`, not a present stall**: the
   GPU is almost never idle in the frame. `chain_open_kick` mostly moves the
   wait from `gl` to `swap` and gains a little
@@ -380,12 +406,30 @@ their symptoms is in the slices of 6.1.
   render targets were a part of the cost, not the main one
   (`-slow-tiledrtab/`); owned tiled storage is the default since 020b7c735.
   Vertex work is not the larger part of the GPU time
-  (`tools/cts/log/2027-01-01-mp2-glmark2-63870f77-refract-models/`), and kick
-  by kick the part that follows neither vertices nor pixels is mostly in the
-  first kick, whose clears are estimated to be a large share
-  (`tools/cts/log/2027-01-01-mp2-glmark2-b691634a-refract-kicks/`). The vertex
-  split's extra memory reads on the interleaved bunny are unexplained
-  (`tools/cts/log/2027-01-01-mp2-glmark2-46cebc48-refract-split/`).
+  (`tools/cts/log/2027-01-01-mp2-glmark2-63870f77-refract-models/`). A frame is
+  three kicks: the clears and the model into the 1600x1200 texture, that
+  texture's mipmap levels, and the model into the window. The part that follows
+  neither vertices nor pixels is mostly in the first
+  (`tools/cts/log/2027-01-01-mp2-glmark2-b691634a-refract-kicks/`). The clears
+  are a large share of that kick by estimate, not by measurement: the one more
+  clear of a scene's first frame, scaled by area. That slice's log counts
+  bytes at about half the real number, so only its ratios hold (07f451816
+  counts 16 bytes a step).
+- **P3, the vertex split on refract.** The split alone costs GPU time with both
+  models it was run on, and makes the interleaved bunny read much more memory;
+  the two-buffer bunny and the cat have little or none of that
+  (`tools/cts/log/2027-01-01-mp2-glmark2-46cebc48-refract-split/`). At 400x300
+  the extra reads are all in the pass into the window. The interleaved cat
+  there has more pixels per vertex than the bunny has at 800x600 and still has
+  none, so few pixels behind each vertex is not the reason
+  (`tools/cts/log/2027-01-01-mp2-glmark2-c3d1894e-refract-streams/`). Two
+  vertex streams over the one buffer are not the cause: since df5214965 the
+  interleaved arrays share one stream, and the extra reads are as before
+  (`tools/cts/log/2027-01-02-mp2-glmark2-c5ed0118-stream-merge/`). The same
+  arrays from client memory, copied for each draw, have none. Likely needed:
+  the interleaved layout, the bunny's long draw or large buffer (the two are
+  not separated) and the long vertex program that the split makes. The cause is
+  open.
 - **P3, refract's two speeds and its buffers' addresses**
   (`tools/cts/log/2027-01-01-mp2-glmark2-a74637cb-refract-levels/`). In one
   scene list, which supports placement as the cause, refract run after shadow has its render targets and scene
