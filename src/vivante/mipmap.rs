@@ -653,42 +653,49 @@ fn generate_owned(t: &GlesTextureBind, levels: u32) -> i32 {
 /// The entry returns nothing, so a wait that fails (the kick timed out, or a
 /// GPU reset threw it away) is counted as lost GPU work: the GL core compares
 /// `backend::gpu_work_lost` over the call and keeps its CPU off the levels. A
-/// loss another wait met first was counted there and is not seen here: after
-/// a reset the fence reads as complete.
+/// reset makes the fence read as complete, so a chain with nothing to wait for
+/// is asked about too ([`chain_outcome`]). A loss another wait met first was
+/// counted there and is not seen here.
 ///
 /// # Safety
-/// None needed: the binding is not read.
-pub unsafe extern "C" fn gc_return_mipmap_chain(_b: *const GlesTextureBind, _levels: u32) {
+/// `b` is null or points at a binding that outlives the call.
+pub unsafe extern "C" fn gc_return_mipmap_chain(b: *const GlesTextureBind, _levels: u32) {
     if !g().inited {
         return;
     }
     let g = g();
+    let mut rc = 0;
     if g.mip_kick != 0 {
         /* `gc_chain_open_kick`: the chain's kick by its id (submitted first
          * when it is still the open one) */
-        let kick = g.mip_kick;
-        if !backend::kick_pending_retired(kick) {
-            return;
+        if backend::kick_pending_retired(g.mip_kick) {
+            g.waits += 1;
+            rc = super::kick::wait_kick(g.mip_kick);
         }
+    } else if g.mip_fence > 0 && !backend::fence_completed(g.mip_fence) {
         g.waits += 1;
-        let rc = super::kick::wait_kick(kick);
-        if rc != 0 {
-            crate::backend::note_work_lost(CHAIN_WAIT, rc);
-        }
-        return;
+        rc = backend::wait_fence(g.mip_fence);
     }
-    if g.mip_fence <= 0 {
-        return;
+    if rc == 0 {
+        // SAFETY: the caller's contract.
+        rc = unsafe { b.as_ref() }.map_or(0, |b| chain_outcome(b.base_gpu));
     }
-    let fence = g.mip_fence;
-    if backend::fence_completed(fence) {
-        return;
-    }
-    g.waits += 1;
-    let rc = backend::wait_fence(fence);
     if rc != 0 {
         crate::backend::note_work_lost(CHAIN_WAIT, rc);
     }
+}
+
+/// How the kick of the chain in the storage at `base` ended, once no chain is
+/// pending: the OSAL's error, once, when a reset abandoned it
+/// (`backend::fence_outcome`), else 0. The chain's own kick, not the newest
+/// chain's: that one may have been drawn after the reset. 0 as well for a
+/// chain no longer in [`RECENT`] or whose stream slot was reused, which
+/// reported the loss.
+fn chain_outcome(base: u64) -> i32 {
+    // SAFETY: as in `note_chain`.
+    let r = unsafe { RECENT.get() };
+    let kick = r.iter().find(|e| e.0 == base).map_or(0, |e| e.1);
+    backend::fence_outcome(backend::kick_fence(kick)).unwrap_or(0)
 }
 
 /// What [`gc_return_mipmap_chain`] counts a failed wait as.
