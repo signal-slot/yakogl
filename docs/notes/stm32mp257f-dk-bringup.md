@@ -95,9 +95,10 @@ ssh from the new boot within `RUN_BOUND + RETURN_BOUND` (120 + 180 s; Linux is
 back on the network about 35 s after a reset, #1281, `tools/board-stm32mp2.sh:99-102`).
 
 The `mp2-handover:` line answers the pre-study's Q8 (hand-over state,
-pre-study `:823`) and prints `CNTFRQ_EL0`, for which no reading from a CPU
-exists yet (Q6, `:479-480`, `:821`). Its format is `stm32mp2.c:38-49`; with the
-runner's `go` the expected values are *derived* from TF-A r3.1 / U-Boot r3.1:
+pre-study `:823`) and prints `CNTFRQ_EL0` (Q6, `:479-480`, `:821`; the board
+read 40 MHz, "Q1, Q6 and Q8, as the board read them" below). Its format is
+`stm32mp2.c:38-49`; with the runner's `go` the expected values are *derived*
+from TF-A r3.1 / U-Boot r3.1:
 EL2, SCTLR M/C/I = 0 (MMU and caches off), `x0 = 0` with `x1` non-null, `x2`
 and `x3` indeterminate (`stm32mp2.c:43-45`, restated in commit `073db528`).
 `cntfrq` is expected 40 MHz (board-read via U-Boot, expected for the CPU
@@ -193,43 +194,50 @@ is fixed if it refuses.
 ## Step 4: power and identity (mp2_gpu)
 
 Sequence and expected console shape:
-`tools/probes/stm32mp257f_dk/mp2_gpu/README.md:10-28,59-93` (all
-*expected*, nothing run). The order is galcore's, pinned by host tests
+`tools/probes/stm32mp257f_dk/mp2_gpu/README.md:10-28,59-93`. The step has
+run and passed ("Step 4, `mp2_gpu`: PASS" below); what follows is what it was
+expected to show, with what the board read. The order is galcore's, pinned by
+host tests
 (`power.rs:8-16`: PERFORMANCE domain 1 level read/set/read-back, POWER domain
 0 on/read-back, then `RCC_GPUCFGR` gate and reset, then `HI_IDLE_STATE`
 (0x004); pre-study `:510-519`, `:605-617`). Lines to read:
 
-- `mp2_gpu: optee smc 0xb2000009 … -> …`: the capability exchange; the reply
-  is *derived* as 0x8074 from OP-TEE r3.1's source (pre-study `:540-552`), and
-  this run is its confirming read;
+- `mp2_gpu: optee smc 0xb2000009 … -> …`: the capability exchange; the reply,
+  *derived* as 0x8074 from OP-TEE r3.1's source (pre-study `:540-552`), was
+  confirmed on the board;
 - the session to the SCMI pseudo-TA (UUID a8cfe406-d4f5-4a2e-9f8d-a25dc754c099,
   invoke command 4, channel 0; pre-study `:577-604`): whether OP-TEE accepts a
-  non-Linux client's `TEE_LOGIN_REE_KERNEL` is open (pre-study `:595-601`) —
-  ACCESS_DENIED here is a finding, not a fault;
+  non-Linux client's `TEE_LOGIN_REE_KERNEL` was the open point (pre-study
+  `:595-601`): it does, the session opened (ACCESS_DENIED here would be a
+  finding, not a fault);
 - every `scmi >` / `scmi <` line is logged before the request is sent, so a
   panic leaves the last request on the console (pre-study `:872-881`,
   `power.rs:24-26`);
 - `mp2_gpu: rcc gpucfgr 0x00000002` (gate on, clocks running), `0x00000003`
-  (reset held), back to `0x00000002` (`rcc.rs:31-38`; *open question*: the
-  reset bit's polarity is unconfirmed from RM0457, `rcc.rs:18-21` — the run
-  shows whether the reset then reaches idle);
+  (reset held), back to `0x00000002` (`rcc.rs:31-38`). The board read
+  `0x00000006`, `0x00000007`, `0x00000006` (bit 2 is set too). The reset bit's
+  polarity, *derived* because RM0457 does not confirm it (`rcc.rs:18-21`), was
+  confirmed: set = reset asserted, clear = released, and the GPU then reaches
+  idle;
 - `mp2_gpu: identity …: GC8000 rev 0x6205 product 0x80003 …` and the field
   line: model 0x8000, revision 0x6205, product 0x80003, eco 0 were *read*
   under ST's Linux (#1281, pre-study `:132-133`); `streams=16` is the row's
   value (Mesa `st gc_feature_database.h` :4756 and Linux
   `etnaviv_hwdb.c:205`, cited as such at pre-study `:156`, `:379`;
-  `hw.rs:110-112,128`); the **customer id has never been read from the board**:
-  expected 0x15 from the row (pre-study `:134-135`, Q1 `:816`; the table
-  does not match it: `hw.rs:108-109,120`), printed as `customer=0x…` — this run closes
-  that part of Q1;
+  `hw.rs:110-112,128`); the **customer id**, expected 0x15 from the row
+  (pre-study `:134-135`, Q1 `:816`; the table does not match it:
+  `hw.rs:108-109,120`) and printed as `customer=0x…`, was confirmed: this
+  step read 0x15 from the board, which closes that part of Q1;
 - `mp2_gpu: gpu intr_enbl wrote 0xffffffff read 0xffffffff, then 0`:
   `HI_INTR_ENBL` (0x014, `driver/rust/src/gpu/vivante/regs.rs:53`) must read
   back what was written — the i.MX8MP's aliveness instrument
   (pre-study `:786-792`, `imx8mp-gc-driver-notes.md:98`; the write and
   read-back are `hw.rs:431,435` — the pre-study's `hw.rs:379-383` moved at
-  this tip);
-- `mp2_gpu: reset: rcc 0x00000003 held, 0x00000002 released; idle 0x7fffffff after 1 reads`: the reset reaches idle (`mp2_gpu/README.md:86-89`);
-- `mp2_gpu: verdict PASS model=0x8000 rev=0x6205 product=0x80003 eco=0x0 customer=0x… intr=ok idle=ok`.
+  this tip); the board read it back so;
+- `mp2_gpu: reset: rcc 0x00000003 held, 0x00000002 released; idle 0x7fffffff after 1 reads`:
+  the reset reaches idle (`mp2_gpu/README.md:86-89`; on the board the two RCC values were `0x00000007` and `0x00000006`);
+- `mp2_gpu: verdict PASS model=0x8000 rev=0x6205 product=0x80003 eco=0x0 customer=0x… intr=ok idle=ok`
+  (the board printed it with `customer=0x15`).
 
 Nothing at or above the GPU's offset 0x800 is read from the CPU — the crate
 refuses it before the bus (`gc_power_mp2.c:19-20`; the finding it guards:
