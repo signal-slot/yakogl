@@ -860,7 +860,7 @@ are off by default, and **none of them is for a scored run**.
 | Option | Default | What it changes |
 |---|---|---|
 | `CONFIG_GLMARK2_GC_STREAM_SLOTS` (3 to 5) | 4, the back end's own number | how many command-stream slots (a stream and an arena each) the back end uses in turn |
-| `CONFIG_GLMARK2_GC_KICK_INVALIDATE` (a mask, 0x0 to 0xfff) | 0x0, nothing | which caches are flushed or invalidated at the start of every GPU kick, followed by a stall until the pixel engine is done |
+| `CONFIG_GLMARK2_GC_KICK_INVALIDATE` (a mask, 0x0 to 0x1fff) | 0x0, nothing | which caches are flushed or invalidated at the start of every GPU kick, followed by a stall until the pixel engine is done; bit 0x1000 then sends the front-end command SNAP_PAGES (meaning unknown, not run on a board yet) |
 
 - **Slot count.** It tells a state kept per slot, whose period follows the
   number, from one that follows the work done. With 3 the fourth slot's memory

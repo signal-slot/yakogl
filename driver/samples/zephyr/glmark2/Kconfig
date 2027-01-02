@@ -108,7 +108,7 @@ config GLMARK2_GC_STREAM_SLOTS
 config GLMARK2_GC_KICK_INVALIDATE
 	hex "GC7000/GC8000: caches invalidated at the start of each kick, a bit mask (measurement)"
 	default 0x0
-	range 0x0 0xfff
+	range 0x0 0x1fff
 	depends on YAKOGL_DRV_GPU_VIVANTE
 	help
 	  The Vivante backend writes the invalidations named here at the start
@@ -139,6 +139,10 @@ config GLMARK2_GC_KICK_INVALIDATE
 	    0x800  MMUv2_CONFIGURATION FLUSH: the MMU's address translations
 	           (docs/notes/imx8mp-gc-driver-notes.md, "M2: the MMU"). Not
 	           run on a board yet: for one that can be reset
+	  Not a register write, sent behind the stall:
+	    0x1000 the front-end command SNAP_PAGES: MEANING UNKNOWN. Taken from
+	           the context load of ST's kernel driver. Not run on a board
+	           yet: for one that can be reset
 	  The registers name no invalidation of the front end's vertex cache,
 	  so no bit covers it. Anything but 0 is a measurement, not a score.
 
