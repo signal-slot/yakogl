@@ -327,7 +327,15 @@ the GL core held the format as RGBA8: a GL_RGB10_A2 renderbuffer answered
   A8R8G8B8 / X8R8G8B8 targets only, so a clear is the clear quad) and the
   tiled colour shadow (`tiled_rt_spec` of `tiled_rt.rs`, deleted since, issue
   #24; the surface is owned storage drawn in place).
-* **Multisampling**: `msaa_hw::gc::rs_resolve_format_of_surface` has no row
+* **Multisampling**: a 4x colour renderbuffer holds its samples in its own
+  storage, 2 x 2 texels a pixel (`src/vivante/ms_colour.rs`), and so does a
+  4x EGL surface. The samples of a renderbuffer are averaged when a
+  glBlitFramebuffer reads it; a surface's are averaged into its rows where
+  the command stream leaves it and where a kick ends. Several 4x targets are
+  drawn in one draw. Half floats have no 4x form: the resolve engine averages
+  none, and such a renderbuffer is stored and drawn with one sample a pixel
+  (`docs/notes/es3-msaa-renderbuffers.md` (c3)).
+* **4x GL_RGB10_A2**: `msaa_hw::gc::rs_resolve_format_of_surface` has no row
   for the 10/10/10/2 word, so a GL_RGB10_A2 renderbuffer of more than one
   sample is not this surface: the GL core stores it as RGBA8888
   (`rgb10a2_renderbuffer_surface`, `src/gl/framebuffer.rs`), draws it with

@@ -25,6 +25,10 @@ is measured on a board is said so; everything else is a reading of code.
 > image is its GL object's own owned resource (`gc-tiled-storage.md`
 > section 6). What this note says of `ds_cache` and its functions, for the
 > GC7000, is history.
+>
+> So are `src/vivante/msaa_fbo.rs` and the GC7000's store of 4x samples
+> (issue #24): every 4x colour image holds its samples in its own storage
+> ((c3), (f3)).
 
 ## 0. Where the code is today
 
@@ -77,8 +81,8 @@ is measured on a board is said so; everything else is a reading of code.
 - Board images keep the feature off until a board session has run the
   regression set with it (CLAUDE.md: hardware-facing change ships opt-in).
   With it off `GL_MAX_SAMPLES` stays 1 and the dEQP rows do not move on a
-  board. The GC7000UL is the one back end where the feature also has to
-  stand for the knob (c3).
+  board. On the GC7000UL the feature does not offer the 4x window config,
+  which has its own switch (c3).
 - Adding the field touches every `YakoglBackend {` literal (the four back
   ends, `src/abi_layout.rs`, `src/testutil.rs`, about 55 tests): one item
   (`gl-msaa-cap`) does it, and it recounts the size assert in `abi_layout.rs`
@@ -290,66 +294,62 @@ core's and need the stand-in or the feature; the V3D tests
 
 ### (c3) GC7000UL (i.MX8MP, `src/vivante`)
 
-**Sample storage.** The 4x draw is a **scratch surface twice the target on
-each axis** (`ms_scale` 2, `ms_pitch`: `align_up(2w, 64) * bpp`), SUPER_TILED, in
-the one `g().msaa` allocation (`ensure_msaa`), that the RS averages into the
-target at frame end (`emit_resolve`: DOWNSAMPLE_X/Y, tiled source, window in
-source samples), `g.ms_dest_*` naming the target. There is **one** scratch for
-every target (it grows, `msaa_bytes`) and nothing reloads it: a second frame
-on the same target starts from garbage unless cleared, a different target
-overwrites it. So today the GC7000UL keeps no samples across jobs; that is
-the window's rule, valid only because the swap makes the content undefined.
-**For an FBO:** a pool of scratch surfaces keyed by `(target_id, target_gen)`
-(LRU, at least 2, size `align_up(2w,64) * 2h * bpp` each), so that a job that
-does not clear continues in the target's scratch, and the RS resolve at
-every job end (it already is per frame) leaves `rb.mem` current. A target with
-no scratch yet (first draw, or evicted) and no whole clear starts from an
-undefined 4x surface: the back end **clears it from the resolved image with a
-draw** (the existing clear/copy quad drawing `rb.mem` as a texture into the
-scratch at 4x; the RS cannot upsample), or, when that is not built, refuses
-the draw (`-ENOTSUP`) rather than draw on garbage: this choice is the item's
-(open point 4). Depth: `ds_cache` keyed per object with `ms` already
-scales the buffer (`ds_w * ms`), the PE writes it row-linear under
-SINGLE_BUFFER 1 (measured, `backend.rs`) or supertiled per Mesa; the item
-decides with (E) of `gc-msaa-addresses.md`.
+**Sample storage.** A 4x image holds its samples in its own storage, as
+Mesa's etnaviv keeps a multisampled resource: one allocation, 2 x 2 samples a
+pixel, no scratch, no second copy and nothing to reload.
+
+- A colour renderbuffer is one SUPER_TILED level of
+  `align(2w, 64)` x `align(2h, 64)` texels (`src/vivante/ms_colour.rs`
+  `layout_of`; `framebuffer::rb_ms_colour_samples`). The CPU never reads or
+  writes it.
+- A 4x surface (a window, a pbuffer, a surface lent with its context) has
+  such an image of its samples beside its rows (`framebuffer` `WINDOW_SAMPLES`,
+  `backend::MsSurface`).
+- A depth or stencil renderbuffer, and a 4x surface's depth and stencil, is
+  an owned D24S8 level at twice the size each way (`framebuffer::ms_depth_scale`,
+  `backend::owned_depth`).
+
+The samples stay where they are between jobs, so a draw that does not clear
+draws on in them.
+**Draw.** The back end draws into the storage in place (`backend::ms_in_place`),
+one colour target or several in one draw. The targets may differ in size; the
+draw is clipped to the area they share. A 4x framebuffer with only depth or
+stencil is drawn 4x too (`backend::ms_depth_only`). A 4x draw into a colour
+target that holds no samples is refused by name
+(`backend::ms_no_samples_refusal`), and no GL path hands one over. The GL core answers
+`GL_FRAMEBUFFER_UNSUPPORTED` for a multisampled list that mixes a half float
+with another surface or puts it beside depth or stencil, and for one
+renderbuffer on two draw buffers (`framebuffer::gc_colour_list_ok`).
 **State, measured.** 4x on this core works only with the whole of Mesa's
-state: bit 1 (PS_INPUT_COUNT and temporaries one more, PE_LOGIC_OP UNK24 = 5)
-and bit 4 (PE_LOGIC_OP SINGLE_BUFFER 2 for the supertiled target); neither
-alone (round 3, arm 19, `gc-msaa-addresses.md`: case 16 passes on the board,
-2026-10-15/16, `aed962e2`). The remaining differences, not yet tried: no tile
-status (D), depth not supertiled (E), `emit_resolve`'s 16-bit format
-(RGBA4/RGB5_A1 pick A4R4G4B4 whatever, RGB565 is right). No 4x
-`multisample.*` dEQP run exists on the GC7000UL.
-**Gate.** 4x is today behind the `gc_debug_msaa` knob (`GC_MSAA_ENABLE` false,
-`msaa_on()`), and the knob is also what offers the 4x EGL config. With
-`msaa-fbo`: `msaa_on()` is true and bits 1 and 4 are on (arm 19 is the only
-measured arm), the knob stays for the other arms. This also turns the 4x
-window config on for a `msaa-fbo` build (open point 3).
-**Tile and memory.** No tiles (the PE writes by pixel): the cost is the
-scratch, 4x the pixels (twice each side, padded to 64 wide) plus the
-depth at `ds_w * 2`. Constraint: the RS resolves widths in multiples of 16 and
-heights (in source samples) multiples of 8, i.e. `target_w & 15 == 0 &&
-target_h & 3 == 0` (`ms_resolvable`); otherwise the back end **draws
-single-sampled** (it logs once). For an FBO the GL core has promised 4 samples,
-so such a draw is a coverage loss (edges are full-coverage), not a wrong
-resolved colour; dEQP's `fbo.msaa` and `multisample.*` renderbuffers are
-128, 256 or a power of two a side, all fit. Pad `rb.mem` or refuse 4x on odd
-sizes (open point 4).
-**Formats.** RGBA8 group is the one 4x case (stored RGBA8888 for the 8-bit
-formats; RGB565 and 16-bit formats are the format-specific RS rows
-`ms_rs_format`: R5G6B5 for RGB565, A4R4G4B4 for the others at 2 bytes);
-R16F/RGBA16F follow the single-sample float rows; one colour attachment at
-4x (as PowerVR).
-**Resolve and implicit resolve.** RS downsample into the target at frame end,
-plus the contract's item 9 (CPU copy of `rb.mem`). Mesa's etnaviv always pairs a
-4x render target with a compressed tile status and resolves with the RS
-(`etna_try_rs_blit`, window in source samples) or, for a blit it cannot do, a
-shader; yakogl has no tile status and no shader resolve, and does not need one
-for item 7.
-**Owner (history: at the design's writing).** `src/vivante/**` is #328's (most of it) and `backend.rs` /
-`backend_tests.rs` #333's: item `gc-msaa-fbo` waits. #335 holds
-`src/vivante/texture.rs`, `wide_target.rs` (deleted since), `src/core/backend.rs` and
-`tests/es3_*gc*.rs`.
+state: PS_INPUT_COUNT and temporaries one more with PE_LOGIC_OP UNK24 = 5,
+and PE_LOGIC_OP SINGLE_BUFFER 2 for the super-tiled target; neither alone
+(round 3, arm 19, `gc-msaa-addresses.md`: case 16 passes on the board,
+2026-10-15/16, `aed962e2`). Every 4x draw takes both (`backend::msaa_extras`,
+`backend::single_buffer`).
+**Gate.** `msaa-fbo` makes the table's `max_samples` 4. The 4x EGL window
+config is separate (`backend::msaa_on`): `GC_MSAA_ENABLE` is false, and only
+the `gc_debug_msaa` knob of a `test-knobs` build offers it.
+**Tile and memory.** No tiles (the PE writes by pixel): the cost is 4x the
+pixels (twice each side, colour padded to 64 samples) for each 4x image.
+**Formats.** The renderbuffers stored as RGBA8888 or sRGB bytes are 4x: RGBA8,
+RGB8, R8, RG8, RGBA4, RGB5_A1, RGB565, SRGB8_ALPHA8, and RGB10_A2 (with 8 bits
+a colour). Half floats (R16F,
+RG16F, RGB16F, RGBA16F) are single-sampled: the resolve engine averages none,
+so such a renderbuffer is one TILED level of one sample a pixel
+(`framebuffer::rb_ms_colour_owned`).
+**Resolve and implicit resolve.** A renderbuffer's samples are averaged only
+when it is read, by a colour glBlitFramebuffer out of it: the resolve engine
+(DOWNSAMPLE_X/Y, super-tiled source, window in source samples) writes straight
+into the destination where its window allows (`ms_colour::direct_window`),
+else into a temporary (`storage::read_averaged`). The end of a job, a change of
+framebuffer, invalidate and delete resolve nothing. A surface is averaged into
+its rows where the command stream leaves it and where a kick ends, so a read
+and a swap find current rows. A size that is no multiple of the engine's
+16 x 4 window is resolved over the padded rectangle. Mesa's etnaviv always
+pairs a 4x render target with a compressed tile status; yakogl has no tile
+status and does not need one for item 7.
+The design's detail and its host tests are in `gc-tiled-storage.md`
+("4x colour renderbuffers").
 
 ### (c4) Mali (Valhall G610, NanoPC-T6, `src/mali`)
 
@@ -928,11 +928,11 @@ not said.
 
 | row | resolve operation | averaging space | Mesa | yakogl |
 |---|---|---|---|---|
-| RGBA8 | RS copy, `A8R8G8B8`, DOWNSAMPLE_X/Y | the RS's (raw 8-bit channels): **board only** | `etnaviv_rs.c:697-707`, `etnaviv_translate.h:306-309` | `emit_resolve` `src/vivante/backend.rs:1032-1049` (config at `:1041`), window only, `GC_MSAA_ENABLE` off; RS format `ms_rs_format` `:1022-1028` |
-| SRGB8_ALPHA8 | not an RS format in Mesa (`R8G8B8A8_SRGB`); shader resolve in Mesa | blitter: sampled values, averaged (`util_make_fs_msaa_resolve` sums and multiplies by 1/n, `u_simple_shaders.c:790`) | `etnaviv_translate.h:306-309`, `u_blitter.c:1002-1030` | `ms_rs_format` gives `A8R8G8B8` for every 32-bit target: the RS averages the encoded bytes (**board only** whether that matches the dEQP tolerance) |
-| RGB10_A2 | no RS format (`R10G10B10A2` absent from `translate_rs_format`); shader resolve | blitter: sampled unorm values | `etnaviv_translate.h:279-310`, `u_blitter.c:1002-1030` | stored RGBA8 (note (d)); an `A8R8G8B8` RS would average the four 8-bit fields of the word, wrong: the item must refuse the RS for it or draw single-sampled. **board only** for any other route |
-| depth | whole-pixel RS copy, `D32`, mask promoted | none | `etnaviv_translate.h:288-289`, `etnaviv_clear_blit.c:171-180` | CPU resolve `resolve_depth` `src/vivante/ds_cache.rs:595`; the sample the RS keeps: **board only** |
-| stencil | same copy (a stencil-only mask is promoted) | none | `etnaviv_clear_blit.c:171-180` | no stencil resolve of a 4x surface; **board only** |
+| RGBA8 | RS copy, `A8R8G8B8`, DOWNSAMPLE_X/Y | the RS's (raw 8-bit channels): **board only** | `etnaviv_rs.c:697-707`, `etnaviv_translate.h:306-309` | `ms_colour::resolve_words` out of the image's own samples, when a renderbuffer is read or the stream leaves a surface; RS format `rs_resolve_format_of_surface` |
+| SRGB8_ALPHA8 | not an RS format in Mesa (`R8G8B8A8_SRGB`); shader resolve in Mesa | blitter: sampled values, averaged (`util_make_fs_msaa_resolve` sums and multiplies by 1/n, `u_simple_shaders.c:790`) | `etnaviv_translate.h:306-309`, `u_blitter.c:1002-1030` | `rs_resolve_format_of_surface` gives `A8R8G8B8` for the sRGB bytes: the RS averages the encoded bytes (**board only** whether that matches the dEQP tolerance) |
+| RGB10_A2 | no RS format (`R10G10B10A2` absent from `translate_rs_format`); shader resolve | blitter: sampled unorm values | `etnaviv_translate.h:279-310`, `u_blitter.c:1002-1030` | a 4x renderbuffer is stored RGBA8888, drawn with its samples and averaged as that surface (8 bits a colour, `rgb10a2_renderbuffer_surface`); the 10/10/10/2 word has no RS format, as an `A8R8G8B8` RS of it would average its four 8-bit fields, wrong |
+| depth | whole-pixel RS copy, `D32`, mask promoted | none | `etnaviv_translate.h:288-289`, `etnaviv_clear_blit.c:171-180` | no RS pass: the GL core reads each pixel's first sample of the owned D24S8 image (`framebuffer::owned_read`) |
+| stencil | same copy (a stencil-only mask is promoted) | none | `etnaviv_clear_blit.c:171-180` | as depth: the stencil byte of the first sample |
 
 ### (f4) Mali (`gallium/drivers/panfrost`, `panfrost/lib`, yakogl `src/mali`)
 
@@ -978,10 +978,10 @@ AVERAGE works in is not stated: **board only**.
   `gamma` for sRGB, F16 source); depth/stencil need their own sample-0
   path, not the PBE (Mesa: transfer pass, (f2)); RGB10_A2 stays refused or
   single-sampled while it is stored RGBA8.
-- **`gc-msaa-fbo`:** RS `D32` for D24S8 (depth and stencil together);
-  `ms_rs_format` must not hand RGB10_A2 or sRGB to the `A8R8G8B8` RS
-  without a host test that pins the choice; sizes the RS cannot resolve are
-  open point 4 of (e).
+- **GC7000UL (as built, (c3)):** colour is averaged by the RS out of the
+  image's own samples; depth and stencil take the first sample on the CPU;
+  RGB10_A2 is stored RGBA8888 at 4x; sizes off the RS window are resolved
+  over the padded rectangle.
 - **`mali-msaa-fbo`:** the writeback AVERAGE for colour; decide Z/S
   (`SAMPLE_0` as `pan_fb.c:177-179`, against `frame.rs:2149-2154`'s
   AVERAGE) in the item's host test and mark the hardware choice **board
@@ -1011,13 +1011,12 @@ back end.
 
 | back end | today | the item |
 |---|---|---|
-| GC7000UL | `ds_write` and `stencil_resolve` are `None`; no D24S8 reader for a 4x surface | `gc-ds-read`: read sample 0 from the scale-2 surface, the top-left word of the 2x2 block (**unverified on a board**), through its own D24S8 reader (depth in bits 31..8, stencil in 7..0). `gc-ds-write`: add `ds_write` so a depth/stencil blit has a destination. `gc-ds-scale-convert`: move a plane between the 1x and the 4x surface instead of refusing |
+| GC7000UL | depth and stencil are the image's own owned D24S8 level at twice the size; the GL core reads sample 0, the top-left word of each 2x2 block, and writes a blit's destination itself (`owned_read`, `read_texels` / `write_texels`); `ds_write` and `stencil_resolve` are empty | none in this design (sample 0 is **unverified on a board**) |
 | Mali | `frame.rs:2149-2154` writes Z/S back with AVERAGE; `ds_write` and `stencil_resolve` are `None` | `mali-zs-sample0`: write Z/S back with `MSAA SINGLE` (sample 0), colour stays AVERAGE. `mali-ds-write`: add `stencil_resolve` and `ds_write` over the 1x `ZsBuf`. Depth samples do **not** survive across frames (the 4x Z/S is not stored); a resolve sees only the frame that drew |
 | PowerVR | `depth_resolve` and `ds_write` exist; a never-drawn single-sample destination makes the `ds_write` probe answer 1 and the blit gives `GL_INVALID_OPERATION` | `pvr-ds-undrawn`: after `gl-ds-dst-clear`, check whether the case still needs a change; fix it only if it does |
 | V3D | `v3d_depth_resolve` / `v3d_stencil_resolve` read sample 0 of a 4x D24S8 on the CPU ((f1) point 3) | none in this design |
 
-**Order.** `gl-ds-dst-clear` (D0), then `pvr-ds-undrawn`; the GC chain
-`gc-ds-read`, `gc-ds-write`, `gc-ds-scale-convert`; the Mali chain
+**Order.** `gl-ds-dst-clear` (D0), then `pvr-ds-undrawn`; the Mali chain
 `mali-zs-sample0`, then `mali-ds-write` (waits on `mali-msaa-mrt`, both edit
 `src/mali/backend.rs`).
 
@@ -1058,7 +1057,8 @@ Causes of the `fbo.msaa` failures:
 The 19 or 20 depends on whether `4_samples.rgba16f` is counted with them;
 the table sums are the triage's, not recounted here.
 
-**The GC7000UL limit that hid 4x.** `msaa_fbo::unsupported` refused 4x unless
+**The GC7000UL limit that hid 4x** (history: `msaa_fbo.rs` is deleted).
+`msaa_fbo::unsupported` refused 4x unless
 the width was a multiple of 16 and the height of 4 (the RS resolve size).
 dEQP draws 119x131 and 40x40, so on vivante every dEQP size drew 1x and the
 rows above measure that, not the 4x path. `gc-msaa-pad` removes the limit;
@@ -1078,7 +1078,9 @@ this section was run on hardware**: every file is a host test (stand-in back
 end for the GL core, the real back end over a mock OSAL and GPU model for the
 four GPUs), and the host's "GPU" draws no real pixels. A cell names the
 `tests/es3_*msaa*.rs` file that covers the behaviour on that back end, or `-`
-if none does. A `-` is a gap in the host tests, not a result. Gate rows and
+if none does. A `-` is a gap in the host tests, not a result. The GC7000UL
+cells and notes follow the design of (c3), which is newer than that tip; it
+also has the `gc_ms_*.rs` files. Gate rows and
 feature sets are in each file's header and `tools/check.sh`; whether a file
 has a row is not stated here.
 
@@ -1087,7 +1089,7 @@ has a row is not stated here.
 | sizes (dEQP 119x131, 40x40, tile edges) | `es3_msaa_gl_sizes.rs` | `es3_msaa_pvr_sizes.rs` | `es3_msaa_v3d_sizes.rs` | `es3_msaa_gc_pad.rs` | `es3_msaa_mali_sizes.rs` |
 | formats | `es3_msaa_gl_formats.rs`, `es3_msaa_gl_iformat.rs`, `es3_msaa_gl_srgb.rs` | `es3_msaa_pvr_formats.rs` | `es3_msaa_v3d_formats.rs`, `es3_v3d_int_rg_msaa.rs`, `es3_rgb10a2_msaa_v3d.rs` | `es3_msaa_gc_formats.rs` | `es3_msaa_mali_formats.rs` |
 | clear | `es3_msaa_gl_clear.rs` | `es3_msaa_pvr_clear.rs` | `es3_msaa_v3d_clear.rs` | `es3_msaa_gc_clear.rs` | `es3_msaa_mali_clear.rs` |
-| depth/stencil | `es3_msaa_gl_ds.rs`, `es3_msaa_gl_ds_only.rs`, `es3_msaa_gl_ds_formats.rs` | `es3_msaa_ds_pvr_sizes.rs`, `es3_msaa_ds_resolve.rs` | `es3_msaa_ds_v3d_sizes.rs`, `es3_msaa_v3d_ds_resolve.rs` | `es3_msaa_ds_gc.rs`, `es3_msaa_ds_gc_sizes.rs`, `es3_msaa_gc_ds_resolve.rs` | `es3_msaa_mali_zs.rs`, `es3_msaa_mali_ds_resolve.rs` |
+| depth/stencil | `es3_msaa_gl_ds.rs`, `es3_msaa_gl_ds_only.rs`, `es3_msaa_gl_ds_formats.rs` | `es3_msaa_ds_pvr_sizes.rs`, `es3_msaa_ds_resolve.rs` | `es3_msaa_ds_v3d_sizes.rs`, `es3_msaa_v3d_ds_resolve.rs` | `es3_msaa_ds_gc_sizes.rs`, `es3_msaa_gc_ds_resolve.rs`, `gc_ms_depth_only.rs` | `es3_msaa_mali_zs.rs`, `es3_msaa_mali_ds_resolve.rs` |
 | invalidate | `es3_msaa_gl_invalidate.rs` | `es3_msaa_pvr_invalidate.rs` | `es3_msaa_v3d_invalidate.rs` | `es3_msaa_gc_invalidate.rs` | `es3_msaa_mali_invalidate.rs`, `es3_msaa_mali_invalidate_ds.rs` |
 | life/deletion | `es3_msaa_gl_life.rs`, `es3_msaa_gl_restore.rs`, `es3_msaa_gl_shared.rs` | `es3_msaa_pvr_life.rs`, `es3_msaa_pvr_store_keys.rs` (sample store per target across kicks) | `es3_msaa_v3d_life.rs` | `es3_msaa_gc_life.rs` | `es3_msaa_mali_life.rs` |
 | order (draw/resolve interleaving) | `es3_msaa_gl_order.rs`, `es3_msaa_gl_draws.rs` | `es3_msaa_pvr_order.rs` | `es3_msaa_v3d_order.rs` | `es3_msaa_gc_order.rs` | `es3_msaa_mali_order.rs` |
@@ -1112,8 +1114,7 @@ Notes:
   the job builder stood in for).
 - The per-GPU "sample counts and capability" files are the first pins of
   each back end: `max_samples` gated on `msaa-fbo`, refusals, basic storage.
-- `es3_msaa_ds_gc.rs` (GC7000UL) tests `ds_cache::resolve_plane`;
-  `es3_msaa_ds_resolve.rs` is the PowerVR 12-case `fbo.msaa` depth/stencil
+- `es3_msaa_ds_resolve.rs` is the PowerVR 12-case `fbo.msaa` depth/stencil
   trace; `es3_msaa_gc_pad.rs` is the GC7000UL size file.
 - The four `es3_msaa_*_region.rs` files resolve part of a 4x FBO into a 1x
   FBO with equal source and destination rectangles (inner, edge-touching,
@@ -1137,10 +1138,8 @@ Notes:
   refuses draw buffers {NONE, COLOR_ATTACHMENT1} at 4x ("4x multisampling
   with no colour target"), owner src/v3d (plan #330). The PowerVR file pins
   the same refusal by name (`clear_of_attachment_1_is_refused_by_name`) with
-  no `#[ignore]`; the GC7000UL file pins that the back end keeps no samples
-  when more than one colour target is enabled (`msaa_fbo::unsupported`,
-  `both_draw_buffers_enabled_keeps_no_samples_today`) and has no `#[ignore]`;
-  the Mali file has none (it draws two 4x targets).
+  no `#[ignore]`; the GC7000UL and Mali files have none (both draw several 4x
+  targets).
 - The three `es3_msaa_{gc,v3d,mali}_ds_resolve.rs` files blit depth, stencil
   or both from a 4x FBO to a 1x one and read the destination planes. GC7000UL
   and Mali have no `#[ignore]` (sample 0 per pixel). Neither has the V3D
@@ -1178,10 +1177,6 @@ authority. No `#[ignore]` is in `es3_msaa_gc_invalidate.rs`,
 | `es3_mrt4_msaa_v3d.rs` | `four_rgba8_4x_storage_and_complete` | owner src/gl/framebuffer.rs:3505 (msaa::stored_samples refuses 4 samples while backend_max_samples is 0): a 4x renderbuffer is GL_INVALID_OPERATION, no FBO is 4x |
 | `es3_mrt4_msaa_v3d.rs` | `four_rgba8_4x_draw_and_resolve_each_attachment` | owner src/gl/framebuffer.rs:3505 (4x storage refused) then src/v3d/backend.rs:6319 ('4x multisampling of several colour attachments'): four 4x targets neither store nor draw |
 | `es3_mrt4_msaa_v3d.rs` | `four_target_4x_draw_is_not_refused_by_draw_call` | owner src/v3d/backend.rs:6319: draw_call refuses a 4x draw with more than one colour target; the job builder (driver/src/v3d/v3d_job.c) keeps one RT's samples |
-| `es3_msaa_gc_formats.rs` | `srgb_red_reads_back_as_red` | GL core reads an sRGB renderbuffer as R,G,B,A while the GC PE and RS store A8R8G8B8 (gl/blit.rs renderbuffer arm: bgra only for GLES_SURF_RGBA8888); red reads blue |
-| `es3_msaa_gc_mrt.rs` | `two_4x_targets_have_their_own_slots_and_resolve_their_own_colour` | src/vivante/msaa_fbo.rs `unsupported`: a draw with more than one colour target is drawn single-sampled (the 8-RT bank is drawn in place, never through a scratch): no slot per target, no 4x draw, no resolve of a kept scratch |
-| `es3_msaa_gc_mrt.rs` | `the_most_4x_targets_have_their_own_slots_and_resolve_their_own_colour` | src/vivante/msaa_fbo.rs `unsupported`: a draw with more than one colour target is drawn single-sampled (the 8-RT bank is drawn in place, never through a scratch): no slot per target, no 4x draw, no resolve of a kept scratch |
-| `es3_msaa_gc_region.rs` | `the_resolve_window_is_the_rectangle` | defect: the RS resolve covers the whole 4x surface for every rectangle blit; only the GL core copy is clipped |
 | `es3_msaa_gl_counts.rs` | `list_is_led_by_the_maximum_and_storage_keeps_the_request` | owner: GL core (src/gl/msaa.rs), the sample list and the stored count are 1 below max_samples 4 |
 | `es3_msaa_gl_counts2.rs` | `internalformat_samples_lists_two` | owner: GL core (src/gl), GL_SAMPLES lists 1 when max_samples is below 4 |
 | `es3_msaa_gl_counts2.rs` | `storage_keeps_at_least_the_request` | owner: GL core (src/gl), glRenderbufferStorageMultisample stores 1 for a request of 2 when max_samples is below 4 |
@@ -1226,17 +1221,18 @@ authority. No `#[ignore]` is in `es3_msaa_gc_invalidate.rs`,
    the lossy start of the contract. A per-format or per-attachment-count cap
    (four 64-bpp RTs at 2048x2048 are 512 MiB) is the GL core's later decision.
 2. **Slots.** How many 4x attachments a back end keeps live: the V3D 6 or more,
-   the PowerVR, GC7000UL and Mali at least 2. dEQP draws one 4x FBO at a time;
+   the PowerVR and Mali at least 2 (the GC7000UL has no slots: each image
+   holds its samples). dEQP draws one 4x FBO at a time;
    glmark2 and Qt use none. Revisit when a client uses several.
-3. **GC7000UL `msaa-fbo` turns on the 4x window config** (the knob's other
-   job): acceptable for an opt-in board build; or split a second feature.
-4. **GC7000UL start of a job without a whole clear** (upscaling `rb.mem` into
-   the scratch: draw or refuse) and **sizes the RS cannot resolve** (draw
-   single-sampled vs. refuse vs. pad): decided by the item with a host test
-   of the command stream; neither is a board fact. The mocks do not execute a
-   kick: the GC7000UL host test pins register words, not pixels.
-5. **Several colour attachments at 4x** are the V3D's only. The other three
-   refuse by name. ES 3.0 allows them; dEQP's `fbo.msaa` does not need them.
+3. **GC7000UL 4x window config**: closed, `msaa-fbo` does not offer it (c3).
+4. **GC7000UL start of a job without a whole clear** and **sizes the RS cannot
+   resolve**: closed. The samples are in the image's own storage, so nothing is
+   loaded back, and such a size is resolved over the padded rectangle (c3).
+   The mocks do not execute a kick: the GC7000UL host tests pin register words,
+   not pixels.
+5. **Several colour attachments at 4x** are drawn on the V3D, the GC7000UL and
+   the Mali; the PowerVR refuses them by name. ES 3.0 allows them; dEQP's
+   `fbo.msaa` does not need them.
 6. **Depth/stencil resolve sample**: sample 0 for the CPU copy; the V3D, PowerVR
    and GC7000UL item pins which sample the hardware plane holds, the
    Mali's depth samples are not kept across frames.
@@ -1305,9 +1301,9 @@ is left in the GL core is the known defects pinned by `#[ignore]`d tests
 | part | PowerVR | V3D | GC7000UL | Mali |
 |---|---|---|---|---|
 | `max_samples` 4 under `msaa-fbo` | landed `5cb8731df` (feature split; 4x renderbuffers `d5231f8aa`) | landed `7f72cb46b` (also ES 2 refuses `glRenderbufferStorageMultisample`) | landed `f4959d173` | landed `6a5a1c132` |
-| 4x draw | landed `5cb8731df`; 4x SPM load shaders `b35f8f5cd` | landed `7f72cb46b` on the job builder `4bcb55c3f`; several colour targets (`es3_msaa_v3d_mrt.rs`) | landed `f4959d173`; reload on redraw | landed `6a5a1c132`, one colour target; several colour targets at 4x `585fae5f0` |
-| colour resolve | landed `5cb8731df` | landed `7f72cb46b` | landed `f4959d173` (RS resolve at job end) | landed `6a5a1c132` (AVERAGE) |
-| depth/stencil resolve | landed: `006e44a35`, `976310792`; the never-drawn destination needed no code change | `582b201c4` ds_write/stencil_resolve landed; **open**: no sample-0 store of a 4x depth/stencil target (found by `v3d-msaa-ds-size-tests`, src/v3d belongs to plan #330) | read of sample 0 `20d1abf78`, `ds_write` `64117b9d3`, a plane between 1x and 4x surfaces `5ebda6168`, depth writes and parked clears at scale 2 `e9c82bcb5` | Z/S write-back keeps sample 0 `00b3776d8`; `stencil_resolve` and `ds_write`, blit refusal pins flipped `e95dff970` |
+| 4x draw | landed `5cb8731df`; 4x SPM load shaders `b35f8f5cd` | landed `7f72cb46b` on the job builder `4bcb55c3f`; several colour targets (`es3_msaa_v3d_mrt.rs`) | landed `f4959d173`; in the image's own samples, several colour targets (c3) | landed `6a5a1c132`, one colour target; several colour targets at 4x `585fae5f0` |
+| colour resolve | landed `5cb8731df` | landed `7f72cb46b` | landed `f4959d173`; RS resolve when read, a surface's where the stream leaves it (c3) | landed `6a5a1c132` (AVERAGE) |
+| depth/stencil resolve | landed: `006e44a35`, `976310792`; the never-drawn destination needed no code change | `582b201c4` ds_write/stencil_resolve landed; **open**: no sample-0 store of a 4x depth/stencil target (found by `v3d-msaa-ds-size-tests`, src/v3d belongs to plan #330) | sample 0 of the owned D24S8 image, read by the GL core (g) | Z/S write-back keeps sample 0 `00b3776d8`; `stencil_resolve` and `ds_write`, blit refusal pins flipped `e95dff970` |
 | size padding | 119x131 and 40x40 pinned by `es3_msaa_pvr_sizes.rs` (`9e129629a`) | pinned by `es3_msaa_v3d_sizes.rs` | landed `4b1326495` (any size, resolved over the padded rectangle); `es3_msaa_gc_pad.rs` `cb4150afb` | pinned by `es3_msaa_mali_sizes.rs` (`309a5270c`) |
 | target keying on `GlesDraw` `target_id`/`target_gen` | via the GL core's draw identity | landed `7f72cb46b` | landed `d5b23257c` | landed `6e0753f43` (slot freed in `mali_attachment_gone`) |
 
