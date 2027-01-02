@@ -377,7 +377,8 @@ pub(super) enum Matrix {
     Local(usize),
     /// The input whose column 0 is this declaration.
     Input(usize),
-    /// This uniform (no array).
+    /// This uniform: no array, or an array of one element, whose element
+    /// 0 it is ([`Place::Element0`]).
     Uniform(usize),
 }
 
@@ -1073,6 +1074,8 @@ fn lhs_of(m: &Module<'_>, first: usize, n: u8) -> Result<Lhs, PassError> {
 pub(super) enum Place {
     Var(VarId),
     Slot(super::aggregates::Slot),
+    /// `u[0]` of this variable of a uniform array of one element.
+    Element0(VarId),
 }
 
 impl From<VarId> for Place {
@@ -1324,13 +1327,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         match p {
             Place::Var(var) => Ok(self.b.deref_var(var)?),
             Place::Slot(s) => self.matrix_slot_deref(s),
+            /* the index's `const_temp` read, then `deref_var` and
+             * `deref_array` (glsl_to_nir.cpp:2916-2929) */
+            Place::Element0(var) => self.element_deref(var, 0),
         }
     }
 
     /// The rows and the columns of the matrix at `p`.
     pub(super) fn place_shape(&self, p: impl Into<Place>) -> (u8, u8) {
         match p.into() {
-            Place::Var(var) => (self.b.sh.var(var).ty.vec, self.b.sh.var(var).ty.cols),
+            Place::Var(var) | Place::Element0(var) => (self.b.sh.var(var).ty.vec, self.b.sh.var(var).ty.cols),
             Place::Slot(s) => {
                 let l = self.slot_local(s).map_or(usize::MAX, |l| l.0 as usize);
                 let cols = super::aggregates::matrix_member(self.m, l).map_or(0, |(_, x)| x.cols);
@@ -1342,7 +1348,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// The bits of the matrix at `p` (precision.rs).
     pub(super) fn place_bits(&self, p: impl Into<Place>) -> u8 {
         match p.into() {
-            Place::Var(var) => self.var_bits(var),
+            Place::Var(var) | Place::Element0(var) => self.var_bits(var),
             Place::Slot(s) => self.slot_local(s).map_or(32, |l| self.local_bits(l)),
         }
     }
@@ -1382,7 +1388,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 if d.inner > 1 || d.name.contains('.') || d.name.starts_with("gl_") {
                     return Err(shape("a struct or built-in uniform"));
                 }
-                self.uniform_var(u, rows, cols, BaseType::Float)?
+                let var = self.uniform_var(u, rows, cols, BaseType::Float)?;
+                if d.is_array {
+                    return Ok(Place::Element0(var));
+                }
+                var
             }
         }))
     }
@@ -1628,7 +1638,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
              * is no assignment to its member), as a local's is */
             MatRhs::Constructor if super::mat_ctor::global_constant(m, first, n).is_some() => match dst {
                 Place::Var(var) => return self.global_matrix_instruction(var, first, n),
-                Place::Slot(_) => {
+                Place::Slot(_) | Place::Element0(_) => {
                     let values = super::mat_ctor::global_constant(m, first, n);
                     self.constant_store(dst, values.ok_or(shape("a matrix constructor of constants"))?, n)?;
                 }

@@ -381,7 +381,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// `u[k]` of the uniform array variable `u`: the index's `const_temp`
     /// read, the `deref_var`, the `deref_array` (glsl_to_nir.cpp
     /// :2916-2929).
-    fn element_deref(&mut self, u: VarId, k: u16) -> Result<DefId, PassError> {
+    pub(super) fn element_deref(&mut self, u: VarId, k: u16) -> Result<DefId, PassError> {
         let index = self.index(u32::from(k))?;
         let uv = self.b.deref_var(u)?;
         let i = self.b.sh.deref_array_create(uv, index)?;

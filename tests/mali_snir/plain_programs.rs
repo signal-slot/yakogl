@@ -280,7 +280,9 @@ fn an_es3_index_the_right_side_writes_is_read_first() {
 /// one structure (`selem`), read at a constant index (`c`), at a loop's
 /// (`l`, `l2`) and at a run-time one (`r`), in the fragment shader (`f`) and
 /// the vertex shader (`v`): an array like any other. glmark2's terrain
-/// declares its lights so (issue #38381).
+/// declares its lights so (issue #38381). A `mat3` and a `mat4` one's
+/// element is also copied to a local (`copy`, `assign`) and multiplied by a
+/// vector on either side (`vm`, `vme` `v *= u[0]`, `vmm`, `both`).
 #[test]
 fn a_uniform_array_of_one_element_is_an_array() {
     programs_are_mesa_s("array_of_one");
