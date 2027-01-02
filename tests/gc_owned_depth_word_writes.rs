@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2027 Signal Slot, Inc.
-//! GC7000UL (i.MX8MP, Armadillo-X2): the owned depth writers store each
-//! D24S8 word with one aligned 32-bit write (issue #24). The bytes they
+//! GC7000UL (i.MX8MP, Armadillo-X2): the owned depth writers store D24S8
+//! words with aligned writes of whole words, one or the four of a run at
+//! once (issue #24). The bytes they
 //! leave are checked here: stencil in byte 0 and depth in bytes 1 to 3,
 //! the half the aspect does not name kept, and every byte outside the
 //! rectangle unchanged, through `owned::write_depth_rect` (SUPER_TILED)
-//! and `owned::write_window_depth_rect` (row-linear). That the store is one
-//! instruction is a property of the code, not observable here.
+//! and `owned::write_window_depth_rect` (row-linear). The width of a store
+//! is a property of the code, not observable here.
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online
 //!

@@ -161,7 +161,7 @@ fn for_spans(level_w_padded: u32, (x, y, w, h): (u32, u32, u32, u32), mut f: imp
 /// unaligned, which a `+strict-align` target does in bytes. The alignment is
 /// looked at once, before the loop.
 #[inline(always)]
-fn copy_runs<const N: usize, const LANES: usize, const DL: usize, const SL: usize>(
+pub(super) fn copy_runs<const N: usize, const LANES: usize, const DL: usize, const SL: usize>(
     dst: &mut [u8],
     dst_step: usize,
     src: &[u8],

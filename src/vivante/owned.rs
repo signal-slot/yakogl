@@ -73,7 +73,7 @@
 //! stand-in table keeps the linear chain). There is no switch.
 
 use super::layout::{self as surf, SUPER_TILE};
-use super::tiled_texels::{tile_rect, tile_rect_planes, untile_rect, untile_rect_planes, PLANE_BPP};
+use super::tiled_texels::{copy_runs, tile_rect, tile_rect_planes, untile_rect, untile_rect_planes, PLANE_BPP};
 use crate::backend::{gles_texfmt_bytes, GlesTextureBind, TexelAspect, GLES_TEXBIND_OWNED_DEPTH, GLES_TEXFMT_D24S8};
 
 /// The horizontal padding of every level of an owned texture: 16, Mesa's
@@ -389,11 +389,14 @@ pub fn write_rect(
     let start = layout.layer_offset(level, layer);
     let dst = &mut storage[start..layout.bytes as usize];
     if layout.is_super_tiled() {
-        let bpp = layout.bpp as usize;
-        for_super_texels(layout, &lv, x, y, w, h, |at, i, j| {
-            let from = j as usize * src_pitch + i as usize * bpp;
-            dst[at..at + bpp].copy_from_slice(&src[from..from + bpp]);
-        });
+        let rect = (x, y, w, h);
+        match layout.bpp {
+            1 => write_super_rect::<1, 4>(layout, &lv, dst, rect, src, src_pitch),
+            2 => write_super_rect::<2, 8>(layout, &lv, dst, rect, src, src_pitch),
+            4 => write_super_rect::<4, 16>(layout, &lv, dst, rect, src, src_pitch),
+            8 => write_super_rect::<8, 32>(layout, &lv, dst, rect, src, src_pitch),
+            bpp => unreachable!("a SUPER_TILED level of {bpp}-byte texels"),
+        }
         return;
     }
     match layout.second_plane_offset(level) {
@@ -427,11 +430,14 @@ pub fn read_rect(
     let start = layout.layer_offset(level, layer);
     let src = &storage[start..layout.bytes as usize];
     if layout.is_super_tiled() {
-        let bpp = layout.bpp as usize;
-        for_super_texels(layout, &lv, x, y, w, h, |at, i, j| {
-            let to = j as usize * dst_pitch + i as usize * bpp;
-            dst[to..to + bpp].copy_from_slice(&src[at..at + bpp]);
-        });
+        let rect = (x, y, w, h);
+        match layout.bpp {
+            1 => read_super_rect::<1, 4>(layout, &lv, src, rect, dst, dst_pitch),
+            2 => read_super_rect::<2, 8>(layout, &lv, src, rect, dst, dst_pitch),
+            4 => read_super_rect::<4, 16>(layout, &lv, src, rect, dst, dst_pitch),
+            8 => read_super_rect::<8, 32>(layout, &lv, src, rect, dst, dst_pitch),
+            bpp => unreachable!("a SUPER_TILED level of {bpp}-byte texels"),
+        }
         return;
     }
     match layout.second_plane_offset(level) {
@@ -476,14 +482,89 @@ pub fn touched(layout: &Layout, level: u8, x: u32, y: u32, w: u32, h: u32) -> (u
     (start, end.min(lv.layer_stride as usize) - start)
 }
 
-/// Call `f(at, i, j)` for texel (`x + i`, `y + j`) of every row `j < h`
-/// and column `i < w` of a SUPER_TILED level, `at` its byte offset from the
-/// layer's start ([`super::layout::depth_offset`] at the level's pitch).
+/// Copy one span of texels of `B` bytes as stored, `R` bytes being a whole
+/// run: the run at once, a cut one texel by texel. Any alignment of either
+/// end ([`copy_runs`]).
+#[inline(always)]
+fn copy_span<const B: usize, const R: usize>(dst: &mut [u8], src: &[u8]) {
+    if dst.len() == R {
+        copy_runs::<R, 1, 0, 0>(dst, R, src, R);
+    } else {
+        copy_runs::<B, 1, 0, 0>(dst, B, src, B);
+    }
+}
+
+/// [`write_rect`] into a SUPER_TILED level, `dst` from the layer's start.
 #[allow(clippy::too_many_arguments)]
-fn for_super_texels(layout: &Layout, lv: &Level, x: u32, y: u32, w: u32, h: u32, mut f: impl FnMut(usize, u32, u32)) {
+fn write_super_rect<const B: usize, const R: usize>(
+    layout: &Layout,
+    lv: &Level,
+    dst: &mut [u8],
+    (x, y, w, h): (u32, u32, u32, u32),
+    src: &[u8],
+    src_pitch: usize,
+) {
+    for_super_spans(layout, lv, x, y, w, h, |at, i, j, n| {
+        let from = j as usize * src_pitch + i as usize * B;
+        let len = n as usize * B;
+        copy_span::<B, R>(&mut dst[at..at + len], &src[from..from + len]);
+    });
+}
+
+/// [`read_rect`] from a SUPER_TILED level, `src` from the layer's start.
+#[allow(clippy::too_many_arguments)]
+fn read_super_rect<const B: usize, const R: usize>(
+    layout: &Layout,
+    lv: &Level,
+    src: &[u8],
+    (x, y, w, h): (u32, u32, u32, u32),
+    dst: &mut [u8],
+    dst_pitch: usize,
+) {
+    for_super_spans(layout, lv, x, y, w, h, |at, i, j, n| {
+        let to = j as usize * dst_pitch + i as usize * B;
+        let len = n as usize * B;
+        copy_span::<B, R>(&mut dst[to..to + len], &src[at..at + len]);
+    });
+}
+
+/// The texels of one row of a 4x4 tile: they are next to each other in a
+/// super-tile, whose index takes its two lowest bits from x
+/// ([`super::layout::super_index`]); the next four are 16 words on or more.
+const RUN: u32 = 4;
+
+/// Call `f(at, i, j, n)` for the spans of the rows `j < h` of a rectangle
+/// of a SUPER_TILED level: texels (`x + i ..`, `y + j`), `n` of them next to
+/// each other from byte `at` of the layer
+/// ([`super::layout::depth_offset`] at the level's pitch). A span is a
+/// whole run (`n` = [`RUN`], its first texel on a multiple of 4) or the one
+/// to three texels of a run that an edge of the rectangle cuts. Each span's
+/// address is computed once.
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn for_super_spans(
+    layout: &Layout,
+    lv: &Level,
+    x: u32,
+    y: u32,
+    w: u32,
+    h: u32,
+    mut f: impl FnMut(usize, u32, u32, u32),
+) {
+    let head = ((RUN - x % RUN) % RUN).min(w);
+    let whole_end = head + (w - head) / RUN * RUN;
     for j in 0..h {
-        for i in 0..w {
-            f(surf::depth_offset(surf::Layout::SuperTiled, x + i, y + j, layout.bpp, lv.pitch), i, j);
+        let mut span = |i: u32, n: u32| {
+            f(surf::depth_offset(surf::Layout::SuperTiled, x + i, y + j, layout.bpp, lv.pitch), i, j, n)
+        };
+        if head != 0 {
+            span(0, head);
+        }
+        for i in (head..whole_end).step_by(RUN as usize) {
+            span(i, RUN);
+        }
+        if whole_end != w {
+            span(whole_end, w - whole_end);
         }
     }
 }
@@ -550,6 +631,89 @@ fn store_word(storage: &mut [u8], at: usize, value: u32) {
     unsafe { word.write(value.to_le()) }
 }
 
+/// [`load_word`] of the [`RUN`] words from byte `at`, as one fixed-size
+/// read. It is a read of words, so 4-byte storage is enough for it, on a
+/// strict-alignment target and on uncached memory too.
+#[inline(always)]
+fn load_run(storage: &[u8], at: usize) -> [u32; RUN as usize] {
+    let run = storage[at..at + 4 * RUN as usize].as_ptr().cast::<[u32; RUN as usize]>();
+    assert!(run.is_aligned(), "a D24S8 word off a 4-byte boundary");
+    // SAFETY: the 16 bytes are inside `storage` (the slice above), borrowed
+    // for the read, and `run` is aligned for its `u32`s.
+    unsafe { run.read() }.map(u32::from_le)
+}
+
+/// [`store_word`] of the [`RUN`] words from byte `at`, as one fixed-size
+/// write, as [`load_run`] reads them.
+#[inline(always)]
+fn store_run(storage: &mut [u8], at: usize, values: [u32; RUN as usize]) {
+    let run = storage[at..at + 4 * RUN as usize].as_mut_ptr().cast::<[u32; RUN as usize]>();
+    assert!(run.is_aligned(), "a D24S8 word off a 4-byte boundary");
+    // SAFETY: the 16 bytes are inside `storage` (the slice above), borrowed
+    // mutably for the write, and `run` is aligned for its `u32`s.
+    unsafe { run.write(values.map(u32::to_le)) }
+}
+
+/// The depth rectangle written: every word takes `word` of its texel of `TB`
+/// bytes in `src`, and keeps the bits of `keep` it had. With nothing to
+/// keep the storage is not read.
+#[allow(clippy::too_many_arguments)]
+fn write_depth_spans<const TB: usize>(
+    layout: &Layout,
+    lv: &Level,
+    dst: &mut [u8],
+    (x, y, w, h): (u32, u32, u32, u32),
+    src: &[u8],
+    src_pitch: usize,
+    keep: u32,
+    word: impl Fn(&[u8; TB]) -> u32,
+) {
+    for_super_spans(layout, lv, x, y, w, h, |at, i, j, n| {
+        let from = j as usize * src_pitch + i as usize * TB;
+        let (texels, _) = src[from..from + n as usize * TB].as_chunks::<TB>();
+        if let Ok(texels) = <&[[u8; TB]; RUN as usize]>::try_from(texels) {
+            let mut words = if keep == 0 { [0; RUN as usize] } else { load_run(dst, at) };
+            for (v, t) in words.iter_mut().zip(texels) {
+                *v = word(t) | (*v & keep);
+            }
+            store_run(dst, at, words);
+        } else {
+            for (k, t) in texels.iter().enumerate() {
+                let at = at + 4 * k;
+                let old = if keep == 0 { 0 } else { load_word(dst, at) };
+                store_word(dst, at, word(t) | (old & keep));
+            }
+        }
+    });
+}
+
+/// The depth rectangle read: every word gives the `TB` bytes `texel` makes
+/// of it, into `dst`.
+#[allow(clippy::too_many_arguments)]
+fn read_depth_spans<const TB: usize>(
+    layout: &Layout,
+    lv: &Level,
+    src: &[u8],
+    (x, y, w, h): (u32, u32, u32, u32),
+    dst: &mut [u8],
+    dst_pitch: usize,
+    texel: impl Fn(u32) -> [u8; TB],
+) {
+    for_super_spans(layout, lv, x, y, w, h, |at, i, j, n| {
+        let to = j as usize * dst_pitch + i as usize * TB;
+        let (texels, _) = dst[to..to + n as usize * TB].as_chunks_mut::<TB>();
+        if let Ok(texels) = <&mut [[u8; TB]; RUN as usize]>::try_from(&mut *texels) {
+            for (t, v) in texels.iter_mut().zip(load_run(src, at)) {
+                *t = texel(v);
+            }
+        } else {
+            for (k, t) in texels.iter_mut().enumerate() {
+                *t = texel(load_word(src, at + 4 * k));
+            }
+        }
+    });
+}
+
 /// Write the rectangle (`x`, `y`, `w`, `h`) of layer `layer` of level
 /// `level` of a depth texture ([`depth_layout`]) from `src`, row `r` at
 /// `r * src_pitch`, `w` texels of [`depth_texel_bytes`]`(aspect)` bytes in
@@ -573,20 +737,20 @@ pub fn write_depth_rect(
 ) {
     let lv = check_depth(layout, storage.len(), level, layer, (x, y, w, h));
     let start = layout.layer_offset(level, layer);
-    let tb = depth_texel_bytes(aspect) as usize;
     let dst = &mut storage[start..layout.bytes as usize];
-    for_super_texels(layout, &lv, x, y, w, h, |at, i, j| {
-        let from = j as usize * src_pitch + i as usize * tb;
-        let t = &src[from..from + tb];
-        let word = load_word(dst, at);
-        let f = |b: &[u8]| f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
-        let word = match aspect {
-            TexelAspect::Depth => z24_of(f(t)) << 8 | (word & 0xff),
-            TexelAspect::Stencil => (word & !0xff) | u32::from(t[0]),
-            TexelAspect::Both => z24_of(f(t)) << 8 | u32::from(t[4]),
-        };
-        store_word(dst, at, word);
-    });
+    let rect = (x, y, w, h);
+    let depth = |t: &[u8]| z24_of(f32::from_le_bytes([t[0], t[1], t[2], t[3]])) << 8;
+    match aspect {
+        TexelAspect::Depth => {
+            write_depth_spans::<4>(layout, &lv, dst, rect, src, src_pitch, 0xff, |t| depth(t));
+        }
+        TexelAspect::Stencil => {
+            write_depth_spans::<1>(layout, &lv, dst, rect, src, src_pitch, !0xff, |t| u32::from(t[0]));
+        }
+        TexelAspect::Both => {
+            write_depth_spans::<8>(layout, &lv, dst, rect, src, src_pitch, 0, |t| depth(t) | u32::from(t[4]));
+        }
+    }
 }
 
 /// Read the rectangle (`x`, `y`, `w`, `h`) of layer `layer` of level
@@ -611,21 +775,18 @@ pub fn read_depth_rect(
 ) {
     let lv = check_depth(layout, storage.len(), level, layer, (x, y, w, h));
     let start = layout.layer_offset(level, layer);
-    let tb = depth_texel_bytes(aspect) as usize;
     let src = &storage[start..layout.bytes as usize];
-    for_super_texels(layout, &lv, x, y, w, h, |at, i, j| {
-        let to = j as usize * dst_pitch + i as usize * tb;
-        let word = load_word(src, at);
-        let t = &mut dst[to..to + tb];
-        match aspect {
-            TexelAspect::Depth => t.copy_from_slice(&z32_of(word >> 8).to_le_bytes()),
-            TexelAspect::Stencil => t[0] = word as u8,
-            TexelAspect::Both => {
-                t[..4].copy_from_slice(&z32_of(word >> 8).to_le_bytes());
-                t[4..].copy_from_slice(&(word & 0xff).to_le_bytes());
-            }
-        }
-    });
+    let rect = (x, y, w, h);
+    let depth = |word: u32| z32_of(word >> 8).to_le_bytes();
+    match aspect {
+        TexelAspect::Depth => read_depth_spans::<4>(layout, &lv, src, rect, dst, dst_pitch, depth),
+        TexelAspect::Stencil => read_depth_spans::<1>(layout, &lv, src, rect, dst, dst_pitch, |word| [word as u8]),
+        TexelAspect::Both => read_depth_spans::<8>(layout, &lv, src, rect, dst, dst_pitch, |word| {
+            /* the depth, then the stencil byte and three zeroes, as one value */
+            let z = z32_of(word >> 8).to_bits();
+            (u64::from(z) | u64::from(word & 0xff) << 32).to_le_bytes()
+        }),
+    }
 }
 
 /// The byte offset of texel (`x`, `y`) of a window's depth and stencil
@@ -720,6 +881,182 @@ pub fn read_window_depth_rect(
                     t[..4].copy_from_slice(&z32_of(word >> 8).to_le_bytes());
                     t[4..].copy_from_slice(&(word & 0xff).to_le_bytes());
                 }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A level three super-tiles wide and two high, off every edge.
+    const W: u32 = 130;
+    const H: u32 = 70;
+
+    /// Every start in a run and across both super-tile edges, every width
+    /// from none past two runs, and a span over the whole width.
+    const XS: [(u32, u32); 2] = [(0, 5), (59, 69)];
+    const WIDTHS: [u32; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 61];
+    const YS: [u32; 5] = [0, 1, 3, 62, 63];
+    const HEIGHTS: [u32; 4] = [0, 1, 3, 7];
+
+    const ASPECTS: [TexelAspect; 3] = [TexelAspect::Depth, TexelAspect::Stencil, TexelAspect::Both];
+
+    /// `len` bytes on a 4-byte boundary and no better, which depend on
+    /// `seed`.
+    fn words(len: usize, seed: u32) -> Vec<u32> {
+        (0..len as u32 / 4 + 2).map(|i| (i ^ seed).wrapping_mul(0x9e37_79b9)).collect()
+    }
+
+    fn bytes(v: &mut [u32], len: usize) -> &mut [u8] {
+        let skip = usize::from((v.as_ptr() as usize).is_multiple_of(8));
+        let v = &mut v[skip..];
+        assert!(len <= 4 * v.len());
+        // SAFETY: `len` initialised bytes of the vector, borrowed with it.
+        unsafe { core::slice::from_raw_parts_mut(v.as_mut_ptr().cast::<u8>(), len) }
+    }
+
+    fn rects(mut f: impl FnMut(u32, u32, u32, u32)) {
+        for (from, to) in XS {
+            for x in from..to {
+                for w in WIDTHS {
+                    for y in YS {
+                        for h in HEIGHTS {
+                            f(x, y, w, h);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn address(lay: &Layout, x: u32, y: u32) -> usize {
+        surf::depth_offset(surf::Layout::SuperTiled, x, y, 4, lay.level[0].pitch)
+    }
+
+    #[test]
+    fn a_span_is_a_run_of_consecutive_words() {
+        let lay = depth_layout(Kind::Tex2D, W, H, 1, 1).unwrap();
+        rects(|x, y, w, h| {
+            let mut seen = vec![0u8; (w * h) as usize];
+            for_super_spans(&lay, &lay.level[0], x, y, w, h, |at, i, j, n| {
+                assert!(n == RUN && (x + i).is_multiple_of(RUN) || (1..RUN).contains(&n));
+                for k in 0..n {
+                    assert_eq!(at + 4 * k as usize, address(&lay, x + i + k, y + j));
+                    seen[(j * w + i + k) as usize] += 1;
+                }
+            });
+            assert!(seen.iter().all(|&n| n == 1), "{w}x{h}+{x}+{y}");
+        });
+    }
+
+    #[test]
+    fn a_depth_write_leaves_the_bytes_of_the_texel_model() {
+        let lay = depth_layout(Kind::Tex2D, W, H, 1, 1).unwrap();
+        let len = lay.bytes as usize;
+        let (mut got, mut want) = (words(len, 7), words(len, 7));
+        let (got, want) = (bytes(&mut got, len), bytes(&mut want, len));
+        for aspect in ASPECTS {
+            let tb = depth_texel_bytes(aspect) as usize;
+            rects(|x, y, w, h| {
+                /* rows an odd number of bytes apart */
+                let pitch = w as usize * tb + 3;
+                let mut src: Vec<u8> = (0..pitch * h as usize).map(|i| (i as u32 * 37 + x) as u8).collect();
+                for j in 0..h {
+                    for i in 0..w {
+                        let from = j as usize * pitch + i as usize * tb;
+                        let z = (x + 131 * i + 17 * j) as f32 / 1500.0 - 0.1;
+                        if aspect != TexelAspect::Stencil {
+                            src[from..from + 4].copy_from_slice(&z.to_le_bytes());
+                        }
+                        let at = address(&lay, x + i, y + j);
+                        if aspect != TexelAspect::Stencil {
+                            want[at + 1..at + 4].copy_from_slice(&z24_of(z).to_le_bytes()[..3]);
+                        }
+                        match aspect {
+                            TexelAspect::Depth => {}
+                            TexelAspect::Stencil => want[at] = src[from],
+                            TexelAspect::Both => want[at] = src[from + 4],
+                        }
+                    }
+                }
+                write_depth_rect(&lay, got, 0, 0, x, y, w, h, aspect, &src, pitch);
+                assert!(got == want, "{aspect:?} {w}x{h}+{x}+{y}");
+            });
+        }
+    }
+
+    #[test]
+    fn a_depth_read_gives_the_bytes_of_the_texel_model() {
+        let lay = depth_layout(Kind::Tex2D, W, H, 1, 1).unwrap();
+        let len = lay.bytes as usize;
+        let mut storage = words(len, 11);
+        let storage = bytes(&mut storage, len);
+        for aspect in ASPECTS {
+            let tb = depth_texel_bytes(aspect) as usize;
+            rects(|x, y, w, h| {
+                let pitch = w as usize * tb + 3;
+                let mut want = vec![0xeeu8; pitch * h as usize];
+                for j in 0..h {
+                    for i in 0..w {
+                        let to = j as usize * pitch + i as usize * tb;
+                        let at = address(&lay, x + i, y + j);
+                        let s = storage[at];
+                        let z24 = u32::from_le_bytes([storage[at + 1], storage[at + 2], storage[at + 3], 0]);
+                        let z = z32_of(z24).to_le_bytes();
+                        match aspect {
+                            TexelAspect::Depth => want[to..to + 4].copy_from_slice(&z),
+                            TexelAspect::Stencil => want[to] = s,
+                            TexelAspect::Both => {
+                                want[to..to + 4].copy_from_slice(&z);
+                                want[to + 4..to + 8].copy_from_slice(&[s, 0, 0, 0]);
+                            }
+                        }
+                    }
+                }
+                let mut got = vec![0xeeu8; want.len()];
+                read_depth_rect(&lay, storage, 0, 0, x, y, w, h, aspect, &mut got, pitch);
+                assert!(got == want, "{aspect:?} {w}x{h}+{x}+{y}");
+            });
+        }
+    }
+
+    #[test]
+    fn a_stored_rectangle_moves_the_bytes_of_the_texel_model() {
+        for bpp in [1u32, 2, 4, 8] {
+            let lay = owned_layout(Kind::Tex2D, bpp, W, H, 1, 1, SUPER_PAD).unwrap();
+            let (len, b) = (lay.bytes as usize, bpp as usize);
+            let place = |x, y| surf::depth_offset(surf::Layout::SuperTiled, x, y, bpp, lay.level[0].pitch);
+            /* the storage and the linear rows off every word boundary too */
+            for skew in [0usize, 1, 2, 4] {
+                let mut got: Vec<u8> = (0..len + skew).map(|i| (i * 13 + 5) as u8).collect();
+                let mut want = got.clone();
+                rects(|x, y, w, h| {
+                    let pitch = w as usize * b + 3;
+                    let src: Vec<u8> = (0..skew + pitch * h as usize).map(|i| (i as u32 * 37 + x + y) as u8).collect();
+                    for j in 0..h {
+                        for i in 0..w {
+                            let from = skew + j as usize * pitch + i as usize * b;
+                            let at = skew + place(x + i, y + j);
+                            want[at..at + b].copy_from_slice(&src[from..from + b]);
+                        }
+                    }
+                    write_rect(&lay, &mut got[skew..], 0, 0, x, y, w, h, &src[skew..], pitch);
+                    assert!(got == want, "write {bpp} {skew} {w}x{h}+{x}+{y}");
+
+                    let mut back = vec![0xeeu8; skew + pitch * h as usize];
+                    let mut model = back.clone();
+                    for j in 0..h {
+                        for i in 0..w {
+                            let to = skew + j as usize * pitch + i as usize * b;
+                            let at = skew + place(x + i, y + j);
+                            model[to..to + b].copy_from_slice(&got[at..at + b]);
+                        }
+                    }
+                    read_rect(&lay, &got[skew..], 0, 0, x, y, w, h, &mut back[skew..], pitch);
+                    assert!(back == model, "read {bpp} {skew} {w}x{h}+{x}+{y}");
+                });
             }
         }
     }
