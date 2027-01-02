@@ -1842,9 +1842,6 @@ fn grow_npot_chain(t: &mut GlTexture, unwritten: bool, oom: &mut bool) -> bool {
     }
     let (faces_set, max_level, immutable, immutable_levels) =
         (t.faces_set, t.max_level, t.immutable, t.immutable_levels);
-    // SAFETY: the whole CPU mapping of the allocation; the kicks writing it
-    // completed (the caller settled it).
-    unsafe { osal::cache_invd(t.mem.cpu, t.mem.size) };
     if !relayout_keeping_levels(t, w, h, t.layers as u32, t.texfmt, NpotChain::from(true, stacked), unwritten) {
         *oom = true;
         return false;
@@ -2264,6 +2261,14 @@ fn move_levels(t: &mut GlTexture, keeps: u16, new_storage: impl FnOnce(&mut GlTe
     let mut old = unsafe { core::ptr::read(t) };
     t.mem = OsalGpuMem::ZERO;
     t.external = false;
+    /* linear storage is copied through the CPU view, which is stale where the
+     * GPU rendered a level, waited for or not. Owned storage is read through
+     * the back end's hook, which invalidates what it reads. */
+    if keeps != 0 && !old.mem.cpu.is_null() && owned_layout_of(&old).is_none() {
+        // SAFETY: the whole CPU mapping of the old allocation; the caller has
+        // waited for the kicks that write it.
+        unsafe { osal::cache_invd(old.mem.cpu, old.mem.size) };
+    }
     let ok = new_storage(t)
         /* SAFETY: `buf` holds BOUNCE_ROWS rows of every kept level, which has
          * the same size in both textures. */
@@ -2508,10 +2513,6 @@ fn relayout_3d_keeping_levels(t: &mut GlTexture, w: u32, h: u32, d: u32, texfmt:
     /* an image with a zero side has no storage to keep a level in */
     let keeps = if w == 0 || h == 0 || d == 0 { 0 } else { relayout_3d_keeps(t, w, h, d, texfmt) };
     let moved = if unwritten { 0 } else { keeps };
-    if moved != 0 {
-        // SAFETY: the whole CPU mapping of the allocation.
-        unsafe { osal::cache_invd(t.mem.cpu, t.mem.size) };
-    }
     if !move_levels(t, moved, |t| texture_alloc_storage_3d(t, w, h, d, texfmt) == 0) {
         return false;
     }
