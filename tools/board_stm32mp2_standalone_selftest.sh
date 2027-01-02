@@ -147,11 +147,14 @@ PROD=$W/prod.bin
 { head -c 56 /dev/zero; printf 'ARMd'; head -c 4000 /dev/zero; printf 'lifetime %%u s (PSCI SYSTEM_RESET)\0mp2_wdtr: product refresh armed'; } >"$PROD"
 NOLIFE=$W/nolife.bin
 { head -c 56 /dev/zero; printf 'ARMd'; head -c 4000 /dev/zero; printf 'no lifetime of its own (product build)\0mp2_wdtr: product refresh armed'; } >"$NOLIFE"
-mklt() { { head -c 56 /dev/zero; printf 'ARMd'; head -c 4000 /dev/zero; printf 'gc_wdog_arm: armed'; for m in "$@"; do printf 'yakogl-lifetime-s=%s\0' "$m"; done; } >"$W/lt-$1-$#.bin"; echo "$W/lt-$1-$#.bin"; }
+mklt() { { head -c 56 /dev/zero; printf 'ARMd'; head -c 4000 /dev/zero; printf 'gc_wdog_arm: armed'; for m in "$@"; do printf 'yakogl-lifetime-s=%s\0' "$m"; done; } >"$W/lt$(printf -- '-%s' "$@").bin"; echo "$W/lt$(printf -- '-%s' "$@").bin"; }
 LT0=$(mklt 0)
 LT120=$(mklt 120)
 LTBOTH=$(mklt 120 0)
 LT00=$(mklt 00)
+# 0 in the board layer and the image; 0 in the layer only (0 in the image only: LT0)
+LTZZ=$(mklt 0 0)
+LTLAYER=$(mklt 0 120)
 BADHDR=$W/badhdr.bin
 head -c 4096 /dev/zero >"$BADHDR"
 BIG=$W/big.bin
@@ -315,6 +318,10 @@ expect "lifetime-0 marker under a count, MP2_NO_WATCHDOG=1" 3 env MP2_NO_WATCHDO
 expect "lifetime-120 marker under a count" 0 "$R" --dry-run default "$LT120" 2
 expect "markers 120 and 0 under a count" 3 "$R" --dry-run default "$LTBOTH" 2
 has "conflicting markers name the marker" 'yakogl-lifetime-s='
+expect "markers 0 and 0 (layer and image) under a count" 3 "$R" --dry-run default "$LTZZ" 2
+has "0 and 0 name the marker" 'yakogl-lifetime-s=0'
+expect "marker 0 of the layer beside the image's 120 under a count" 3 "$R" --dry-run default "$LTLAYER" 2
+has "the layer's 0 is named" 'yakogl-lifetime-s=0'
 expect "marker =00 is 0" 3 "$R" --dry-run default "$LT00" 2
 has "=00 names the marker" 'yakogl-lifetime-s=0'
 expect "lifetime-0 marker under forever with a person" 0 env BOARD_PERSON_PRESENT=1 MP2_NO_WATCHDOG=1 "$R" --dry-run default "$LT0" forever

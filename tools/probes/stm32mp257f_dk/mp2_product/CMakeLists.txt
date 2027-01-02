@@ -4,7 +4,7 @@
 # default (README.md): INIT of OP-TEE's watchdog, a PET every 5 s while a
 # heartbeat advances, a line a minute, and the product watchdog marker. Its
 # own lifetime (CONFIG_MP2_PRODUCT_LIFETIME_S, 120 s) brings a counted run
-# back to Linux; 0 is the product's "runs indefinitely".
+# back to Linux; 0 is the product's "runs indefinitely" (the layer's too).
 #
 #   west build -p always -b stm32mp257f_dk/stm32mp257fxx/a35 -d build/mp2_product \
 #     yakogl/tools/probes/stm32mp257f_dk/mp2_product

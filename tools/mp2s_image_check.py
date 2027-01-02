@@ -47,7 +47,9 @@ have to fit the window.
     (two disagreeing markers without --require-bounded: a skip line);
     with --require-bounded, N = 0 or disagreeing markers are refused (a
     counted default must not get an image that runs forever); no marker
-    is still only a skip.
+    is still only a skip. mp2_product embeds its own lifetime, and the
+    board layer (stm32mp2.c) embeds 0 when its lifetime is off, so 0 in
+    only one of the two is N = 0 or a disagreement.
 
 Output: each check that passes prints one "ok: ..." line on stdout, in
 the order of mp2-mmc.cmd (size before content); a check not made prints
@@ -68,7 +70,7 @@ MIN_SIZE = 0x40  # mp2-mmc.cmd:21-22 (mp2z_min: the arm64 Image header)
 MAGIC_OFF = 0x38  # mp2-mmc.cmd:65-66 (byte 56)
 MAGIC = 0x644D5241  # mp2-mmc.cmd:67 ("ARM\\x64", little-endian)
 IMGSZ_OFF = 0x10  # mp2-mmc.cmd:71-72, :79 (byte 16, 64 bits)
-# The lifetime marker mp2_product embeds: decimal seconds, NUL-terminated.
+# The lifetime marker of mp2_product and of a board layer at 0: decimal seconds, NUL-terminated.
 LIFETIME_RE = re.compile(rb"yakogl-lifetime-s=([0-9]+)\x00")
 
 

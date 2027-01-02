@@ -19,8 +19,8 @@
  * CONFIG_MP2_PRODUCT_LIFETIME_S (120 s by default) is the image's own PSCI
  * SYSTEM_RESET, so a counted default of it comes back to Linux. 0 (a real
  * product) means none: only `forever` with BOARD_PERSON_PRESENT=1 may carry
- * that build. The layer's lifetime (CONFIG_YAKOGL_STM32MP2_LIFETIME_S,
- * 3600 s in prj.conf) has no off switch and stays the backstop.
+ * that build. The layer's lifetime (CONFIG_YAKOGL_STM32MP2_LIFETIME_S)
+ * follows it (Kconfig): 0 with 0, else 3600 s, the backstop.
  */
 #include <zephyr/kernel.h>
 #include <zephyr/devicetree.h>
@@ -57,8 +57,9 @@ BUILD_ASSERT(PET_S + MP2_WDTR_EARLY_S < TIMEOUT_S,
 	     "each pet comes before OP-TEE's early interrupt");
 BUILD_ASSERT(HEARTBEAT_MS < PET_S * MSEC_PER_SEC,
 	     "the heartbeat advances at least once between two pets");
-BUILD_ASSERT(LIFETIME_S == 0 || LIFETIME_S < CONFIG_YAKOGL_STM32MP2_LIFETIME_S,
-	     "the image's own lifetime comes before the layer's");
+BUILD_ASSERT(LIFETIME_S == 0 ? CONFIG_YAKOGL_STM32MP2_LIFETIME_S == 0
+			     : LIFETIME_S < CONFIG_YAKOGL_STM32MP2_LIFETIME_S,
+	     "the image's own lifetime comes before the layer's, or both are 0");
 
 static atomic_t s_heartbeat;
 static int64_t s_start_ms;
@@ -106,8 +107,8 @@ int main(void)
 		       (unsigned int)mp2_psci_version(), LIFETIME_S, mp2_lifetime_ms());
 	} else {
 		printk("mp2_product: PSCI version 0x%x, no lifetime of its own (product build), "
-		       "layer's at %u ms\n",
-		       (unsigned int)mp2_psci_version(), mp2_lifetime_ms());
+		       "none of the layer's\n",
+		       (unsigned int)mp2_psci_version());
 	}
 	printk("mp2_product: fid 0x%08x, timeout %u s, PET every %u s while the heartbeat "
 	       "(%u ms) advances\n",

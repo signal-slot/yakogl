@@ -5,7 +5,8 @@
  *
  * Before main() the layer has printed the early banner and the hand-over
  * record, and started the lifetime: CONFIG_YAKOGL_STM32MP2_LIFETIME_S after
- * boot the board resets through PSCI whatever the sample does. A sample
+ * boot the board resets through PSCI whatever the sample does (0, a product
+ * image with its own refreshed watchdog only: no such reset). A sample
  * ends with mp2_reset_to_linux(), which resets the board back into ST's
  * Linux (the next boot is the card's default one).
  */
@@ -35,7 +36,8 @@ struct mp2_handover {
 /* The record (valid when seen == MP2_HANDOVER_SEEN). */
 const struct mp2_handover *mp2_handover_get(void);
 
-/* Uptime in ms at which the layer resets the board through PSCI. */
+/* Uptime in ms at which the layer resets the board through PSCI; 0: never
+ * (CONFIG_YAKOGL_STM32MP2_LIFETIME_S=0, a product image only). */
 uint32_t mp2_lifetime_ms(void);
 
 /* PSCI_VERSION as BL31 answered it at boot (0x00010001 is PSCI 1.1), or the

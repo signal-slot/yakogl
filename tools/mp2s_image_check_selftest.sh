@@ -165,6 +165,10 @@ L120=$(mkimg "$T/l120.bin" 0x1000 0x1000 ok 'yakogl-lifetime-s=120\0')
 L0=$(mkimg "$T/l0.bin" 0x1000 0x1000 ok 'yakogl-lifetime-s=0\0')
 LBAD=$(mkimg "$T/lbad.bin" 0x1000 0x1000 ok 'yakogl-lifetime-s=120\0yakogl-lifetime-s=0\0')
 LSAME=$(mkimg "$T/lsame.bin" 0x1000 0x1000 ok 'yakogl-lifetime-s=120\0yakogl-lifetime-s=120\0')
+# the layer's and mp2_product's markers: 0 in both, in the image's only (a
+# bounded layer embeds none: L0 above), in the layer's only
+L00=$(mkimg "$T/l00.bin" 0x1000 0x1000 ok 'yakogl-lifetime-s=0\0yakogl-lifetime-s=0\0')
+LLAYER=$(mkimg "$T/llayer.bin" 0x1000 0x1000 ok 'yakogl-lifetime-s=0\0yakogl-lifetime-s=120\0')
 has() { grep -qxF "$1" "$T/out"; }
 expect_ok "lifetime: no marker prints skip" 4 3 "$GOOD"
 has "skip: lifetime (no marker)" || report "no-marker skip line"
@@ -179,6 +183,10 @@ has "ok: lifetime 0 s" || report "lifetime 0 line"
 expect_refuse "lifetime: 0 with --require-bounded refused" "says 0 s" "$L0" --require-bounded
 expect_ok "lifetime: disagreeing markers without --require-bounded" 4 3 "$LBAD"
 expect_refuse "lifetime: disagreeing markers with --require-bounded refused" "disagree" "$LBAD" --require-bounded
+expect_ok "lifetime: 0 in the layer and the image, without --require-bounded" 5 2 "$L00"
+has "ok: lifetime 0 s" || report "lifetime 0 twice line"
+expect_refuse "lifetime: 0 in the layer and the image refused" "says 0 s" "$L00" --require-bounded
+expect_refuse "lifetime: 0 in the layer only refused" "disagree (0, 120 s)" "$LLAYER" --require-bounded
 expect_refuse "lifetime: marker check comes first" "does not contain the marker" "$L0" --require-bounded --require-marker NOPE
 
 echo "mp2s_image_check_selftest: $pass checks, $fail failed"

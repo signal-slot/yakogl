@@ -1,6 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 
+config MP2_PRODUCT
+	def_bool y
+	select YAKOGL_STM32MP2_PRODUCT_WDOG
+	help
+	  src/main.c arms and refreshes OP-TEE's watchdog itself, which is
+	  what lets the board layer's lifetime be 0.
+
 config MP2_PRODUCT_LIFETIME_S
 	int "Seconds of uptime after which the image resets through PSCI (0: never)"
 	default 120
@@ -10,10 +17,14 @@ config MP2_PRODUCT_LIFETIME_S
 	  counted standalone default (`default <image> N`) of it comes back
 	  to Linux after N boots. 0 is a real product: no reset of its own,
 	  it runs while the heartbeat holds. Only `forever` with
-	  BOARD_PERSON_PRESENT=1 may carry such an image (README.md). It is
-	  not the board layer's CONFIG_YAKOGL_STM32MP2_LIFETIME_S, which has
-	  no off switch; a non-zero value must stay below that one (a build
-	  assert).
+	  BOARD_PERSON_PRESENT=1 may carry such an image (README.md). The
+	  board layer's CONFIG_YAKOGL_STM32MP2_LIFETIME_S follows it: 0 with
+	  0, else its maximum, 3600, as the backstop. A build assert refuses
+	  0 in only one of the two, and a value not below the layer's.
+
+configdefault YAKOGL_STM32MP2_LIFETIME_S
+	default 0 if MP2_PRODUCT_LIFETIME_S = 0
+	default 3600
 
 config MP2_PRODUCT_PET_S
 	int "Seconds between two PETs"
