@@ -1905,6 +1905,15 @@ pub struct GlesDraw {
     /// resource, `etna_resource_get_render_compatible`). 0 for every other
     /// target, and always on a back end that owns no layout. After
     /// `target_resolve_pitch`.
+    ///
+    /// With [`GlesDraw::samples`] above 1 the two addresses are a 4x
+    /// surface that owns its samples (issue #24; no GL path sets it yet):
+    /// `target_gpu` is the image of the samples in the back end's own
+    /// layout, this is the address of the rows the surface shows, reads and
+    /// swaps, and `target_cpu` is the CPU view of those rows. The back end
+    /// draws the samples in place, top-down (`flip_y`) or not, and averages
+    /// them into the rows wherever it stops drawing into the surface
+    /// (another target, the end of the kick); nothing is copied in.
     pub target_resolve_gpu: u64,
 }
 
