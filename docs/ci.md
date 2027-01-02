@@ -1263,6 +1263,15 @@ the threaded runs raise the chance, they do not make it certain. The test
 that pins such a leak is a test of the product's rule (a new context starts
 clean), as #25433's fix added.
 
+When this row fails, the run's check-run notices, which need no token, have
+one more, `gate-order-failures` (`tools/ci/gate_notices.py`): a line per
+failed order run with the test target, the row whose binary it is (its
+feature set), the kind and the seed (one thread, threads, or alone), and the
+failed tests. It is read from the row's whole output, since the log quotes
+only the last 40 lines; where that file is missing, and when an annotation
+cannot hold every run, the notice says so. The command that runs an order
+again is in the artifact only.
+
 **The gate does not stop at the first red row** (and why). `tools/check.sh`
 runs its rows through a pool and `run_row` records each row's verdict
 whatever the others did; the report prints a `FAIL` line when the row ends

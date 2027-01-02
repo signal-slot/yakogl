@@ -1,0 +1,59 @@
+order  es3_probe (test): each test alone: every test (the changed paths are not known): 3 of 3
+order  es3_probe (test): FAILED alone in a process: b_needs_a c_needs_b (cd /work/yakogl && /work/yakogl/target/debug/deps/es3_probe-2f9d3c6d9105504b --exact <test>), log /work/yakogl/build/check/tests-7/orders/1.1.order/order.alone.log
+         test b_needs_a ... FAILED
+         test c_needs_b ... FAILED
+         thread 'b_needs_a' (3070) panicked at tests/es3_probe.rs:6:18:
+         thread 'c_needs_b' (3074) panicked at tests/es3_probe.rs:8:18:
+order  es3_probe (test): FAILED in one thread, shuffle seed 175195462: (cd /work/yakogl && RUSTC_BOOTSTRAP=1 /work/yakogl/target/debug/deps/es3_probe-2f9d3c6d9105504b -Z unstable-options --shuffle-seed 175195462 --test-threads 1 ), log /work/yakogl/build/check/tests-7/orders/1.1.order/order.one-175195462.log
+         test c_needs_b ... FAILED
+         thread 'c_needs_b' (3023) panicked at tests/es3_probe.rs:8:18:
+order  es3_probe (test): FAILED in one thread, shuffle seed 175195463: (cd /work/yakogl && RUSTC_BOOTSTRAP=1 /work/yakogl/target/debug/deps/es3_probe-2f9d3c6d9105504b -Z unstable-options --shuffle-seed 175195463 --test-threads 1 ), log /work/yakogl/build/check/tests-7/orders/1.1.order/order.one-175195463.log
+         test c_needs_b ... FAILED
+         thread 'c_needs_b' (3065) panicked at tests/es3_probe.rs:8:18:
+order  es3_probe (test): FAILED in one thread, shuffle seed 175195465: (cd /work/yakogl && RUSTC_BOOTSTRAP=1 /work/yakogl/target/debug/deps/es3_probe-2f9d3c6d9105504b -Z unstable-options --shuffle-seed 175195465 --test-threads 1 ), log /work/yakogl/build/check/tests-7/orders/1.1.order/order.one-175195465.log
+         test b_needs_a ... FAILED
+         test c_needs_b ... FAILED
+         thread 'b_needs_a' (3033) panicked at tests/es3_probe.rs:6:18:
+         thread 'c_needs_b' (3034) panicked at tests/es3_probe.rs:8:18:
+order  es3_probe (test): FAILED on threads, shuffle seed 175195466 (the threads' timing is not reproduced by the seed): (cd /work/yakogl && RUSTC_BOOTSTRAP=1 /work/yakogl/target/debug/deps/es3_probe-2f9d3c6d9105504b -Z unstable-options --shuffle-seed 175195466 ), log /work/yakogl/build/check/tests-7/orders/1.1.order/order.threads-175195466.log
+         test b_needs_a ... FAILED
+         test c_needs_b ... FAILED
+         thread 'b_needs_a' (2956) panicked at tests/es3_probe.rs:6:18:
+         thread 'c_needs_b' (2958) panicked at tests/es3_probe.rs:8:18:
+order  es3_probe (test): FAILED on threads, shuffle seed 175195467 (the threads' timing is not reproduced by the seed): (cd /work/yakogl && RUSTC_BOOTSTRAP=1 /work/yakogl/target/debug/deps/es3_probe-2f9d3c6d9105504b -Z unstable-options --shuffle-seed 175195467 ), log /work/yakogl/build/check/tests-7/orders/1.1.order/order.threads-175195467.log
+         test b_needs_a ... FAILED
+         test c_needs_b ... FAILED
+         thread 'b_needs_a' (3055) panicked at tests/es3_probe.rs:6:18:
+         thread 'c_needs_b' (3054) panicked at tests/es3_probe.rs:8:18:
+order  es3_probe (test): FAILED on threads, shuffle seed 175195468 (the threads' timing is not reproduced by the seed): (cd /work/yakogl && RUSTC_BOOTSTRAP=1 /work/yakogl/target/debug/deps/es3_probe-2f9d3c6d9105504b -Z unstable-options --shuffle-seed 175195468 ), log /work/yakogl/build/check/tests-7/orders/1.1.order/order.threads-175195468.log
+         test b_needs_a ... FAILED
+         test c_needs_b ... FAILED
+         thread 'b_needs_a' (3007) panicked at tests/es3_probe.rs:6:18:
+         thread 'c_needs_b' (3006) panicked at tests/es3_probe.rs:8:18:
+order  es3_probe (test): FAILED on threads, shuffle seed 175195469 (the threads' timing is not reproduced by the seed): (cd /work/yakogl && RUSTC_BOOTSTRAP=1 /work/yakogl/target/debug/deps/es3_probe-2f9d3c6d9105504b -Z unstable-options --shuffle-seed 175195469 ), log /work/yakogl/build/check/tests-7/orders/1.1.order/order.threads-175195469.log
+         test b_needs_a ... FAILED
+         test c_needs_b ... FAILED
+         thread 'b_needs_a' (3049) panicked at tests/es3_probe.rs:6:18:
+         thread 'c_needs_b' (3050) panicked at tests/es3_probe.rs:8:18:
+order  es3_probe (test): FAILED on threads, shuffle seed 175195470 (the threads' timing is not reproduced by the seed): (cd /work/yakogl && RUSTC_BOOTSTRAP=1 /work/yakogl/target/debug/deps/es3_probe-2f9d3c6d9105504b -Z unstable-options --shuffle-seed 175195470 ), log /work/yakogl/build/check/tests-7/orders/1.1.order/order.threads-175195470.log
+         test b_needs_a ... FAILED
+         test c_needs_b ... FAILED
+         thread 'b_needs_a' (3009) panicked at tests/es3_probe.rs:6:18:
+         thread 'c_needs_b' (3010) panicked at tests/es3_probe.rs:8:18:
+order  es3_probe (test): FAILED on threads, shuffle seed 175195471 (the threads' timing is not reproduced by the seed): (cd /work/yakogl && RUSTC_BOOTSTRAP=1 /work/yakogl/target/debug/deps/es3_probe-2f9d3c6d9105504b -Z unstable-options --shuffle-seed 175195471 ), log /work/yakogl/build/check/tests-7/orders/1.1.order/order.threads-175195471.log
+         test b_needs_a ... FAILED
+         test c_needs_b ... FAILED
+         thread 'b_needs_a' (3017) panicked at tests/es3_probe.rs:6:18:
+         thread 'c_needs_b' (3018) panicked at tests/es3_probe.rs:8:18:
+order  es3_probe (test): FAILED on threads, shuffle seed 175195472 (the threads' timing is not reproduced by the seed): (cd /work/yakogl && RUSTC_BOOTSTRAP=1 /work/yakogl/target/debug/deps/es3_probe-2f9d3c6d9105504b -Z unstable-options --shuffle-seed 175195472 ), log /work/yakogl/build/check/tests-7/orders/1.1.order/order.threads-175195472.log
+         test b_needs_a ... FAILED
+         test c_needs_b ... FAILED
+         thread 'b_needs_a' (3060) panicked at tests/es3_probe.rs:6:18:
+         thread 'c_needs_b' (3059) panicked at tests/es3_probe.rs:8:18:
+order  es3_probe (test): FAILED on threads, shuffle seed 175195473 (the threads' timing is not reproduced by the seed): (cd /work/yakogl && RUSTC_BOOTSTRAP=1 /work/yakogl/target/debug/deps/es3_probe-2f9d3c6d9105504b -Z unstable-options --shuffle-seed 175195473 ), log /work/yakogl/build/check/tests-7/orders/1.1.order/order.threads-175195473.log
+         test b_needs_a ... FAILED
+         test c_needs_b ... FAILED
+         thread 'b_needs_a' (3041) panicked at tests/es3_probe.rs:6:18:
+         thread 'c_needs_b' (3042) panicked at tests/es3_probe.rs:8:18:
+order  es3_probe (test): the first run on threads peaked at 12 MB alone; every other run booked 16 MB of the 5255 MB budget
+  FAILED binary es3_probe (test): passed in the row's order, failed in another (the order lines above); the row: test    host-test,gpu-v3d,shaderc-online (every tests/ target)
