@@ -9,6 +9,6 @@ void main() {
     float r = 0.0;
     float e[2]; e[0] = d.x; e[1] = k;
     n = int(q);
-    e[n] = f();
+    int t = n; e[t] = f();
     gl_FragColor = vec4(e[0] + e[1] * 2.0, r, float(n), 1.0);
 }

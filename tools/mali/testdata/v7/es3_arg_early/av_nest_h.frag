@@ -7,11 +7,8 @@ uniform float q;
 vec4[2] G;
 float k2;
 int n;
-float h() { G[0].x = k; return d.z; }
-float h2() { return h() + 1.0; }
-float use(vec4[2] p, float y) { return p[0].x * y + p[1].y; }
 void main() {
     float r = 0.0;
-    G[0] = vec4(d.x); G[1] = vec4(d.y); r = use(G, h2());
+    G[0] = vec4(d.x); G[1] = vec4(d.y); vec2 t = vec2(G[0].x, G[1].y); r = t.x * (d.z + 1.0) + t.y;
     o = vec4(r);
 }

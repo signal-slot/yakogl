@@ -1,0 +1,14 @@
+#version 300 es
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+precision highp float;
+in highp vec4 d;
+uniform float k;
+out vec4 o;
+struct S { float a; float b; };
+S G;
+float f(S x, float y) { return x.a * y + x.b; }
+float h() { G.a = k; return d.z; }
+void main() {
+    G = S(d.x, d.y); o = vec4(f(G, h()));
+}

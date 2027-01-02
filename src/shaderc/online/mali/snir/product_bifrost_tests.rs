@@ -1393,6 +1393,11 @@ fn a_directory_of_pairs_is_mesa_s() {
 /// and texture counts; a pair with an `<name>.fs.ours` has a highp and a
 /// mediump varying in one slot, and its fragment program is that one and
 /// not Mesa's (nir/io_link.rs `unlower_io_to_vars`, issue #36833).
+///
+/// `<name>.fs.nested` is `<name>.frag` with a call inside the expression
+/// whose operand it writes (`f(a, g())` for `T t = a; f(t, g());`) and
+/// compiles to the same bytes. Mesa's own for it differ: it reads the
+/// operand after the call. texc_refs.py draws the `.frag` alone.
 fn programs_are_mesa_s(dir: &str) {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tools/mali/testdata/v7").join(dir);
     let read = |n: &str, ext: &str| std::fs::read_to_string(dir.join(format!("{n}.{ext}")));
@@ -1403,17 +1408,23 @@ fn programs_are_mesa_s(dir: &str) {
     names.sort();
     assert!(!names.is_empty());
     let mut bad = String::new();
-    for n in &names {
-        let p = match compile(&read(n, "vert").unwrap(), &read(n, "frag").unwrap()) {
+    let sources = names.iter().flat_map(|n| [(n, "frag"), (n, "fs.nested")]);
+    for (n, source) in sources {
+        let fs = match read(n, source) {
+            Ok(fs) => fs,
+            Err(_) if source == "fs.nested" => continue,
+            Err(e) => panic!("{n}.{source}: {e}"),
+        };
+        let p = match compile(&read(n, "vert").unwrap(), &fs) {
             Ok(p) => p,
             Err(e) => {
-                bad += &format!("{n}: {e}\n");
+                bad += &format!("{n}.{source}: {e}\n");
                 continue;
             }
         };
         let mut same = |ours: &[u8], mesa: &str, what: &str| {
             if !is_mesa_s(ours, &[mesa]) {
-                bad += &format!("{n}: {what} bytes\n");
+                bad += &format!("{n}.{source}: {what} bytes\n");
             }
         };
         let code = |v: &str| read(n, &format!("{v}.code")).unwrap_or_else(|e| panic!("{n}.{v}.code: {e}"));
@@ -1442,7 +1453,7 @@ fn programs_are_mesa_s(dir: &str) {
         let want = read(n, "textures").unwrap();
         let got = std::format!("vs {}\nfs {}\n", count(p.vs.stage.textures), count(p.fs.stage.textures));
         if got != want {
-            bad += &format!("{n}: texture counts {got:?} against {want:?}\n");
+            bad += &format!("{n}.{source}: texture counts {got:?} against {want:?}\n");
         }
     }
     assert!(bad.is_empty(), "{bad}");

@@ -11,6 +11,6 @@ float h() { G = k; return d.z; }
 float use(float p, float y) { return p * y + p; }
 void main() {
     float r = 0.0;
-    G = d.x; r = use(G, h());
+    G = d.x; float t = G; r = use(t, h());
     o = vec4(r);
 }

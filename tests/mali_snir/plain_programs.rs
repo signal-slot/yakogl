@@ -15,7 +15,9 @@ use crate::mali_ref;
 use std::path::Path;
 
 /// Every program of `dir` is taken by the shader NIR path, and is Mesa's in
-/// every region.
+/// every region. So is `<name>.fs.nested`, where there is one: the same
+/// program with a call inside the expression whose operand it writes
+/// (product_bifrost_tests.rs `programs_are_mesa_s`).
 fn programs_are_mesa_s(dir: &str) {
     use yakogl::shaderc::online::mali::snir::product;
     /* the compiler's scratch and record cache are process-wide */
@@ -29,12 +31,14 @@ fn programs_are_mesa_s(dir: &str) {
     names.sort();
     assert!(!names.is_empty());
     let mut bad = String::new();
-    for name in names {
+    let nested = |name: &String| dir.join(format!("{name}.fs.nested")).exists();
+    let sources = names.iter().flat_map(|n| [Some((n, "frag")), nested(n).then_some((n, "fs.nested"))]);
+    for (name, source) in sources.flatten() {
         let read = |ext: &str| std::fs::read_to_string(dir.join(format!("{name}.{ext}"))).unwrap();
         let r = mali_ref::Reference {
             name: name.clone(),
             vs: read("vert"),
-            fs: read("frag"),
+            fs: read(source),
             json: std::fs::read_to_string(refs.join(format!("{name}.expect.json"))).unwrap(),
             uniform_values: true,
         };
@@ -44,7 +48,7 @@ fn programs_are_mesa_s(dir: &str) {
             let a = yakogl::shaderc::online::arena::Arena::new(&mut buf);
             let src = product::Sources { vs: r.vs.as_bytes(), fs: r.fs.as_bytes(), map: None };
             if let Err(e) = product::compile_program(src, &a) {
-                bad += &format!("{name}: {e:?}\n");
+                bad += &format!("{name}.{source}: {e:?}\n");
                 continue;
             }
         }
@@ -52,10 +56,10 @@ fn programs_are_mesa_s(dir: &str) {
             Ok(pair) => {
                 let d = mali_ref::differences(&r, &pair);
                 if !d.is_empty() {
-                    bad += &format!("{name}: {}\n", d.join("\n"));
+                    bad += &format!("{name}.{source}: {}\n", d.join("\n"));
                 }
             }
-            Err(e) => bad += &format!("{name}: {e}\n"),
+            Err(e) => bad += &format!("{name}.{source}: {e}\n"),
         }
     }
     assert!(bad.is_empty(), "{bad}");
