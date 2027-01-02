@@ -6334,11 +6334,13 @@ pub struct SelectOptions {
     /// (`build::Src::imm_f32`). The built part's
     /// `ChipProfile::reads_lane_z_literals`, through
     /// `vivante::backend::READS_LANE_Z_LITERALS`. When false every float
-    /// literal is read from the constant file (`Sel::literal_src`): the
-    /// STM32MP257F's core reads an f20 immediate wrong in lane z
-    /// (docs/notes/stm32mp257f-dk-p9.md, "Cause of the DK-only failures",
-    /// not yet board-confirmed). The integer immediates (s20, u20) are not
-    /// affected.
+    /// literal is read from the constant file (`Sel::literal_src`). The
+    /// STM32MP257F's row has it false: a source study proposed that the core
+    /// reads an f20 immediate wrong in lane z, and the board refuted that.
+    /// The constant file changed nothing; the flop-reset job at the ring
+    /// init is what makes lanes z and w right
+    /// (docs/notes/stm32mp257f-dk-p9.md, "Cause of the DK-only failures").
+    /// This option does not move the integer immediates (s20, u20).
     pub f20_literals: bool,
     /// A wide-mask integer literal may be an s20 immediate: an integer or
     /// bool operand (`Sel::int_literal_src`) and the constants of the
@@ -10145,9 +10147,10 @@ mod dead_marking_tests {
     }
 }
 
-/// [`SelectOptions::f20_literals`]: the STM32MP257F's lane-z literal fault
-/// (docs/notes/stm32mp257f-dk-p9.md, "Cause of the DK-only failures", not
-/// yet board-confirmed). With the option true a float literal is an f20
+/// [`SelectOptions::f20_literals`], false on the STM32MP257F's row for a
+/// lane-z literal fault that the board refuted as the cause of the DK's
+/// failures (docs/notes/stm32mp257f-dk-p9.md, "Cause of the DK-only
+/// failures"). With the option true a float literal is an f20
 /// immediate, as before; with it false no instruction of the compiled
 /// program carries one, every literal is in the constant file with its
 /// value, and no instruction reads two constant registers.
