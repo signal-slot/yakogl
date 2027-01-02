@@ -699,7 +699,7 @@ mod es3 {
     }
 
     #[test]
-    fn deleting_an_active_query_ends_it_and_its_handle_waits_before_reuse() {
+    fn a_deleted_active_query_ends_at_end_query_and_its_handle_waits_before_reuse() {
         let _g = context();
         program();
         let q = gen();
@@ -709,9 +709,13 @@ mod es3 {
             draw();
             glDeleteQueries(1, &q);
             assert_eq!(err(), GL_NO_ERROR);
-            assert_eq!(current(GL_ANY_SAMPLES_PASSED), 0);
+            /* ES 3.0.6 2.14: the object stays active until glEndQuery */
+            assert_eq!(current(GL_ANY_SAMPLES_PASSED), q as GLint);
             assert_eq!(glIsQuery(q), GL_FALSE_B);
-            assert_eq!(fake().ends.len(), 1, "the deleted query was ended");
+            assert_eq!(fake().ends.len(), 0, "the deleted query goes on");
+            glEndQuery(GL_ANY_SAMPLES_PASSED);
+            assert_eq!(err(), GL_NO_ERROR);
+            assert_eq!(fake().ends.len(), 1);
             glBeginQuery(GL_ANY_SAMPLES_PASSED, q);
             assert_eq!(err(), GL_INVALID_OPERATION, "a deleted name is not a query");
             /* the name comes back with the same handle: query_begin (which
