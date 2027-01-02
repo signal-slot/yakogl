@@ -318,6 +318,10 @@ mod trampolines {
         allocs: BTreeMap<u64, Alloc>,
         kicks: Vec<V3dKick>,
         log: Vec<String>,
+        /// OSAL_QUERY_V3D_JOB_OPEN, and the blocks freed since: the job
+        /// being recorded may still write them (src/osal/v3d_frees.h).
+        job_open: bool,
+        held: Vec<u64>,
     }
 
     static PLATFORM: Mutex<Option<Platform>> = Mutex::new(None);
@@ -356,7 +360,13 @@ mod trampolines {
         // SAFETY: the caller passes its descriptor.
         let m = unsafe { *mem };
         if !m.impl_.is_null() {
-            with_platform(|p| p.allocs.remove(&m.gpu));
+            with_platform(|p| {
+                if p.job_open {
+                    p.held.push(m.gpu);
+                } else {
+                    p.allocs.remove(&m.gpu);
+                }
+            });
         }
         0
     }
@@ -490,6 +500,18 @@ mod trampolines {
             });
         }
         if what == OSAL_QUERY_V3D_JOB_OPEN && out_sz == 4 {
+            // SAFETY: a u32 in-parameter of the size passed.
+            let open = unsafe { *(out as *const u32) } != 0;
+            with_platform(|p| {
+                p.job_open = open;
+                /* closed after its submit, which completes at once: what
+                 * was held goes back, as the OSALs drain */
+                if !open {
+                    for gpu in p.held.drain(..) {
+                        p.allocs.remove(&gpu);
+                    }
+                }
+            });
             return 0;
         }
         if what == OSAL_QUERY_V3D_BIN_POOL {
