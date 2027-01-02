@@ -124,10 +124,12 @@ name_pages() {
 }
 
 cmd_tree() {
-    [ $# -eq 2 ] || usage
+    # the DK's tree is its default backend's, a sweep and not a table of images
+    # (hook_stm32mp257f_dk_early); only the typed routes come here
     if [ "$BOARD" = stm32mp257f-dk ]; then
-        die "no tree for the STM32MP257F-DK yet: its rows run one at a time through tools/board-stm32mp2-uboot.sh (the DK's dEQP and gl_test tree is a later item, #1281)" 2
+        die "no tree with BOARD_BOOT=$BOOT: the STM32MP257F-DK's dEQP-GLES2 tree is the default backend's, BOARD_BOOT=uboot-sd tools/board.sh stm32mp257f-dk tree [sweep options] <zephyr.bin> <outdir>" 2
     fi
+    [ $# -eq 2 ] || usage
     local table=$1 out=$2 i=0 name img sel filt rows
     [ -f "$table" ] || die "no table $table" 2
     rows=$(tree_rows "$table") || exit $?

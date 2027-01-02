@@ -15,7 +15,8 @@
 # it (run [--expect-watchdog], probe, status, install, uninstall, disarm)
 # is a call made with the board lease held and given back afterwards; its
 # verdict line (boot=uboot-sd, a row) and its exit code (0, 2..8, 129/130/143)
-# are the runner's, board.sh prints no line of its own. uboot-mmc and
+# are the runner's, board.sh prints no line of its own. Its tree is the
+# dEQP-GLES2 sweep (mp2_tree, below), one such run per shard. uboot-mmc and
 # uboot-tftp: tools/board-stm32mp2-uboot.sh (mp2_uboot, below), typed at
 # ST's U-Boot prompt (tools/mp2_uboot_console.py): nothing is armed in the
 # stored U-Boot environment, bootcmd is never written, and BL2's IWDG bounds
@@ -29,7 +30,7 @@
 # adds the image check against the DK's 0xa0000000..0xb0000000 window and
 # the board lease only (the runner's board lock would refuse one held here,
 # as nanopc-t6.sh). install and uninstall mean nothing for a route that arms
-# nothing, and tree is refused with a pointer. The counted default
+# nothing, and tree is refused there with a pointer to uboot-sd. The counted default
 # (tools/board-stm32mp2-standalone.sh) is default and nodefault with any
 # BOARD_BOOT, and its own status, install and uninstall with
 # BOARD_BOOT=sd-default. BOARD_BOOT=standalone (the one-shot runner's old
@@ -41,8 +42,9 @@
 #     status, install, uninstall and disarm go to tools/board-stm32mp2.sh
 #     under the board lease (mp2_oneshot, after the lease's code); tally
 #     <rundir> is that runner's tally and diff <a> <b> is
-#     tools/cts/mp2-p9-diff.py (both host-only, no lease; see mp2_hostread); tree goes
-#     on to the main flow (refused there with a pointer).
+#     tools/cts/mp2-p9-diff.py (both host-only, no lease; see mp2_hostread); tree
+#     [sweep options] <zephyr.bin> <outdir> is exec'd to
+#     tools/cts/mp2-deqp-sweep.sh (mp2_tree).
 #   sd-default: the counted default's status, install and uninstall,
 #     exec'd to tools/board-stm32mp2-standalone.sh.
 #   default <image> <1-9|forever> and nodefault, with any BOARD_BOOT: the
@@ -51,18 +53,47 @@
 #     (yako_default, the U-Boot env code, take_lock) runs for them: the
 #     runner owns the person gate for "forever" and its own board locking.
 #   uboot-mmc, uboot-tftp: the typed U-Boot one-shot verbs (run, probe,
-#     disarm, uboot-status; tree is refused with a pointer) go on to the main
+#     disarm, uboot-status; tree is refused with a pointer to uboot-sd) go on to the main
 #     flow, whose DK branches hand them to tools/board-stm32mp2-uboot.sh
 #     (mp2_uboot) with BOARD_BOOT.
 # Every other verb, and a verb another backend owns, is refused with exit 2.
+
+# mp2_tree [SWEEP OPTIONS] <zephyr.bin> <outdir>: the DK's dEQP-GLES2 sweep,
+# tools/cts/mp2-deqp-sweep.sh, with "board.sh stm32mp257f-dk" as its runner.
+# The sweep calls it once per shard ("run <bin> <dir> <name>"), and that run
+# takes the board lease and gives it back (mp2_oneshot), as a single run does.
+# The tree itself holds no lease: each shard's board.sh is another holder
+# (host:pid), so a lease held here would make every shard wait for its own
+# tree. Another run may therefore come between two shards. exec: the sweep's
+# exit codes are this verb's (its header: 0 done, 1 the diff, a step or a
+# shard failed, 2 usage, 3 the board needs a person, 130/143), a signal
+# reaches the sweep itself, and its environment (RUN_BOUND, MP2_SDLOG,
+# MP2_DEQP_EXCLUDE, ...) is the caller's. Only MP2_SWEEP_RUNNER is set here:
+# another runner would drive the board without the lease.
+mp2_tree() {
+    local runner="$HERE/board.sh stm32mp257f-dk"
+    # the sweep splits its runner string on white space and expands globs in it
+    case "$HERE" in
+    *[[:space:]*?[]*)
+        echo "board.sh stm32mp257f-dk: tree: the checkout's path has white space or a glob character, which the sweep's runner string cannot carry: $HERE" >&2
+        exit 2
+        ;;
+    esac
+    if [ -n "${MP2_SWEEP_RUNNER:-}" ] && [ "$MP2_SWEEP_RUNNER" != "$runner" ]; then
+        echo "board.sh stm32mp257f-dk: tree: MP2_SWEEP_RUNNER from the environment is not used: every shard runs through board.sh, under the board lease" >&2
+    fi
+    MP2_SWEEP_RUNNER=$runner exec bash "$HERE/cts/mp2-deqp-sweep.sh" "${DRYFLAG[@]+"${DRYFLAG[@]}"}" "$@"
+}
+
 # hook_stm32mp257f_dk_early: the DK's verbs by BOARD_BOOT, before the facts
 hook_stm32mp257f_dk_early() {
-    MP2_VERBS="the DK's verbs: BOARD_BOOT=uboot-sd (the default) run [--expect-watchdog], probe, status, install, uninstall, disarm, tools/board-stm32mp2.sh; BOARD_BOOT=uboot-mmc|uboot-tftp run, probe, disarm, uboot-status, tools/board-stm32mp2-uboot.sh; the counted default: default and nodefault, and BOARD_BOOT=sd-default status, install, uninstall, tools/board-stm32mp2-standalone.sh"
+    MP2_VERBS="the DK's verbs: BOARD_BOOT=uboot-sd (the default) run [--expect-watchdog], probe, status, install, uninstall, disarm, tools/board-stm32mp2.sh, and tree, tools/cts/mp2-deqp-sweep.sh; BOARD_BOOT=uboot-mmc|uboot-tftp run, probe, disarm, uboot-status, tools/board-stm32mp2-uboot.sh; the counted default: default and nodefault, and BOARD_BOOT=sd-default status, install, uninstall, tools/board-stm32mp2-standalone.sh"
     case "${BOARD_BOOT:-uboot-sd}:$VERB" in
     *:default | *:nodefault | sd-default:status | sd-default:install | sd-default:uninstall)
         exec bash "${MP2S_STANDALONE_RUNNER:-$HERE/board-stm32mp2-standalone.sh}" "${DRYFLAG[@]+"${DRYFLAG[@]}"}" "$VERB" "$@"
         ;;
-    uboot-sd:run | uboot-sd:probe | uboot-sd:status | uboot-sd:install | uboot-sd:uninstall | uboot-sd:disarm | uboot-sd:tree | uboot-sd:tally | uboot-sd:diff) ;;
+    uboot-sd:tree) mp2_tree "$@" ;;
+    uboot-sd:run | uboot-sd:probe | uboot-sd:status | uboot-sd:install | uboot-sd:uninstall | uboot-sd:disarm | uboot-sd:tally | uboot-sd:diff) ;;
     uboot-mmc:run | uboot-mmc:probe | uboot-mmc:disarm | uboot-mmc:uboot-status | uboot-mmc:tree) ;;
     uboot-tftp:run | uboot-tftp:probe | uboot-tftp:disarm | uboot-tftp:uboot-status | uboot-tftp:tree) ;;
     uboot-sd:* | uboot-mmc:* | uboot-tftp:* | sd-default:*)
@@ -130,8 +161,29 @@ mp2_lease() {
 # plus 600 s for the console read, the record and the verdict line: 2100 s
 # with the runner's default bounds, as mp2_lease's. An exported HOLD_MAX
 # is both the lease's and the runner's.
+# TERM, INT and HUP are passed on to the runner, whose undo then runs, and the
+# lease is given back only after it has ended. The tree's sweep signals this
+# process alone, not its process group; bash without these traps would drop an
+# INT, or die of a TERM with the runner still on the board. For that the
+# runner is a background job (set -m: its own process group, default signals),
+# with no stdin, which a background job must not read from a terminal.
+MP2_PID=   # the runner: empty, "starting", or its pid
+MP2_SIGS=  # the signals that came while it ran
+mp2_on_signal() { # mp2_on_signal NAME RC
+    case "$MP2_PID" in
+    '')
+        # no runner: a lease being taken may be ours on the board already
+        # (lease_release removes only our own)
+        LEASE_HELD=1
+        lease_release
+        exit "$2"
+        ;;
+    starting) MP2_SIGS+=" $1" ;;
+    *) MP2_SIGS+=" $1"; kill -s "$1" "$MP2_PID" 2>/dev/null ;;
+    esac
+}
 mp2_oneshot() {
-    local verb=$1 runner=${MP2_ONESHOT_RUNNER:-$HERE/board-stm32mp2.sh} rc a wd=0 wait pos=()
+    local verb=$1 runner=${MP2_ONESHOT_RUNNER:-$HERE/board-stm32mp2.sh} rc a wd=0 wait pos=() s
     shift
     [ -f "$runner" ] || die "no $runner" 2
     for a in "$@"; do
@@ -151,12 +203,30 @@ mp2_oneshot() {
     # the lease's row: the run's name, else the verb (the runner names the run itself)
     NAME=$verb
     [ "$verb" = run ] && [ -n "${pos[2]:-}" ] && NAME=${pos[2]}
+    # usage, as the runner says it (need_board's own exit is no documented code)
+    [ "$DRY" = 1 ] || [ -n "${BOARD_HOST:-}" ] || die "set BOARD_HOST=user@host of the board" 2
     need_board
+    trap 'mp2_on_signal TERM 143' TERM
+    trap 'mp2_on_signal INT 130' INT
+    trap 'mp2_on_signal HUP 129' HUP
     mp2_lease
     # lease_take's EXIT trap replaced the library's: both kept
     trap 'lease_release; rm -rf "$TMP"' EXIT
-    bash "$runner" "${DRYFLAG[@]+"${DRYFLAG[@]}"}" "$verb" "$@"
-    rc=$?
+    MP2_PID=starting
+    set -m
+    bash "$runner" "${DRYFLAG[@]+"${DRYFLAG[@]}"}" "$verb" "$@" < /dev/null &
+    set +m
+    MP2_PID=$!
+    # a signal that came before the pid was known
+    for s in $MP2_SIGS; do kill -s "$s" "$MP2_PID" 2>/dev/null; done
+    # a signal ends the wait, not the runner: wait again for its own exit code
+    while :; do
+        s=$MP2_SIGS
+        wait "$MP2_PID"
+        rc=$?
+        [ "$s" != "$MP2_SIGS" ] || break
+    done
+    MP2_PID=
     lease_release
     return "$rc"
 }
@@ -200,7 +270,7 @@ mp2_hostread() {
     esac
 }
 
-# hook_stm32mp257f_dk_dispatch: uboot-sd's verbs (tree aside) go to its runner
+# hook_stm32mp257f_dk_dispatch: uboot-sd's verbs (tree went in the early hook) go to its runner
 # (tally and diff host-only: mp2_hostread; the others under the lease: mp2_oneshot)
 hook_stm32mp257f_dk_dispatch() {
     [ "$BOOT" = uboot-sd ] || return 0
@@ -208,8 +278,6 @@ hook_stm32mp257f_dk_dispatch() {
         mp2_hostread "$VERB" "$@"
         exit $?
     fi
-    if [ "$VERB" != tree ]; then
-        mp2_oneshot "$VERB" "$@"
-        exit $?
-    fi
+    mp2_oneshot "$VERB" "$@"
+    exit $?
 }

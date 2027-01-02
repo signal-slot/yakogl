@@ -18,6 +18,8 @@
 #   tools/board.sh [--dry-run] stm32mp257f-dk run [--expect-watchdog] <image> <logdir> [name] | probe <logdir>
 #   tools/board.sh [--dry-run] stm32mp257f-dk status | install | uninstall | disarm
 #      (the DK's default backend uboot-sd: tools/board-stm32mp2.sh, the board lease held around it)
+#   tools/board.sh [--dry-run] stm32mp257f-dk tree [sweep options] <zephyr.bin> <outdir>
+#      (uboot-sd: the dEQP-GLES2 sweep tools/cts/mp2-deqp-sweep.sh, each shard a run as above)
 #   tools/board.sh [--dry-run] stm32mp257f-dk default <image> <1-9|forever> | nodefault
 #   BOARD_BOOT=sd-default tools/board.sh [--dry-run] stm32mp257f-dk status | install | uninstall
 #      (the DK's counted default: exec'd to tools/board-stm32mp2-standalone.sh)
@@ -405,7 +407,7 @@ set -- "${args[@]+"${args[@]}"}"
 DRYFLAG=()
 [ "$DRY" = 1 ] && DRYFLAG=(--dry-run)
 usage() {
-    sed -n '7,26p' "$SELF" >&2
+    sed -n '7,28p' "$SELF" >&2
     echo "   pi5 with a leased console (the bridge answers busy): BOARD_UART=file:<path>, fed by" \
         "tools/console_unescape.py from the MCP's serial_read ('The pi5 console file' in this file's header)" >&2
     echo "   pi5 without BOARD_UART: BOARD_CONSOLE_LOG=<path> is the same file mode (no UART opened; the end line" \
@@ -447,7 +449,7 @@ unset board_file
 # with every verb under the board lease). The old value is refused, on every
 # board, with the pointer.
 if [ "${BOARD_BOOT:-}" = standalone ]; then
-    echo "board.sh $BOARD: BOARD_BOOT=standalone is gone: the DK's one-shot runner tools/board-stm32mp2.sh is BOARD_BOOT=uboot-sd, the stm32mp257f-dk default (run [--expect-watchdog], probe, status, install, uninstall, disarm under the board lease); the counted default's status, install and uninstall are BOARD_BOOT=sd-default" >&2
+    echo "board.sh $BOARD: BOARD_BOOT=standalone is gone: the DK's one-shot runner tools/board-stm32mp2.sh is BOARD_BOOT=uboot-sd, the stm32mp257f-dk default (run [--expect-watchdog], tree, probe, status, install, uninstall, disarm under the board lease); the counted default's status, install and uninstall are BOARD_BOOT=sd-default" >&2
     exit 2
 fi
 
