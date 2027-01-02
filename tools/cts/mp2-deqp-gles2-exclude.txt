@@ -11,11 +11,8 @@
 # [1, 16] are the same on both parts, so no shader, texture, varying or
 # line-width case is excluded. The ST row sets wideline_triangle_emu, but the
 # part's wide-line registers draw every width 1..16 at the requested width
-# (Q11, record 20261125-1540-q11-be8802a9), so the row reports the measured
-# range [1, 16] and the 21 wide-line and range-query names once listed here
-# as waiting for Q11 run in the sweep (the a5f1dc8e Q11 shard, record
-# 20261124-1857-deqp-gles2-a5f1dc8e, range 1..16: the 17 wide-line names gave
-# 15 Pass and 2 QualityWarning; the 4 range queries pass).
+# (Q11), so the row reports the measured range [1, 16] and the wide-line and
+# range-query names once listed here as waiting for Q11 run in the sweep.
 #
 # Arena (128 MiB, boards/stm32mp257f_dk_stm32mp257fxx_a35.conf): the full tree
 # fits (74.2% of the runner's window, the dk-image-budget study); the conf

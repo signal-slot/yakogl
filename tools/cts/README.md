@@ -891,8 +891,9 @@ board, through the runner.
   `shared`, `new`, `fixed`, `accepted` (an `--accepted` name whose state
   differs from the baseline) and `missing`, each with a count line and the
   sorted names; last line `mp2-p9-diff: shared S, new N, fixed F, missing M`;
-  exit 1 when `new` or `missing` is nonzero — unless `--report-only`, which
-  always exits 0 — and 2 on a usage or input error.
+  exit 1 when `new` or `missing` is nonzero or a NotSupported case is on no
+  accepted list (`unlisted`) — unless `--report-only`, which then exits 0 —
+  and 2 on a usage or input error.
   `mp2_p9_diff_selftest.sh` checks every class on synthetic baselines, tsv
   rows and logs. No board.
 - `mp2-p9-c3-check.sh [--notes FILE] [--diff-opt OPT]... [LOG...]` is plan
@@ -951,11 +952,18 @@ board, through the runner.
   for deqp), skips a shard whose log already holds a result line (`--first` /
   `--last` resume or split a sweep), and ends with `mp2-p9-diff.py` over all
   the shard logs, given `--exclude` of the exclude file in use (`--exclude`,
-  `MP2_DEQP_EXCLUDE`, or the default one; the 21 names pending Q11 are then
-  "excluded", not "missing") — its exit 1 (new failures, missing cases) is
-  the sweep's; last, `mp2-log-redact-check.sh OUT` runs and a hit fails the
-  sweep (the logs must be redacted before commit).
+  `MP2_DEQP_EXCLUDE`, or the default one; a name that file covers is then
+  "excluded", not "missing") — its exit 1 (new failures, unlisted NotSupported
+  cases, missing cases) is the sweep's; last, `mp2-log-redact-check.sh OUT`
+  runs and a hit fails the sweep (the logs must be redacted before commit).
   `mp2_deqp_sweep_selftest.sh` runs the chain against a fake runner, no board.
+  Through the board runner the same sweep is `tools/board.sh stm32mp257f-dk
+  tree [sweep options] <zephyr.bin> <outdir>` (`BOARD_BOOT=uboot-sd`, the
+  default): each shard is then a `run` that takes the board lease and gives it
+  back, so another run may come between two shards, and the exit codes are the
+  sweep's. The shard logs also hold `board.sh`'s lease messages, which can name
+  the host that holds the lease; `mp2-log-redact-check.sh` has no class for
+  host names, so a person checks for them before a slice is committed.
 - `mp2-deqp-compare.py [--strict] [--imx8mp FILE] [--quiet] DK_RESULT...`
   diffs the DK's per-case dEQP-GLES2 results against the i.MX8MP's failures
   (the same input forms; `--imx8mp` defaults to the i.MX8MP full-tree
