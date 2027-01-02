@@ -226,17 +226,6 @@ __weak int gc_board_power_on(mm_reg_t regs)
 	return -ENOTSUP;
 }
 
-/*
- * A node with the "gpc" and "ccm" ranges is powered here: this is called once
- * the power-up succeeded, before the identify, for the board layer's choices
- * about the driver's later inits (lib/board/imx8mp/gc_diag_imx8mp.c). The
- * weak one chooses nothing.
- */
-void gc_board_gpu_powered(void);
-__weak void gc_board_gpu_powered(void)
-{
-}
-
 static int gc_init_steps(const struct device *dev)
 {
 	const struct gc_config *cfg = dev->config;
@@ -250,9 +239,6 @@ static int gc_init_steps(const struct device *dev)
 		gc_init_mark(0, 0);
 
 		rc = yd_gc_power_on(d->ccm, d->gpc, env(), gc_power_mark, NULL);
-		if (rc == 0) {
-			gc_board_gpu_powered();
-		}
 	} else {
 		gc_init_mark(0, 0);
 		rc = gc_board_power_on(d->regs);

@@ -6,11 +6,6 @@
 zephyr_library_named(yakogl_gc_board)
 zephyr_include_directories(. ../common) # ../common: gc_font8x16.h
 zephyr_library_sources(gc_sample.c)
-# the GPU driver's gc_board_gpu_powered: the i.MX8MP only (the i.MX 8M Nano
-# compiles this directory too, and has its own in ../imx8mn)
-if(CONFIG_SOC_MIMX8ML8_A53 AND CONFIG_YAKOGL_DRV_GPU_VIVANTE)
-  zephyr_library_sources(gc_diag_imx8mp.c)
-endif()
 zephyr_library_sources_ifdef(CONFIG_GC_BOARD_GIC_EOI_RESET gc_board_gic.c)
 zephyr_library_sources_ifdef(CONFIG_GC_COMMON_IRQ_GUARD gc_irq_guard.c)
 zephyr_library_sources_ifdef(CONFIG_GC_COMMON_PANEL_CONSOLE gc_panel_console.c)
