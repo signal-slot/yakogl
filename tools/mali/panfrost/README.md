@@ -750,6 +750,11 @@ byte given to GL (`inputs`), equal in both.
 one slot with a mediump one. It is green where the varying is read at 32 bits
 and red where it is read at 16.
 
+`const_array` and `const_loop` (`src/pictures/names.rs`) have a constant whose
+name another scope has too. They are green and nearly white where each name
+means the constant or the variable of its own scope, red and blue where it
+means the first constant of that name.
+
 Two pictures have shaders of their own (`src/pictures/targets.rs`): a pass
 into four render targets of four formats, `targets_sheet` with the four side
 by side, and `targets_ids`, put together from them with a line where the

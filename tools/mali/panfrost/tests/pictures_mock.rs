@@ -36,3 +36,14 @@ fn every_picture_gets_a_line_and_the_drawn_ones_a_file() {
         ["picture", "mandel_h", "skin_h", "roundrect_m"]
     );
 }
+
+/// A name that is a constant in one scope and something else in another
+/// compiles (src/pictures/names.rs).
+#[test]
+fn a_name_of_two_scopes_compiles() {
+    let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("pictures_mock_names");
+    let _ = std::fs::remove_dir_all(&out);
+    let rows = run(&out, "const_array,const_loop");
+    assert_eq!(rows.iter().map(|r| r[0].as_str()).collect::<Vec<_>>(), ["picture", "const_array", "const_loop"]);
+    assert!(rows[1..].iter().all(|r| r[1] == "ok"), "{rows:?}");
+}
