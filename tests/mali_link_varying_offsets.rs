@@ -71,7 +71,8 @@ void main()
 }
 ";
 
-/// The compiler's process-wide state takes one pair at a time.
+/// The compiler's process-wide state takes one pair at a time. A test holds
+/// this over [`link`] and the reads of the shaders it returns.
 fn one_at_a_time() -> std::sync::MutexGuard<'static, ()> {
     static COMPILING: Mutex<()> = Mutex::new(());
     COMPILING.lock().unwrap_or_else(|p| p.into_inner())
@@ -94,9 +95,10 @@ fn compile(stage: u32, src: &str) -> ShcShader {
 }
 
 /// Compile both stages and link them: (rc, log, vertex, fragment); a
-/// successful link may have replaced the fragment shader.
+/// successful link may have replaced the fragment shader. The shaders point
+/// into the compiler's memory, which the next call resets: the caller holds
+/// [`one_at_a_time`] until it has read them.
 fn link() -> (i32, String, ShcShader, ShcShader) {
-    let _one = one_at_a_time();
     yakogl::shaderc::online::backend::forget_compiled();
     let vs = compile(SHC_STAGE_VERTEX, VS);
     let mut fs = compile(SHC_STAGE_FRAGMENT, FS);
@@ -112,6 +114,7 @@ fn link() -> (i32, String, ShcShader, ShcShader) {
 /// go).
 #[test]
 fn current_state_link_is_refused_at_different_offsets() {
+    let _one = one_at_a_time();
     let (rc, log, vs, fs) = link();
     if rc == 0 {
         assert_stages_agree(&vs, &fs);
@@ -126,6 +129,7 @@ fn current_state_link_is_refused_at_different_offsets() {
 #[test]
 #[ignore = "#11309 link: MALI_LAYOUTS_DIFFER is refused today (live_varying_loads fix pending, plan #400)"]
 fn target_link_succeeds_and_stages_agree_on_offsets() {
+    let _one = one_at_a_time();
     let (rc, log, vs, fs) = link();
     assert_eq!(rc, 0, "the link is refused: {log}");
     assert_stages_agree(&vs, &fs);
