@@ -15,8 +15,8 @@ memory). The ranking carries over; the figures do not.
 > image is its GL object's own owned resource (`gc-tiled-storage.md`
 > section 6). What this note says of `ds_cache` and its functions, for the
 > GC7000, is history.
-> The `GcDs` and `GcTiledCopy` steps below are of that deleted code and of
-> the deleted `tiled_copy.rs`.
+> The `GcDs` (now called `BackDs`) and `GcTiledCopy` (now `BackTextures`)
+> steps below timed that deleted code and the deleted `tiled_copy.rs`.
 
 ## Result in short
 
@@ -95,13 +95,13 @@ The GC7000 back end (`src/vivante/backend.rs`, laps at 2553-2886), 44,178 draws:
 
 | Step | laps | as lapped | less laps (1.50 us each) |
 |---|---|---|---|
-| GcRest | 3 | 4.57 | 0.07 |
-| GcDs (`ds_cache::select`, 2554) | 1 | 1.65 | 0.15 |
-| GcTiledCopy (2597) | 1 | 1.53 | 0.03 |
-| GcFrame (2631) | 1 | 1.51 | 0.01 |
-| GcUniforms (`take_uniforms`, `ubo_copy`) | 2 | 3.04 | 0.04 |
-| GcVertex (`build_vertex_input`) | 2 | 3.00 | 0.00 |
-| **GcEmit (`emit_draw`, 1903-1937)** | 2 | 4.13 | **1.1** |
+| GcRest (now `BackRest`) | 3 | 4.57 | 0.07 |
+| GcDs (now `BackDs`; `ds_cache::select`, 2554) | 1 | 1.65 | 0.15 |
+| GcTiledCopy (now `BackTextures`; 2597) | 1 | 1.53 | 0.03 |
+| GcFrame (now `BackFrame`; 2631) | 1 | 1.51 | 0.01 |
+| GcUniforms (now `BackUniforms`; `take_uniforms`, `ubo_copy`) | 2 | 3.04 | 0.04 |
+| GcVertex (now `BackVertex`; `build_vertex_input`) | 2 | 3.00 | 0.00 |
+| **GcEmit (now `BackEmit`; `emit_draw`, 1903-1937)** | 2 | 4.13 | **1.1** |
 | laps total | 12 | | 1.4 |
 
 So of the GC7000's 2.9 us, the GL core is 0.2, `emit_draw` 1.1, the other
