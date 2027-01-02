@@ -8410,6 +8410,11 @@ pub unsafe extern "C" fn glTexStorage3D(
         c.set_error(GL_INVALID_OPERATION, FUNC);
         return;
     }
+    /* depth and depth-stencil formats have no 3D target (ES 3.0.6 3.8.3) */
+    if target == GL_TEXTURE_3D && depth_base_of(internalformat).is_some() {
+        c.set_error(GL_INVALID_OPERATION, FUNC);
+        return;
+    }
     let Some(ti) = active_texture(c, target) else {
         c.set_error(GL_INVALID_OPERATION, FUNC);
         return;
