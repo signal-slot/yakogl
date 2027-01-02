@@ -83,7 +83,7 @@ def main():
         for name in ("galcore", "other"):
             open(at(name), "w").close()
 
-        def run(name, capture, build="1190909", directory=True, client=("commits", "other"), **options):
+        def run(name, capture, build="1190909", directory=True, client=("commits", at("other")), **options):
             """(process, what the device was given, the files captured)"""
             out = at(name)
             os.makedirs(out, exist_ok=True)
@@ -93,7 +93,7 @@ def main():
             env.update({"GALCORE_CAPTURE_" + k: v for k, v in options.items()})
             if directory:
                 env["GALCORE_CAPTURE_DIR"] = out
-            p = subprocess.run([at(client[0]), at("galcore"), *map(at, client[1:])], env=env, capture_output=True, text=True)
+            p = subprocess.run([at(client[0]), at("galcore"), *client[1:]], env=env, capture_output=True, text=True)
             return p, read(at(name + ".log")), sorted(os.listdir(out))
 
         p, _, _ = run("plain", False)
@@ -211,6 +211,22 @@ def main():
               "  0  0x11110000 0x11110001 0x11110002 0x11110003  nop   t1, void\n"
               "  1  0x11110004 0x11110005 0x11110006 0x11110007  (etna-dis does not know it)\n"
               "  2  0x11110008 0x11110009 0x1111000a 0x1111000b  nop   t1, void\n" in d.stdout, d.stdout + d.stderr)
+
+        # The block sizes each call needs: (command, the block that is cut,
+        # the least it may be, the other block as in programs.c).
+        short = "a call with a short interface block, none is saved from here on"
+        for call, command, cut, least, other in (("allocate", 6, "out", 80, 80), ("wrap", 7, "out", 96, 96),
+                                                 ("release", 8, "in", 44, 40), ("lock", 9, "in", 84, 88),
+                                                 ("lock", 9, "out", 64, 88), ("unlock", 10, "in", 72, 40)):
+            for size in (least, least - 1):
+                sizes = (size, other) if cut == "in" else (other, size)
+                p, _, _ = run("size-%s-%s-%d" % (call, cut, size), True,
+                              client=("programs", *map(str, (command, *sizes))), CODE="1")
+                refused = "commit 0 programs: " + short in p.stderr
+                good = p.returncode == 0 and "1 commits seen" in p.stderr
+                check("%s: %s of %d bytes is %s" % (call, cut, size, "taken" if size == least else "refused"),
+                      good and refused == (size != least) and (refused or short not in p.stderr),
+                      "exit %d\n%s" % (p.returncode, p.stderr))
 
         for name, options in (("unset", {}), ("zero", {"CODE": "0"})):
             p, _, files = run("code-" + name, True, client=client, SKIP="1", KEEP="2", **options)

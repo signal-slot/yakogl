@@ -575,21 +575,45 @@ static int is_memory(uint32_t command)
 	return command >= GC_COMMAND_ALLOCATE && command <= GC_COMMAND_UNLOCK;
 }
 
-/* A call about a buffer, before the driver has it. */
+/* A call about a buffer, before the driver has it. A caller may pass blocks
+ * shorter than GC_IFACE_SIZE: each call needs those that hold what is read of
+ * it here and in remember(), and nothing past them is read. */
 static void observe_memory(const uint8_t *iface, const uint64_t *arg, struct call *c)
 {
 	uint32_t command = u32(iface, GC_IFACE_COMMAND);
+	/* Where the last field read ends; out 0: the reply is not read. */
+	size_t in = GC_IFACE_BODY, out = 0;
 
-	if (arg[GC_ARG_IN_SIZE] < GC_IFACE_SIZE || arg[GC_ARG_OUT_SIZE] < GC_IFACE_SIZE || !arg[GC_ARG_OUT]) {
+	switch (command) {
+	case GC_COMMAND_ALLOCATE:
+		out = GC_ALLOCATE_NODE + sizeof(uint32_t);
+		break;
+	case GC_COMMAND_WRAP:
+		out = GC_WRAP_BYTES + sizeof(uint64_t);
+		break;
+	case GC_COMMAND_RELEASE:
+		in = GC_RELEASE_NODE + sizeof(uint32_t);
+		break;
+	case GC_COMMAND_LOCK:
+		in = GC_LOCK_OP + sizeof(uint32_t);
+		out = GC_LOCK_MEMORY + sizeof(uint64_t);
+		break;
+	case GC_COMMAND_UNLOCK:
+		in = GC_UNLOCK_OP + sizeof(uint32_t);
+		break;
+	}
+	if (arg[GC_ARG_IN_SIZE] < in || (out && (arg[GC_ARG_OUT_SIZE] < out || !arg[GC_ARG_OUT]))) {
 		code_off("a call with a short interface block, none is saved from here on");
 	} else if (command == GC_COMMAND_RELEASE || command == GC_COMMAND_UNLOCK) {
 		forget(command, iface);
 	} else {
 		c->command = command;
 		c->out = ptr(arg[GC_ARG_OUT]);
-		c->type = u32(iface, GC_IFACE_HARDWARE);
-		c->node = u32(iface, GC_LOCK_NODE); /* a lock's; the others return theirs */
-		c->op = u32(iface, GC_LOCK_OP);
+		if (command == GC_COMMAND_LOCK) { /* the others return their node */
+			c->type = u32(iface, GC_IFACE_HARDWARE);
+			c->node = u32(iface, GC_LOCK_NODE);
+			c->op = u32(iface, GC_LOCK_OP);
+		}
 	}
 }
 
