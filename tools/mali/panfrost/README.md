@@ -764,7 +764,9 @@ with two of the targets in level 1 of a larger texture: the same picture.
 `volume_slices` (`src/pictures/volumes.rs`) draws into every slice of four
 narrow 3D textures and shows them all: each slice has a colour of its own, a
 triangle in another in its lower left corner and a white one in its upper
-right.
+right. `volume_again` draws from three of them sixteen times in a row, with
+another texture, filter or texels between some of the draws. The log of each
+picture says how many draws the library recorded as the one before over again.
 
 Each picture is drawn in a child process, so a refused shader, a crash or a
 hang costs that picture only; its line in `results.tsv` says which it was
