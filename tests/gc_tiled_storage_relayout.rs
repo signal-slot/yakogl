@@ -385,9 +385,8 @@ fn npot_chain_grows(fmt: Format) {
 /// Level 3 at 8x1 (a 64x8 chain), level 2 at 16x1 (a 64x4 chain: laid out
 /// again, level 3 kept), then the other levels. The two chains' level 0s
 /// pad to other heights, so level 3 moves; it spans two tiles, so its tiled
-/// bytes are not its linear row. Power-of-two chains: a non-power-of-two
-/// level 0 has one level until a level is defined on top of it, so a level
-/// uploaded before it is held nowhere, owned or not.
+/// bytes are not its linear row. Power-of-two chains; a level uploaded
+/// before a non-power-of-two level 0 is kept too (gc_npot_level_first.rs).
 fn levels_before_level_0_are_kept(fmt: Format) {
     on_gc7000(|| {
         check(

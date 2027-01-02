@@ -32,10 +32,8 @@
 //! three layers with the same uploads through glTexImage3D.
 //!
 //! What the GL core does where it parts from GL (not pinned, so a fix of
-//! the GL core changes no line here): a level 0 respecified at another size drops the other levels
-//! (the 4x4 after the 5x5 leaves level 1 undefined), and glTexImage3D
-//! refuses a 2D array's level above 0 before its level 0
-//! (GL_INVALID_VALUE), so an array never reaches the shape.
+//! the GL core changes no line here): a level 0 respecified at another size
+//! drops the other levels (the 4x4 after the 5x5 leaves level 1 undefined).
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online
 //!
@@ -522,11 +520,10 @@ fn a_64_bit_2d_texture_with_a_second_level_0_stays_inside_its_chain() {
 }
 
 /// The same uploads on a 2D array of three layers, completed by level 2,
-/// and with a second level 0: glTexImage3D refuses the level 1 before
-/// level 0, so the array never holds an out-of-chain level; every step
-/// stays inside the chain and the storage ([`run`]'s own checks).
+/// and with a second level 0.
 #[test]
 fn a_2d_array_with_the_same_uploads_stays_inside_its_chain() {
-    run(Kind::Array, RGBA8, &[(1, (2, 2)), (0, (5, 5)), (2, (1, 1))], (5, 5));
-    run(Kind::Array, RGBA8, &[(1, (2, 2)), (0, (5, 5)), (0, (4, 4)), (2, (1, 1))], (4, 4));
+    keeps_level_1(Kind::Array, RGBA8, &[]);
+    keeps_level_1(Kind::Array, RGBA8, &[(2, (1, 1))]);
+    second_level_0(Kind::Array, RGBA8);
 }

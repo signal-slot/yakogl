@@ -7645,6 +7645,98 @@ fn record_array_level(t: &mut GlTexture, level: u32, same_format: bool) {
     }
 }
 
+/// Lay 2D array `ti`, whose level 0 is not specified, out for a level 0 of
+/// `w x h` by `layers` in `internalformat`, and record that format as the
+/// chain's. The levels uploaded before stay when they fit the chain
+/// ([`relayout_keeping_levels`]) and share the texture's storage format;
+/// storage that is laid out so already stays as it is. `chain`: the whole
+/// chain of a non-power-of-two size, for a level above 0. Level 0 is
+/// undefined after it. False when the storage could not be had.
+fn lay_out_array_before_level_0(
+    c: &mut GlContext,
+    ti: usize,
+    internalformat: GLenum,
+    (w, h, layers): (u32, u32, u32),
+    format: GLenum,
+    type_: GLenum,
+    chain: bool,
+) -> bool {
+    flush_clear_into(c, ti); /* as glTexImage2D: before the storage changes */
+    let t = &mut c.objs().textures[ti];
+    let (texfmt, es3) = (texfmt_of(internalformat as GLint, t.render_wide), es3_index(internalformat));
+    if t.mem.impl_.is_null() || t.block_bytes != 0 || (t.format, t.es3_fmt, t.texfmt) != (format, es3, texfmt) {
+        t.level_defined = 0;
+        t.format = format; /* the layout asks whether it is depth (owned_or) */
+        if texture_alloc_storage_ex(t, w, h, layers, texfmt, false, chain) != 0 {
+            return false;
+        }
+        t.level_defined = 0;
+    } else if (t.width, t.height, u32::from(t.layers)) != (w, h, layers) {
+        let npot = if chain { NpotChain::whole(t.target, w, h, layers) } else { NpotChain::from(false, false) };
+        /* the kept levels are read on the CPU: after the renders into them */
+        let mut unwritten = false;
+        if relayout_choice(t, w, h, layers, texfmt, npot).is_some_and(|(_, keeps)| keeps != 0) {
+            unwritten = texels_unwritten(c, ti);
+            if !settle_texture(c, ti) {
+                return false;
+            }
+        }
+        if !relayout_keeping_levels(&mut c.objs().textures[ti], w, h, layers, texfmt, npot, unwritten) {
+            return false;
+        }
+    }
+    let t = &mut c.objs().textures[ti];
+    t.format = format;
+    t.type_ = type_;
+    t.decoded_from = 0;
+    t.es3_fmt = es3;
+    t.rgba32f = is_rgba32f(internalformat);
+    t.unsized_depth = is_unsized_depth(internalformat);
+    t.depth_bits = sized_depth_bits(internalformat);
+    true
+}
+
+/// glTexImage3D of level `level` (above 0) of a 2D array before its level 0
+/// (ES 3.0 3.8.3: the levels come in any order). As in glTexImage2D, the
+/// array is laid out for the level 0 that is this image doubled `level`
+/// times, and the level waits there for it. One that implies no level 0 this
+/// GL has is recorded as wrong. False when the storage could not be had.
+fn array_level_before_level_0(
+    c: &mut GlContext,
+    ti: usize,
+    level: u32,
+    internalformat: GLenum,
+    (w, h, d): (u32, u32, u32),
+    format: GLenum,
+    type_: GLenum,
+) -> bool {
+    let fits = |t: &GlTexture| {
+        !t.mem.impl_.is_null()
+            && level < u32::from(t.chain_levels)
+            && (w, h) == level_size(t, level)
+            && d == u32::from(t.layers)
+    };
+    let (w0, h0) = (w << level, h << level);
+    let implied = w > 0 && h > 0 && d > 0 && w0 <= MAX_TEXTURE_SIZE as u32 && h0 <= MAX_TEXTURE_SIZE as u32;
+    if implied {
+        /* a chain that holds the level stays: an odd side (13 of 26 or 27)
+         * does not say which one it is */
+        let t = &c.objs_ref().textures[ti];
+        let size = if fits(t) { (t.width, t.height, d) } else { (w0, h0, d) };
+        if !lay_out_array_before_level_0(c, ti, internalformat, size, format, type_, true) {
+            return false;
+        }
+    }
+    let t = &mut c.objs().textures[ti];
+    let held = implied && fits(t);
+    record_array_level(t, level, held);
+    if held {
+        t.levels = t.levels.max(level as u8 + 1);
+        t.levels_written = t.levels_written.max(level as u8 + 1);
+    }
+    true
+}
+
 /// 2D texture arrays: `depth` layers stacked in one linear texture; 3D
 /// textures: `depth` slices tiled in a grid, or stacked where the backend
 /// walks the stack, with every level of the chain
@@ -7768,6 +7860,24 @@ unsafe fn tex_image_3d(
         {
             return true; /* recorded, of no size or format the chain has */
         }
+    } else if level == 0 && t.level_defined & 1 == 0 && t.level_defined & !t.level_bad != 0 {
+        /* levels uploaded before it: the ones that fit its chain stay */
+        let size = (width as u32, height as u32, depth as u32);
+        if !lay_out_array_before_level_0(c, ti, internalformat as GLenum, size, format, type_, false) {
+            c.set_error(GL_OUT_OF_MEMORY, FUNC);
+            return false;
+        }
+        note_level_format(c, ti, 0, internalformat as GLenum);
+        let group = c.group;
+        let t = &mut c.objs().textures[ti];
+        t.level_defined |= 1;
+        t.level_bad = (t.level_bad & !1) | u16::from(width == 0 || height == 0);
+        /* one of another internal format with the same texels (GL_RGBA4
+         * before GL_RGBA8) is wrong beside this level 0 (3.8.13) */
+        let codes = level_formats(group, ti, t.serial).code;
+        for l in (1..CAP_MIP_LEVELS).filter(|&l| codes[l] != codes[0]) {
+            t.level_bad |= t.level_defined & (1u16 << l);
+        }
     } else if level == 0 {
         t.format = format; /* the layout asks whether it is depth (owned_or) */
         if texture_alloc_storage(t, width as u32, height as u32, depth as u32, texfmt_of(internalformat, t.render_wide))
@@ -7784,6 +7894,16 @@ unsafe fn tex_image_3d(
         t.unsized_depth = is_unsized_depth(internalformat as GLenum);
         t.depth_bits = sized_depth_bits(internalformat as GLenum);
         note_level_format(c, ti, 0, internalformat as GLenum);
+    } else if t.level_defined & 1 == 0 {
+        let size = (width as u32, height as u32, depth as u32);
+        if !array_level_before_level_0(c, ti, level as u32, internalformat as GLenum, size, format, type_) {
+            c.set_error(GL_OUT_OF_MEMORY, FUNC);
+            return false;
+        }
+        note_level_format(c, ti, level as u32, internalformat as GLenum);
+        if c.objs_ref().textures[ti].level_bad & (1u16 << level) != 0 {
+            return true; /* recorded, its texels held nowhere */
+        }
     } else {
         let (lw, lh) = level_size(t, level as u32);
         /* A level of another internal format than level 0's is no error (ES
