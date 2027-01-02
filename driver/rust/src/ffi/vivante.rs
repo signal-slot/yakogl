@@ -16,7 +16,7 @@ use crate::gpu::vivante::{self as gc, cmdbuf, hw, irq, mmu, power, GcCore, GcIde
 use crate::mmio::Hw;
 use core::ffi::c_void;
 use core::mem::{offset_of, size_of};
-use core::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering};
 
 fn hwio() -> Hw {
     // SAFETY: every address the entry points touch is a register of a block
@@ -167,12 +167,18 @@ static FLOP_RESET: AtomicBool = AtomicBool::new(false);
 /// until [`yd_gc_sh_eu_cg_off`] sets it.
 static SH_EU_CG_OFF: AtomicBool = AtomicBool::new(false);
 
+/// [`hw::HwOptions::st_vendor_setup`] for every later [`yd_gc_reset`],
+/// [`yd_gc_hw_init`] and [`yd_gc_mmu_enable`]; 0 (off) until
+/// [`yd_gc_st_vendor_setup`] sets it.
+static ST_VENDOR_SETUP: AtomicU32 = AtomicU32::new(0);
+
 fn hw_options() -> hw::HwOptions {
     hw::HwOptions {
         ahb_reset_release: AHB_RESET_RELEASE.load(Ordering::Relaxed),
         flop_reset: FLOP_RESET.load(Ordering::Relaxed),
         sh_eu_cg_off: SH_EU_CG_OFF.load(Ordering::Relaxed),
         clock_gate_part: None,
+        st_vendor_setup: hw::StVendorSetup::from_c(ST_VENDOR_SETUP.load(Ordering::Relaxed)),
     }
 }
 
@@ -204,6 +210,18 @@ pub extern "C" fn yd_gc_flop_reset(on: bool) {
 #[unsafe(no_mangle)]
 pub extern "C" fn yd_gc_sh_eu_cg_off(on: bool) {
     SH_EU_CG_OFF.store(on, Ordering::Relaxed);
+}
+
+/// How much of the setup of ST's galcore every later reset, init and MMU
+/// enable repeats on the STM32MP257F's part
+/// ([`hw::HwOptions::st_vendor_setup`], [`hw::StVendorSetup`]): 1 the MMU's
+/// setup words, 2 those and the pulse eater, 3 those and the rest of the
+/// register init; 0, the default, and any other value nothing. An experiment
+/// (issue #1281). The board layer calls this before the device's reset, in
+/// its `gc_board_power_on` (`gc_power_mp2.c`).
+#[unsafe(no_mangle)]
+pub extern "C" fn yd_gc_st_vendor_setup(value: u32) {
+    ST_VENDOR_SETUP.store(value, Ordering::Relaxed);
 }
 
 /// Reset the GPU at `regs` to idle (`gc_bringup_reset`), with the opt-ins
@@ -290,7 +308,7 @@ pub unsafe extern "C" fn yd_gc_mmu_map(
 pub unsafe extern "C" fn yd_gc_mmu_enable(core: *mut GcCore, env: *const YdEnv) -> i32 {
     // SAFETY: the caller's contract.
     let (c, env) = unsafe { (&mut *core, &*env) };
-    rc(mmu::enable(c, &hwio(), env))
+    rc(mmu::enable_with(c, &hwio(), env, hw_options()))
 }
 
 /// `gc_mmu_dump`.

@@ -435,6 +435,51 @@ pub struct HwOptions {
     /// caller supplies it so `init_with` adds no read to the recorded
     /// traces.
     pub clock_gate_part: Option<(u32, u32)>,
+    /// An experiment on the STM32MP257F's GPU, whose module counters for the
+    /// shader, texture and memory clients read 0 (issue #1281): how much of
+    /// the setup of ST's galcore 6.4.21 the driver repeats
+    /// ([`StVendorSetup`]). One board run decides it; then the part that is
+    /// needed becomes the default, or all of it goes.
+    ///
+    /// It acts on the ST identity alone, in every [`reset_with`],
+    /// [`init_with`] and [`super::mmu::enable_with`], a recovery's and a
+    /// power cycle's included. Off: no extra register read, every write and
+    /// the MMU's stream are what they always were.
+    ///
+    /// From C: `yd_gc_st_vendor_setup(value)` (ffi/vivante.rs) in the board
+    /// layer's `gc_board_power_on` (gc_power_mp2.c, Kconfig
+    /// `YAKOGL_STM32MP2_GC_VENDOR_SETUP`, default 0).
+    pub st_vendor_setup: StVendorSetup,
+}
+
+/// [`HwOptions::st_vendor_setup`]'s values; each includes the one before it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum StVendorSetup {
+    /// 0: nothing of it.
+    #[default]
+    Off = 0,
+    /// 1: the MMU's setup stream also loads the states 0x3848 and 0x3878 and
+    /// ends in a semaphore and stall ([`super::mmu::build_st_setup`]).
+    MmuWords = 1,
+    /// 2: and the init leaves the pulse eater (0x10C) with bit 17 set and bit
+    /// 18 clear ([`st_vendor_pulse_eater`]).
+    PulseEater = 2,
+    /// 3: and the rest of galcore's reset and register init for this part
+    /// ([`init_as_st_vendor`]).
+    Init = 3,
+}
+
+impl StVendorSetup {
+    /// The value C passes; one that names nothing is off.
+    pub fn from_c(v: u32) -> StVendorSetup {
+        match v {
+            1 => StVendorSetup::MmuWords,
+            2 => StVendorSetup::PulseEater,
+            3 => StVendorSetup::Init,
+            _ => StVendorSetup::Off,
+        }
+    }
 }
 
 /// PM_MODULE_CONTROLS bit 10: SH_EU module clock gating disabled.
@@ -444,6 +489,20 @@ pub const VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_SH_EU: u32 = 0x000
 pub const VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_TX: u32 = 0x0000_0080;
 /// PM_MODULE_CONTROLS bits 5 and 6: SE and RA module clock gating disabled.
 pub const VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_SE_RA: u32 = 0x0000_0020 | 0x0000_0040;
+
+/// PM_MODULE_CONTROLS bit 22: GPIPE module clock gating disabled. rnndb has no
+/// name for it.
+const PM_MODULE_CONTROLS_GPIPE_CG_OFF: u32 = 0x0040_0000;
+
+/// The registers only [`init_as_st_vendor`] writes. rnndb's constants in
+/// [`super::regs`] have none of them; the names say what galcore's comments do.
+const MEMORY_COUNTER_RESET: u32 = 0x03c;
+const HI_090: u32 = 0x090;
+const HI_090_REORDER: u32 = 1 << 6;
+const MEMORY_DEBUG: u32 = 0x414;
+const MEMORY_DEBUG_FAST_CLEAR_BYPASS: u32 = 1 << 20;
+const MEMORY_DEBUG_COMPRESSION_BYPASS: u32 = 1 << 21;
+const NO_L2_55C: u32 = 0x55c;
 
 /// The part's (model, revision) registers, for [`HwOptions::clock_gate_part`].
 pub fn part_of(m: &impl Mmio, regs: usize) -> (u32, u32) {
@@ -483,6 +542,16 @@ pub fn flop_reset_applies(id: &GcIdentity, opts: HwOptions) -> bool {
     opts.flop_reset && id.model == DB_STM32MP257F.chip_id && id.revision == DB_STM32MP257F.board_revision
 }
 
+/// [`HwOptions::st_vendor_setup`] for the part `id`: off on any but the ST
+/// part's model and revision.
+pub fn st_vendor_setup_of(id: &GcIdentity, opts: HwOptions) -> StVendorSetup {
+    if (id.model, id.revision) == (DB_STM32MP257F.chip_id, DB_STM32MP257F.board_revision) {
+        opts.st_vendor_setup
+    } else {
+        StVendorSetup::Off
+    }
+}
+
 /// The `gc diag: after-reset` / `after-init` line (see [`DIAG_REGS`]).
 fn diag_readback(m: &impl Mmio, regs: usize, env: &impl Env, stage: &str) {
     let ahb = rd(m, regs, VIVS_MMUv2_AHB_CONTROL);
@@ -519,7 +588,8 @@ pub fn reset(m: &impl Mmio, regs: usize, env: &impl Env, id: &GcIdentity) -> Res
 pub fn reset_with(m: &impl Mmio, regs: usize, env: &impl Env, id: &GcIdentity, opts: HwOptions) -> Result<(), i32> {
     let idle_mask = !VIVS_HI_IDLE_STATE_AXI_LP;
     let mmu_v2 = id.minor_features[1] & CHIP_MINOR_FEATURES1_MMU_VERSION != 0;
-    let ahb_release = opts.ahb_reset_release && id.secure_ahb;
+    let as_st_vendor = st_vendor_setup_of(id, opts) == StVendorSetup::Init;
+    let ahb_release = (opts.ahb_reset_release || as_st_vendor) && id.secure_ahb;
     if ahb_release {
         ylog!(env, Inf, "reset: AHB soft reset released as galcore does (0x3a8 = 0x1 then 0x0; opt-in)");
     }
@@ -531,6 +601,10 @@ pub fn reset_with(m: &impl Mmio, regs: usize, env: &impl Env, id: &GcIdentity, o
         wr(m, regs, VIVS_PM_PULSE_EATER, pe);
         pe |= VIVS_PM_PULSE_EATER_DISABLE;
         wr(m, regs, VIVS_PM_PULSE_EATER, pe);
+        if as_st_vendor {
+            // galcore's third write (`_ResetGPU`, :8573): DISABLE clear again.
+            wr(m, regs, VIVS_PM_PULSE_EATER, PULSE_EATER_RESET);
+        }
         let _ = rd(m, regs, VIVS_PM_PULSE_EATER);
 
         // 2. FSCALE
@@ -630,6 +704,17 @@ pub fn init(m: &impl Mmio, regs: usize, env: &impl Env) {
 
 /// [`init`] with the opt-ins of `opts` ([`HwOptions`]).
 pub fn init_with(m: &impl Mmio, regs: usize, env: &impl Env, opts: HwOptions) {
+    let st_vendor = if opts.st_vendor_setup != StVendorSetup::Off && st_part(m, regs) {
+        opts.st_vendor_setup
+    } else {
+        StVendorSetup::Off
+    };
+    if st_vendor == StVendorSetup::Init {
+        init_as_st_vendor(m, regs);
+        log_init(m, regs, env);
+        log_st_vendor(m, regs, env, st_vendor);
+        return;
+    }
     // Module-level clock gating on, the rasteriser's HZ and EZ gating
     // disabled.
     let ppc = rd(m, regs, VIVS_PM_POWER_CONTROLS) | VIVS_PM_POWER_CONTROLS_ENABLE_MODULE_CLOCK_GATING;
@@ -674,12 +759,87 @@ pub fn init_with(m: &impl Mmio, regs: usize, env: &impl Env, opts: HwOptions) {
     wr(m, regs, VIVS_MMUv2_AHB_CONTROL, ahb | VIVS_MMUv2_AHB_CONTROL_NONSEC_ACCESS);
 
     // Pulse eater: read-modify-write of the internal-DFS bit.
-    let pe = rd(m, regs, VIVS_PM_PULSE_EATER) | VIVS_PM_PULSE_EATER_INTERNAL_DFS;
+    let pe = rd(m, regs, VIVS_PM_PULSE_EATER);
+    let pe = if st_vendor == StVendorSetup::PulseEater {
+        st_vendor_pulse_eater(pe)
+    } else {
+        pe | VIVS_PM_PULSE_EATER_INTERNAL_DFS
+    };
     wr_sync(m, regs, VIVS_PM_PULSE_EATER, pe);
 
     // Every event bit and both error bits; there is no per-event enable.
     wr(m, regs, VIVS_HI_INTR_ENBL, 0xffff_ffff);
     log_init(m, regs, env);
+    if st_vendor != StVendorSetup::Off {
+        log_st_vendor(m, regs, env, st_vendor);
+    }
+}
+
+/// The pulse eater as galcore's init leaves it from `pe` without gcdDVFS: bit
+/// 17 set, bit 16 as read (gcnano-driver-stm32mp,
+/// gc_hal_kernel_hardware.c:2869-2890). galcore does not touch bit 18 there;
+/// it is clear because its reset wrote [`PULSE_EATER_RESET`], so it is cleared
+/// here whatever an earlier init left.
+fn st_vendor_pulse_eater(pe: u32) -> u32 {
+    (pe | VIVS_PM_PULSE_EATER_UNK17) & !VIVS_PM_PULSE_EATER_INTERNAL_DFS
+}
+
+/// [`StVendorSetup::Init`]: the register init of ST's galcore 6.4.21 for model
+/// 0x8000 revision 0x6205, in its order.
+///
+/// Lines are gc_hal_kernel_hardware.c's of gcnano-binaries `c981b560`; "DB" is
+/// the part's row in gc_feature_database.h (from :5651). The first two writes
+/// are `gckHARDWARE_Construct`'s, which galcore makes once. They are made in
+/// every init here, because a reset or a power cycle may undo them. The rest
+/// is `gckHARDWARE_InitializeHardware`'s. Left out because their conditions do
+/// not hold for the part: AXI_CONFIG (0x008, :2859-2867), TX clock gating
+/// (:2687-2711, DB:6053), 0x558 (:2082, DB:5884) and 0x344 (:2935, DB:6394).
+/// galcore sets the MMU up between 0x100 and 0x104 (:2640); here it follows
+/// the init, as in every init of this driver.
+fn init_as_st_vendor(m: &impl Mmio, regs: usize) {
+    // :2062-2066, no 64K L2 cache (the feature is always false, :1204).
+    wr(m, regs, NO_L2_55C, 0x00ff_ffff);
+    // `gckHARDWARE_SetFastClear`, :5416-5436: neither fast clear (DB:5767) nor
+    // compression (the default less depth, never none) is bypassed.
+    let debug = rd(m, regs, MEMORY_DEBUG);
+    wr(m, regs, MEMORY_DEBUG, debug & !(MEMORY_DEBUG_FAST_CLEAR_BYPASS | MEMORY_DEBUG_COMPRESSION_BYPASS));
+
+    // :2462-2469, the non-secure grant alone (SECURITY_AHB, DB:6098).
+    wr(m, regs, VIVS_MMUv2_AHB_CONTROL, VIVS_MMUv2_AHB_CONTROL_NONSEC_ACCESS);
+    // :2470-2475, "Reset memory counters".
+    wr(m, regs, MEMORY_COUNTER_RESET, 0xffff_ffff);
+    wr(m, regs, MEMORY_COUNTER_RESET, 0);
+    // :2495-2517, module clock gating on.
+    let ppc = rd(m, regs, VIVS_PM_POWER_CONTROLS);
+    wr_sync(m, regs, VIVS_PM_POWER_CONTROLS, ppc | VIVS_PM_POWER_CONTROLS_ENABLE_MODULE_CLOCK_GATING);
+    // :2713-2745 and :2803-2838: GPIPE (NEW_GPIPE, DB:6012, and never
+    // GPIPE_CLOCK_GATE_FIX, :1310), RA_HZ, RA_EZ, and SH_EU (no
+    // SH_CONFORMANCE_BRUTEFORCE_FIX, DB:6486).
+    let pmc = rd(m, regs, VIVS_PM_MODULE_CONTROLS);
+    wr_sync(
+        m,
+        regs,
+        VIVS_PM_MODULE_CONTROLS,
+        pmc | PM_MODULE_CONTROLS_GPIPE_CG_OFF
+            | VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_RA_HZ
+            | VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_RA_EZ
+            | VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_SH_EU,
+    );
+    // :2869-2890.
+    let pe = rd(m, regs, VIVS_PM_PULSE_EATER);
+    wr_sync(m, regs, VIVS_PM_PULSE_EATER, st_vendor_pulse_eater(pe));
+    // :2905-2920: an NN engine (DB:5703), HI_DEFAULT_ENABLE_REORDER_FIX
+    // (DB:6500) and no external SRAM. Construct clears the bit first (:2109).
+    let hi = rd(m, regs, HI_090);
+    wr(m, regs, HI_090, hi | HI_090_REORDER);
+    // :2932-2933.
+    wr(m, regs, VIVS_HI_INTR_ENBL, 0xffff_ffff);
+}
+
+/// The experiment's one line: its value and the pulse eater read back.
+fn log_st_vendor(m: &impl Mmio, regs: usize, env: &impl Env, setup: StVendorSetup) {
+    let pe = rd(m, regs, VIVS_PM_PULSE_EATER);
+    ylog!(env, Inf, "hw init: vendor-setup {} (experiment) 10c=0x{:08x}", setup as u32, pe);
 }
 
 /// What an init left, read back: its log lines.
