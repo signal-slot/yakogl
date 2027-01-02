@@ -65,6 +65,13 @@ impl<'a> Lower<'_, 'a> {
             if twice || ((steps || self.has_side_effects(rhs, 0)) && self.interfere(dyns.as_slice(), rhs)?) {
                 for &idx in dyns.as_slice() {
                     let v = self.index_value(idx, out)?;
+                    /* the NIR path reads a variable where the element is
+                     * written ([`Lower::argument_is_early`]) */
+                    let v = if self.argument_is_early(idx, &[rhs])? {
+                        self.early_value(idx, self.types.of(idx).base, v, out)?
+                    } else {
+                        v
+                    };
                     self.kept_indices.push(self.a, (idx, v))?;
                 }
             }

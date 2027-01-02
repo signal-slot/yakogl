@@ -249,6 +249,28 @@ fn an_es3_argument_a_later_one_writes_is_read_first() {
     programs_are_mesa_s("es3_arg_early");
 }
 
+/// tools/mali/testdata/v7/index_early: `a[i] = f()` with an `f` that writes
+/// `i`, through a function it calls, an `inout` parameter or an assignment.
+/// The element is the one of the index from before the write: the expression
+/// on the left of an assignment is evaluated first (GLSL ES 1.00 and 3.00,
+/// section 5.8). Mesa reads the index after it, so the words are the ones it
+/// has for `int t = i; a[t] = f();`. `i_nowr_h` writes no index and keeps
+/// its words.
+///
+/// Revert check: without the variable in `keep_indices`
+/// (lower/index_order.rs) every other program writes the wrong element.
+#[test]
+fn an_index_the_right_side_writes_is_read_first() {
+    programs_are_mesa_s("index_early");
+}
+
+/// The same in GLSL ES 3.00 (tools/mali/testdata/v7/es3_index_early).
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn an_es3_index_the_right_side_writes_is_read_first() {
+    programs_are_mesa_s("es3_index_early");
+}
+
 /// A matrix constructor of computed arguments, and a function that returns
 /// one.
 #[test]
