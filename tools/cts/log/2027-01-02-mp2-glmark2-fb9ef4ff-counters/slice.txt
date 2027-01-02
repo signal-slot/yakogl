@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-mp2-glmark2-fb9ef4ff-counters: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=fb9ef4ffc7ca6d09ab66e11b0df2560d438ed331
+date=2027-01-02
+result=cases
+value=ms
+variant=counters
+scope=refract with 48 frames on the STM32MP257F-DK (HDMI connected, 800x600 window), three images of one commit, one boot each: clock gating as the driver leaves it, module clock gating off, and module clock gating and the pulse eater off, while the per-kick log (signal set SH1) reads the module counters; README.md has the builds, the verdict lines and the readings
