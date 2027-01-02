@@ -9,7 +9,9 @@
 //!
 //! - a 2D level 1 uploaded before level 0, then a level 0 of another chain
 //!   (`relayout_keeping_levels`);
-//! - the same of a 3D texture (`relayout_3d_keeping_levels`);
+//! - the same of a 3D texture (`relayout_3d_keeping_levels`), not in a
+//!   `report-es2` build: 3D textures are ES 3.0, and that build refuses
+//!   GL_TEXTURE_3D with GL_INVALID_ENUM;
 //! - glTexImage2D(level 1) of a non-power-of-two texture, which grows its
 //!   chain (`grow_npot_chain`);
 //! - glGenerateMipmap of one, which grows it too.
@@ -36,7 +38,9 @@ use core::cell::Cell;
 use core::ffi::c_void;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
-use yakogl::backend::{read_texels, GlesTextureBind, TexelRect, GLES_TEXTYPE_2D, GLES_TEXTYPE_3D};
+#[cfg(not(feature = "report-es2"))] // only the 3D case uses it
+use yakogl::backend::GLES_TEXTYPE_3D;
+use yakogl::backend::{read_texels, GlesTextureBind, TexelRect, GLES_TEXTYPE_2D};
 use yakogl::gl::{consts::*, state::glGetError, texture::*, types::*};
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::owned;
@@ -235,6 +239,7 @@ fn image_2d(level: GLint, w: u32, h: u32, pixels: &[u8]) {
     unsafe { glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA as GLint, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, p) };
 }
 
+#[cfg(not(feature = "report-es2"))] // only the 3D case uses it
 fn image_3d(level: GLint, (w, h, d): (u32, u32, u32), pixels: &[u8]) {
     assert_eq!(pixels.len(), (w * h * d * 4) as usize);
     let (w, h, d, p) = (w as GLsizei, h as GLsizei, d as GLsizei, pixels.as_ptr() as *const c_void);
@@ -333,6 +338,9 @@ fn a_2d_relayout() {
     });
 }
 
+/* GL_TEXTURE_3D and glTexImage3D are ES 3.0: a report-es2 build answers them
+ * with GL_INVALID_ENUM, so the texture cannot be set up there */
+#[cfg(not(feature = "report-es2"))]
 #[test]
 fn a_3d_relayout() {
     on_gc7000(|| {
