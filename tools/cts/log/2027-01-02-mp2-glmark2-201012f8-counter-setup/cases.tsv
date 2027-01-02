@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-mp2-glmark2-201012f8-counter-setup: one line per scene and image, ms a frame (the glmark2-frame line, frame us / 1000), read from console-*.txt; a slow first kick has more than 250 Mcycles busy (cyc - idle); measurement images, not scores
+case	status	value	detail
+glmark2 refract:nframes=48 set=SH1 vendor-setup=0 boot=1	Pass	38.906	48 frames; gl 11785 us, swap 27087 us; 144 kicks; mipmap kick medians sh 0, tx 0, mc 0, ra 160620
+glmark2 refract:nframes=48 set=SH1 vendor-setup=1 boot=1	Pass	38.894	48 frames; gl 12343 us, swap 26518 us; 144 kicks; mipmap kick medians sh 639939, tx 1287224, mc 0, ra 160619
+glmark2 terrain set=FE vendor-setup=1 boot=1	Pass	161.836	62 frames; gl 152917 us, swap 8918 us; 682 kicks; slow first kicks 0, frames -
+glmark2 terrain set=MMU vendor-setup=1 boot=1	Pass	523.234	20 frames; gl 515117 us, swap 8115 us; 220 kicks; slow first kicks 20, frames 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19
+glmark2 terrain set=SH0 vendor-setup=1 boot=1	Pass	161.799	62 frames; gl 153601 us, swap 8196 us; 682 kicks; slow first kicks 0, frames -
+glmark2 terrain set=SH1 vendor-setup=1 boot=1	Pass	161.998	62 frames; gl 153229 us, swap 8767 us; 682 kicks; slow first kicks 0, frames -
+glmark2 terrain:bloom=false:tilt-shift=false set=FE vendor-setup=1 boot=1	Pass	208.805	48 frames; gl 425 us, swap 208378 us; 48 kicks; slow first kicks 12, frames 0,4,8,12,16,20,24,28,32,36,40,44
+glmark2 terrain:bloom=false:tilt-shift=false set=MMU vendor-setup=1 boot=1	Pass	205.494	49 frames; gl 421 us, swap 205072 us; 49 kicks; slow first kicks 13, frames 0,4,8,12,16,20,24,28,32,36,40,44,48
+glmark2 terrain:bloom=false:tilt-shift=false set=SH0 vendor-setup=1 boot=1	Pass	205.597	49 frames; gl 421 us, swap 205175 us; 49 kicks; slow first kicks 12, frames 2,6,10,14,18,22,26,30,34,38,42,46
+glmark2 terrain:bloom=false:tilt-shift=false set=SH1 vendor-setup=1 boot=1	Pass	205.558	49 frames; gl 421 us, swap 205136 us; 49 kicks; slow first kicks 12, frames 2,6,10,14,18,22,26,30,34,38,42,46
+glmark2 terrain:tilt-shift=false set=FE vendor-setup=1 boot=1	Pass	306.223	33 frames; gl 298873 us, swap 7343 us; 297 kicks; slow first kicks 16, frames 1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31
+glmark2 terrain:tilt-shift=false set=MMU vendor-setup=1 boot=1	Pass	306.730	33 frames; gl 298713 us, swap 8010 us; 297 kicks; slow first kicks 16, frames 1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31
+glmark2 terrain:tilt-shift=false set=SH0 vendor-setup=1 boot=1	Pass	313.196	32 frames; gl 304511 us, swap 8678 us; 288 kicks; slow first kicks 16, frames 1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31
+glmark2 terrain:tilt-shift=false set=SH1 vendor-setup=1 boot=1	Pass	313.719	32 frames; gl 305351 us, swap 8360 us; 288 kicks; slow first kicks 16, frames 1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31

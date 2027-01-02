@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-mp2-glmark2-201012f8-counter-setup: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=201012f8e07be48979e66fe626a7da1cb11e7eb2
+date=2027-01-02
+result=cases
+value=ms
+variant=counter-setup
+scope=STM32MP257F-DK (HDMI connected, 800x600 window), six images of one commit, one boot each, with the per-kick log: refract with 48 frames without and with the vendor's MMU setup words (CONFIG_YAKOGL_STM32MP2_GC_VENDOR_SETUP 0 and 1), then the three terrain scenes with them, one boot for each signal set SH0, SH1, MMU and FE; values 2 and 3 were not run (stop rule); README.md has the builds and the readings, sessions.txt the verdict lines
