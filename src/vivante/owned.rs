@@ -78,8 +78,7 @@ use crate::backend::{gles_texfmt_bytes, GlesTextureBind, TexelAspect, GLES_TEXBI
 
 /// The horizontal padding of every level of an owned texture: 16, Mesa's
 /// `rs_align` TILED layout, sampled under HALIGN SIXTEEN. The one place that
-/// says so: 4 here is the note's fallback (4x4, HALIGN FOUR) should the board refute the layer step of a layered chain under
-/// SIXTEEN, which no record shows yet.
+/// says so; 4 is the other value the layout takes (4x4, HALIGN FOUR).
 pub const PAD_X: u32 = 16;
 
 /// The layout of a texture of GL type `type_` (`GLES_TEXTYPE_*`), storage

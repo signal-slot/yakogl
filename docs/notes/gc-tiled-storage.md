@@ -4,9 +4,11 @@
 
 On the GC7000 an uncompressed texture, a colour renderbuffer that stores one
 sample a pixel, a depth or stencil renderbuffer and the depth of a window are
-each one TILED resource the back end lays out (SUPER_TILED for depth and
-stencil; section 6 has the exact list), with no linear copy, as Mesa's etnaviv
-keeps a resource. This note is the design
+each one resource the back end lays out, with no linear copy, as Mesa's
+etnaviv keeps a resource: TILED for colour, SUPER_TILED for depth and
+stencil, except a single-sampled window's or pbuffer's depth and stencil,
+whose words are row-linear (`owned::window_depth_offset`; section 6 has the
+exact list). This note is the design
 (sections 1 to 5, issue #24, ROADMAP stage 4) and the code that carries it
 (section 6).
 
@@ -47,11 +49,14 @@ the 128 MiB pool (`gc-pool-oom-cube4`).
 
 ## What Mesa does
 
-Every non-compressed sampler resource on this core is TILED (or
-SUPER_TILED) from its creation (`etna_resource_create`,
-`etnaviv_resource.c:556`: `layout = ETNA_LAYOUT_TILED`; LINEAR only for
-`PIPE_BIND_LINEAR`/scanout and compressed formats, :597-602; a 128-bit
-format always TILED, :594). It is laid out once (`setup_miptree`):
+Mesa starts a resource as TILED (`etna_resource_create`,
+`etnaviv_resource.c:556`: `layout = ETNA_LAYOUT_TILED`) and, on a core that
+can super-tile, makes depth and stencil (:572-576) and, where the texture
+unit samples super-tiled, every format the resolve engine can tile
+(:577-580, `etna_resource_hw_tileable`) SUPER_TILED; a 128-bit format stays
+TILED (:593-594), and LINEAR is only for `PIPE_BIND_LINEAR`/scanout and
+compressed formats (:596-600). This back end uses TILED for colour. A TILED
+resource is laid out once (`setup_miptree`):
 `padded_width = align(w_l, paddingX)`, `padded_height = align(h_l, 4)`,
 `stride = padded_width * bpp`, `layer_stride = stride * padded_height`,
 `size = array_size * layer_stride` (twice that for 128-bit), and the next
@@ -71,7 +76,8 @@ itself.
 
 ## 1. Which textures become tiled-only
 
-**Decision: Mesa's rule, every uncompressed colour texture is TILED,
+**Decision: every uncompressed colour texture is TILED (Mesa too lays none
+of them out linear, but super-tiles those the resolve engine can tile),
 reached in two steps; the class list is only the order of the steps.**
 
 The class predicate of today depends on state that changes under a
@@ -102,8 +108,8 @@ one that touches every ES 2.0 texture.
 
 Why the whole rule and not the class list alone: the class list keeps two
 layouts forever, so every write and read path of the table below carries
-both arms anyway; the hooks are the same either way. Mesa's descriptors are
-then this back end's for every texture (one descriptor shape, the one the
+both arms anyway; the hooks are the same either way. Mesa's TILED descriptor
+is then this back end's for every texture (one descriptor shape, the one the
 `tools/vivante` golden streams hold), and a 2D
 render target is TILED, which is the precondition of early depth and of
 the colour TS that `docs/notes/gc-tiled-wire.md` W3-W9 builds through a
@@ -260,9 +266,10 @@ fields, which are not hooks:
   end builds an owned binding's descriptor from its own layout (row 19) and
   `generate_mipmap` draws an owned chain tiled (row 7);
 - `GlesDraw::target_tiled: u8`, a bit mask (bit `k`: `targets[k]`, bit 0 the
-  frame's own target, is a level of an owned texture, rendered TILED, its
-  `target_cpu` null; row 10). It is a field of `GlesDraw`, not of
-  `GlesDrawTarget` as first written.
+  frame's own target, is rendered TILED in an owned layout: a level of an
+  owned texture or a renderbuffer, and for bit 0 also the render resource of
+  a linear external image; `target_cpu` null; row 10). It is a field of
+  `GlesDraw`, not of `GlesDrawTarget` as first written.
 
 Every struct literal of the two in `tests/` and `src/` needs the field
 (`grep -rl 'GlesTextureBind {' tests src`, likewise `GlesDraw {`): most use
@@ -322,8 +329,9 @@ Every cube of the case shrinks the same way, so the case's live texture
 bytes are about two thirds of its linear storage and the bytes allocated
 per draw drop to zero. The pool's own fragmentation is apart from this:
 `driver/src/vivante/gc_render_pool.h` now merges a freed block with both
-neighbours, but free blocks between live ones stay apart; the X2 session of
-plan step 3 shows whether the entry runs to its end.
+neighbours, but free blocks between live ones stay apart. The X2 slices under
+`tools/cts/log/` run `texture.units.all_units.only_cube.4` to its end with a
+Pass.
 
 Alignment cost: a texture of 64-bit or 128-bit texels starts on a page
 (`owned_layout`'s `align` 4096, `WIDE_BASE_ALIGN`), and so does super-tiled
@@ -388,10 +396,11 @@ gl_test and glmark2 terrain, from one origin/main commit with items 1 to 7.
   untiles it in halves (`tiled_texels::tile_rect_planes`).
 - **HALIGN SIXTEEN for RS-made and PE-made levels.** A level the RS or the
   PE writes is padded to 16x4 and the descriptor says HALIGN SIXTEEN
-  (`tex_layout::tiled_chain`, `layout::padding` with
-  `rs_align`). The owned layout uses it for every level so no level is
-  re-laid when a texture becomes a target; the X2 session confirms the
-  layer step under it for layered chains (section 1).
+  (`layout::padding` with `rs_align`). The owned layout
+  (`owned::owned_layout` at `owned::PAD_X`) uses it for every level so no
+  level is re-laid when a texture becomes a target; the X2 slices under
+  `tools/cts/log/` show the layer step under it for layered chains
+  (section 1).
 - **3D depth halving.** A 3D level `l` holds `max(depth >> l, 1)` slices,
   each `layer_stride_l` on, and the next level starts
   `align(layer_stride_l, 64) * depth_l` on (`setup_miptree`,
@@ -427,7 +436,10 @@ only while the installed `g_backend` table is the GC7000's):
   each way (`framebuffer::window_depth_layout`, allocated by
   `egl::surface_depth`), and of a default surface made by
   `gl_context_create` or lent without EGL (`framebuffer::new_window_depth`,
-  `own_window_depth`).
+  `own_window_depth`). A single-sampled one is bound as
+  `GLES_TEXBIND_OWNED_WINDOW_DEPTH`: its storage has the size of the
+  SUPER_TILED layout, but the pixel engine writes its words row-linear beside
+  the window's linear colour (`owned::window_depth_offset`).
 
 That is every depth and stencil image GL has, so the back end keeps no
 depth/stencil surface of its own: `src/vivante/ds_cache.rs`, its table of
@@ -443,8 +455,10 @@ Linear stays: compressed textures, the window's and pbuffer's colour, 4x
 colour renderbuffers of 32 bits a pixel or fewer (`msaa-fbo`; drawn in a
 super-tiled scratch and resolved), and storage imported through an EGLImage
 that carries no layout. None of them has a tiled copy: the pixel engine
-draws a linear colour target of 32 bits or fewer LINEAR under
-SINGLE_BUFFER(1), alone or beside other linear ones. What it cannot draw
+draws a single-sampled linear colour target of 32 bits or fewer LINEAR under
+SINGLE_BUFFER(1), alone or beside other linear ones, except an external image
+beside a depth or stencil image (below); a 4x one it draws in its scratch.
+What it cannot draw
 so is refused: a linear target beside an owned one (one SINGLE_BUFFER value
 for every target of a draw; the GL core answers
 `GL_FRAMEBUFFER_UNSUPPORTED` for an EGLImage there,
@@ -489,8 +503,9 @@ is drawn in its rows under SINGLE_BUFFER(1), as before
 (`tests/gc_external_colour_depth.rs`).
 
 The HALIGN SIXTEEN layer step of a layered chain is from Mesa (section 1);
-no board record shows it yet. `owned::PAD_X` is the one place to change to 4
-should the board refute it.
+the X2 texture slices under `tools/cts/log/` (mipmap and filtering of 2D
+arrays, 3D textures and cubes) show it on the board. `owned::PAD_X` is the
+one place that chooses the padding.
 
 ### The interfaces
 
@@ -501,8 +516,11 @@ should the board refute it.
 - GL core: `texture::owned_layout_of` asks again what the allocation fixed;
   `owned_bind` builds the binding of the texel hooks; `owned_or` takes level
   offsets and bytes from the layout; `owned_base_ok` refuses storage off the
-  layout's alignment. `GlesTextureBind::owned` is `GLES_TEXBIND_LINEAR`,
-  `_OWNED` or `_OWNED_DEPTH`; `GlesDraw::target_tiled` marks the owned colour
+  layout's alignment. `GlesTextureBind::owned` (`src/core/backend.rs`) is
+  `GLES_TEXBIND_LINEAR`, `_OWNED`, `_OWNED_DEPTH`, `_OWNED_WINDOW_DEPTH` (a
+  single-sampled default framebuffer's depth and stencil) or `_OWNED_MS` (a
+  4x colour image whose storage holds its samples; the GL core binds none
+  yet); `GlesDraw::target_tiled` marks the owned colour
   targets; `GlesDraw::depth_owned_gpu` / `depth_owned_pitch` are an owned
   depth image.
 - Back end: `owned.rs` (layout, `write_rect`, `read_rect`, and the depth
@@ -521,7 +539,7 @@ OSAL runs no GPU.
 | 2 | glTexStorage2D/3D | `owned_or`, as row 1 | `gc_tiled_storage_texstorage`, `gc_es2ctx_drift_texstore` |
 | 3 | glTexSubImage2D/3D | `texture_write_rect_owned` per slice, after `settle_texture` | `gc_tiled_storage_upload`, `_layered`, `_texstorage`, `_vs2d` |
 | 4 | PBO unpack | rows 1 and 3, the PBO their source | `gc_tiled_storage_pbo` |
-| 5 | compressed, ETC decode | compressed storage is not owned; a decoded format takes rows 1 and 3 | none of its own |
+| 5 | compressed, ETC decode | compressed storage is not owned; a decoded format is allocated like an upload (row 1) and its blocks go through `texture_write_decoded_owned` | `gc_tiled_storage_decoded` |
 | 6 | glCopyTex(Sub)Image2D, glCopyTexSubImage3D | `texture_copy_from_fb`: `framebuffer::owned_read` from an owned source, `write_texels` into an owned destination | `gc_tiled_storage_copytex`, `_render`; `gc_es2ctx_drift_copytex` |
 | 7 | glGenerateMipmap, GPU | for a plain RGBA8 2D texture `backend::generate_mipmap`, `mipmap::gc_generate_mipmap`, `generate_owned`, `chain_owned`, `gc_owned_chain` in place (cube faces and array layers too, for a caller that offers them); `gc_return_mipmap_chain` is the wait; `owned_cpu_chain` when the GPU refuses | `gc_tiled_storage_mipmap`, `gc_owned_mipmap_chain`, `gc_es2ctx_more_mipmap` |
 | 8 | glGenerateMipmap, CPU | `texture::owned_generate_mipmap` (2D, cube, array) and `generate_mipmap_3d`, through `read_texels` / `write_texels` | `gc_tiled_storage_mip3d` (3D), `gc_es2ctx_more_mipmap` (cube faces, and the 2D luminance and alpha formats); `gc_tiled_storage_mipmap_rgb10a2` (RGB10_A2 on 2D, cube, array and 3D, and every other colour format the filter takes on every target) |
@@ -553,5 +571,8 @@ and stencil image is `GL_FRAMEBUFFER_UNSUPPORTED`
   depth/stencil surfaces of `ds_cache.rs` are deleted. What is left with a
   slot limit is the 4x sample store of `msaa_fbo.rs` (`msaa-fbo` builds):
   its super-tiled scratches hold the samples of live 4x colour targets.
-- **A board record of the layer step** of a layered chain under HALIGN
-  SIXTEEN ("What is owned", above).
+- **4x colour of 32 bits a pixel or fewer** (`msaa-fbo`) keeps linear
+  storage.
+- **EGLImage sources.** A cube face and an owned renderbuffer are refused.
+- **A linear external image beside depth or stencil** needs a width that is a
+  multiple of 16 and a height that is a multiple of 4.
