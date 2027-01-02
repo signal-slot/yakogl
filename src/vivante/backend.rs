@@ -5599,6 +5599,22 @@ pub(super) fn finish() -> i32 {
     0
 }
 
+/// Run one resolve-engine copy in a kick of its own, after everything
+/// recorded so far, and wait for it: a CPU read of an image that only the
+/// RS can read (storage.rs). Non-zero when a kick was refused or the wait
+/// failed; the destination then holds nothing of use.
+pub(super) fn rs_copy_now(b: &RsBlit) -> i32 {
+    if !g().inited || frame_submit() != 0 || frame_open(0, 0, 0) != 0 {
+        return -1;
+    }
+    let g = g();
+    emit_rs(&mut g.frames[g.cur].w, b);
+    if frame_submit() != 0 {
+        return -1;
+    }
+    wait_frame((g.cur + g.slots - 1) % g.slots)
+}
+
 /// [`finish`] calls since init, from glFinish and from the back end's own
 /// paths (a 64-bit target, a depth surface): a host test reads
 /// whether a draw waited for the GPU.
