@@ -293,6 +293,17 @@ config GLMARK2_GC_LOOP_HANG_MODE_8
 	  Mode 4, and GL_USC_CONTROL (0x3884) = 0x00020002 at a stream's start.
 	  The GPU keeps the word until it is reset.
 
+config GLMARK2_GC_LOOP_HANG_MODE_9
+	bool "Mode 9: loops compiled without the hidden guard counter"
+	select YAKOGL_TEST_KNOBS
+	help
+	  The command stream is mode 0's. Every shader of the run is compiled
+	  without the counter our compiler adds to a loop to end it after a
+	  fixed number of passes (src/shaderc/online/select/loop_unguarded.rs).
+	  Nothing stops a long loop in this mode: the GPU hangs until the
+	  driver resets it. So it is only for scenes whose loops are known to
+	  end, and never a default.
+
 endchoice
 
 config GLMARK2_FRAME_SERIES

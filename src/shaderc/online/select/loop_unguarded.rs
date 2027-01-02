@@ -17,12 +17,18 @@
 //!
 //! The C setter `gc_debug_set_loop_unguarded(on)` exists only with the
 //! `test-knobs` feature; without it [`on`] is false outside the host tests.
+//! Mode 9 of the `[loop]` hang knob (`vivante::knob_loop_hang`) turns it on
+//! too, whatever this setter says; glmark2 uses that.
 //! In the `host-test` build the setting is per thread ([`set`]). gl_test
 //! case 281 uses it; pinned in tests/gc_loop_stress.rs.
 
-/// Whether a loop selected now goes without its guard: false unless a test
-/// or the setter set it.
+/// Whether a loop selected now goes without its guard: false unless a test,
+/// the setter or the `[loop]` hang knob's mode 9 set it.
 pub fn on() -> bool {
+    #[cfg(feature = "gpu-vivante")]
+    if crate::vivante::knob_loop_hang::no_loop_guard() {
+        return true;
+    }
     #[cfg(feature = "host-test")]
     {
         ON.with(|m| m.get())

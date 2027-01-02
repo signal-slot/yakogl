@@ -15,6 +15,7 @@
 //! | [`DRAW_FE_STALL`] (6) | directly before a draw an FE to PE semaphore and STALL command in place of the RA to PE tokens |
 //! | [`NO_ICACHE_INVALIDATE`] (7) | no `VS_ICACHE_INVALIDATE` at a stream's start |
 //! | [`NXP_WINDOW_USC`] (8) | mode 4, and `GL_USC_CONTROL` = [`USC_CONTROL_NXP`] at a stream's start |
+//! | [`NO_LOOP_GUARD`] (9) | as mode 0; the shader compiler leaves the hidden guard counter out of every loop |
 //!
 //! Modes 4 to 8 are the differences from the stream NXP's driver was seen to
 //! write on the i.MX 8M Nano EVK. Modes 4, 5 and 8 change nothing on a part
@@ -34,6 +35,13 @@
 //! Mode 7 leaves nothing in the stream that drops old shader code from the
 //! instruction cache: a program at an address another one had before may run
 //! the old code. A wrong picture under it is no finding about the hang.
+//!
+//! Mode 9 changes the programs, not the stream: a shader compiled under it
+//! has loops without the counter that ends them
+//! (src/shaderc/online/select/loop_unguarded.rs, which asks
+//! [`no_loop_guard`]). Set it before the first shader compiles and keep it
+//! through the first draw, which may compile too. Nothing stops a long loop
+//! under it: it is for loops known to end.
 //!
 //! `VS_LOAD_BALANCING` has hung a board before, with values the formula does
 //! not give (docs/notes/gc-vs-load-balancing.md, section 2): modes 1 and 5
@@ -68,6 +76,8 @@ pub const DRAW_FE_STALL: i32 = 6;
 pub const NO_ICACHE_INVALIDATE: i32 = 7;
 /// Mode 8: mode 4 and NXP's `GL_USC_CONTROL`.
 pub const NXP_WINDOW_USC: i32 = 8;
+/// Mode 9: loops compiled without the hidden guard counter.
+pub const NO_LOOP_GUARD: i32 = 9;
 
 /// `GL_USC_CONTROL` (0x3884) as NXP's kernel driver writes it in its context.
 pub const USC_CONTROL_NXP: u32 = 0x0002_0002;
@@ -126,6 +136,12 @@ pub fn icache_invalidate() -> bool {
 /// The `GL_USC_CONTROL` word a stream starts with, if any.
 pub fn usc_control() -> Option<u32> {
     (mode() == NXP_WINDOW_USC && window_cache().is_some()).then_some(USC_CONTROL_NXP)
+}
+
+/// Whether a loop compiled now goes without its guard counter (the shader
+/// compiler's `loop_unguarded::on` asks).
+pub fn no_loop_guard() -> bool {
+    mode() == NO_LOOP_GUARD
 }
 
 /// The mode as the shader state group's key holds it: 0 for the modes that

@@ -43,7 +43,7 @@
 //! | [`pe_target`] | the pure helpers of a tiled colour target (padded size, stride, the 128-bit target's second plane and write masks, `Bound`) |
 //! | [`knobs_lane_z`] | the lane-z literal knob (`gc_debug_set_lane_z_literals`, `test-knobs`; the profile's placement by default): float literals forced into f20 immediates or the constant file, for the STM32MP257F's A/B run |
 //! | [`knob_colorout_t1`] | the colour-output knob (`gc_debug_set_colorout_t1`, `test-knobs`, off by default): a fragment shader's colour output tries `t1` first, for the STM32MP257F's A/B run |
-//! | [`knob_loop_hang`] | the `[loop]` hang knob (`gc_debug_set_loop_hang`, `test-knobs`, off by default): half the vertices in flight, a stall at the stream's end, no instruction prefetch, or one of five differences from NXP's stream, for the board runs of issue #36745 |
+//! | [`knob_loop_hang`] | the `[loop]` hang knob (`gc_debug_set_loop_hang`, `test-knobs`, off by default): half the vertices in flight, a stall at the stream's end, no instruction prefetch, one of five differences from NXP's stream, or loops compiled without their guard counter, for the board runs of issue #36745 |
 //! | [`knob_vs_out_quarter`] | the vertex-output quarter knob (`gc_debug_set_vs_out_quarter`, `test-knobs`, off by default): `VS_HALTI5_UNK008A0`'s quarter word on the STM32MP257F, for its A/B run |
 //! | [`layout`] | the address map of the 4x4-tiled and 64x64 super-tiled layouts: offsets, padding, stride, and whole-buffer linear-to-tiled conversion (the depth surface's and the shadow's layouts name it; the CPU conversion is not used) |
 //! | `rs_interp` | `host-test` only: the resolve engine's copies and fills run over a captured stream's writes and a memory model, through [`layout`] |

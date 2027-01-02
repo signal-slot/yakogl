@@ -15,6 +15,11 @@
 //!   `VS_LOAD_BALANCING`, mode 6 the stall before each draw, mode 7 lacks the
 //!   instruction cache invalidate at the stream's start, and mode 8 is mode 4
 //!   with one `GL_USC_CONTROL` write there; no other word moves.
+//! * Mode 9 compiles the loops without the hidden guard counter: the vertex
+//!   program still branches backward, the counter's instructions are gone,
+//!   and the stream is mode 0's but for the words that hold a program's
+//!   size, registers or address. Under mode 0 again the program is the one
+//!   from before.
 //! * A switch between two draws of one stream reaches the second draw, though
 //!   the shader state group is skipped while its key is unchanged
 //!   (src/vivante/dedup.rs).
@@ -46,13 +51,16 @@ use yakogl::gl::state::{glFinish, glGetError, glViewport};
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::{glEnableVertexAttribArray, glVertexAttribPointer};
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
+use yakogl::shaderc::online::select::{loop_unguarded, LOOP_CAP};
+use yakogl::shaderc::online::vivante::{decode, listing};
 use yakogl::vivante::backend::{gc_init, gc_shutdown, yakogl_backend_vivante};
 use yakogl::vivante::cmd::GcCmd;
 use yakogl::vivante::dedup;
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::knob_loop_hang::{
     gc_debug_set_loop_hang, mode, vs_load_balancing, DRAW_FE_STALL, FRAME_END_STALL, HALF_VERTICES,
-    NO_ICACHE_INVALIDATE, NO_PREFETCH, NXP_WINDOW, NXP_WINDOW_BALANCE, NXP_WINDOW_USC, STREAM, USC_CONTROL_NXP,
+    NO_ICACHE_INVALIDATE, NO_LOOP_GUARD, NO_PREFETCH, NXP_WINDOW, NXP_WINDOW_BALANCE, NXP_WINDOW_USC, STREAM,
+    USC_CONTROL_NXP,
 };
 use yakogl::vivante::profile::ACTIVE;
 use yakogl::vivante::regs::*;
@@ -277,6 +285,13 @@ const ONE_OUTPUT_VS: &str = "attribute vec4 p;\nuniform int n;\n\
                              gl_Position = p + vec4(d); }\n";
 const ONE_OUTPUT_FS: &str = "void main() { gl_FragColor = vec4(1.0); }\n";
 
+/// The statements of glmark2's `[loop]` vertex shader, in their order (the
+/// text is ours; driver/tools/pvrlab/gl_test_loopstress.inc has the same).
+const GLMARK2_VS: &str = "attribute vec3 p;\nuniform mat4 mvp;\nuniform int n;\nvarying vec4 v;\n\
+                          void main() {\n  v = vec4(1.0);\n  float d = fract(p.x);\n\
+                          for (int i = 0; i < n; i++) d = fract(3.0 * d);\n\
+                          gl_Position = mvp * vec4(p.x, p.y + 0.1 * d * fract(p.x), p.z, 1.0); }\n";
+
 static QUAD: [f32; 16] = [-1.0, -1.0, 0.5, 1.0, 1.0, -1.0, 0.5, 1.0, -1.0, 1.0, 0.5, 1.0, 1.0, 1.0, 0.5, 1.0];
 
 /// [`LOOP_VS`]'s `VS_LOAD_BALANCING` word (the band of 0 or 1 outputs,
@@ -298,11 +313,18 @@ fn stream(modes: &[i32]) -> Vec<u32> {
 }
 
 fn stream_of(vs: &str, fs: &str, modes: &[i32]) -> Vec<u32> {
+    capture(vs, fs, STREAM, modes).0
+}
+
+/// As [`stream_of`], with the program compiled and first drawn under
+/// `first`; also the vertex program the stream points the GPU at.
+fn capture(vs: &str, fs: &str, first: i32, modes: &[i32]) -> (Vec<u32>, Vec<[u32; 4]>) {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     assert_eq!(mode(), STREAM, "off by default");
-    let mut kicks = with_backend(|| {
+    let (mut kicks, code) = with_backend(|| {
         /* as a product build: a key hit does not write the words */
         dedup::set_verify(false);
+        gc_debug_set_loop_hang(first);
         let p = program(vs, fs);
         // SAFETY: plain GL calls in the context with_backend made; QUAD is a static.
         unsafe {
@@ -324,10 +346,34 @@ fn stream_of(vs: &str, fs: &str, modes: &[i32]) -> Vec<u32> {
         }
         gc_debug_set_loop_hang(STREAM);
         dedup::set_verify(true);
-        with_platform(|p| core::mem::take(&mut p.kicks))
+        let kicks = with_platform(|p| core::mem::take(&mut p.kicks));
+        let code = vertex_program(&kicks[0]);
+        (kicks, code)
     });
     assert_eq!(kicks.len(), 1, "every draw in one stream");
-    kicks.pop().unwrap()
+    (kicks.pop().unwrap(), code)
+}
+
+/// The vertex program `stream` points the GPU at, an instruction an entry.
+fn vertex_program(stream: &[u32]) -> Vec<[u32; 4]> {
+    let s = states(stream);
+    let last = |reg| s.iter().rev().find(|(r, _)| *r == reg).expect("the stream sets the program").1;
+    let (at, n) = (u64::from(last(GC_VS_INST_ADDR)), last(GC_VS_HALTI5_RANGE_HIGH) as usize);
+    with_platform(|p| {
+        let (base, a) = p.allocs.range(..=at).next_back().expect("the program's memory");
+        let (code, _) = a.mem[(at - base) as usize / 8..].as_chunks::<2>();
+        code[..n].iter().map(|q| [q[0] as u32, (q[0] >> 32) as u32, q[1] as u32, (q[1] >> 32) as u32]).collect()
+    })
+}
+
+/// Every state the stream loads, `(register, value)`, in its order.
+fn states(stream: &[u32]) -> Vec<(u32, u32)> {
+    let mut out = Vec::new();
+    for c in commands(stream).iter().filter(|c| c[0] & 0xf800_0000 == GC_OP_LOAD_STATE) {
+        let n = ((c[0] >> 16) & 0x3ff) as usize;
+        out.extend((0..n).map(|k| ((c[0] & 0xffff) * 4 + 4 * k as u32, c[1 + k])));
+    }
+    out
 }
 
 /// The stream cut into its commands, each with its words.
@@ -413,7 +459,7 @@ fn mode_0_writes_todays_words() {
     }
     assert_eq!(c.iter().filter(|c| is_prefetch(c)).count(), 4);
     assert_eq!(c.last().unwrap()[0] & 0xf800_0000, GC_OP_DRAW_INSTANCED, "nothing after the last draw");
-    for other in [-1, 9, i32::MAX] {
+    for other in [-1, 10, i32::MAX] {
         assert_eq!(stream(&[other, other]), s, "{other} is no mode");
     }
 }
@@ -533,4 +579,59 @@ fn a_switch_to_or_from_modes_4_5_and_8_writes_the_shader_words_again() {
     assert_eq!(values(&s, GC_VS_LOAD_BALANCING), [WORD, WORD, NXP_BALANCE, WORD, WORD, WORD]);
     /* the cache split only moves where a stream starts */
     assert_eq!(values(&s, GC_GL_USC_CONTROL), []);
+}
+
+/// The vertex loop of a program: its listing, its backward branches, and
+/// the compares against the guard's limit.
+fn vertex_loop(code: &[[u32; 4]]) -> (Vec<String>, usize, usize) {
+    let (mut list, mut backward) = (Vec::new(), 0);
+    for (i, dw) in code.iter().enumerate() {
+        let ins = decode::decode_instr(dw).expect("decodes");
+        let mut text = String::new();
+        listing::instr_text(&mut text, i, &ins).expect("lists");
+        list.push(text);
+        if ins.op().name.starts_with("branch") {
+            backward += usize::from(ins.get("TARGET").expect("a branch has a target") as usize <= i);
+        }
+    }
+    let past = format!(" {}:s20", LOOP_CAP + 1);
+    let guards = list.iter().filter(|t| t.contains("cmp.ge.s32") && t.contains(&past)).count();
+    (list, backward, guards)
+}
+
+#[test]
+fn mode_9_compiles_the_loop_without_its_guard_and_keeps_the_stream() {
+    /* what may differ between two programs of one shader: size, registers, address */
+    let of_the_program = [GC_VS_INST_ADDR, GC_VS_HALTI5_RANGE_HIGH, GC_VS_ICACHE_COUNT, GC_VS_TEMP_REGISTER_CONTROL];
+    for (vs, fs) in [(GLMARK2_VS, LOOP_FS), (LOOP_VS, LOOP_FS), (ONE_OUTPUT_VS, ONE_OUTPUT_FS)] {
+        let (off, guarded) = capture(vs, fs, STREAM, &[STREAM, STREAM]);
+        let (on, unguarded) = capture(vs, fs, NO_LOOP_GUARD, &[NO_LOOP_GUARD, NO_LOOP_GUARD]);
+        assert!(!loop_unguarded::on(), "the compiler's knob follows the mode back to 0");
+
+        let (list, backward, guards) = vertex_loop(&guarded);
+        assert_eq!((backward, guards), (1, 1), "mode 0: a loop with its guard: {list:#?}");
+        let adds = |l: &[String]| l.iter().filter(|t| t.contains("add.s32")).count();
+        assert_eq!(adds(&list), 2, "mode 0: the source's counter and the guard's: {list:#?}");
+        let (list, backward, guards) = vertex_loop(&unguarded);
+        assert_eq!((backward, guards), (1, 0), "mode 9: a loop, no guard: {list:#?}");
+        assert_eq!(adds(&list), 1, "mode 9: the source's own counter alone: {list:#?}");
+        assert_eq!(unguarded.len() + 5, guarded.len(), "the guard's five instructions are gone");
+
+        /* the same commands for the same registers, and every other value equal */
+        let heads = |s: &[u32]| commands(s).iter().map(|c| (c[0], c.len())).collect::<Vec<_>>();
+        assert_eq!(heads(&on), heads(&off));
+        let (a, b) = (states(&off), states(&on));
+        let moved: Vec<_> = a.iter().zip(&b).filter(|(x, y)| x != y).collect();
+        println!("moved (register, mode 0) (register, mode 9): {moved:x?}");
+        assert!(moved.iter().any(|(x, _)| x.0 == GC_VS_HALTI5_RANGE_HIGH), "the program's size differs");
+        for (x, y) in moved {
+            assert!(of_the_program.contains(&x.0), "register 0x{:x}: 0x{:x}, mode 9 0x{:x}", x.0, x.1, y.1);
+        }
+        let rest =
+            |s: &[u32]| commands(s).into_iter().filter(|c| c[0] & 0xf800_0000 != GC_OP_LOAD_STATE).collect::<Vec<_>>();
+        assert_eq!(rest(&on), rest(&off), "the draws");
+
+        /* off again: no unguarded program is left in the compile cache's answer */
+        assert_eq!(capture(vs, fs, STREAM, &[STREAM, STREAM]), (off, guarded), "mode 0 after mode 9");
+    }
 }
