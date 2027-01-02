@@ -324,7 +324,7 @@ fn chain_gpu(t: &GlesTextureBind, levels: u32) -> Result<(), &'static str> {
             g().chain_stream = false;
             /* the levels recorded so far may be in flight, and the CPU
              * filter is about to rewrite them: wait them out first */
-            let _ = backend::gc_finish();
+            finish_refused_chain();
             return Err("a level's draw was refused");
         }
     }
@@ -344,6 +344,18 @@ fn chain_open(open_kick: bool) {
     }
 }
 
+/// The GPU refused a chain part of the way: every kick is waited for before
+/// the CPU filters the levels. The wait also meets kicks that are not the
+/// chain's (the application's, before it) and is told of a lost one only once
+/// (`backend::fence_outcome`), and no wrapper of the GL core sees it: a
+/// failure is counted as lost GPU work here.
+fn finish_refused_chain() {
+    let rc = backend::gc_finish();
+    if rc != 0 {
+        crate::backend::note_work_lost("finish after a refused mipmap chain", rc);
+    }
+}
+
 /// After a chain's last level is recorded: the kick that holds it noted for
 /// [`gc_return_mipmap_chain`] (the open kick's id with `gc_chain_open_kick`
 /// on; else the chain's last kick submitted and its fence), and the chain of
@@ -359,7 +371,7 @@ fn chain_close(open_kick: bool, base: u64) -> Result<(), &'static str> {
         return Ok(());
     }
     if backend::gc_flush() != 0 {
-        let _ = backend::gc_finish();
+        finish_refused_chain();
         return Err("the chain's last kick did not submit");
     }
     super::dedup::invalidate();
@@ -498,7 +510,7 @@ pub fn gc_owned_chain(base: u64, layout: &OwnedLayout, layer: u32, levels: u32) 
             g().chain_stream = false;
             *owned_chain() = None;
             /* the levels recorded so far may be in flight */
-            let _ = backend::gc_finish();
+            finish_refused_chain();
             return Err("a level's draw was refused");
         }
     }
