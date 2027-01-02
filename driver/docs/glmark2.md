@@ -824,9 +824,16 @@ selects ask for. **In the default image `sh`, `tx` and `mc` read nothing on the
 STM32MP257F-DK and the i.MX8MP**: do not use them, whatever the set; `ra`
 counts. On the DK `sh` and `tx` are 0 and `mc` is 0 or a few counts that go up
 and down again (some lines show a value just under 2^32). On the i.MX8MP the
-shader counters read 0 in other tools' records too. The likely cause, not yet
-shown on a board, is that the driver leaves module clock gating on while the
-counters run.
+shader counters read 0 in other tools' records too.
+
+**Module clock gating is not the reason on the DK.** It was tested with module
+clock gating off, and with the shader's pulse eater off too: `mc`, `sh` and
+`tx` of set SH1 still read 0
+(`tools/cts/log/2027-01-02-mp2-glmark2-0cc782ee-counters/`). The other sets
+and the i.MX8MP were not run that way. What is not known is why they are empty.
+ST's own driver reads `mc` at the same register (`MC_PROFILE_MC_READ`, 0x468)
+with the same selects, so the address is not a guess, but no board has shown
+that this GPU counts there.
 
 **Reading it:**
 

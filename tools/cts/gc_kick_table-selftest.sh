@@ -53,7 +53,8 @@ chk "verbatim lines: every value" 'row "0 1 1 0 0 -1/-1/-1 48/48/48 64/64/64 5/5
 chk "verbatim lines: the unit of each new first line" '[ "$(grep -cxF "rd and wr made at 16 B a count" "$W/out")" = 2 ]'
 chk "verbatim lines: signal names" 'has out "mc:SH0_READ_BANDWIDTH sh:PS_INST tx:MEM_READ_IN_8B ra:VALID_QUAD_AFTER_EARLY_Z"'
 
-# clock gating off: the first line says so, each kick has rb and rl
+# an older image with clock gating off: the first line says so, each kick has
+# rb and rl
 ungated() { echo "$(head_line 3 3 0 3 0), count 16 B, ungate $1"; }
 {
 	ungated 2
