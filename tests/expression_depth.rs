@@ -193,6 +193,31 @@ fn a_long_expression_does_not_end_the_process() {
     }
 }
 
+/// A chain as the argument before one that writes what the chain reads:
+/// `argument_is_early` (lower/index_order.rs) walks it, in the Mali build
+/// alone, whose shader NIR path has the origin table. As `place_reads` was
+/// without its loop, 2,000 operators ended the process there.
+#[test]
+fn a_chain_in_an_argument_read_early_takes_no_stack() {
+    for n in [20, 2000, 5000, 20000] {
+        for op in ["+", "-", "*"] {
+            for call in ["g(E, h())", "gs(S(E, a), h())", "g(E + G, h() + E)"] {
+                let e = chain("G", &format!(" {op} a"), n);
+                let call = call.replace('E', &e);
+                let src = format!(
+                    "precision highp float; uniform float a; float G; struct S {{ float x; float y; }};\n\
+                     float h() {{ G = 1.0; return a; }}\n\
+                     float g(float x, float y) {{ return x * y; }}\n\
+                     float gs(S s, float y) {{ return s.x * y + s.y; }}\n\
+                     void main() {{ G = a; gl_FragColor = vec4({call}); }}"
+                );
+                let r = whole_source(STACK, src);
+                println!("{n} {op}: {r:?}");
+            }
+        }
+    }
+}
+
 /// The matrix functions of GLSL ES 3.00 in one another, in one expression
 /// and through a chain of functions that each nest the one before: a program
 /// or a refusal, the front end's or a limit of the back end.

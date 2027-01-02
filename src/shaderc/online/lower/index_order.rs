@@ -143,7 +143,12 @@ impl<'a> Lower<'_, 'a> {
     /// Add the variables `e` reads where its value is made. The value of a
     /// function's call, of an assignment and of `?:` is in a variable of its
     /// own by then, whatever it was made of.
-    fn place_reads(&self, e: ExprId, acc: &mut Uses<'a>) -> R<'a, ()> {
+    fn place_reads(&self, mut e: ExprId, acc: &mut Uses<'a>) -> R<'a, ()> {
+        /* a chain of operators nests to the left without a limit */
+        while let Expr::Binary(_, l, r) = *self.ast.expr(e) {
+            self.place_reads(r, acc)?;
+            e = l;
+        }
         match *self.ast.expr(e) {
             Expr::Assign(..) | Expr::Select(..) => return Ok(()),
             Expr::Call { name, args } if self.user_function(name, args).is_some() => return Ok(()),
@@ -167,7 +172,10 @@ impl<'a> Lower<'_, 'a> {
         v: Src,
         out: &mut AVec<'a, Node>,
     ) -> R<'a, Src> {
-        let tmp = self.variable_of(arg, "arg_tmp", base, 0)?;
+        /* a name of its own: two temporaries side by side are two
+         * variables */
+        let name: &'a str = self.a.alloc_str("arg_tmp")?;
+        let tmp = self.variable_of(arg, name, base, 0)?;
         self.store_local(tmp, v, out)?;
         let v = self.push_instr(Op::LoadLocal { local: tmp.id, index: None, comps: tmp.comps })?;
         out.push(self.a, Node::Instr(ir::InstrId(v.0)))?;
