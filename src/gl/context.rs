@@ -690,10 +690,33 @@ pub(crate) fn target_stamp() -> u64 {
     unsafe { *TARGET_STAMP.get() }
 }
 
+/// Marks a depth id ([`ds_window_id`]) as a window's: the other bits are its
+/// page, any of them set or clear.
+const DS_ID_WINDOW: u32 = 0x8000_0000;
+/// Marks a depth id ([`ds_object_id`]) as a texture's, where [`DS_ID_WINDOW`]
+/// is clear.
+const DS_ID_TEXTURE: u32 = 0x4000_0000;
+
 /// The identity a backend keeps an object's depth/stencil contents under
-/// (`GlesDraw::depth_id`): the serial, bit 30 set for a texture.
+/// (`GlesDraw::depth_id`): the serial, marked for a texture.
 pub const fn ds_object_id(serial: u32, texture: bool) -> u32 {
-    (serial & 0x3fff_ffff) | if texture { 0x4000_0000 } else { 0 }
+    (serial & !(DS_ID_WINDOW | DS_ID_TEXTURE)) | if texture { DS_ID_TEXTURE } else { 0 }
+}
+
+/// [`ds_object_id`] of a window surface's own depth/stencil, named by the
+/// page of the colour buffer at `gpu` (address bits 12..=42).
+pub const fn ds_window_id(gpu: u64) -> u32 {
+    DS_ID_WINDOW | (gpu >> 12) as u32
+}
+
+/// Is `id` (`GlesDraw::depth_id`, `stencil_id` or `ds_id`) a window's?
+pub const fn ds_id_is_window(id: u32) -> bool {
+    id & DS_ID_WINDOW != 0
+}
+
+/// Is `id` (`GlesDraw::depth_id` or `stencil_id`) a depth texture's?
+pub const fn ds_id_is_texture(id: u32) -> bool {
+    !ds_id_is_window(id) && id & DS_ID_TEXTURE != 0
 }
 
 /// A new `storage_gen` for an object whose storage is specified again: the

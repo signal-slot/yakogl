@@ -2789,7 +2789,7 @@ pub unsafe extern "C" fn v3d_return_mipmap_chain(b: *const GlesTextureBind, _lev
 /// attachments.
 fn zs_keys(id: u32, split: bool) -> (Option<u32>, Option<u32>) {
     let (depth, stencil) = (id >> 16, id & 0xffff);
-    let fbo = id & 0x8000_0000 == 0;
+    let fbo = !crate::gl::context::ds_id_is_window(id);
     if split && fbo && depth != 0 && stencil != 0 && depth != stencil {
         (Some(depth << 16), Some(stencil))
     } else if fbo && depth == 0 && stencil != 0 {

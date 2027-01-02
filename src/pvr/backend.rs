@@ -3010,7 +3010,7 @@ fn point_objtype(flip_y: bool) -> u32 {
 /// (`stencil_id`, `stencil_gen`) as a separate buffer. A stencil-only FBO
 /// keeps the packed buffer.
 fn zs_keys(d: &GlesDraw, split: bool) -> (DsKey, Option<DsKey>) {
-    let window = d.ds_id & 0x8000_0000 != 0 || d.depth_id & 0x8000_0000 != 0;
+    let window = crate::gl::context::ds_id_is_window(d.ds_id) || crate::gl::context::ds_id_is_window(d.depth_id);
     if split && !window && d.depth_id != 0 && d.depth_id != d.stencil_id {
         let depth = DsKey { kind: DS_DEPTH, id: d.depth_id, gen: d.depth_gen };
         let stencil = (d.stencil_id != 0).then_some(DsKey { kind: DS_STENCIL, id: d.stencil_id, gen: d.stencil_gen });
