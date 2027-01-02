@@ -5,7 +5,9 @@
 //! the two sets of vertex-window words it names. A draw with one vertex
 //! output writes NXP's `VS_HALTI5_OUTPUT_COUNT` (0x870) 0x0801 and
 //! `VS_HALTI5_UNK008A0` (0x8A0) 0x01008005 in the `nxp` run, and today's
-//! words in the `ours` runs before and after it.
+//! words in the `ours` runs before and after it. On the i.MX 8M Nano NXP's
+//! words are the default, so there both runs write them and the case compares
+//! nothing.
 //!
 //! The knob's modes are the case's own, read from its table `vfc_words`, and
 //! the shaders are the case's `T` arm with no varyings, whose lines the test
@@ -235,8 +237,9 @@ fn loads(words: &[u32], reg: u32) -> Vec<u32> {
     out
 }
 
-/// `(0x870, 0x8A0)` of a one-output draw: today's and NXP's.
-const OURS: (u32, u32) = (0x1001, 0x1101_000e);
+/// `(0x870, 0x8A0)` of a one-output draw: the build's default, which on the
+/// i.MX 8M Nano is NXP's, and NXP's.
+const OURS: (u32, u32) = if cfg!(feature = "vivante-imx8mn") { NXP } else { (0x1001, 0x1101_000e) };
 const NXP: (u32, u32) = (0x0801, 0x0100_8005);
 
 #[test]

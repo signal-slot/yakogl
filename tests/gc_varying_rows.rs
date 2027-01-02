@@ -24,12 +24,14 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_varying_rows
 //! cargo test --no-default-features --features host-test,vivante-st,shaderc-online --test gc_varying_rows
+//! cargo test --no-default-features --features host-test,vivante-imx8mn,shaderc-online --test gc_varying_rows
 //! ```
 //!
 //! HOST-ONLY: the compiler's and the back end's output, never a board result.
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online
 //! gate: test host-test,vivante-st,shaderc-online
+//! gate: test host-test,vivante-imx8mn,shaderc-online
 #![cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online", not(feature = "report-es2")))]
 
 mod common;
@@ -695,15 +697,21 @@ fn the_line_program_moves_seven_rows_not_fourteen() {
         /* position and the rows, in every count the hardware reads */
         assert_eq!(w[&GC_VS_OUTPUT_COUNT], rows + 1, "{what}: VS_OUTPUT_COUNT");
         assert_eq!(w[&GC_PA_VS_OUTPUT_COUNT], rows + 1, "{what}: PA_VS_OUTPUT_COUNT");
-        assert_eq!(
-            w[&GC_VS_HALTI5_OUTPUT_COUNT],
-            (rows + 1) | ((rows + 1) * 0x10) << 8,
-            "{what}: VS_HALTI5_OUTPUT_COUNT"
-        );
-        /* field C: a quarter of Mesa's 0x110 / count on the GC7000UL, Mesa's
-         * on the STM32MP257F (src/vivante/shader.rs vs_halti5_unk008a0) */
-        let c = if cfg!(feature = "vivante-st") { 0x110 } else { 0x44 };
-        assert_eq!(w[&GC_VS_HALTI5_UNK008A0] >> 20, c / (rows + 1), "{what}: VS_HALTI5_UNK008A0");
+        /* the vertex-window words (src/vivante/shader.rs vs_window_words):
+         * NXP's on the i.MX 8M Nano; field C a quarter of Mesa's 0x110 / count
+         * on the i.MX8MP, Mesa's on the STM32MP257F */
+        let (output_count, unk008a0) = if cfg!(feature = "vivante-imx8mn") {
+            if packed {
+                (0x4008, 0x0050_8005)
+            } else {
+                (0x780f, 0x0030_8005)
+            }
+        } else {
+            let c = if cfg!(feature = "vivante-st") { 0x110 } else { 0x44 };
+            ((rows + 1) | ((rows + 1) * 0x10) << 8, 0x0001_000e | (c / (rows + 1)) << 20)
+        };
+        assert_eq!(w[&GC_VS_HALTI5_OUTPUT_COUNT], output_count, "{what}: VS_HALTI5_OUTPUT_COUNT");
+        assert_eq!(w[&GC_VS_HALTI5_UNK008A0], unk008a0, "{what}: VS_HALTI5_UNK008A0");
         assert_eq!(w[&GC_PA_ATTRIBUTE_ELEMENT_COUNT] >> 8 & 0xff, rows, "{what}: PA_ATTRIBUTE_ELEMENT_COUNT");
         assert_eq!(w[&GC_PS_INPUT_COUNT] & 0x1f, rows + 1, "{what}: PS_INPUT_COUNT");
         assert_eq!(w[&GC_PS_TEMP_REGISTER_CONTROL] & 0x3f, fs_temps, "{what}: PS_TEMP_REGISTER_CONTROL");

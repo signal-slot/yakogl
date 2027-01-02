@@ -39,7 +39,9 @@
  *
  * VSFSCOST_NXP_WINDOW (off by default) runs each arm under today's
  * vertex-window words and then under NXP's; how it is selected and how its
- * lines read is in gl_test.c's description of case 262.
+ * lines read is in gl_test.c's description of case 262. It compares the two on
+ * the i.MX 8M Plus only: on the i.MX 8M Nano NXP's words are the default, so
+ * both runs write the same words there.
  * tests/gc_vsfscost_window.rs checks on the host what the two runs write; it
  * reads this file's table vfc_words and its shader text.
  * ------------------------------------------------------------------------- */

@@ -31,6 +31,7 @@ use crate::shaderc::{
 use super::cmd::GcCmd;
 use super::regs::*;
 use super::state::*;
+use super::vs_window::{default_words, VsWindowWords};
 
 /// Write one 8-bit lane of a packed register map ("four registers per word").
 fn map_set8(map: &mut [u32], index: usize, value: u8) {
@@ -342,12 +343,12 @@ impl VaryingLink {
         l
     }
 
-    /// VS_HALTI5_OUTPUT_COUNT.
+    /// VS_HALTI5_OUTPUT_COUNT ([`vs_window_words`]).
     pub fn vs_halti5_output_count(&self) -> u32 {
-        self.vs_output_count | ((self.vs_output_count * 0x10) << 8)
+        vs_window_words(self.vs_output_count).output_count
     }
 
-    /// VS_HALTI5_UNK008A0.
+    /// VS_HALTI5_UNK008A0 ([`vs_window_words`]).
     pub fn vs_halti5_unk008a0(&self) -> u32 {
         vs_halti5_unk008a0(self.vs_output_count)
     }
@@ -462,13 +463,8 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
     }
     c.state(GC_VS_TEMP_REGISTER_CONTROL, temp_register_num(vs_temps));
     c.state(GC_VS_LOAD_BALANCING, super::knob_loop_hang::vs_load_balancing(vs.vs_load_balancing));
-    /* NXP's two words under the [loop] hang knob's modes 4, 5 and 8 (a test knob) */
-    let (output_count, unk008a0) = match super::knob_loop_hang::vs_window(link.vs_output_count) {
-        Some(w) => (w.output_count, w.cache_config),
-        None => (link.vs_halti5_output_count(), link.vs_halti5_unk008a0()),
-    };
-    c.state(GC_VS_HALTI5_OUTPUT_COUNT, output_count);
-    c.state(GC_VS_HALTI5_UNK008A0, unk008a0);
+    c.state(GC_VS_HALTI5_OUTPUT_COUNT, link.vs_halti5_output_count());
+    c.state(GC_VS_HALTI5_UNK008A0, link.vs_halti5_unk008a0());
     c.state_multi(vs_halti5_input(0), &vs_input[..4]);
     c.state_multi(vs_halti5_output(0), &link.vs_output);
 
@@ -516,9 +512,34 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
     true
 }
 
-/// The `VS_HALTI5_UNK008A0` word of a vertex shader with `vs_output_count`
-/// outputs (the position, the varyings and the point size, as
-/// `VS_OUTPUT_COUNT`), for the part the library is built for.
+/// The two vertex-window words, `VS_HALTI5_OUTPUT_COUNT` and
+/// `VS_HALTI5_UNK008A0`, of a draw with `vs_output_count` vertex outputs (the
+/// position, the varyings and the point size, as `VS_OUTPUT_COUNT`), for the
+/// part the library is built for. Everything that gives one of them asks
+/// here.
+///
+/// On the i.MX 8M Nano they are NXP's, from the chip's cache sizes
+/// ([`vs_window`](super::vs_window), whose `DEFAULT_PARTS` names the parts).
+/// On the others they are the ones [`vs_halti5_unk008a0`] describes, with
+/// `SIZE` `count * 0x10`, unless the `[loop]` hang knob's modes 4, 5 and 8 (a
+/// test knob, `knob_loop_hang`) ask for NXP's.
+///
+/// They follow the part, the output count and the knobs alone. The shader
+/// state group's key has the shaders, which give the count, and the knobs.
+pub fn vs_window_words(vs_output_count: u32) -> VsWindowWords {
+    super::knob_loop_hang::vs_window(vs_output_count)
+        .or_else(|| default_words(super::profile::ACTIVE, vs_output_count))
+        .unwrap_or_else(|| VsWindowWords {
+            output_count: vs_output_count | ((vs_output_count * 0x10) << 8),
+            cache_config: unk008a0_word(
+                vs_output_count,
+                !cfg!(feature = "vivante-st") || super::knob_vs_out_quarter::on(),
+            ),
+        })
+}
+
+/// The `VS_HALTI5_UNK008A0` word of [`vs_window_words`]. What follows is the
+/// word of the parts that do not take NXP's, the i.MX8MP and the STM32MP257F.
 ///
 /// Mesa 26.3 names the word `VS_VERTEX_CACHE_CONFIG`. Its fields are A,
 /// `ATTRIB_CACHE_SIZE` (bits 0-5); B, `VERTEX_BATCH_SIZE` (bits 12-18); and
@@ -547,13 +568,11 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
 /// nothing. With one output a smaller C gained nothing in the vertex stage
 /// and cost a fragment-heavy draw 1 to 2 %, so one output keeps Mesa's.
 ///
-/// These default words still differ from NXP's: for one output NXP's driver
+/// The i.MX8MP's words still differ from NXP's: for one output NXP's driver
 /// writes A 5, B 8 and C 16, and half our `SIZE` in
-/// `VS_HALTI5_OUTPUT_COUNT` (the note has both). NXP's values are in
-/// src/core/gpu/vivante/vs_window.rs, and a draw writes them only under a
-/// test knob that is off by default (`knob_loop_hang`, modes 4, 5 and 8).
+/// `VS_HALTI5_OUTPUT_COUNT` (the note has both).
 pub fn vs_halti5_unk008a0(vs_output_count: u32) -> u32 {
-    unk008a0_word(vs_output_count, !cfg!(feature = "vivante-st") || super::knob_vs_out_quarter::on())
+    vs_window_words(vs_output_count).cache_config
 }
 
 /// The C query beside `gc_debug_set_vs_out_quarter`: the word a draw with
@@ -567,7 +586,7 @@ pub extern "C" fn gc_debug_vs_halti5_unk008a0(vs_output_count: u32) -> u32 {
 
 /// The `VS_HALTI5_UNK008A0` word: Mesa's, or with `quarter_c` field C at
 /// `0x44 / count` (at least 1) from two outputs on ([`vs_halti5_unk008a0`]
-/// says which part takes which).
+/// says which part takes which; the i.MX 8M Nano takes neither).
 pub fn unk008a0_word(vs_output_count: u32, quarter_c: bool) -> u32 {
     let n = vs_output_count.max(1);
     let numerator = if quarter_c && n > 1 { 0x44 } else { 0x110 };
@@ -993,15 +1012,31 @@ mod unk008a0_tests {
         }
     }
 
-    /// The built part's word: the quarter on the i.MX8MP's GC7000UL, where it
-    /// was measured; Mesa's on the STM32MP257F (`vivante-st`), where it was
-    /// not. The yakogl-vivante `--lib` rows run this with and without
-    /// `vivante-st` (src/vivante/check.rows).
+    /// The built part's word: the quarter on the i.MX8MP's GC7000UL, Mesa's on
+    /// the STM32MP257F (`vivante-st`), and NXP's on the i.MX 8M Nano
+    /// (`vivante-imx8mn`). The yakogl-vivante `--lib` rows run this with and
+    /// without `vivante-st` (src/vivante/check.rows).
     #[test]
     fn the_built_part_takes_its_word() {
         for (count, quarter, mesa) in WORDS {
             let want = if cfg!(feature = "vivante-st") { mesa } else { quarter };
-            assert_eq!(vs_halti5_unk008a0(count), want, "{count} outputs");
+            if !cfg!(feature = "vivante-imx8mn") {
+                assert_eq!(vs_halti5_unk008a0(count), want, "{count} outputs");
+                assert_eq!(vs_window_words(count).output_count, count | (count * 0x10) << 8, "{count} outputs");
+            }
+        }
+        if cfg!(feature = "vivante-imx8mn") {
+            for (count, output_count, unk008a0) in [
+                (1, 0x0801, 0x0100_8005),
+                (2, 0x1002, 0x0100_8005),
+                (3, 0x1803, 0x00f0_8005),
+                (8, 0x4008, 0x0050_8005),
+                (10, 0x500a, 0x0030_8005),
+                (15, 0x780f, 0x0030_8005),
+            ] {
+                assert_eq!(vs_window_words(count).output_count, output_count, "{count} outputs");
+                assert_eq!(vs_halti5_unk008a0(count), unk008a0, "{count} outputs");
+            }
         }
     }
 

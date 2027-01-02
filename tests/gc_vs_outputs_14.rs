@@ -26,11 +26,11 @@
 //!   interleaved array;
 //! - the VS words vs-outputs-14-cause found equal to Mesa's for it
 //!   (VS_OUTPUT_COUNT 0xa, VS_INPUT_COUNT 0x10a, VS_TEMP_REGISTER_CONTROL
-//!   0xa, VS_LOAD_BALANCING 0x0f3f030e, VS_HALTI5_OUTPUT_COUNT 0xa00a,
-//!   PA_VS_OUTPUT_COUNT 0xa) stay as they were; VS_HALTI5_UNK008A0 is the
-//!   built part's word for ten outputs (src/vivante/shader.rs
-//!   vs_halti5_unk008a0: Mesa's 0x01b1000e then, field C a quarter of it on
-//!   the GC7000UL since);
+//!   0xa, VS_LOAD_BALANCING 0x0f3f030e, PA_VS_OUTPUT_COUNT 0xa) stay as they
+//!   were; VS_HALTI5_OUTPUT_COUNT and VS_HALTI5_UNK008A0 are the built part's
+//!   for ten outputs (src/vivante/shader.rs vs_window_words: Mesa's 0xa00a and
+//!   0x01b1000e then; on the i.MX8MP field C of the second a quarter of it
+//!   since, on the i.MX 8M Nano NXP's two words);
 //! - the mat2x3 shape (seven inputs, seven outputs, which passes on the X2):
 //!   its VS words are unchanged (VS_LOAD_BALANCING 0x0f3f0311 as etna_shc
 //!   gives) and its seven elements are one stream of stride 88;
@@ -39,9 +39,11 @@
 //!   disabled array's constant keeps a stream of its own.
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online
+//! gate: test host-test,vivante-imx8mn,shaderc-online
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_vs_outputs_14
+//! cargo test --no-default-features --features host-test,vivante-imx8mn,shaderc-online --test gc_vs_outputs_14
 //! ```
 #![cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online", not(feature = "report-es2")))]
 
@@ -65,7 +67,6 @@ use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::backend::{gc_init, yakogl_backend_vivante};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::regs::*;
-use yakogl::vivante::shader::vs_halti5_unk008a0;
 
 /* ---- the stand-in OSAL: host memory, the register file modelled -------------------- */
 
@@ -419,6 +420,8 @@ fn mat3_ten_inputs_one_stream_as_mesa() {
     let want: Vec<u8> = data.iter().flat_map(|f| f.to_le_bytes()).collect();
     assert!(got == want, "mat3: the stream's bytes are not the application's array");
 
+    let (output_count, unk008a0) =
+        if cfg!(feature = "vivante-imx8mn") { (0x500a, 0x0030_8005) } else { (0xa00a, 0x0061_000e) };
     assert_eq!(
         vs_words(),
         [
@@ -426,11 +429,11 @@ fn mat3_ten_inputs_one_stream_as_mesa() {
             (GC_VS_INPUT_COUNT, 0x10a),
             (GC_VS_TEMP_REGISTER_CONTROL, 0x0a),
             (GC_VS_LOAD_BALANCING, 0x0f3f_030e),
-            (GC_VS_HALTI5_OUTPUT_COUNT, 0xa00a),
-            (GC_VS_HALTI5_UNK008A0, vs_halti5_unk008a0(10)),
+            (GC_VS_HALTI5_OUTPUT_COUNT, output_count),
+            (GC_VS_HALTI5_UNK008A0, unk008a0),
             (GC_PA_VS_OUTPUT_COUNT, 0x0a),
         ],
-        "mat3: the VS words for ten inputs and ten outputs (Mesa's, but UNK008A0's field C: the built part's)"
+        "mat3: the VS words for ten inputs and ten outputs (Mesa's, but the two window words: the built part's)"
     );
 }
 
