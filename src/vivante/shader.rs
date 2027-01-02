@@ -526,7 +526,11 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
 /// output only; from two outputs on it is `0x44 / count` (at least 1), a
 /// quarter of Mesa's ([`unk008a0_word`] with `quarter_c`). With `vivante-st`
 /// (the STM32MP257F's GCNANOULTRA31_VIP2) the word is Mesa's for every
-/// count: the quarter was measured on the GC7000UL only. The test knob
+/// count. Both words were measured there too (gl_test 262 on the
+/// STM32MP257F-DK,
+/// tools/cts/log/2026-12-30-mp2-gltest-1a28d2f9-vsout): with Mesa's word the
+/// vertex shader with 7 varyings was not much slower than the one with none,
+/// unlike on the GC7000UL, so the part keeps Mesa's. The test knob
 /// [`knob_vs_out_quarter`](super::knob_vs_out_quarter) (off by default) asks
 /// for the quarter there, for a board A/B.
 ///
