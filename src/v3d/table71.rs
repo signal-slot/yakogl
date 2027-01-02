@@ -1246,7 +1246,7 @@ mod rec {
         if !g.inited {
             return;
         }
-        let id = 0x8000_0000 | (surface_gpu >> 12) as u32;
+        let id = crate::gl::context::ds_window_id(surface_gpu);
         if let Some(o) = g.open.as_mut().filter(|o| o.queued != 0 && (o.keys.z == id || o.keys.s == id)) {
             o.swapped = true;
         } else {

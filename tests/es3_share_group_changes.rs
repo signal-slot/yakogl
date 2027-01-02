@@ -377,18 +377,17 @@ impl Drop for Rig {
 struct Ctx(*mut GlContext);
 
 impl Ctx {
-    /// A new context in share group `group` (`GROUP_NONE`: its own), current.
-    fn new(group: u8) -> Ctx {
+    /// A new context in share group `group` (`GROUP_NONE`: its own), current,
+    /// with `bits` set in the address of its window.
+    fn new(group: u8, bits: u64) -> Ctx {
         const SIDE: u32 = 16;
         let mut m = OsalGpuMem::ZERO;
         // SAFETY: a live descriptor of a surface of SIDE x SIDE RGBA8888
         // texels, never freed.
         let c = unsafe {
             assert_eq!(o_gpu_alloc(0, (SIDE * SIDE * 4) as usize, 0, &mut m), 0);
-            /* only the GPU would use this address. Below 4 TiB, as a board's:
-             * a window's depth id takes bit 42 for the mark of a depth
-             * texture (`resolve_ds_identity`), and no draw is repeated */
-            m.gpu &= (1 << 42) - 1;
+            /* only the GPU would use this address */
+            m.gpu |= bits;
             context::gl_context_create_for_surface(&mut m, SIDE, SIDE, GLES_SURF_RGBA8888, 1, group)
         };
         assert!(!c.is_null(), "no context");
@@ -424,10 +423,15 @@ const INDICES: [u16; 6] = [0, 1, 2, 0, 1, 2];
 
 impl Pair {
     fn new() -> Pair {
+        Pair::with_window_bits(0)
+    }
+
+    /// [`Pair::new`], with `bits` set in the address of both windows.
+    fn with_window_bits(bits: u64) -> Pair {
         let rig = Rig::new();
-        let a = Ctx::new(GROUP_NONE);
+        let a = Ctx::new(GROUP_NONE, bits);
         // SAFETY: live until the drop.
-        let b = Ctx::new(unsafe { (*a.0).group });
+        let b = Ctx::new(unsafe { (*a.0).group }, bits);
         let (vertices, indices) = (buffer(&[OLD; VERTICES]), buffer(&INDICES));
         attach_array(0, vertices);
         // SAFETY: plain GL calls.
@@ -593,6 +597,20 @@ fn steady(repeated: bool) -> Drawn {
         assert_eq!(n, if repeated { 2 } else { 0 }, "the draws that went as the last draw again");
     }
     first
+}
+
+/* ---- the window ------------------------------------------------------------- */
+
+/// A window whose address has bit 42 set, as a host's can: its depth id has
+/// there the bit that marks a depth texture, and its draws are repeated like
+/// any window's.
+#[test]
+fn a_window_with_address_bit_42() {
+    const BIT_42: u64 = 1 << 42;
+    let _s = Pair::with_window_bits(BIT_42);
+    plain_program();
+    let drawn = steady(true);
+    assert_ne!(drawn.target.0 & BIT_42, 0, "the window drawn into");
 }
 
 /* ---- buffers ---------------------------------------------------------------- */

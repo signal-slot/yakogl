@@ -4920,7 +4920,7 @@ pub extern "C" fn mali_attachment_gone(id: u32) {
     if id == 0 {
         return;
     }
-    let surface = |h: &SampleKey| 0x8000_0000 | (h.gpu >> 12) as u32 == id;
+    let surface = |h: &SampleKey| crate::gl::context::ds_window_id(h.gpu) == id;
     let open_surface = g.open.is_some_and(|o| o.kept.is_some() && surface(&SampleKey::of(&o.key)));
     if g.open.is_some_and(|o| o.key.objects.iter().any(|&(obj, _)| obj == id)) {
         end_open_for(g, "its depth/stencil object went");

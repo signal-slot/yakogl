@@ -418,7 +418,7 @@ pub(super) fn keep(c: &GlContext, d: &GlesDraw, prim: GlesPrim, type_: GLenum) {
     let n = usize::from(d.num_attribs);
     /* a depth texture's texels reach the plane with a draw
      * (`prepare_ds_images`): asked of every draw */
-    let depth_texture = d.depth_id & context::ds_object_id(0, true) != 0;
+    let depth_texture = context::ds_id_is_texture(d.depth_id);
     let copied = !d.index_cpu.is_null() || !d.index_bounds_valid;
     if type_ != NO_INDICES && copied
         || depth_texture

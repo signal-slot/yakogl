@@ -76,7 +76,9 @@
 use core::ffi::c_void;
 
 use super::consts::*;
-use super::context::{ds_object_id, heap_data, GlAttachment, GlContext, CAP_COLOR_ATTACHMENTS, CAP_MIP_LEVELS};
+use super::context::{
+    ds_object_id, ds_window_id, heap_data, GlAttachment, GlContext, CAP_COLOR_ATTACHMENTS, CAP_MIP_LEVELS,
+};
 use super::draw;
 use super::framebuffer::{
     self, attached_samples, attachment_storage, check_status, loc_pitch, mem_at, mem_at_mut, quantise_unorm,
@@ -1201,12 +1203,12 @@ fn texture_plane_id(c: &GlContext, a: &GlAttachment) -> Option<u32> {
 /// The id the back ends keep the window's D24S8 under, where the default
 /// surface has no storage for it ([`owned_depth`]: none of an EGL surface's,
 /// nor any the context made for its own surface or for one lent through
-/// gl_context_bind_surface): the formula of
-/// `resolve_ds_storage` (gl/draw.rs), `0x8000_0000 | (target_gpu >> 12)`,
-/// one object for both planes. None for a multisampled window, whose plane
-/// no back end reads single-sampled.
+/// gl_context_bind_surface): [`ds_window_id`] of the target, as
+/// `resolve_ds_storage` (gl/draw.rs) names it, one object for both planes.
+/// None for a multisampled window, whose plane no back end reads
+/// single-sampled.
 fn window_ds_id(c: &GlContext) -> Option<u32> {
-    (c.default_samples <= 1).then_some(0x8000_0000 | (c.default_surface.gpu >> 12) as u32)
+    (c.default_samples <= 1).then_some(ds_window_id(c.default_surface.gpu))
 }
 
 /// Whether the back end has the `depth_resolve` entry: without it the

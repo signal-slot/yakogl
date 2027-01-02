@@ -1872,7 +1872,7 @@ fn destroy_surface(e: &mut EglState, dpy: EGLDisplay, surface: EGLSurface) -> EG
          * current here); a wait that fails is counted and logged there. */
         backend::finish();
         for b in &s.bufs {
-            backend::attachment_gone(0x8000_0000 | (b.gpu >> 12) as u32);
+            backend::attachment_gone(context::ds_window_id(b.gpu));
         }
         // SAFETY: the board's own function, once for this surface's acquire;
         // the slot is cleared here, so nothing uses the buffers again.
@@ -1881,7 +1881,7 @@ fn destroy_surface(e: &mut EglState, dpy: EGLDisplay, surface: EGLSurface) -> EG
         return TRUE;
     }
     if !s.mem.impl_.is_null() {
-        backend::attachment_gone(0x8000_0000 | (s.mem.gpu >> 12) as u32);
+        backend::attachment_gone(context::ds_window_id(s.mem.gpu));
     }
     if !s.window && !s.mem.impl_.is_null() {
         osal::gpu_free(&mut s.mem);
@@ -1890,7 +1890,7 @@ fn destroy_surface(e: &mut EglState, dpy: EGLDisplay, surface: EGLSurface) -> EG
      * their depth/stencil; [0] is the window's mapping, left as above */
     if s.window {
         for b in s.bufs.iter_mut().skip(1).filter(|b| b.gpu != 0) {
-            backend::attachment_gone(0x8000_0000 | (b.gpu >> 12) as u32);
+            backend::attachment_gone(context::ds_window_id(b.gpu));
             osal::gpu_free(b);
         }
     }

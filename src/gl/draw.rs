@@ -4455,7 +4455,7 @@ fn resolve_ds_identity(c: &GlContext, d: &mut GlesDraw) {
     (d.depth_owned_gpu, d.depth_owned_pitch) = (0, 0);
     if c.bound_framebuffer == 0 {
         d.ds_persist = true;
-        d.ds_id = 0x8000_0000 | (d.target_gpu >> 12) as u32;
+        d.ds_id = super::context::ds_window_id(d.target_gpu);
         /* the window surface's own D24S8: one object for both */
         (d.depth_id, d.stencil_id) = (d.ds_id, d.ds_id);
         (d.ds_w, d.ds_h) = (d.target_w, d.target_h);
