@@ -211,6 +211,9 @@ extern "C" int gc_debug_set_rs_clear_form(uint32_t bits); /* the Vivante backend
 #elif defined(CONFIG_GLMARK2_GC_LOOP_HANG_MODE_8)
 #define GLMARK2_LOOP_HANG_MODE 8
 #define GLMARK2_LOOP_HANG_WHAT "NXP's vertex-window words and GL_USC_CONTROL"
+#elif defined(CONFIG_GLMARK2_GC_LOOP_HANG_MODE_9)
+#define GLMARK2_LOOP_HANG_MODE 9
+#define GLMARK2_LOOP_HANG_WHAT "loops compiled without the hidden guard counter"
 #endif
 #if defined(GLMARK2_LOOP_HANG_MODE)
 extern "C" int gc_debug_set_loop_hang(int mode); /* the Vivante backend's test knob */
@@ -2232,8 +2235,9 @@ int run()
     }
 
 #if defined(GLMARK2_LOOP_HANG_MODE)
-    /* A measurement arm, before the first frame. The setter returns the mode
-     * it replaces, so the second call's answer is the mode in force. */
+    /* A measurement arm, before the first shader compiles (mode 9 needs that)
+     * and never set back. The setter returns the mode it replaces, so the
+     * second call's answer is the mode in force. */
     (void)gc_debug_set_loop_hang(GLMARK2_LOOP_HANG_MODE);
     printk("glmark2: gc_debug_set_loop_hang(%d) in force: " GLMARK2_LOOP_HANG_WHAT
            " (a measurement, not a score)\n",
