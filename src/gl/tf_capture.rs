@@ -1546,6 +1546,7 @@ fn incomplete(t: &GlTexture, base: u32, min_filter: GLenum, mag_filter: GLenum, 
 /// nothing). An EGLImage's storage is rendered into under other names too,
 /// whose kicks this name does not record: every kick is waited for.
 fn settle_for_read(c: &mut GlContext, ti: usize) -> Result<(), Refusal> {
+    let lost = backend::gpu_work_lost();
     super::texture::flush_clear_into(c, ti);
     super::texture::resolve_depth(c, ti);
     /* a deferred depth store is allocated by its first reader */
@@ -1562,6 +1563,10 @@ fn settle_for_read(c: &mut GlContext, ti: usize) -> Result<(), Refusal> {
      * a backend's jobs stored in its image alone */
     if !super::texture::chain_back(c, ti) {
         return Err(refuse!("the mipmap chain of a texture the vertex shader samples was lost"));
+    }
+    /* a kick that a reset abandoned is not pending: it was not waited for */
+    if super::texture::render_lost(c, ti, lost) {
+        return Err(refuse!("the render into a texture the vertex shader samples was lost"));
     }
     super::texture::storage_back(c, ti);
     Ok(())

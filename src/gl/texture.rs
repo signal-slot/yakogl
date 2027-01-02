@@ -1237,7 +1237,51 @@ fn wait_kicks_using(kicks: &[u32]) -> i32 {
     0
 }
 
+/// Does a GPU reset leave its mark only in the back end's wait? The GC7000's
+/// driver marks the fences it abandons as done, so `backend::kick_pending`
+/// answers false for a kick that never drew, and `backend::wait_kick` of it
+/// says so, once, without waiting. No other back end is asked about a
+/// kick that is not pending.
+const ABANDONED_READS_COMPLETE: bool = cfg!(feature = "gpu-vivante");
+
+/// The CPU is about to read texels of texture `ti` that a kick may have drawn,
+/// and has waited for the pending ones: was the render it relies on lost? Yes
+/// when the last kick that rendered into it was abandoned by a reset (the
+/// back end reports that once, and it is counted then), or when a loss was
+/// counted since `before` (`backend::gpu_work_lost` as the caller's wait
+/// began): a wait on the way met it, and it may be this render's. A kick that
+/// only sampled the texture is not asked about: the texels do not depend on
+/// it. Always false on a back end whose abandoned kicks stay pending.
+///
+/// Known limits: a loss that another wait met before `before` (a glFinish)
+/// was reported there, and only the newest render into the texture is known.
+pub(super) fn render_lost(c: &GlContext, ti: usize, before: u32) -> bool {
+    if !ABANDONED_READS_COMPLETE {
+        return false;
+    }
+    let kick = framebuffer::texture_target_use(c, ti);
+    let abandoned = kick != 0 && !backend::kick_pending(kick) && backend::wait_kick(kick).is_some_and(|rc| rc != 0);
+    abandoned || backend::gpu_work_lost() != before
+}
+
+/// The CPU is about to write texels of texture `ti`, and reads none of them:
+/// see [`settle_texels`].
 fn settle_texture(c: &mut GlContext, ti: usize) -> bool {
+    settle_texels(c, ti, false)
+}
+
+/// [`settle_texture`] for a caller that copies or filters texels the texture
+/// holds: false as well when the render they come from was lost
+/// ([`render_lost`]).
+fn settle_for_read(c: &mut GlContext, ti: usize) -> bool {
+    settle_texels(c, ti, true)
+}
+
+/// Before the CPU writes texture `ti`'s texels: what the GPU still has to do
+/// with them is done, and the texels take a new stamp. False, with the texels
+/// not to be touched, when that work did not complete.
+fn settle_texels(c: &mut GlContext, ti: usize, reads: bool) -> bool {
+    let lost = backend::gpu_work_lost();
     flush_clear_into(c, ti);
     resolve_depth(c, ti);
     /* every CPU access of the texels finds storage (a deferred depth store) */
@@ -1277,6 +1321,10 @@ fn settle_texture(c: &mut GlContext, ti: usize) -> bool {
      * its levels, or into level 0 under them) */
     if !chain_back(c, ti) {
         glog!("texture {}: the GPU work that made its mipmap chain was lost; the update is dropped", ti);
+        return false;
+    }
+    if reads && render_lost(c, ti, lost) {
+        glog!("texture {}: the render into it was lost; its texels are not read", ti);
         return false;
     }
     /* and level 0 a backend's jobs stored in its image alone */
@@ -3260,7 +3308,9 @@ fn unpack_source(
 fn note_target_use(c: &mut GlContext, ti: usize) {
     context::targets_changed();
     let tu = framebuffer::texture_target_use(c, ti);
-    if backend::kick_pending(tu) {
+    /* an abandoned kick is not pending, and the texels it was to draw are
+     * still missing from storage that is kept ([`end_target_use`]) */
+    if backend::kick_pending(tu) || (ABANDONED_READS_COMPLETE && tu != 0) {
         let t = &mut c.objs().textures[ti];
         if !(backend::kick_pending(t.last_use) && crate::kick_order::before(tu, t.last_use)) {
             t.last_use = draw::stamp_over(t.last_use, tu);
@@ -3272,10 +3322,12 @@ fn note_target_use(c: &mut GlContext, ti: usize) {
 /// first): when that gave the texture new storage, a pending render was into
 /// the old one, and the texture's render-into mark goes with it. Storage that
 /// was kept still has the use `note_target_use` folded in; new storage has
-/// none (`last_use` 0, [`texture_alloc_laid_out_ex`]).
+/// none (`last_use` 0, [`texture_alloc_laid_out_ex`]). Where an abandoned kick
+/// reads as complete the mark goes whether or not the kick is pending:
+/// [`render_lost`] must not blame the new texels for the old ones' render.
 fn end_target_use(c: &mut GlContext, ti: usize) {
     let replaced = c.objs_ref().textures[ti].last_use == 0;
-    if replaced && backend::kick_pending(framebuffer::texture_target_use(c, ti)) {
+    if replaced && (ABANDONED_READS_COMPLETE || backend::kick_pending(framebuffer::texture_target_use(c, ti))) {
         framebuffer::clear_target_mark(c, ti);
     }
 }
@@ -4181,7 +4233,7 @@ unsafe fn tex_image_2d(
             let mut unwritten = false;
             if relayout && relayout_choice(t, rw, rh, layers, texfmt, chain).is_some_and(|(_, keeps)| keeps != 0) {
                 unwritten = texels_unwritten(c, ti);
-                if !settle_texture(c, ti) {
+                if !settle_for_read(c, ti) {
                     c.set_error(GL_OUT_OF_MEMORY, FUNC);
                     return false;
                 }
@@ -4310,7 +4362,7 @@ unsafe fn tex_image_2d(
             let mut unwritten = false;
             if relayout_choice(t, w0, h0, layers, texfmt, chain).is_some_and(|(_, keeps)| keeps != 0) {
                 unwritten = texels_unwritten(c, ti);
-                if !settle_texture(c, ti) {
+                if !settle_for_read(c, ti) {
                     c.set_error(GL_OUT_OF_MEMORY, FUNC);
                     return false;
                 }
@@ -4336,7 +4388,7 @@ unsafe fn tex_image_2d(
             && t.format == format;
         if npot_level && (npot_mip_chains(t.layers as u32) || packed_stack(t)) {
             let unwritten = texels_unwritten(c, ti);
-            if !settle_texture(c, ti) {
+            if !settle_for_read(c, ti) {
                 c.set_error(GL_OUT_OF_MEMORY, FUNC);
                 return false;
             }
@@ -6285,7 +6337,7 @@ fn owned_generate_mipmap(c: &mut GlContext, ti: usize, range: MipRange) -> i32 {
     if t.target == GL_TEXTURE_3D || owned_layout_of(t).is_none() || t.mem.cpu.is_null() {
         return 1;
     }
-    if !settle_texture(c, ti) {
+    if !settle_for_read(c, ti) {
         return -1;
     }
     let t = &c.objs_ref().textures[ti];
@@ -6595,7 +6647,7 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
      * waited for: glmark2's terrain asks again every frame for a texture it
      * has just rendered into. */
     if npot && filtered && t.chain_levels < 2 && (npot_mip_chains(t.layers as u32) || packed_stack(t)) {
-        if !settle_texture(c, ti) {
+        if !settle_for_read(c, ti) {
             c.set_error(GL_OUT_OF_MEMORY, FUNC);
             return;
         }
@@ -6725,7 +6777,7 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
         }
     }
     /* the chain is rewritten in place: no kick may still read or write it */
-    if !settle_texture(c, ti) {
+    if !settle_for_read(c, ti) {
         c.set_error(GL_OUT_OF_MEMORY, FUNC);
         return;
     }
@@ -6848,7 +6900,7 @@ fn generate_mipmap_3d(c: &mut GlContext, ti: usize, range: MipRange, filtered: b
         t.cpu_wrote = false;
     } else if filtered && end > base + 1 {
         /* the chain is rewritten in place: no kick may still read or write it */
-        if !settle_texture(c, ti) {
+        if !settle_for_read(c, ti) {
             c.set_error(GL_OUT_OF_MEMORY, FUNC);
             return;
         }
@@ -7537,7 +7589,7 @@ fn tex_image_3d_level(
         let mut unwritten = false;
         if !laid_out_for_it && before_it && relayout_3d_keeps(t, w, h, d, texfmt) != 0 {
             unwritten = texels_unwritten(c, ti);
-            if !settle_texture(c, ti) {
+            if !settle_for_read(c, ti) {
                 return false;
             }
         }
@@ -7592,7 +7644,7 @@ fn tex_image_3d_level(
         let mut unwritten = false;
         if relayout_3d_keeps(t, w0, h0, d0, texfmt) != 0 {
             unwritten = texels_unwritten(c, ti);
-            if !settle_texture(c, ti) {
+            if !settle_for_read(c, ti) {
                 return false;
             }
         }
@@ -7807,7 +7859,7 @@ unsafe fn tex_image_3d(
             && (width as u32, height as u32, depth as u32) == (lw, lh, t.layers as u32);
         if npot_level && (npot_mip_chains(t.layers as u32) || stacked_decoded_array(t)) {
             let unwritten = texels_unwritten(c, ti);
-            if !settle_texture(c, ti) {
+            if !settle_for_read(c, ti) {
                 c.set_error(GL_OUT_OF_MEMORY, FUNC);
                 return false;
             }
