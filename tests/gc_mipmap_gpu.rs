@@ -114,8 +114,10 @@ struct Platform {
     /// Fences `completed` does not report yet: a kick in flight.
     hold: i64,
     kicks: Vec<Vec<u32>>,
-    /// Every `wait`, the fence asked for.
+    /// Every `wait` with time to wait, the fence asked for.
     waits: Vec<i64>,
+    /// The fences asked about with a timeout of 0: how a finished kick ended.
+    questions: Vec<i64>,
     faults: Vec<String>,
     /// What `submit` runs the model against; `None` runs nothing.
     plan: Option<Plan>,
@@ -202,8 +204,14 @@ unsafe extern "C" fn p_submit(kick: *const c_void, len: usize) -> i64 {
     fence
 }
 
-unsafe extern "C" fn p_wait(fence: i64, _timeout_us: i64) -> i32 {
+unsafe extern "C" fn p_wait(fence: i64, timeout_us: i64) -> i32 {
     with_platform(|p| {
+        /* a question has a timeout of 0, a wait has none (-1) */
+        if timeout_us == 0 {
+            assert!(fence <= p.fence - p.hold, "fence {fence} is asked about before it is complete");
+            p.questions.push(fence);
+            return;
+        }
         p.waits.push(fence);
         /* waited for: complete, as the real one would be */
         if p.fence - p.hold < fence {
@@ -1130,7 +1138,8 @@ fn chains_the_gpu_cannot_make_are_left_to_the_cpu_by_name() {
 
 /// The GL core about to read or write a GPU-made chain's texels on the CPU
 /// (`return_mipmap_chain`): the chain's last kick is waited for, once; a
-/// chain already complete waits for nothing.
+/// chain already complete waits for nothing, and the OSAL is asked once how
+/// its kick ended (a GPU reset makes an abandoned fence read as complete).
 #[test]
 fn asking_the_chain_back_waits_for_its_last_kick() {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
@@ -1139,12 +1148,21 @@ fn asking_the_chain_back_waits_for_its_last_kick() {
             yakogl_backend_vivante.return_mipmap_chain.expect("the Vivante back end answers return_mipmap_chain");
         upload_and_filter(64, 64, &texels(64, 64, 8));
         let b = bind_of(texture(64, 64));
-        with_platform(|p| p.waits.clear());
+        with_platform(|p| {
+            p.waits.clear();
+            p.questions.clear();
+        });
+        let made = with_platform(|p| p.fence);
         // SAFETY: a valid binding for the call.
         unsafe { back(&b, 7) };
         /* glGenerateMipmap's chain (the GL core offered it) is complete: the
          * stand-in completes every kick at once */
         assert!(with_platform(|p| p.waits.is_empty()), "a complete chain: nothing to wait for");
+        assert_eq!(with_platform(|p| p.questions.clone()), [made], "asked how the chain's kick ended");
+        // SAFETY: as above.
+        unsafe { back(&b, 7) };
+        assert!(with_platform(|p| p.waits.is_empty()), "still nothing to wait for");
+        assert_eq!(with_platform(|p| p.questions.len()), 1, "a known outcome is not asked for again");
         let fence0 = with_platform(|p| p.fence);
         assert_eq!(generate(&b, 7), 1);
         /* the chain's kicks stay in flight until waited for */
@@ -1160,5 +1178,6 @@ fn asking_the_chain_back_waits_for_its_last_kick() {
         // SAFETY: as above.
         unsafe { back(&b, 7) };
         assert_eq!(with_platform(|p| p.waits.len()), before + 1, "complete: no second wait");
+        assert_eq!(with_platform(|p| p.questions.len()), 1, "the wait gave the outcome: no question");
     });
 }
