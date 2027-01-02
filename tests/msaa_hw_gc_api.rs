@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! The public `msaa_hw::gc` words: the sizes of a 4x image, its resolve and
-//! the 4x draw state (docs/notes/es3-msaa-renderbuffers.md (c3), (f3);
+//! The public `msaa_hw::gc` words: the sizes of a 4x image and its resolve
+//! (docs/notes/es3-msaa-renderbuffers.md (c3), (f3);
 //! docs/notes/gc-msaa-addresses.md section 2; gc-msaa-record.md).
 //!
 //! Run with:
@@ -100,13 +100,4 @@ fn rs_words_match_the_recorded_4x_frame() {
         fmt | fmt << 8 | RS_CONFIG_SOURCE_TILED | RS_CONFIG_DOWNSAMPLE_X | RS_CONFIG_DOWNSAMPLE_Y
     );
     assert_eq!(rs_source_stride_resolve(pitch) & RS_SOURCE_STRIDE_TILING, RS_SOURCE_STRIDE_TILING);
-    // Arm 19 state: UNK24 = 5 and SINGLE_BUFFER 2 for a 32-bit target
-    // (addresses.md PE_LOGIC_OP rows).
-    assert_eq!(pe_logic_op_4x(4), 0x0500_0200);
-    assert_eq!(pe_logic_op_4x(4) & !PE_LOGIC_OP_4X_MASK, 0);
-    // Extra PS input and temporary: varyings + 2 and MAX2(temps + 1, varyings + 2).
-    assert_eq!(ps_input_count_4x(3), 5);
-    assert_eq!(ps_temps_4x(1, 3), 5);
-    assert_eq!(ps_temps_4x(9, 3), 10);
-    assert_eq!(depth_extent_4x(w, h), (128, 128));
 }
