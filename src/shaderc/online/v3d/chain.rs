@@ -395,7 +395,11 @@ fn fragment<'a>(
 /// longer, and a stage that fits 4 threads from rf3 keeps its registers and
 /// words. Then, at the thread count and the first register so chosen, the
 /// orders made before allocation are measured ([`shortest_before`]) and a
-/// shorter one of them kept; they change neither. glmark2 terrain's vertex
+/// shorter one of them kept; they change neither. Every one of these after
+/// the plain packing is kept only when it is shorter than the best before
+/// it, so none is made once that has [`least_words`]. The 4 threads' plain
+/// packing is the exception: as long as the 2 threads' code it is kept, so
+/// it is always made. glmark2 terrain's vertex
 /// shader (30 values live across its
 /// look-up's thread switch, 29 registers from rf3 to rf31): 156 words at 2
 /// threads -> 154 at 4, Mesa 26.2.1's count and threads.
@@ -418,7 +422,15 @@ fn build<'a>(sel: &Selected<'_>, single_seg: bool, a: &Arena<'a>) -> Result<(Cod
     };
     let way = Way { single_seg, threads, rf_first: RF_FIRST, rule: Rule::PLAIN, rounds: 0, before: 0, stores: 1 };
     let plain = way;
-    let (mut way, mut step, mut n) = shortest(sel, plain, &[PAIRING], a)?;
+    /* 0, which leaves nothing out, when the scratch is too small for it, and
+     * for a fragment shader: the bound would hold there too, but it counts
+     * no thread switch, no TLB write and nothing of the varyings' sequence,
+     * and no fragment shader of the corpora came down to it with a packing
+     * left to try */
+    let least = if sel.fragment { 0 } else { least_words(sel, a).unwrap_or(0) };
+    // SAFETY: the bound is a number.
+    unsafe { a.reset_to(mark) };
+    let (mut way, mut step, mut n) = shortest(sel, plain, &[PAIRING], least, a)?;
     let (mut plain, mut pairings): (Way, &[(Rule, u32)]) = (plain, &[PAIRING]);
     if low {
         let p4 = Way {
@@ -432,7 +444,7 @@ fn build<'a>(sel: &Selected<'_>, single_seg: bool, a: &Arena<'a>) -> Result<(Cod
         };
         /* an error of the 4 threads' walks is not the program's: the 2
          * threads' code stands */
-        if let Ok((w4, s4, Some(n4))) = shortest(sel, p4, &[PAIRING, PAIRING_4], a) {
+        if let Ok((w4, s4, Some(n4))) = shortest(sel, p4, &[PAIRING, PAIRING_4], least, a) {
             if n.is_none_or(|n| n4 <= n) {
                 (way, step, n) = (w4, s4, Some(n4));
                 (plain, pairings) = (p4, &[PAIRING, PAIRING_4]);
@@ -442,7 +454,7 @@ fn build<'a>(sel: &Selected<'_>, single_seg: bool, a: &Arena<'a>) -> Result<(Cod
     /* the thread count and the registers are settled: only now the orders
      * made before allocation, which change neither */
     if let Some(n) = n {
-        (way, step) = shortest_before(sel, plain, pairings, (way, step, n), a);
+        (way, step) = shortest_before(sel, plain, pairings, (way, step, n), least, a);
     }
     match walk(sel, way, Some(step), a)? {
         Walked::Code(code) => Ok((code, way.threads)),
@@ -453,11 +465,13 @@ fn build<'a>(sel: &Selected<'_>, single_seg: bool, a: &Arena<'a>) -> Result<(Cod
 /// The shortest of the packings [`walk`] makes for `way` (by
 /// [`Rule::PLAIN`]) and for the same way by each of `pairings`: the way,
 /// its step and its words, the first of them when several are as short
-/// (the plain packing before any pairing). The scratch is left as it was.
+/// (the plain packing before any pairing). No pairing is tried once the best
+/// has `least` words ([`least_words`]). The scratch is left as it was.
 fn shortest(
     sel: &Selected<'_>,
     way: Way,
     pairings: &[(Rule, u32)],
+    least: usize,
     a: &Arena<'_>,
 ) -> Result<(Way, u32, Option<usize>), V3dError> {
     let mark = a.used();
@@ -466,7 +480,7 @@ fn shortest(
     unsafe { a.reset_to(mark) };
     let mut best = (way, plain.map_or(0, |(step, _)| step), plain.map(|(_, n)| n));
     for &(rule, rounds) in pairings {
-        if !super::order::on() {
+        if !super::order::on() || best.2.is_some_and(|n| !can_win(n, least)) {
             break;
         }
         let paired = Way { rule, rounds, ..way };
@@ -488,8 +502,8 @@ fn shortest(
 /// `pairings` on an order made before allocation (order.rs
 /// `reorder_before`), at each of the thread count's limits ([`BEFORE_4`],
 /// [`BEFORE_2`]) and with each of the stage's weights of the outside
-/// effects ([`STORES_VERTEX_4`]; its second only while `best` is longer than
-/// [`least_words`]). An error of such a walk (its order does not fit the
+/// effects ([`STORES_VERTEX_4`]), while `best` is longer than `least`
+/// ([`least_words`]). An error of such a walk (its order does not fit the
 /// registers, the scratch is too small) is not the program's: `best`
 /// stands. The scratch is left as it was.
 fn shortest_before(
@@ -497,6 +511,7 @@ fn shortest_before(
     plain: Way,
     pairings: &[(Rule, u32)],
     best: (Way, u32, usize),
+    least: usize,
     a: &Arena<'_>,
 ) -> (Way, u32) {
     let mut best = best;
@@ -505,15 +520,11 @@ fn shortest_before(
     let weights = if sel.fragment || plain.threads != 4 { STORES_PLAIN } else { STORES_VERTEX_4 };
     if super::order::on() {
         let mark = a.used();
-        /* 0, which skips nothing, when the scratch is too small for it */
-        let least = if weights.len() > 1 { least_words(sel, a).unwrap_or(0) } else { 0 };
-        // SAFETY: the bound is a number.
-        unsafe { a.reset_to(mark) };
         for &(rule, rounds) in pairings {
             for limit in slack.iter().filter_map(|&s| registers.checked_sub(s)).filter(|&l| l > 0) {
-                for (nth, &stores) in weights.iter().enumerate() {
-                    if nth > 0 && !try_second(best.2, least) {
-                        break;
+                for &stores in weights {
+                    if !can_win(best.2, least) {
+                        return (best.0, best.1);
                     }
                     let way = Way { rule, rounds: rounds.min(most_rounds), before: limit, stores, ..plain };
                     if let Ok(Walked::Best(Some((step, n)))) = walk(sel, way, None, a) {
@@ -530,41 +541,42 @@ fn shortest_before(
     (best.0, best.1)
 }
 
-/// When [`shortest_before`] tries a second order.
+/// Which further packings [`can_win`] lets [`build`] make.
 #[cfg(test)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Second {
+enum Attempts {
     /// As in every other build.
     Bounded,
-    Always,
-    Never,
+    All,
+    /// As with a bound one word too long.
+    TooFew,
 }
 
 #[cfg(test)]
 std::thread_local! {
     /// A test's switch (per thread).
-    static SECOND: core::cell::Cell<Second> = const { core::cell::Cell::new(Second::Bounded) };
-    /// The second orders left out on this thread.
-    static SECOND_LEFT_OUT: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    static ATTEMPTS: core::cell::Cell<Attempts> = const { core::cell::Cell::new(Attempts::Bounded) };
+    /// The times this thread stopped at the bound.
+    static STOPS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
 }
 
-/// Whether a second order is tried when the shortest packing so far has
-/// `best` words: where it can be shorter, `least` being [`least_words`].
-fn try_second(best: usize, least: usize) -> bool {
-    let can_win = best > least;
+/// Whether a further packing can be shorter than the best so far, of `best`
+/// words, `least` being [`least_words`]. One as long is not kept, so at the
+/// bound none is worth a walk.
+fn can_win(best: usize, least: usize) -> bool {
     #[cfg(test)]
     {
-        let tried = match SECOND.with(|c| c.get()) {
-            Second::Bounded => can_win,
-            Second::Always => true,
-            Second::Never => false,
+        let can = match ATTEMPTS.with(|c| c.get()) {
+            Attempts::Bounded => best > least,
+            Attempts::All => true,
+            Attempts::TooFew => best > least + 1,
         };
-        SECOND_LEFT_OUT.with(|c| c.set(c.get() + usize::from(!tried)));
-        tried
+        STOPS.with(|c| c.set(c.get() + usize::from(!can)));
+        can
     }
     #[cfg(not(test))]
     {
-        can_win
+        best > least
     }
 }
 
@@ -743,10 +755,10 @@ const STORES_PLAIN: &[i32] = &[1];
 /// the better one for every shader, so both are measured. glmark2's corpus
 /// (2026-12-30): the second order in place of the first makes 18 stages
 /// shorter and 52 longer; beside it, 18 shorter (shading's gouraud vertex
-/// shader 61 -> 60, blinn-phong 60 -> 54) and none longer. It is left out
-/// where the packing found before it has [`least_words`] already. In the orders made
-/// after allocation the weight was worth four words in all, in a fragment
-/// shader at most two, and at 2 threads nothing: not a walk more there.
+/// shader 61 -> 60, blinn-phong 60 -> 54) and none longer. In the orders
+/// made after allocation the weight was worth four words in all, in a
+/// fragment shader at most two, and at 2 threads nothing: not a walk more
+/// there.
 const STORES_VERTEX_4: &[i32] = &[1, 2];
 
 /// The second way to the words ([`build`]), for the pairing of the add and
@@ -2256,28 +2268,29 @@ mod tests {
         [&p.fs.code, &p.vs.code, &p.cs.code].map(|c| (c.words.to_vec(), c.uniforms.to_vec()))
     }
 
-    /// `f` with the second order tried as `second` says, and how many were
-    /// left out.
-    fn with_second<R>(second: Second, f: impl FnOnce() -> R) -> (R, usize) {
-        SECOND.with(|c| c.set(second));
-        SECOND_LEFT_OUT.with(|c| c.set(0));
+    /// `f` with the packings made that `attempts` says, and how many times it
+    /// stopped at the bound.
+    fn with_attempts<R>(attempts: Attempts, f: impl FnOnce() -> R) -> (R, usize) {
+        ATTEMPTS.with(|c| c.set(attempts));
+        STOPS.with(|c| c.set(0));
         let r = f();
-        SECOND.with(|c| c.set(Second::Bounded));
-        (r, SECOND_LEFT_OUT.with(|c| c.get()))
+        ATTEMPTS.with(|c| c.set(Attempts::Bounded));
+        (r, STOPS.with(|c| c.get()))
     }
 
-    /// Leaving the second order out where the first has [`least_words`]
-    /// changes no word: every pair of the corpus gives the code it gives
-    /// with the second order always tried.
+    /// Making no further packing once the best has [`least_words`] changes no
+    /// word: every pair of the corpus gives the words and the uniforms it
+    /// gives with all of them made. A bound one word too long does change
+    /// some, so the corpus would show it.
     #[test]
-    fn a_second_order_left_out_changes_no_word_of_the_corpus() {
-        let (mut programs, mut left_out) = (0, 0);
+    fn a_packing_left_out_changes_no_word_of_the_corpus() {
+        let (mut programs, mut stops, mut changed) = (0, 0, 0);
         for l in MESA_PAIRS.lines().filter_map(|l| l.strip_prefix("real ")) {
             let read = |p: &str| std::fs::read_to_string(std::format!("{}/tools/shaders/{p}", repo_root!())).unwrap();
             let mut names = l.split_whitespace();
             let (vs, fs) = (read(names.next().unwrap()), read(names.next().unwrap()));
-            let code = |second| {
-                with_second(second, || {
+            let code = |attempts| {
+                with_attempts(attempts, || {
                     store::with_scratch(|a| {
                         let v = lower::compile_to_ir(a, Stage::Vertex, a.alloc_str(&vs).unwrap()).ok()?;
                         let f = lower::compile_to_ir(a, Stage::Fragment, a.alloc_str(&fs).unwrap()).ok()?;
@@ -2286,20 +2299,21 @@ mod tests {
                     .expect("scratch")
                 })
             };
-            let ((always, none), (bounded, some)) = (code(Second::Always), code(Second::Bounded));
-            assert_eq!(none, 0, "{l}: every second order tried");
-            assert!(always == bounded, "{l}: leaving the second order out changed the code");
+            let ((all, none), (bounded, some)) = (code(Attempts::All), code(Attempts::Bounded));
+            assert_eq!(none, 0, "{l}: every packing made");
+            assert!(all == bounded, "{l}: leaving packings out changed the code");
             programs += usize::from(bounded.is_some());
-            left_out += some;
+            stops += some;
+            changed += usize::from(code(Attempts::TooFew).0 != all);
         }
-        std::println!("{programs} programs, {left_out} second orders left out");
-        assert!(programs > 0 && left_out > 0, "{programs} programs, {left_out} second orders left out");
+        std::println!("{programs} programs, {stops} stops at the bound, {changed} changed by a bound one too long");
+        assert!(programs > 0 && stops > 0, "{programs} programs, {stops} stops at the bound");
+        assert!(changed > 0, "a bound one word too long changes no program");
     }
 
-    /// Where the second order is the shorter one it is tried and kept, here
-    /// with one word between the plain order's packing and [`least_words`].
-    /// Revert check: a bound one word too long leaves it out, and the code is
-    /// the plain order's.
+    /// Where the second order is the shorter one it is made and kept, here
+    /// with one word between the packings before it and [`least_words`]: a
+    /// bound one word too long leaves it out, and the code is longer.
     #[test]
     fn a_second_order_that_wins_is_kept() {
         static VS: &str = "
@@ -2319,17 +2333,17 @@ void main() {
 varying vec4 v_color;
 void main() { gl_FragColor = v_color; }
 ";
-        let code = |second| {
+        let code = |attempts| {
             let mut out = None;
-            with_second(second, || {
+            with_attempts(attempts, || {
                 with_program(VS, FS, Prim::Triangles, |p| out = Some(stage_codes(p.expect("compiles"))))
             });
             out.unwrap()
         };
-        let (always, bounded, never) = (code(Second::Always), code(Second::Bounded), code(Second::Never));
-        assert!(always == bounded, "the second order's code");
+        let (all, bounded, fewer) = (code(Attempts::All), code(Attempts::Bounded), code(Attempts::TooFew));
+        assert!(all == bounded, "the second order's code");
         let words = |c: &[(Vec<u64>, Vec<Uniform>); 3]| c[1].0.len() + c[2].0.len();
-        assert!(words(&bounded) < words(&never), "{} words, {} without it", words(&bounded), words(&never));
+        assert!(words(&bounded) < words(&fewer), "{} words, {} without it", words(&bounded), words(&fewer));
     }
 
     #[test]
