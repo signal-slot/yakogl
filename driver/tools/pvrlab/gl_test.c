@@ -632,7 +632,18 @@
  *               loop compiled without our hidden pass counter; GC7000 with
  *               the test knobs), 8 control; they run in this order, and
  *               without the option it is 9, loop and control. In Zephyr:
- *               -DCONFIG_COMPILER_OPT='"-DLOOPSTRESS_ARMS=15u"', all four
+ *               -DCONFIG_COMPILER_OPT='"-DLOOPSTRESS_ARMS=15u"', these four.
+ *               Four more run after them: 128 loop-1pass-noguard (the
+ *               loop-noguard program with a limit of 1; same needs), and
+ *               the loop's program drawn into a window, where glmark2 draws:
+ *               16 loop-window (glmark2's steady frame: linear colour, late
+ *               depth, y flipped, three buffers in turn), 32
+ *               loop-window-scenes (also deletes and remakes the program and
+ *               the mesh every 1440 frames, with 60 frames of the control's
+ *               program between), 64 loop-window-paced (a frame every 16.7
+ *               ms, so the GPU is idle before each; 334 s for 20,000). The
+ *               window is shown nowhere. A HANG line ends with the mesh's
+ *               angle in the frame that hung
  * 267 ta3d      what a 3D job costs a TA job that runs beside it (issue
  *               #33927): the harness context draws ptcost's small-quad mesh
  *               (a constant TA job of about 11 ms), a second context blended
