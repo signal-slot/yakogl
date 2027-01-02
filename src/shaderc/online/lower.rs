@@ -8568,11 +8568,16 @@ impl<'a> Lower<'_, 'a> {
                 self.step_by_one(op, x, out)?;
                 return self.matrix_value(x, n, out);
             }
-            /* `c ? a : b` over matrices, column by column; both arms are
-             * evaluated, as for every other `?:` here (see `Expr::Select`). */
+            /* `c ? a : b` over matrices, column by column. As for a vector
+             * (`value_at`): with a side effect in either arm the two are an
+             * `If` that fills one slot a column, otherwise both are
+             * evaluated and selected from. */
             Expr::Select(c, t, f) => {
                 let cond = self.operand_at(c, 1, out)?;
                 let cond = Src { val: cond.val, swizzle: [cond.swizzle[0]; 4] };
+                if self.has_side_effects(t, 0) || self.has_side_effects(f, 0) {
+                    return self.matrix_select_branches(cond, [t, f], n, r, out);
+                }
                 let a = self.matrix_value(t, n, out)?;
                 let b = self.matrix_value(f, n, out)?;
                 let mut cols = [Src::id(ValueId(0)); 4];
@@ -8590,6 +8595,40 @@ impl<'a> Lower<'_, 'a> {
         }
         for (j, c) in cols.iter_mut().enumerate().take(n as usize) {
             *c = self.matrix_column(m, j as u8, n, out)?;
+        }
+        Ok(cols)
+    }
+
+    /// `cond ? a : b` over matrices of `n` columns and `r` rows, one of
+    /// `arms` with a side effect: only the chosen one is evaluated (section
+    /// 5.9), in its branch of an `If` that stores the columns.
+    fn matrix_select_branches(
+        &mut self,
+        cond: Src,
+        arms: [ExprId; 2],
+        n: u8,
+        r: u8,
+        out: &mut AVec<'a, Node>,
+    ) -> R<'a, [Src; 4]> {
+        let mut slots = [Local::scalar("", ir::LocalId(0), r); 4];
+        for slot in slots.iter_mut().take(usize::from(n)) {
+            *slot = self.temp(ir::ScalarType::F32, r)?;
+        }
+        let mut blocks = [AVec::new(), AVec::new()];
+        for (arm, items) in arms.into_iter().zip(blocks.iter_mut()) {
+            let cols = self.matrix_value(arm, n, items)?;
+            for (slot, col) in slots.iter().zip(cols).take(usize::from(n)) {
+                self.store_local(*slot, col, items)?;
+            }
+        }
+        let [then_items, else_items] = blocks;
+        let (then_, else_) = self.commit2(then_items, else_items)?;
+        out.push(self.a, Node::If { cond, then_, else_ })?;
+        let mut cols = [Src::id(ValueId(0)); 4];
+        for (slot, col) in slots.iter().zip(cols.iter_mut()).take(usize::from(n)) {
+            let v = self.push_instr(Op::LoadLocal { local: slot.id, index: None, comps: r })?;
+            out.push(self.a, Node::Instr(ir::InstrId(v.0)))?;
+            *col = Src::id(v);
         }
         Ok(cols)
     }
