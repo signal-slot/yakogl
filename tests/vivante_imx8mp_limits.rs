@@ -429,9 +429,11 @@ fn the_vivante_table_and_flags_are_pinned() {
     assert!(!b.samples_texel_copies); // :3382
 
     /* which entry points the board's table has (each a behaviour the GL
-     * core switches on: the PE mipmap path, the wide-target release) */
+     * core switches on: the PE mipmap path) */
     assert!(b.generate_mipmap.is_some() && b.return_mipmap_chain.is_some());
-    assert!(b.texture_released.is_some());
+    /* nothing is kept by a storage's address or an attachment's id: every 4x
+     * image owns its samples */
+    assert!(b.texture_released.is_none() && b.attachment_gone.is_none());
     assert!(b.surface_swapped.is_none() && b.texture_uploaded.is_none());
     /* no depth/stencil entry: every such image is its GL object's own
      * storage, read and written through the texel hooks */
