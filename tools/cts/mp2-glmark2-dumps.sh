@@ -39,9 +39,18 @@
 #            replay line, if there is one). PNG: <record>/<label>.png. Each scene
 #            gets one line with the two results apart, "<label>: picture: <ok |
 #            damaged dump, rerun it | no dump>; board verdict: <word> (rc <n>)
-#            (<record>)": the dump's console time counts in glmark2's own score,
-#            so a slow enough scene rounds to 0 and ends in FAIL with a whole,
-#            right picture. Exit 1 when a picture or a verdict of any scene is bad
+#            (<record>)". The dump's console time counts in glmark2's own score,
+#            which can round to 0, but the image's verdict does not depend on the
+#            score (run_passes, driver/rust/src/board/glmark2_list.rs). A whole,
+#            right picture can still stand beside a bad board verdict: the GPU
+#            was reset in the run (a recovered hang: "glmark2: FAIL the GPU was
+#            reset ..."); after the dump the image failed, met a fatal error or
+#            reached its lifetime; the console has no end line (lost, or not
+#            there within RUN_BOUND) or shows a PSCI reset that returned; or, by
+#            the runner's exit code, the board did not come back (rc 5), the
+#            one-shot was still set (rc 6, where the word can still be "done") or
+#            a person is needed (rc 7).
+#            Exit 1 when a picture or a verdict of any scene is bad
 #            (a "<label>: bad: ..." line on stderr names which), and when a run
 #            left no record or no console. A damaged dump has its rows listed:
 #            rerun that scene, never patch pixels; its PNG is renamed
