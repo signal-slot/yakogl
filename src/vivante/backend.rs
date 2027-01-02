@@ -4085,53 +4085,6 @@ pub extern "C" fn gc_debug_rs_clear(on: bool) {
     RS_CLEAR.store(on, core::sync::atomic::Ordering::Relaxed);
 }
 
-/// How the fills of owned targets are described, for an A/B on a board
-/// ([`gc_debug_set_rs_clear_form`]).
-#[cfg(feature = "test-knobs")]
-static RS_CLEAR_FORM: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-
-/// The fill names an owned target's real layout.
-const RS_FORM_LAYOUT: u32 = 1;
-/// A depth-only fill of an owned depth image writes whole words.
-const RS_FORM_WHOLE_WORD: u32 = 2;
-
-/// Describe the resolve engine's clears of owned targets as Mesa 26.2.1 does
-/// (etnaviv_rs.c), from the next clear on. 0, the default, keeps the words as
-/// they are. Returns 0, or -EINVAL for an unknown bit, which changes nothing.
-///
-/// Bit 0: the real layout, TILED for colour and SUPER_TILED for depth, where
-/// the default calls both linear. The pixels written are the same.
-///
-/// Bit 1: a clear of depth alone writes the whole word (byte mask 0xffff for
-/// 0xeeee), and so **0 into the stencil byte**. Right only where no depth
-/// image has stencil: for scenes whose depth targets are GL_DEPTH_COMPONENT,
-/// such as glmark2 refract. A D24S8 image attached at the depth point alone
-/// looks the same here and loses its stencil; one attached as the stencil
-/// too keeps the byte mask.
-///
-/// A window's colour and depth are linear and are not changed by either bit.
-#[cfg(feature = "test-knobs")]
-#[no_mangle]
-pub extern "C" fn gc_debug_set_rs_clear_form(bits: u32) -> i32 {
-    if bits & !(RS_FORM_LAYOUT | RS_FORM_WHOLE_WORD) != 0 {
-        return -crate::util::EINVAL;
-    }
-    RS_CLEAR_FORM.store(bits, core::sync::atomic::Ordering::Relaxed);
-    0
-}
-
-/// The form in force; 0 in a build without `test-knobs`.
-fn rs_clear_form() -> u32 {
-    #[cfg(feature = "test-knobs")]
-    {
-        RS_CLEAR_FORM.load(core::sync::atomic::Ordering::Relaxed)
-    }
-    #[cfg(not(feature = "test-knobs"))]
-    {
-        0
-    }
-}
-
 /// The resolve engine's fill for the clear `gl` asks for, or `None` when it
 /// stays the quad: etnaviv's RS clear of a surface without tile status
 /// (Mesa 26.2.1 etnaviv_rs.c etna_clear_rs), its words from
@@ -4178,8 +4131,6 @@ fn rs_clear_of(gl: &GlesDraw, ds: (u32, u32, u32)) -> Option<rs_clear::Clear> {
     if gl.scissor || ms_scale(gl) > 1 || owned_mrt(gl).is_some() {
         return None;
     }
-    let form = rs_clear_form();
-    let real = form & RS_FORM_LAYOUT != 0;
     let colour = if gl.do_clear {
         if gl.target_gpu == 0 || gl.num_targets > 1 || !gl.color_write || !clear_takes(gl, 0) {
             return None;
@@ -4198,14 +4149,11 @@ fn rs_clear_of(gl: &GlesDraw, ds: (u32, u32, u32)) -> Option<rs_clear::Clear> {
         }
         let [r, g_, b, a] = gl.clear_rgba;
         let pixel = (alpha.unwrap_or_else(|| unorm8(a)) << 24) | rs_fill_rgb(gl.target_format, [r, g_, b]);
-        /* into an owned target, the fill covers its whole (exact) size: a
-         * constant fill is the same in every layout */
+        /* into an owned target, the fill covers its whole (exact) size and
+         * names its layout, as Mesa does: called linear it writes the same
+         * bytes, and took longer on the STM32MP257F-DK (issue #1281) */
         let (addr, pitch, layout) = match owned_takes(gl.target_gpu) {
-            Some(owned) => (
-                owned as u32,
-                super::layout::stride(Layout::Tiled, w, 4, true),
-                if real { SurfaceLayout::Tiled } else { SurfaceLayout::Linear },
-            ),
+            Some(owned) => (owned as u32, super::layout::stride(Layout::Tiled, w, 4, true), SurfaceLayout::Tiled),
             None => (gl.target_gpu as u32, crate::backend::draw_pitch(gl) * 4, SurfaceLayout::Linear),
         };
         Some(rs_clear::ColourClear {
@@ -4226,10 +4174,9 @@ fn rs_clear_of(gl: &GlesDraw, ds: (u32, u32, u32)) -> Option<rs_clear::Clear> {
         let (stride, addr, rows) = ds;
         let stencil_write_mask =
             if gl.clear_stencil_write_mask != 0 { gl.clear_stencil_write_mask } else { gl.stencil_write_mask };
-        /* an owned depth image, not a window's row-linear depth */
-        let owned = g().depth_layout == Layout::SuperTiled;
-        let layout = if real && owned { SurfaceLayout::SuperTiled } else { SurfaceLayout::Linear };
-        let whole_word = form & RS_FORM_WHOLE_WORD != 0 && owned && !gl.do_clear_stencil && gl.stencil_id == 0;
+        /* an owned depth image, or a window's row-linear depth */
+        let layout =
+            if g().depth_layout == Layout::SuperTiled { SurfaceLayout::SuperTiled } else { SurfaceLayout::Linear };
         Some(rs_clear::DepthStencilClear {
             surface: rs_clear::Surface {
                 addr,
@@ -4239,7 +4186,7 @@ fn rs_clear_of(gl: &GlesDraw, ds: (u32, u32, u32)) -> Option<rs_clear::Clear> {
                 pitch: 0,
                 layout,
             },
-            has_stencil: !whole_word,
+            has_stencil: true,
             clear_depth: gl.do_clear_depth,
             clear_stencil: gl.do_clear_stencil,
             depth: gl.clear_depth,

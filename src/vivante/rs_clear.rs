@@ -58,10 +58,9 @@
 //!
 //! - **The layout is the caller's word** ([`Surface::layout`]): a uniform fill
 //!   of a whole padded surface writes the same bytes in any layout, but the
-//!   RS walks the surface by the one it is told. `backend.rs` calls every
-//!   target linear, also the owned ones, which are TILED (colour) and
-//!   SUPER_TILED (depth); the test knob `gc_debug_set_rs_clear_form` gives
-//!   those their real layout, as Mesa does, to measure what it costs.
+//!   RS walks the surface by the one it is told. `backend.rs` names the real
+//!   one, as Mesa does: TILED for an owned colour target, SUPER_TILED for an
+//!   owned depth image, linear for a window's colour and depth.
 //! - **No tile status, no fast clear**: no TS_FLUSH_CACHE, no TS fill.
 //! - **All or nothing**: if any plane of the clear may not take the RS, the
 //!   whole clear stays a quad ([`NotRs`]). Mesa's state tracker splits per

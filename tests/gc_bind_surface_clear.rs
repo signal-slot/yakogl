@@ -129,7 +129,7 @@ fn writes(words: &[u32]) -> Vec<(u32, u32)> {
 }
 
 /// Carry out the resolve engine's fills of one stream on host memory: a
-/// linear destination (no TILED bit in RS_CONFIG or RS_DEST_STRIDE),
+/// linear or TILED destination (4x4 tiles, RS_DEST_STRIDE a row of tiles),
 /// 32 bits a pixel (A8R8G8B8 / X8R8G8B8), every byte of the word
 /// (CLEAR_CONTROL BITS 0xffff). Anything else the stream asks of the
 /// resolve engine is a fault: the test's sequence needs no more.
@@ -149,8 +149,8 @@ fn run_fills(p: &mut Platform, words: &[u32]) {
         let config = get(GC_RS_CONFIG);
         let stride = get(GC_RS_DEST_STRIDE);
         let fmt = (config >> 8) & 0x1f;
-        if config & GC_RS_DEST_TILED != 0
-            || stride & (GC_RS_DEST_STRIDE_TILING | GC_RS_DEST_STRIDE_SUPER_TILED_NEW) != 0
+        let tiled = config & GC_RS_DEST_TILED != 0;
+        if stride & (GC_RS_DEST_STRIDE_TILING | GC_RS_DEST_STRIDE_SUPER_TILED_NEW) != 0
             || !(fmt == GC_RS_FORMAT_A8R8G8B8 || fmt == GC_RS_FORMAT_X8R8G8B8)
             || clear & 0xffff != 0xffff
         {
@@ -167,7 +167,14 @@ fn run_fills(p: &mut Platform, words: &[u32]) {
             p.faults.push(format!("a fill of 0x{dest:x}, which is no allocation"));
             continue;
         };
-        let bytes = (h.saturating_sub(1) as usize) * stride as usize + w as usize * 4;
+        let at = |x: usize, y: usize| {
+            if tiled {
+                y / 4 * stride as usize + x / 4 * 64 + (y % 4 * 4 + x % 4) * 4
+            } else {
+                y * stride as usize + x * 4
+            }
+        };
+        let bytes = at((w as usize).saturating_sub(1), (h as usize).saturating_sub(1)) + 4;
         let off = (dest - base) as usize;
         if off + bytes > a.size {
             p.faults.push(format!("a fill of {bytes} bytes at 0x{dest:x}, past its allocation"));
@@ -177,7 +184,7 @@ fn run_fills(p: &mut Platform, words: &[u32]) {
         let mem = unsafe { core::slice::from_raw_parts_mut(a.mem.as_mut_ptr() as *mut u8, a.size) };
         for y in 0..h as usize {
             for x in 0..w as usize {
-                let at = off + y * stride as usize + x * 4;
+                let at = off + at(x, y);
                 mem[at..at + 4].copy_from_slice(&value.to_le_bytes());
             }
         }

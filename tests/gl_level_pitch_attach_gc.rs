@@ -170,9 +170,12 @@ unsafe extern "C" fn p_submit(kick: *const c_void, len: usize) -> i64 {
         let target = if rs_fill {
             let size = last(&ws, GC_RS_WINDOW_SIZE).unwrap_or(0);
             let value = last(&ws, rs_fill_value(0)).unwrap_or(0).to_le_bytes();
+            let config = last(&ws, GC_RS_CONFIG).unwrap_or(0);
+            assert_ne!(config & GC_RS_DEST_TILED, 0, "the fill names the level TILED");
+            /* a TILED fill's stride is a row of tiles: four rows of pixels */
             last(&ws, rs_pipe_dest_addr(0))
                 .zip(last(&ws, GC_RS_DEST_STRIDE))
-                .map(|(a, s)| (a, s, size & 0xffff, size >> 16, value))
+                .map(|(a, s)| (a, s / 4, size & 0xffff, size >> 16, value))
         } else {
             p.model.and_then(|(w, h, pixel)| {
                 last(&ws, pe_pipe_color_addr(0)).zip(last(&ws, GC_PE_COLOR_STRIDE)).map(|(a, s)| (a, s, w, h, pixel))
@@ -494,7 +497,7 @@ fn a_clear_of_a_level_writes_it_at_its_own_pitch() {
         assert_eq!(attach(tex, 0), GL_FRAMEBUFFER_COMPLETE);
         let ws = clear(SIDE, SIDE, [0, 0, 0, 0xff]);
         let base = last(&ws, rs_pipe_dest_addr(0)).expect("level 0's clear is an RS fill");
-        assert_eq!(last(&ws, GC_RS_DEST_STRIDE), Some(level_pitch(0)), "level 0");
+        assert_eq!(last(&ws, GC_RS_DEST_STRIDE), Some(level_pitch(0) << 2), "level 0");
         // SAFETY: a plain GL call.
         unsafe { glBindTexture(GL_TEXTURE_2D, tex) };
         refill(0);
@@ -502,7 +505,7 @@ fn a_clear_of_a_level_writes_it_at_its_own_pitch() {
         let red = [0xff, 0x00, 0x00, 0xff];
         assert_eq!(attach(tex, 1), GL_FRAMEBUFFER_COMPLETE);
         let ws = clear(side(1), side(1), red);
-        assert_eq!(last(&ws, GC_RS_DEST_STRIDE), Some(level_pitch(1)), "level 1 at its own pitch");
+        assert_eq!(last(&ws, GC_RS_DEST_STRIDE), Some(level_pitch(1) << 2), "level 1 at its own pitch");
         assert_eq!(last(&ws, rs_pipe_dest_addr(0)), Some(base + level_offset(1)), "level 1's offset");
 
         let blue = [0x00, 0x00, 0xff, 0xff];
