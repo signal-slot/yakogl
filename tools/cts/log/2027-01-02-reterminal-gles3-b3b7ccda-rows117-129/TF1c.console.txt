@@ -1,0 +1,495 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) dEQP-GLES3 image TF1c at b3b7ccda: the console of the run (README.md)
+17:24:22 [!p]104[?7h[6n[32766;32766H[6n[   46.075571] ------------[ cut here ]------------
+17:24:22 [   46.081247] WARNING: CPU: 1 PID: 1 at drivers/gpu/drm/vc4/vc4_hvs.c:1064 __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+17:24:22 [   46.093662] Modules linked in: xt_connmark xt_conntrack xt_MASQUERADE xt_tcpudp xt_mark nft_compat nft_chain_nat nf_nat nf_conntrack nf_defrag_ipv6 nf_defrag_ipv4 snd_seq_dummy snd_hrtimer snd_seq snd_seq_device tun nf_tables rfcomm cmac algif_hash aes_arm64 aes_generic algif_skcipher af_alg bnep binfmt_misc brcmfmac_wcc brcmfmac hci_uart v3d brcmutil bcm2835_codec(C) bcm2835_v4l2(C) btbcm bluetooth bcm2835_isp(C) cfg80211 raspberrypi_hwmon bcm2835_mmal_vchiq(C) als_ltr30x(O) ecdh_generic gpu_sched rpi_hevc_dec industrialio_triggered_buffer vc_sm_cma(C) kfifo_buf ecc videobuf2_vmalloc v4l2_mem2mem lis331dlh_i2c(O) videobuf2_dma_contig drm_shmem_helper industrialio videobuf2_memops rfkill libaes videobuf2_v4l2 i2c_brcmstb videodev videobuf2_common snd_bcm2835(C) mc raspberrypi_gpiomem joydev gpio_keys nvmem_rmem sch_fq_codel i2c_dev zram lz4_compress fuse nfnetlink ip_tables x_tables ipv6 vc4 gpio_pca953x snd_soc_hdmi_codec mipi_dsi(O) pinctrl_mcp23s08_i2c rtc_pcf8563 pinctrl_mcp23s08 snd_soc_core regmap_i2c
+17:24:22 [   46.093857]  snd_compress snd_pcm_dmaengine snd_pcm snd_timer snd drm_display_helper drm_dma_helper drm_kms_helper drm i2c_bcm2835 drm_panel_orientation_quirks backlight uio_pdrv_genirq cec uio
+17:24:22 [   46.217176] CPU: 1 UID: 0 PID: 1 Comm: systemd-shutdow Tainted: G        WC O       6.12.47+rpt-rpi-v8 #1  Debian 1:6.12.47-1+rpt1
+17:24:22 [   46.231212] Tainted: [W]=WARN, [C]=CRAP, [O]=OOT_MODULE
+17:24:22 [   46.237562] Hardware name: Raspberry Pi Compute Module 4 Rev 1.0 (DT)
+17:24:22 [   46.245145] pstate: 80000005 (Nzcv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+17:24:22 [   46.253270] pc : __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+17:24:22 [   46.259829] lr : __vc4_hvs_stop_channel+0x50/0x180 [vc4]
+17:24:22 [   46.266285] sp : ffffffc08002b8b0
+17:24:22 [   46.270677] x29: ffffffc08002b8c0 x28: 0000000000000004 x27: ffffff804120d800
+17:24:22 [   46.278956] x26: ffffffe88a73dbb8 x25: 0000000ab8bc9598 x24: ffffff8041a1b000
+17:24:22 [   46.287223] x23: ffffff8043bf3300 x22: 0000000000000001 x21: ffffff8041de0508
+17:24:22 [   46.295490] x20: ffffff80441a8080 x19: 0000000000000001 x18: ffffffffffffffff
+17:24:22 [   46.303746] x17: ffffff982e757000 x16: ffffffe8cbd3fff0 x15: 0000000000000000
+17:24:22 [   46.311990] x14: 0000000000000000 x13: 0000000621a24f20 x12: 0000000000000320
+17:24:22 [   46.320230] x11: 00000000000000c0 x10: 0000000000001a40 x9 : ffffffe88a4ca124
+17:24:22 [   46.328460] x8 : ffffff8040239aa0 x7 : 7fffffffffffffff x6 : 0000000aba1aee00
+17:24:22 [   46.336687] x5 : 0000000000000057 x4 : 0000000000000000 x3 : 0000000040000000
+17:24:22 [   46.344913] x2 : 0000000000000000 x1 : 0000000010000000 x0 : 0000000000000000
+17:24:22 [   46.353124] Call trace:
+17:24:22 [   46.356558]  __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+17:24:22 [   46.362673]  vc4_hvs_stop_channel+0x38/0x50 [vc4]
+17:24:22 [   46.368432]  vc4_crtc_disable+0x13c/0x1e8 [vc4]
+17:24:22 [   46.374009]  vc4_crtc_atomic_disable+0xa4/0xe0 [vc4]
+17:24:22 [   46.380022]  disable_outputs+0x22c/0x350 [drm_kms_helper]
+17:24:22 [   46.386506]  drm_atomic_helper_commit_modeset_disables+0x24/0x60 [drm_kms_helper]
+17:24:22 [   46.395082]  vc4_atomic_commit_tail+0xe4/0x958 [vc4]
+17:24:22 [   46.401099]  commit_tail+0xa8/0x1b0 [drm_kms_helper]
+17:24:22 [   46.407111]  drm_atomic_helper_commit+0x184/0x1c0 [drm_kms_helper]
+17:24:22 [   46.414349]  drm_atomic_commit+0xc0/0x110 [drm]
+17:24:22 [   46.420007]  drm_atomic_helper_disable_all+0x204/0x220 [drm_kms_helper]
+17:24:22 [   46.427683]  drm_atomic_helper_shutdown+0x94/0x158 [drm_kms_helper]
+17:24:22 [   46.435003]  vc4_platform_drm_shutdown+0x1c/0x30 [vc4]
+17:24:22 [   46.441175]  platform_shutdown+0x2c/0x48
+17:24:22 [   46.446075]  device_shutdown+0x150/0x278
+17:24:22 [   46.450968]  kernel_restart+0x48/0xc0
+17:24:22 [   46.455589]  __do_sys_reboot+0x1a8/0x240
+17:24:22 [   46.460465]  __arm64_sys_reboot+0x2c/0x40
+17:24:22 [   46.465420]  invoke_syscall+0x50/0x120
+17:24:22 [   46.470100]  el0_svc_common.constprop.0+0x48/0xf0
+17:24:22 [   46.475734]  do_el0_svc+0x24/0x38
+17:24:22 [   46.479944]  el0_svc+0x30/0xf8
+17:24:22 [   46.483876]  el0t_64_sync_handler+0x120/0x130
+17:24:22 [   46.489123]  el0t_64_sync+0x190/0x198
+17:24:22 [   46.493653] ---[ end trace 0000000000000000 ]---
+17:24:22 [   46.524917] gpio-keys gpio_keys: failed to configure IRQ 42 as wakeup source: -22
+17:24:22 [   46.533348] gpio-keys gpio_keys: failed to shutdown
+17:24:50 [   46.539202] reboot: Restarting system with command '0 tryboot'
+17:24:50  27.95 [sdcard] pieeprom.upd not found
+17:24:50  27.97 [sdcard] recover4.elf not found
+17:24:50  27.00 [sdcard] recovery.elf not found
+17:24:50  27.45 Read start4.elf bytes  2299008 hnd 0x64fb
+17:24:50  27.48 Read fixup4.dat bytes     5496 hnd 0x257
+17:24:50  27.50 0x00c03140 0x00000000 0x00001fff
+17:24:50  27.54 MEM GPU: 76 ARM: 948 TOTAL: 1024
+17:24:50  27.09 Starting start4.elf @ 0xfec00200 partition 0
+17:24:50  27.33 PCI0 reset
+17:24:50  27.83 +
+17:24:50 
+17:24:50 MESS:00:00:28.083501:0: arasan: arasan_emmc_open
+17:24:50 MESS:00:00:28.085162:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+17:24:50 MESS:00:00:28.205402:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+17:24:50 MESS:00:00:28.218272:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+17:24:50 MESS:00:00:28.269091:0: boot-part: 0 fs-type: 0
+17:24:50 MESS:00:00:28.270503:0: boot-part: 0 fs-type: 3
+17:24:50 MESS:00:00:28.274881:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+17:24:51 MESS:00:00:28.441245:0: brfs: File read: /mfs/sd/tryboot.txt
+17:24:51 MESS:00:00:28.444090:0: brfs: File read: 166 bytes
+17:24:51 MESS:00:00:28.528959:0: HDMI1:EDID error reading EDID block 0 attempt 0
+17:24:51 MESS:00:00:28.533466:0: HDMI1:EDID giving up on reading EDID block 0
+17:24:51 MESS:00:00:28.539422:0: brfs: File read: /mfs/sd/tryboot.txt
+17:24:51 MESS:00:00:28.544172:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+17:24:51 MESS:00:00:28.551134:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+17:24:51 MESS:00:00:29.053755:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+17:24:51 MESS:00:00:29.059395:0: *** Restart logging
+17:24:51 MESS:00:00:29.062039:0: brfs: File read: 166 bytes
+17:24:51 MESS:00:00:29.132380:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+17:24:51 MESS:00:00:29.137404:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+17:24:51 MESS:00:00:29.149113:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+17:24:51 MESS:00:00:29.159095:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+17:24:51 MESS:00:00:29.163644:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+17:24:51 MESS:00:00:29.171666:0: HDMI0: hdmi_pixel_encoding: 300000000
+17:24:51 MESS:00:00:29.177136:0: HDMI1: hdmi_pixel_encoding: 300000000
+17:24:51 MESS:00:00:29.194183:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+17:24:51 MESS:00:00:29.208536:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+17:24:51 MESS:00:00:29.211832:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+17:24:51 MESS:00:00:29.252668:0: brfs: File read: 56810 bytes
+17:24:52 MESS:00:00:29.270228:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+17:24:52 MESS:00:00:29.335637:0: brfs: File read: 5887 bytes
+17:24:52 MESS:00:00:29.338215:0: brfs: File read: /mfs/sd/tryboot.txt
+17:24:52 MESS:00:00:29.387912:0: brfs: File read: 166 bytes
+17:24:52 MESS:00:00:29.391613:0: brfs: File read: /mfs/sd/cmdline.txt
+17:24:52 MESS:00:00:29.395088:0: Read command line from file 'cmdline.txt':
+17:24:52 MESS:00:00:29.400922:0: 'console=serial0,115200 console=tty1 root=PARTUUID=b4c81969-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+17:24:52 MESS:00:00:29.550361:0: brfs: File read: 195 bytes
+17:24:55 MESS:00:00:32.409068:0: brfs: File read: /mfs/sd/yakogl-TF1c.bin
+17:24:55 MESS:00:00:32.411968:0: Loaded 'yakogl-TF1c.bin' to 0x200000 size 0x10623a0
+17:24:55 MESS:00:00:32.418667:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+17:24:55 MESS:00:00:32.427458:0: uart: Set PL011 baud rate to 103448.300000 Hz
+17:24:55 MESS:00:00:32.433971:0: uart: Baud rate change done...
+17:24:55 MESS:00:00:32.435993:0:board: watchdog armed
+17:24:55 *** Booting Zephyr OS build af17c0c8aa2a ***
+17:24:55 I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+17:24:55 v3d_deqp: build b3b7ccda6
+17:24:55 board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+17:24:55 v3d_deqp: the record at 210 s after boot at the latest
+17:24:55 V3D clock 250000000 -> 500000000 Hz (0)
+17:24:55 deqp: case filter 'dEQP-GLES3.functional.transform_feedback.interpolation.*,dEQP-GLES3.functional.transform_feedback.point_size.*,dEQP-GLES3.functional.transform_feedback.position.*'
+17:24:55 Writing test log into deqp.qpa
+17:24:55 dEQP Core vulkan-cts-<192.0.2-1>-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+17:24:55   target implementation = 'YakoGL-Zephyr'
+17:24:55 I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+17:24:55 I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+17:24:55 osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+17:24:55 osal(v3d): UIFCFG 0x00000045
+17:24:55 osal(v3d): ready: carve-out 48 MiB at phys 0x2818000, GPU VA 0x181000..0x3100000
+17:24:55 yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+17:24:55 yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+17:24:55 yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+17:24:55 yakogl/v3d: clear program built: 400 bytes of code
+17:24:55 
+17:24:55 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.centroid.highp_vec4_lines_interleaved'..
+17:24:55 yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+17:24:55 osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201080 ca 0x201080 ra 0x0 qba 0x201000 qea 0x201080 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+17:24:55 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.centroid.highp_vec4_lines_interleaved
+17:24:55 v3d_deqp: case #0 P 216ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.centroid.highp_vec4_lines_interleaved
+17:24:55   Pass (Pass)
+17:24:55 
+17:24:55 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.centroid.highp_vec4_lines_separate'..
+17:24:55 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.centroid.highp_vec4_lines_separate
+17:24:55 v3d_deqp: case #1 P 69ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.centroid.highp_vec4_lines_separate
+17:24:55   Pass (Pass)
+17:24:55 
+17:24:55 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.centroid.highp_vec4_points_interleaved'..
+17:24:55 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.centroid.highp_vec4_points_interleaved
+17:24:55 v3d_deqp: case #2 P 69ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.centroid.highp_vec4_points_interleaved
+17:24:55   Pass (Pass)
+17:24:55 
+17:24:55 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.centroid.highp_vec4_points_separate'..
+17:24:55 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.centroid.highp_vec4_points_separate
+17:24:55 v3d_deqp: case #3 P 70ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.centroid.highp_vec4_points_separate
+17:24:55   Pass (Pass)
+17:24:55 
+17:24:55 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.centroid.highp_vec4_triangles_interleaved'..
+17:24:55 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.centroid.highp_vec4_triangles_interleaved
+17:24:55 v3d_deqp: case #4 P 73ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.centroid.highp_vec4_triangles_interleaved
+17:24:55   Pass (Pass)
+17:24:55 
+17:24:55 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.centroid.highp_vec4_triangles_separate'..
+17:24:55 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.centroid.highp_vec4_triangles_separate
+17:24:55 v3d_deqp: case #5 P 74ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.centroid.highp_vec4_triangles_separate
+17:24:55   Pass (Pass)
+17:24:55 
+17:24:55 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.centroid.lowp_vec4_lines_interleaved'..
+17:24:55 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.centroid.lowp_vec4_lines_interleaved
+17:24:55 v3d_deqp: case #6 P 69ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.centroid.lowp_vec4_lines_interleaved
+17:24:55   Pass (Pass)
+17:24:55 
+17:24:55 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.centroid.lowp_vec4_lines_separate'..
+17:24:55 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.centroid.lowp_vec4_lines_separate
+17:24:55 v3d_deqp: case #7 P 68ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.centroid.lowp_vec4_lines_separate
+17:24:56   Pass (Pass)
+17:24:56 
+17:24:56 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.centroid.lowp_vec4_points_interleaved'..
+17:24:56 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.centroid.lowp_vec4_points_interleaved
+17:24:56 v3d_deqp: case #8 P 69ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.centroid.lowp_vec4_points_interleaved
+17:24:56   Pass (Pass)
+17:24:56 
+17:24:56 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.centroid.lowp_vec4_points_separate'..
+17:24:56 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.centroid.lowp_vec4_points_separate
+17:24:56 v3d_deqp: case #9 P 70ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.centroid.lowp_vec4_points_separate
+17:24:56   Pass (Pass)
+17:24:56 
+17:24:56 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.centroid.lowp_vec4_triangles_interleaved'..
+17:24:56 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.centroid.lowp_vec4_triangles_interleaved
+17:24:56 v3d_deqp: case #10 P 73ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.centroid.lowp_vec4_triangles_interleaved
+17:24:56   Pass (Pass)
+17:24:56 
+17:24:56 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.centroid.lowp_vec4_triangles_separate'..
+17:24:56 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.centroid.lowp_vec4_triangles_separate
+17:24:56 v3d_deqp: case #11 P 73ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.centroid.lowp_vec4_triangles_separate
+17:24:56   Pass (Pass)
+17:24:56 
+17:24:56 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.centroid.mediump_vec4_lines_interleaved'..
+17:24:56 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.centroid.mediump_vec4_lines_interleaved
+17:24:56 v3d_deqp: case #12 P 69ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.centroid.mediump_vec4_lines_interleaved
+17:24:56   Pass (Pass)
+17:24:56 
+17:24:56 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.centroid.mediump_vec4_lines_separate'..
+17:24:56 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.centroid.mediump_vec4_lines_separate
+17:24:56 v3d_deqp: case #13 P 70ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.centroid.mediump_vec4_lines_separate
+17:24:56   Pass (Pass)
+17:24:56 
+17:24:56 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.centroid.mediump_vec4_points_interleaved'..
+17:24:56 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.centroid.mediump_vec4_points_interleaved
+17:24:56 v3d_deqp: case #14 P 70ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.centroid.mediump_vec4_points_interleaved
+17:24:56   Pass (Pass)
+17:24:56 
+17:24:56 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.centroid.mediump_vec4_points_separate'..
+17:24:56 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.centroid.mediump_vec4_points_separate
+17:24:56 v3d_deqp: case #15 P 70ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.centroid.mediump_vec4_points_separate
+17:24:56   Pass (Pass)
+17:24:56 
+17:24:56 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.centroid.mediump_vec4_triangles_interleaved'..
+17:24:56 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.centroid.mediump_vec4_triangles_interleaved
+17:24:56 v3d_deqp: case #16 P 74ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.centroid.mediump_vec4_triangles_interleaved
+17:24:56   Pass (Pass)
+17:24:56 
+17:24:56 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.centroid.mediump_vec4_triangles_separate'..
+17:24:56 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.centroid.mediump_vec4_triangles_separate
+17:24:56 v3d_deqp: case #17 P 74ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.centroid.mediump_vec4_triangles_separate
+17:24:56   Pass (Pass)
+17:24:56 
+17:24:56 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.flat.highp_vec4_lines_interleaved'..
+17:24:56 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.flat.highp_vec4_lines_interleaved
+17:24:56 v3d_deqp: case #18 P 68ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.flat.highp_vec4_lines_interleaved
+17:24:56   Pass (Pass)
+17:24:56 
+17:24:56 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.flat.highp_vec4_lines_separate'..
+17:24:56 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.flat.highp_vec4_lines_separate
+17:24:56 v3d_deqp: case #19 P 67ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.flat.highp_vec4_lines_separate
+17:24:56   Pass (Pass)
+17:24:56 
+17:24:56 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.flat.highp_vec4_points_interleaved'..
+17:24:56 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.flat.highp_vec4_points_interleaved
+17:24:56 v3d_deqp: case #20 P 69ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.flat.highp_vec4_points_interleaved
+17:24:56   Pass (Pass)
+17:24:56 
+17:24:56 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.flat.highp_vec4_points_separate'..
+17:24:56 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.flat.highp_vec4_points_separate
+17:24:56 v3d_deqp: case #21 P 69ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.flat.highp_vec4_points_separate
+17:24:56   Pass (Pass)
+17:24:56 
+17:24:56 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.flat.highp_vec4_triangles_interleaved'..
+17:24:57 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.flat.highp_vec4_triangles_interleaved
+17:24:57 v3d_deqp: case #22 P 72ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.flat.highp_vec4_triangles_interleaved
+17:24:57   Pass (Pass)
+17:24:57 
+17:24:57 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.flat.highp_vec4_triangles_separate'..
+17:24:57 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.flat.highp_vec4_triangles_separate
+17:24:57 v3d_deqp: case #23 P 72ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.flat.highp_vec4_triangles_separate
+17:24:57   Pass (Pass)
+17:24:57 
+17:24:57 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.flat.lowp_vec4_lines_interleaved'..
+17:24:57 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.flat.lowp_vec4_lines_interleaved
+17:24:57 v3d_deqp: case #24 P 68ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.flat.lowp_vec4_lines_interleaved
+17:24:57   Pass (Pass)
+17:24:57 
+17:24:57 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.flat.lowp_vec4_lines_separate'..
+17:24:57 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.flat.lowp_vec4_lines_separate
+17:24:57 v3d_deqp: case #25 P 67ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.flat.lowp_vec4_lines_separate
+17:24:57   Pass (Pass)
+17:24:57 
+17:24:57 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.flat.lowp_vec4_points_interleaved'..
+17:24:57 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.flat.lowp_vec4_points_interleaved
+17:24:57 v3d_deqp: case #26 P 68ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.flat.lowp_vec4_points_interleaved
+17:24:57   Pass (Pass)
+17:24:57 
+17:24:57 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.flat.lowp_vec4_points_separate'..
+17:24:57 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.flat.lowp_vec4_points_separate
+17:24:57 v3d_deqp: case #27 P 69ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.flat.lowp_vec4_points_separate
+17:24:57   Pass (Pass)
+17:24:57 
+17:24:57 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.flat.lowp_vec4_triangles_interleaved'..
+17:24:57 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.flat.lowp_vec4_triangles_interleaved
+17:24:57 v3d_deqp: case #28 P 71ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.flat.lowp_vec4_triangles_interleaved
+17:24:57   Pass (Pass)
+17:24:57 
+17:24:57 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.flat.lowp_vec4_triangles_separate'..
+17:24:57 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.flat.lowp_vec4_triangles_separate
+17:24:57 v3d_deqp: case #29 P 72ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.flat.lowp_vec4_triangles_separate
+17:24:57   Pass (Pass)
+17:24:57 
+17:24:57 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.flat.mediump_vec4_lines_interleaved'..
+17:24:57 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.flat.mediump_vec4_lines_interleaved
+17:24:57 v3d_deqp: case #30 P 69ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.flat.mediump_vec4_lines_interleaved
+17:24:57   Pass (Pass)
+17:24:57 
+17:24:57 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.flat.mediump_vec4_lines_separate'..
+17:24:57 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.flat.mediump_vec4_lines_separate
+17:24:57 v3d_deqp: case #31 P 68ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.flat.mediump_vec4_lines_separate
+17:24:57   Pass (Pass)
+17:24:57 
+17:24:57 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.flat.mediump_vec4_points_interleaved'..
+17:24:57 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.flat.mediump_vec4_points_interleaved
+17:24:57 v3d_deqp: case #32 P 69ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.flat.mediump_vec4_points_interleaved
+17:24:57   Pass (Pass)
+17:24:57 
+17:24:57 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.flat.mediump_vec4_points_separate'..
+17:24:57 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.flat.mediump_vec4_points_separate
+17:24:57 v3d_deqp: case #33 P 69ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.flat.mediump_vec4_points_separate
+17:24:57   Pass (Pass)
+17:24:57 
+17:24:57 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.flat.mediump_vec4_triangles_interleaved'..
+17:24:57 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.flat.mediump_vec4_triangles_interleaved
+17:24:57 v3d_deqp: case #34 P 72ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.flat.mediump_vec4_triangles_interleaved
+17:24:57   Pass (Pass)
+17:24:57 
+17:24:57 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.flat.mediump_vec4_triangles_separate'..
+17:24:57 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.flat.mediump_vec4_triangles_separate
+17:24:57 v3d_deqp: case #35 P 73ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.flat.mediump_vec4_triangles_separate
+17:24:57   Pass (Pass)
+17:24:57 
+17:24:57 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.smooth.highp_vec4_lines_interleaved'..
+17:24:57 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.smooth.highp_vec4_lines_interleaved
+17:24:58 v3d_deqp: case #36 P 68ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.smooth.highp_vec4_lines_interleaved
+17:24:58   Pass (Pass)
+17:24:58 
+17:24:58 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.smooth.highp_vec4_lines_separate'..
+17:24:58 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.smooth.highp_vec4_lines_separate
+17:24:58 v3d_deqp: case #37 P 68ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.smooth.highp_vec4_lines_separate
+17:24:58   Pass (Pass)
+17:24:58 
+17:24:58 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.smooth.highp_vec4_points_interleaved'..
+17:24:58 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.smooth.highp_vec4_points_interleaved
+17:24:58 v3d_deqp: case #38 P 70ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.smooth.highp_vec4_points_interleaved
+17:24:58   Pass (Pass)
+17:24:58 
+17:24:58 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.smooth.highp_vec4_points_separate'..
+17:24:58 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.smooth.highp_vec4_points_separate
+17:24:58 v3d_deqp: case #39 P 69ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.smooth.highp_vec4_points_separate
+17:24:58   Pass (Pass)
+17:24:58 
+17:24:58 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.smooth.highp_vec4_triangles_interleaved'..
+17:24:58 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.smooth.highp_vec4_triangles_interleaved
+17:24:58 v3d_deqp: case #40 P 73ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.smooth.highp_vec4_triangles_interleaved
+17:24:58   Pass (Pass)
+17:24:58 
+17:24:58 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.smooth.highp_vec4_triangles_separate'..
+17:24:58 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.smooth.highp_vec4_triangles_separate
+17:24:58 v3d_deqp: case #41 P 73ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.smooth.highp_vec4_triangles_separate
+17:24:58   Pass (Pass)
+17:24:58 
+17:24:58 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.smooth.lowp_vec4_lines_interleaved'..
+17:24:58 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.smooth.lowp_vec4_lines_interleaved
+17:24:58 v3d_deqp: case #42 P 69ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.smooth.lowp_vec4_lines_interleaved
+17:24:58   Pass (Pass)
+17:24:58 
+17:24:58 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.smooth.lowp_vec4_lines_separate'..
+17:24:58 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.smooth.lowp_vec4_lines_separate
+17:24:58 v3d_deqp: case #43 P 67ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.smooth.lowp_vec4_lines_separate
+17:24:58   Pass (Pass)
+17:24:58 
+17:24:58 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.smooth.lowp_vec4_points_interleaved'..
+17:24:58 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.smooth.lowp_vec4_points_interleaved
+17:24:58 v3d_deqp: case #44 P 70ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.smooth.lowp_vec4_points_interleaved
+17:24:58   Pass (Pass)
+17:24:58 
+17:24:58 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.smooth.lowp_vec4_points_separate'..
+17:24:58 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.smooth.lowp_vec4_points_separate
+17:24:58 v3d_deqp: case #45 P 69ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.smooth.lowp_vec4_points_separate
+17:24:58   Pass (Pass)
+17:24:58 
+17:24:58 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.smooth.lowp_vec4_triangles_interleaved'..
+17:24:58 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.smooth.lowp_vec4_triangles_interleaved
+17:24:58 v3d_deqp: case #46 P 72ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.smooth.lowp_vec4_triangles_interleaved
+17:24:58   Pass (Pass)
+17:24:58 
+17:24:58 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.smooth.lowp_vec4_triangles_separate'..
+17:24:58 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.smooth.lowp_vec4_triangles_separate
+17:24:58 v3d_deqp: case #47 P 73ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.smooth.lowp_vec4_triangles_separate
+17:24:58   Pass (Pass)
+17:24:58 
+17:24:58 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.smooth.mediump_vec4_lines_interleaved'..
+17:24:58 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.smooth.mediump_vec4_lines_interleaved
+17:24:58 v3d_deqp: case #48 P 69ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.smooth.mediump_vec4_lines_interleaved
+17:24:58   Pass (Pass)
+17:24:58 
+17:24:58 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.smooth.mediump_vec4_lines_separate'..
+17:24:58 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.smooth.mediump_vec4_lines_separate
+17:24:58 v3d_deqp: case #49 P 69ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.smooth.mediump_vec4_lines_separate
+17:24:58   Pass (Pass)
+17:24:58 
+17:24:58 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.smooth.mediump_vec4_points_interleaved'..
+17:24:58 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.smooth.mediump_vec4_points_interleaved
+17:24:58 v3d_deqp: case #50 P 69ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.smooth.mediump_vec4_points_interleaved
+17:24:58   Pass (Pass)
+17:24:58 
+17:24:58 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.smooth.mediump_vec4_points_separate'..
+17:24:59 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.smooth.mediump_vec4_points_separate
+17:24:59 v3d_deqp: case #51 P 70ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.smooth.mediump_vec4_points_separate
+17:24:59   Pass (Pass)
+17:24:59 
+17:24:59 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.smooth.mediump_vec4_triangles_interleaved'..
+17:24:59 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.smooth.mediump_vec4_triangles_interleaved
+17:24:59 v3d_deqp: case #52 P 74ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.smooth.mediump_vec4_triangles_interleaved
+17:24:59   Pass (Pass)
+17:24:59 
+17:24:59 Test case 'dEQP-GLES3.functional.transform_feedback.interpolation.smooth.mediump_vec4_triangles_separate'..
+17:24:59 deqp: Pass dEQP-GLES3.functional.transform_feedback.interpolation.smooth.mediump_vec4_triangles_separate
+17:24:59 v3d_deqp: case #53 P 73ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.interpolation.smooth.mediump_vec4_triangles_separate
+17:24:59   Pass (Pass)
+17:24:59 
+17:24:59 Test case 'dEQP-GLES3.functional.transform_feedback.point_size.lines_interleaved'..
+17:24:59 deqp: Pass dEQP-GLES3.functional.transform_feedback.point_size.lines_interleaved
+17:24:59 v3d_deqp: case #54 P 58ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.point_size.lines_interleaved
+17:24:59   Pass (Pass)
+17:24:59 
+17:24:59 Test case 'dEQP-GLES3.functional.transform_feedback.point_size.lines_separate'..
+17:24:59 deqp: Pass dEQP-GLES3.functional.transform_feedback.point_size.lines_separate
+17:24:59 v3d_deqp: case #55 P 55ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.point_size.lines_separate
+17:24:59   Pass (Pass)
+17:24:59 
+17:24:59 Test case 'dEQP-GLES3.functional.transform_feedback.point_size.points_interleaved'..
+17:24:59 deqp: Pass dEQP-GLES3.functional.transform_feedback.point_size.points_interleaved
+17:24:59 v3d_deqp: case #56 P 55ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.point_size.points_interleaved
+17:24:59   Pass (Pass)
+17:24:59 
+17:24:59 Test case 'dEQP-GLES3.functional.transform_feedback.point_size.points_separate'..
+17:24:59 deqp: Pass dEQP-GLES3.functional.transform_feedback.point_size.points_separate
+17:24:59 v3d_deqp: case #57 P 56ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.point_size.points_separate
+17:24:59   Pass (Pass)
+17:24:59 
+17:24:59 Test case 'dEQP-GLES3.functional.transform_feedback.point_size.triangles_interleaved'..
+17:24:59 deqp: Pass dEQP-GLES3.functional.transform_feedback.point_size.triangles_interleaved
+17:24:59 v3d_deqp: case #58 P 58ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.point_size.triangles_interleaved
+17:24:59   Pass (Pass)
+17:24:59 
+17:24:59 Test case 'dEQP-GLES3.functional.transform_feedback.point_size.triangles_separate'..
+17:24:59 deqp: Pass dEQP-GLES3.functional.transform_feedback.point_size.triangles_separate
+17:24:59 v3d_deqp: case #59 P 57ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.point_size.triangles_separate
+17:24:59   Pass (Pass)
+17:24:59 
+17:24:59 Test case 'dEQP-GLES3.functional.transform_feedback.position.lines_interleaved'..
+17:24:59 deqp: Pass dEQP-GLES3.functional.transform_feedback.position.lines_interleaved
+17:24:59 v3d_deqp: case #60 P 55ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.position.lines_interleaved
+17:24:59   Pass (Pass)
+17:24:59 
+17:24:59 Test case 'dEQP-GLES3.functional.transform_feedback.position.lines_separate'..
+17:24:59 deqp: Pass dEQP-GLES3.functional.transform_feedback.position.lines_separate
+17:24:59 v3d_deqp: case #61 P 53ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.position.lines_separate
+17:24:59   Pass (Pass)
+17:24:59 
+17:24:59 Test case 'dEQP-GLES3.functional.transform_feedback.position.points_interleaved'..
+17:24:59 deqp: Pass dEQP-GLES3.functional.transform_feedback.position.points_interleaved
+17:24:59 v3d_deqp: case #62 P 55ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.position.points_interleaved
+17:24:59   Pass (Pass)
+17:24:59 
+17:24:59 Test case 'dEQP-GLES3.functional.transform_feedback.position.points_separate'..
+17:24:59 deqp: Pass dEQP-GLES3.functional.transform_feedback.position.points_separate
+17:24:59 v3d_deqp: case #63 P 54ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.position.points_separate
+17:24:59   Pass (Pass)
+17:24:59 
+17:24:59 Test case 'dEQP-GLES3.functional.transform_feedback.position.triangles_interleaved'..
+17:24:59 deqp: Pass dEQP-GLES3.functional.transform_feedback.position.triangles_interleaved
+17:24:59 v3d_deqp: case #64 P 56ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.position.triangles_interleaved
+17:24:59   Pass (Pass)
+17:24:59 
+17:24:59 Test case 'dEQP-GLES3.functional.transform_feedback.position.triangles_separate'..
+17:24:59 deqp: Pass dEQP-GLES3.functional.transform_feedback.position.triangles_separate
+17:24:59 v3d_deqp: case #65 P 56ms k2/10 c20140/20172 r0 dEQP-GLES3.functional.transform_feedback.position.triangles_separate
+17:24:59   Pass (Pass)
+17:24:59 
+17:24:59 DONE!
+17:24:59 
+17:24:59 Test run totals:
+17:24:59   Passed:        66/66 (100.0%)
+17:24:59   Failed:        0/66 (0.0%)
+17:24:59   Not supported: 0/66 (0.0%)
+17:24:59   Warnings:      0/66 (0.0%)
+17:24:59   Waived:        0/66 (0.0%)
+17:24:59 deqp: done: 66 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+17:24:59 deqp: summary: 66 cases begun, 66 with a result, 0 without
+17:24:59 v3d_deqp DONE, all passed: build b3b7ccda6, filter 'dEQP-GLES3.functional.transform_feedback.interpolation.*,dEQP-GLES3.functional.transform_feedback.point_...
+17:24:59   66 cases in 4605 ms, record at 4 s after boot, reset at ~250 s
+17:24:59   totals: P 66  (R: not passed, a draw was refused in it; passed with one refused: 0)
+17:24:59   done: 66 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+17:24:59   summary: 66 cases begun, 66 with a result, 0 without
+17:24:59   keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 10; slowest #0 216 ms
+17:24:59   carve-out (KiB, of 48636): after #0 20140, last 20140, high-water 20172
+17:24:59   jobs: slow in 0 cases; no job hung or timed out
+17:24:59 BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201080 ca 0x201080 ra 0x0 qba 0x201000 qea 0x201080 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+17:25:00 FIRST FAILURE: none (no timeout)
+17:25:00 slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+17:25:00 binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+17:25:00 binning by interrupt (IRQ 106): 1320 interrupts, 0 overflow blocks fed by the ISR
+17:25:00 carve-out: 20095488 bytes used now, 20656128 at most, of 49803264; 0 frees held
+17:25:00 osal(v3d): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+17:25:00 carve-out find: 801 calls, 25999 map reads (32 a call, at most 1153 in one); free runs 1, longest 29707776 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+17:25:00 packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 1320 jobs ended; emitted 35376, skipped 35904; groups compared 22440, mismatches 2244
+17:25:00 allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+17:25:00 UIFCFG 0x00000045 (read at init)
+17:25:00 log: 0 causes logged once, 0 repeats not printed
+17:25:00 case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+17:25:00     0 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+17:25:00 driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+17:25:00 driver: osal(v3d): UIFCFG 0x00000045
+17:25:00 driver: osal(v3d): ready: carve-out 48 MiB at phys 0x2818000, GPU VA 0x181000..0x3100000
+17:25:00 driver: ... 6 more lines (UART)
+17:25:00 v3d_deqp: build b3b7ccda6 DONE, all passed: 66 cases, P 66 F 0 R 0 N 0 other 0
