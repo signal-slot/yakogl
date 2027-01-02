@@ -65,8 +65,22 @@
  * tests/gc_vsfscost_window.rs prints the same on the host and keeps them near
  * terrain's. Terrain itself draws without indices, six vertices a quad: here
  * the vertex program runs between once a vertex and once an index.
- * CONFIG_GL_TEST_MP2_VSFS_TERRAIN=y runs these two arms alone: the rest of the
- * grid has arms that hang the DK's GPU.
+ * CONFIG_GL_TEST_MP2_VSFS_TERRAIN=y runs these two arms without the rest of the
+ * grid, which has arms that hang the DK's GPU, and with them:
+ *
+ *   - a third arm, "terrainvtf r5 k0 list", closer to terrain's draw: its
+ *     vertex count (VFC_LW x VFC_LH cells of six vertices, 393216) as a triangle
+ *     list without indices, into an 800x600 RGBA8 texture with a 16-bit depth
+ *     renderbuffer and the depth test on, cells of VFC_LCW x VFC_LCH px (196608
+ *     2x2 quads, computed on the host: about as many as terrain's). The
+ *     vertex program (vfc_terrain_vtf_vs, synthetic) reads two textures; the
+ *     fragment program is terraintex's. The target is cleared before each draw,
+ *     between two glFinish calls that the measurement does not include;
+ *   - VFC_DRAWS timed draws in a row in each arm instead of VFC_REPS, so that
+ *     a draw slow every 2nd or 4th time shows. After the arm's draws, one line
+ *     a draw, in draw order: "gl_test: vsfscost <vs> r<rows> k<K> <quad>:
+ *     draw <n>: busy <us> us, rd <bytes> B". The line of the arm follows, its
+ *     busy the shortest of them all; its counters are those of the first three.
  * ------------------------------------------------------------------------- */
 #if defined(GL_TEST_VIVANTE) && defined(__ZEPHYR__)
 #include <gc_render.h>
@@ -110,12 +124,19 @@ static const struct {
 #else
 #define VFC_TERRAIN 0
 #endif
+/* every draw's line and the non-indexed arm: only with the option */
+#if VFC_TERRAIN && defined(CONFIG_GL_TEST_MP2_VSFS_TERRAIN)
+#define VFC_LISTARM 1
+#define VFC_DRAWS   16u /* timed draws in a row of a terrain arm */
+#else
+#define VFC_LISTARM 0
+#endif
 
 enum vfc_vs { VFC_VS_T, VFC_VS_L, VFC_VS_C10, VFC_VS_C20, VFC_VS_C40, VFC_VS_COUNT,
-	      VFC_VS_TERRAIN = VFC_VS_COUNT, VFC_VS_TERRAINTEX, VFC_VS_ALL };
-enum vfc_sz { VFC_ZERO, VFC_THIN0, VFC_THIN1, VFC_WIDE2, VFC_BIGQ, VFC_SZ_COUNT, VFC_GRID = VFC_SZ_COUNT, VFC_SZ_ALL };
-static const char *const vfc_vs_name[VFC_VS_ALL] = { "T", "L", "C10", "C20", "C40", "terrain", "terraintex" };
-static const char *const vfc_sz_name[VFC_SZ_ALL] = { "zero", "thin0", "thin1", "wide2", "big", "grid" };
+	      VFC_VS_TERRAIN = VFC_VS_COUNT, VFC_VS_TERRAINTEX, VFC_VS_TERRAINVTF, VFC_VS_ALL };
+enum vfc_sz { VFC_ZERO, VFC_THIN0, VFC_THIN1, VFC_WIDE2, VFC_BIGQ, VFC_SZ_COUNT, VFC_GRID = VFC_SZ_COUNT, VFC_LIST, VFC_SZ_ALL };
+static const char *const vfc_vs_name[VFC_VS_ALL] = { "T", "L", "C10", "C20", "C40", "terrain", "terraintex", "terrainvtf" };
+static const char *const vfc_sz_name[VFC_SZ_ALL] = { "zero", "thin0", "thin1", "wide2", "big", "grid", "list" };
 static const uint8_t vfc_ks[] = { 0, 3, 10, 20 };
 #define VFC_NK (sizeof(vfc_ks) / sizeof(vfc_ks[0]))
 
@@ -245,6 +266,15 @@ static void vfc_make_fs(unsigned k, unsigned rows)
 #define VFC_TEXW   64u  /* the sampled texture's side */
 #define VFC_LEVELS 7u   /* its levels, 64x64 to 1x1 */
 BUILD_ASSERT(VFC_GW * VFC_GH == VFC_NQ);
+#define VFC_LW     256u /* the non-indexed arm's cells: glmark2 terrain's grid */
+#define VFC_LH     256u
+#define VFC_LCW    3u   /* a cell's pixels */
+#define VFC_LCH    2u
+#define VFC_LROWS  16u  /* rows of cells an upload */
+#define VFC_LTW    800u /* its target */
+#define VFC_LTH    600u
+#define VFC_MAPW   256u /* the side of the two textures its vertex program reads */
+BUILD_ASSERT(VFC_LW * VFC_LROWS * 6u <= VFC_NQ * 4u); /* an upload fits vfc_v */
 
 /* what comes before vfc_terrain_fs, which begins after the version line */
 static const char *const vfc_terrain_head[] = {
@@ -278,6 +308,41 @@ static const char vfc_terrain_vs[] =
 	"    vec3 b = normalize(vec3(0.0, 1.0, hill(g + vec2(0.0, 1.0)) - h));\n"
 	"    vec3 n = cross(t, b);\n"
 	"    vec4 p = vec4(a_xy, h, 1.0);\n"
+	"    vec3 eye = vec3(256.0, -64.0, 90.0) - p.xyz;\n"
+	"    v0 = vec4(t, g.x * 0.13);\n"
+	"    v1 = vec4(b, g.y * 0.13);\n"
+	"    v2 = vec4(n, h);\n"
+	"    v3 = vec4(eye, dot(eye, eye));\n"
+	"    v4 = vec4(g * u_a.xy, g.yx * u_a.zw);\n"
+	"    gl_Position = u_m * vec4(a_xy, 0.0, 1.0) + u_z * p;\n"
+	"}\n";
+
+/* A height and a normal from two textures, the normal and the tangent frame
+ * turned by the matrix, and the view vector. */
+static const char vfc_terrain_vtf_vs[] =
+	"#version 300 es\n"
+	"precision highp float;\n"
+	"uniform mat4 u_m;\n"
+	"uniform float u_z;\n"
+	"uniform vec4 u_a;\n"
+	"uniform sampler2D u_height;\n"
+	"uniform sampler2D u_bump;\n"
+	"in vec2 a_xy;\n"
+	"in ivec2 a_aux;\n"
+	"out vec4 v0;\n"
+	"out vec4 v1;\n"
+	"out vec4 v2;\n"
+	"out vec4 v3;\n"
+	"out vec4 v4;\n"
+	"void main() {\n"
+	"    vec2 g = vec2(a_aux);\n"
+	"    vec2 uv = g * 0.00390625;\n"
+	"    float h = texture(u_height, uv).x * u_a.w + u_a.x;\n"
+	"    vec4 bump = texture(u_bump, uv) * 2.0 - 1.0;\n"
+	"    vec3 n = normalize((u_m * vec4(bump.xyz, 0.0)).xyz + u_a.xyz);\n"
+	"    vec3 t = normalize((u_m * vec4(1.0, u_a.y, 0.0, 0.0)).xyz);\n"
+	"    vec3 b = normalize(cross(n, t));\n"
+	"    vec4 p = vec4(a_xy, 0.0, 1.0) + vec4(n * h, 0.0);\n"
 	"    vec3 eye = vec3(256.0, -64.0, 90.0) - p.xyz;\n"
 	"    v0 = vec4(t, g.x * 0.13);\n"
 	"    v1 = vec4(b, g.y * 0.13);\n"
@@ -346,15 +411,18 @@ static int vfc_compile(enum shc_stage stage, const char *glsl, struct shc_shader
 	return rc;
 }
 
-/* the program of vs, one of the two arms, its sizes printed; 0 when it failed */
+/* the program of vs, one of the terrain arms, its sizes printed; 0 when it failed */
 static GLuint vfc_terrain_program(unsigned vs)
 {
 	static struct shc_backend be;
 	GLuint prog, sh[2];
-	int at = vfc_cat(vfc_fsrc, 0, vfc_terrain_head[vs - VFC_VS_TERRAIN]);
+	/* terrainvtf's fragment program is terraintex's */
+	const bool vtf = vs == VFC_VS_TERRAINVTF;
+	const char *const vsrc = vtf ? vfc_terrain_vtf_vs : vfc_terrain_vs;
+	int at = vfc_cat(vfc_fsrc, 0, vfc_terrain_head[vs == VFC_VS_TERRAIN ? 0 : 1]);
 
 	(void)vfc_cat(vfc_fsrc, at, vfc_terrain_fs);
-	prog = link_program(vfc_terrain_vs, vfc_fsrc);
+	prog = link_program(vsrc, vfc_fsrc);
 	vfc_shc = g_shaderc;
 	if (!prog || !vfc_shc || !vfc_shc->compile)
 		return prog;
@@ -363,7 +431,7 @@ static GLuint vfc_terrain_program(unsigned vs)
 	be.compile = vfc_compile;
 	vfc_size[0] = vfc_size[1] = 0;
 	g_shaderc = &be;
-	sh[0] = compile(GL_VERTEX_SHADER, vfc_terrain_vs);
+	sh[0] = compile(GL_VERTEX_SHADER, vsrc);
 	sh[1] = compile(GL_FRAGMENT_SHADER, vfc_fsrc);
 	g_shaderc = vfc_shc;
 	glDeleteShader(sh[0]);
@@ -417,6 +485,72 @@ static void vfc_terrain_texture(GLuint tex)
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
 }
 #endif
+
+#if VFC_LISTARM
+/* the non-indexed arm's triangle list into vb; *px the pixels it covers */
+static void vfc_list_geometry(GLuint vb, uint32_t *px)
+{
+	static const uint8_t corner[6][2] = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 0 }, { 1, 1 }, { 0, 1 } };
+	const uint32_t chunk = VFC_LW * VFC_LROWS * 6u;
+
+	glBindBuffer(GL_ARRAY_BUFFER, vb);
+	glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(VFC_LW * VFC_LH * 6u * sizeof(struct vfc_vtx)), NULL,
+		     GL_STATIC_DRAW);
+	for (uint32_t y0 = 0; y0 < VFC_LH; y0 += VFC_LROWS) {
+		uint32_t n = 0;
+
+		for (uint32_t y = y0; y < y0 + VFC_LROWS; y++)
+			for (uint32_t x = 0; x < VFC_LW; x++)
+				for (unsigned c = 0; c < 6u; c++) {
+					const uint32_t gx = x + corner[c][0], gy = y + corner[c][1];
+
+					vfc_v[n++] = (struct vfc_vtx){
+						(float)(gx * VFC_LCW), (float)(gy * VFC_LCH), (int16_t)gx, (int16_t)gy,
+					};
+				}
+		glBufferSubData(GL_ARRAY_BUFFER, (GLintptr)(y0 / VFC_LROWS * chunk * sizeof(struct vfc_vtx)),
+				(GLsizeiptr)(chunk * sizeof(struct vfc_vtx)), vfc_v);
+	}
+	glBindBuffer(GL_ARRAY_BUFFER, 0);
+	*px = VFC_LW * VFC_LCW * VFC_LH * VFC_LCH;
+}
+
+/* the two textures its vertex program reads, left bound to units 1 and 2 */
+static void vfc_list_textures(const GLuint tex[2])
+{
+	static uint8_t texel[VFC_MAPW * VFC_MAPW * 4u];
+
+	for (unsigned t = 0; t < 2u; t++) {
+		for (uint32_t i = 0; i < sizeof(texel); i++)
+			texel[i] = (uint8_t)(((i + t * 7919u) * 2654435761u) >> 24);
+		glActiveTexture(GL_TEXTURE1 + t);
+		glBindTexture(GL_TEXTURE_2D, tex[t]);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, VFC_MAPW, VFC_MAPW, 0, GL_RGBA, GL_UNSIGNED_BYTE, texel);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	}
+	glActiveTexture(GL_TEXTURE0);
+}
+#endif
+
+/* one draw of an arm: nq quads */
+static void vfc_draw(unsigned sz, uint32_t nq)
+{
+	if (sz == VFC_LIST)
+		glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(nq * 6u));
+	else
+		glDrawElements(GL_TRIANGLES, (GLsizei)(nq * 6u), GL_UNSIGNED_SHORT, NULL);
+}
+
+/* the non-indexed arm's target cleared, and finished, before one of its draws:
+ * without it no fragment of the same grid passes the depth test again */
+static void vfc_clear_before(unsigned sz)
+{
+	if (sz == VFC_LIST) {
+		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+		glFinish();
+	}
+}
 
 static void vfc_quad(struct vfc_vtx *v, float x0, float y0, float x1, float y1, uint32_t q)
 {
@@ -500,6 +634,13 @@ static int case_vsfscost(void)
 #if VFC_TERRAIN
 	GLuint layers = 0;
 #endif
+#if VFC_LISTARM
+	/* the non-indexed arm's target and the textures of its vertex program */
+	static const float list_m[16] = {
+		2.0f / VFC_LTW, 0, 0, 0, 0, 2.0f / VFC_LTH, 0, 0, 0, 0, 1, 0, -1, -1, 0, 1,
+	};
+	GLuint list_fbo = 0, list_color = 0, list_depth = 0, list_maps[2] = { 0, 0 };
+#endif
 	unsigned narms = 0;
 	bool ok = true;
 #if VSFSCOST_NXP_WINDOW
@@ -537,6 +678,9 @@ static int case_vsfscost(void)
 	for (unsigned vs = VFC_VS_TERRAIN; vs <= VFC_VS_TERRAINTEX; vs++)
 		arms[narms++] = (struct vfc_arm){ (uint8_t)vs, 5, 0, VFC_GRID };
 #endif
+#if VFC_LISTARM
+	arms[narms++] = (struct vfc_arm){ VFC_VS_TERRAINVTF, 5, 0, VFC_LIST }; /* the last */
+#endif
 
 	/* geometry: one vertex buffer per quad kind, one index buffer */
 	for (uint32_t q = 0; q < VFC_NQ; q++) {
@@ -559,6 +703,10 @@ static int case_vsfscost(void)
 	glGenBuffers(1, &grid_ib);
 	nq[VFC_GRID] = VFC_NQ;
 	vfc_terrain_geometry(vb[VFC_GRID], grid_ib, &px[VFC_GRID]);
+#endif
+#if VFC_LISTARM
+	nq[VFC_LIST] = VFC_LW * VFC_LH;
+	vfc_list_geometry(vb[VFC_LIST], &px[VFC_LIST]);
 #endif
 
 	/* the line shader's blocks: every mask bit set, block size 4, the
@@ -604,6 +752,32 @@ static int case_vsfscost(void)
 	glGenTextures(1, &layers);
 	vfc_terrain_texture(layers);
 #endif
+#if VFC_LISTARM
+	glGenTextures(2, list_maps);
+	vfc_list_textures(list_maps);
+	glGenTextures(1, &list_color);
+	glActiveTexture(GL_TEXTURE3); /* unit 0 keeps the layers */
+	glBindTexture(GL_TEXTURE_2D, list_color);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, VFC_LTW, VFC_LTH, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glActiveTexture(GL_TEXTURE0);
+	glGenRenderbuffers(1, &list_depth);
+	glBindRenderbuffer(GL_RENDERBUFFER, list_depth);
+	glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, VFC_LTW, VFC_LTH);
+	glBindRenderbuffer(GL_RENDERBUFFER, 0);
+	glGenFramebuffers(1, &list_fbo);
+	glBindFramebuffer(GL_FRAMEBUFFER, list_fbo);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, list_color, 0);
+	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, list_depth);
+	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+		pr_err("gl_test: vsfscost: the target with depth is not complete\n");
+		ok = false;
+		goto out;
+	}
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+#endif
 	glFinish();
 	if (!check_gl_error("vsfscost setup")) {
 		ok = false;
@@ -611,6 +785,10 @@ static int case_vsfscost(void)
 	}
 	pr_info("gl_test: vsfscost: %u arms, %u quads a draw, target %ux%u RGBA8 texture\n", narms, VFC_NQ, VFC_W,
 		VFC_W);
+#if VFC_LISTARM
+	pr_info("gl_test: vsfscost terrainvtf: %u vertices without indices, target %ux%u RGBA8 texture with depth16\n",
+		VFC_LW * VFC_LH * 6u, VFC_LTW, VFC_LTH);
+#endif
 
 	/* with VSFSCOST_NXP_WINDOW each arm comes twice in a row, once a word set */
 	for (unsigned run = 0; run < narms * VFC_NWORDS; run++) {
@@ -622,10 +800,17 @@ static int case_vsfscost(void)
 		uint32_t cyc_min = UINT32_MAX, rd_at_min = 0, wall_min = UINT32_MAX;
 		uint32_t pe[VFC_REPS], sh[VFC_REPS], ra[VFC_REPS];
 		GLint loc;
+		unsigned reps = VFC_REPS;
+#if VFC_LISTARM
+		uint32_t draw_us[VFC_DRAWS], draw_rd[VFC_DRAWS];
+
+		if (a->sz >= VFC_GRID)
+			reps = VFC_DRAWS;
+#endif
 
 		if (!*pp) {
 #if VFC_TERRAIN
-			if (a->sz == VFC_GRID) {
+			if (a->sz >= VFC_GRID) {
 				*pp = vfc_terrain_program(a->vs);
 			} else
 #endif
@@ -642,6 +827,13 @@ static int case_vsfscost(void)
 			}
 			glUseProgram(*pp);
 			glUniformMatrix4fv(glGetUniformLocation(*pp, "u_m"), 1, GL_FALSE, m);
+#if VFC_LISTARM
+			if (a->sz == VFC_LIST) {
+				glUniformMatrix4fv(glGetUniformLocation(*pp, "u_m"), 1, GL_FALSE, list_m);
+				glUniform1i(glGetUniformLocation(*pp, "u_height"), 1);
+				glUniform1i(glGetUniformLocation(*pp, "u_bump"), 2);
+			}
+#endif
 			glUniform1f(glGetUniformLocation(*pp, "u_z"), 0.0f);
 			glUniform4f(glGetUniformLocation(*pp, "u_b"), 0.2f, 0.4f, 0.6f, 0.8f);
 			if (a->vs != VFC_VS_L) {
@@ -668,25 +860,42 @@ static int case_vsfscost(void)
 #if VSFSCOST_NXP_WINDOW
 		gc_debug_set_loop_hang(vfc_words[run % VFC_NWORDS].mode);
 #endif
-		glDrawElements(GL_TRIANGLES, (GLsizei)(nq[a->sz] * 6u), GL_UNSIGNED_SHORT, NULL); /* warm-up */
+#if VFC_LISTARM
+		if (a->sz == VFC_LIST) {
+			glBindFramebuffer(GL_FRAMEBUFFER, list_fbo);
+			glViewport(0, 0, VFC_LTW, VFC_LTH);
+			glEnable(GL_DEPTH_TEST);
+		}
+#endif
+		vfc_clear_before(a->sz);
+		vfc_draw(a->sz, nq[a->sz]); /* warm-up */
 		glFinish();
-		for (unsigned r = 0; r < VFC_REPS; r++) {
+		for (unsigned r = 0; r < reps; r++) {
 			struct gc_render_perf p0, p1;
 			uint32_t t0, wall, cyc;
 			uint64_t busy;
 
-			gc_render_perf_select(vfc_sig[r].config0, vfc_sig[r].config1);
+			vfc_clear_before(a->sz);
+			gc_render_perf_select(vfc_sig[r % VFC_REPS].config0, vfc_sig[r % VFC_REPS].config1);
 			gc_render_perf(&p0);
 			t0 = now_ms();
-			glDrawElements(GL_TRIANGLES, (GLsizei)(nq[a->sz] * 6u), GL_UNSIGNED_SHORT, NULL);
+			vfc_draw(a->sz, nq[a->sz]);
 			glFinish();
 			wall = now_ms() - t0;
 			gc_render_perf(&p1);
 			busy = p1.gpu_busy_ns - p0.gpu_busy_ns;
 			cyc = (p1.hi_total_cycles - p0.hi_total_cycles) - (p1.hi_idle_cycles - p0.hi_idle_cycles);
-			pe[r] = p1.mc_pe - p0.mc_pe;
-			sh[r] = p1.mc_sh - p0.mc_sh;
-			ra[r] = p1.mc_ra - p0.mc_ra;
+			if (r < VFC_REPS) {
+				pe[r] = p1.mc_pe - p0.mc_pe;
+				sh[r] = p1.mc_sh - p0.mc_sh;
+				ra[r] = p1.mc_ra - p0.mc_ra;
+			}
+#if VFC_LISTARM
+			if (a->sz >= VFC_GRID) {
+				draw_us[r] = (uint32_t)(busy / 1000u);
+				draw_rd[r] = (p1.hi_read_bytes8 - p0.hi_read_bytes8) * GC_HI_COUNT_BYTES;
+			}
+#endif
 			if (busy < busy_min) {
 				busy_min = busy;
 				cyc_min = cyc;
@@ -695,6 +904,13 @@ static int case_vsfscost(void)
 			if (wall < wall_min)
 				wall_min = wall;
 		}
+#if VFC_LISTARM
+		/* printed after the draws, so that they come in a row */
+		for (unsigned r = 0; a->sz >= VFC_GRID && r < reps; r++)
+			pr_info(VFC_LINE "%s r%u k%u %s: draw %u: busy %u us, rd %u B\n",
+				VFC_WORDS vfc_vs_name[a->vs], a->rows, vfc_ks[a->k], vfc_sz_name[a->sz], r, draw_us[r],
+				draw_rd[r]);
+#endif
 		{
 			const uint32_t tris = nq[a->sz] * 2u;
 			/* hundredths of a ns a triangle */
@@ -706,7 +922,7 @@ static int case_vsfscost(void)
 				(uint32_t)(busy_min / 1000u), ns_c / 100u, ns_c % 100u, cyc_min, wall_min, rd_at_min);
 			/* the counters depend on the quad kind alone: printed with
 			 * the first arm of each */
-			if (ai < VFC_SZ_COUNT || a->sz == VFC_GRID)
+			if (ai < VFC_SZ_COUNT || a->sz >= VFC_GRID)
 				pr_info(VFC_LINE "%s r%u k%u %s: %s %u %s %u %s %u | %s %u %s %u %s %u | "
 					"%s %u %s %u %s %u\n",
 					VFC_WORDS vfc_vs_name[a->vs], a->rows, vfc_ks[a->k], vfc_sz_name[a->sz], vfc_sig[0].pe,
@@ -736,6 +952,18 @@ out:
 #if VFC_TERRAIN
 	glBindTexture(GL_TEXTURE_2D, 0);
 	glDeleteTextures(1, &layers);
+#endif
+#if VFC_LISTARM
+	glDisable(GL_DEPTH_TEST);
+	for (unsigned t = 0; t < 2u; t++) {
+		glActiveTexture(GL_TEXTURE1 + t);
+		glBindTexture(GL_TEXTURE_2D, 0);
+	}
+	glActiveTexture(GL_TEXTURE0);
+	glDeleteTextures(2, list_maps);
+	glDeleteTextures(1, &list_color);
+	glDeleteRenderbuffers(1, &list_depth);
+	glDeleteFramebuffers(1, &list_fbo);
 #endif
 	glDeleteBuffers(1, &ib);
 	glDeleteBuffers(1, &grid_ib);

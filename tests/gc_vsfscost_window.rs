@@ -18,6 +18,8 @@
 //! have a test of their own: their shader text, read from the .inc file,
 //! compiles, links and draws, and with the DK's profile (`vivante-st`) the
 //! programs are about as long as terrain's. `--nocapture` prints the sizes.
+//! So does the third arm's vertex program, which reads two textures and is
+//! drawn without indices, with the textured fragment shader.
 //! That profile's row runs this test alone: the knob of the other one is the
 //! GC7000UL's, and the case stops the DK's build with `VSFSCOST_NXP_WINDOW`.
 //!
@@ -44,11 +46,11 @@ use std::ffi::CString;
 use std::sync::Mutex;
 use yakogl::gl::buffer::{glBindBuffer, glBufferData, glGenBuffers};
 use yakogl::gl::consts::*;
-use yakogl::gl::draw::glDrawElements;
+use yakogl::gl::draw::{glDrawArrays, glDrawElements};
 use yakogl::gl::program::*;
 use yakogl::gl::shader::{glCompileShader, glCreateShader, glGetShaderiv, glShaderSource};
 use yakogl::gl::state::{glFinish, glGetError, glViewport};
-use yakogl::gl::texture::{glBindTexture, glGenTextures, glTexImage2D, glTexParameteri};
+use yakogl::gl::texture::{glActiveTexture, glBindTexture, glGenTextures, glTexImage2D, glTexParameteri};
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::{glEnableVertexAttribArray, glVertexAttribIPointer, glVertexAttribPointer};
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
@@ -397,6 +399,10 @@ fn the_arms_of_terrains_shape_compile_and_draw() {
     let fragment = terrain_fragment_shaders();
     assert_eq!(vs.matches("\nout vec4 v").count(), 5, "five varyings");
     assert_eq!(fragment[0].1.matches("\nin vec4 v").count(), 5);
+    /* the non-indexed arm's vertex program, with terraintex's fragment shader */
+    let vtf = case_text("vfc_terrain_vtf_vs[] =");
+    assert_eq!(vtf.matches("texture(").count(), 2, "two texture reads");
+    assert_eq!(vtf.matches("\nout vec4 v").count(), 5);
 
     // SAFETY: the tables are statics; SERIAL keeps the other test out.
     let ctx = unsafe {
@@ -419,6 +425,12 @@ fn the_arms_of_terrains_shape_compile_and_draw() {
         if cfg!(feature = "vivante-st") {
             assert!(near(n_vs, 83) && near(n_fs, 118), "{name}: {n_vs} and {n_fs}: no longer terrain's shape");
         }
+    }
+
+    let n_vtf = instructions(SHC_STAGE_VERTEX, &vtf);
+    println!("vsfscost terrainvtf size: {n_vtf} vertex instructions");
+    if cfg!(feature = "vivante-st") {
+        assert!(near(n_vtf, 83), "terrainvtf: {n_vtf}: no longer terrain's shape");
     }
 
     let refused = yakogl::vivante::backend::gc_refused_draws();
@@ -465,6 +477,39 @@ fn the_arms_of_terrains_shape_compile_and_draw() {
             assert_eq!(with_platform(|p| p.kicks.len()), 1, "{name}: the draw was submitted");
             assert_eq!(glGetError(), GL_NO_ERROR, "{name}");
         }
+        /* one cell without indices, its two maps on units 1 and 2 */
+        let p = glCreateProgram();
+        glAttachShader(p, shader(GL_VERTEX_SHADER, &vtf));
+        glAttachShader(p, shader(GL_FRAGMENT_SHADER, &fragment[1].1));
+        glLinkProgram(p);
+        let mut ok: GLint = 0;
+        glGetProgramiv(p, GL_LINK_STATUS, &mut ok);
+        assert_eq!(ok, 1, "terrainvtf: link failed");
+        glUseProgram(p);
+        for (unit, map) in [(1, c"u_height"), (2, c"u_bump")] {
+            let mut t = 0;
+            glGenTextures(1, &mut t);
+            glActiveTexture(GL_TEXTURE0 + unit);
+            glBindTexture(GL_TEXTURE_2D, t);
+            let data = texels.as_ptr() as *const c_void;
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA as GLint, 64, 64, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR as GLint);
+            glUniform1i(glGetUniformLocation(p, map.as_ptr()), unit as GLint);
+        }
+        let list_xy: [f32; 12] = [0.0, 0.0, 3.0, 0.0, 0.0, 2.0, 3.0, 0.0, 3.0, 2.0, 0.0, 2.0];
+        let list_aux: [i16; 12] = [0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1];
+        let a_xy = glGetAttribLocation(p, c"a_xy".as_ptr()) as GLuint;
+        let a_aux = glGetAttribLocation(p, c"a_aux".as_ptr()) as GLuint;
+        glVertexAttribPointer(a_xy, 2, GL_FLOAT, 0, 0, list_xy.as_ptr() as *const c_void);
+        glVertexAttribIPointer(a_aux, 2, GL_SHORT, 0, list_aux.as_ptr() as *const c_void);
+        glEnableVertexAttribArray(a_xy);
+        glEnableVertexAttribArray(a_aux);
+        glFinish();
+        with_platform(|p| p.kicks.clear());
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+        glFinish();
+        assert_eq!(with_platform(|p| p.kicks.len()), 1, "terrainvtf: the draw was submitted");
+        assert_eq!(glGetError(), GL_NO_ERROR, "terrainvtf");
         assert_eq!(yakogl::vivante::backend::gc_refused_draws(), refused, "no draw refused");
         yakogl::gl::context::gl_context_destroy(ctx);
         gc_shutdown();
