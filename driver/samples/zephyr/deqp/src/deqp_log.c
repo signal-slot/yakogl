@@ -9,6 +9,16 @@
  *     deqp: <status> <case name>
  *
  * from "#beginTestCaseResult <name>" and the case's <Result StatusCode="..">.
+ * A case whose status is not Pass also gets dEQP's message, the element's
+ * text, on the next line in the form dEQP itself prints it, which
+ * tools/cts/slices.py reads into the record:
+ *
+ *       <status> (<message>)
+ *
+ * It has to go through printk: dEQP prints its own copy to stdout, which the
+ * printk RAM ring (driver/zephyr/lib/board/common/ramlog.c, the console of
+ * the STM32MP257F-DK's SD card runs) does not mirror. On a UART both copies
+ * show.
  * A case that begins and never reaches a result (a crash, a hang the watchdog
  * ends) has no line, and the summary's count says so: absence is its own
  * outcome, never folded into pass or fail.
@@ -56,12 +66,72 @@ static void print_stamp(void)
 void deqp_snvs_progress(const char *status, const char *name);
 #endif
 
+#ifndef CONFIG_DEQP_QUIET_STAMPS
+/* the text of the Result element being read, up to its end tag; a longer
+ * message is cut */
+static char msg[480];
+static size_t msg_len;
+static char msg_status[32]; /* "" when no message is being read */
+
+/* the XML entities dEQP's writer uses, back to their characters, in place */
+static void unescape(char *s)
+{
+	static const struct {
+		const char *name;
+		char c;
+	} ent[] = { { "&lt;", '<' },    { "&gt;", '>' },     { "&amp;", '&' },
+		    { "&apos;", '\'' }, { "&quot;", '"' } };
+	char *d = s;
+
+	while (*s) {
+		size_t i;
+
+		for (i = 0; i < sizeof(ent) / sizeof(ent[0]); i++) {
+			if (strncmp(s, ent[i].name, strlen(ent[i].name)) == 0) {
+				*d++ = ent[i].c;
+				s += strlen(ent[i].name);
+				break;
+			}
+		}
+		if (i == sizeof(ent) / sizeof(ent[0])) {
+			*d++ = *s++;
+		}
+	}
+	*d = 0;
+}
+
+/* Take the next piece of the message; eol says a newline of the log ended it.
+ * The writer escapes '<', so the first one starts the end tag. */
+static void take_message(const char *s, int eol)
+{
+	for (; *s && *s != '<'; s++) {
+		if (msg_len < sizeof(msg) - 1) {
+			msg[msg_len++] = (*s == '\r' || *s == '\t') ? ' ' : *s;
+		}
+	}
+	if (*s != '<') {
+		/* the message goes on: it stays one console line */
+		if (eol && msg_len < sizeof(msg) - 1) {
+			msg[msg_len++] = ' ';
+		}
+		return;
+	}
+	msg[msg_len] = 0;
+	unescape(msg);
+	if (msg[0]) {
+		printk("  %s (%s)\n", msg_status, msg);
+	}
+	msg_status[0] = 0;
+}
+#endif
+
 #ifdef CONFIG_DEQP_ECHO_QPA
 /* 1 while the next piece continues a line longer than the buffer */
 static int echo_cont;
 #endif
 
-static void take_line(void)
+/* eol: a newline ended the line (0: the buffer was full) */
+static void take_line(int eol)
 {
 	static const char begin[] = "#beginTestCaseResult ";
 	static const char result[] = "<Result StatusCode=\"";
@@ -83,6 +153,14 @@ static void take_line(void)
 #endif
 		return;
 	}
+#ifdef CONFIG_DEQP_QUIET_STAMPS
+	(void)eol;
+#else
+	if (msg_status[0]) {
+		take_message(line, eol);
+		return;
+	}
+#endif
 	/* The info group's answers (GL_VERSION, GL_VENDOR, ...) are the only
 	 * text worth a console line: they say which version the image reports,
 	 * and nothing else shows it on a board without a file system. */
@@ -119,6 +197,12 @@ static void take_line(void)
 #else
 		printk("deqp: %s %s\n", status, cur_case);
 		n_result++;
+		/* '">text</Result>'; an element without text is '" />' */
+		if (strcmp(status, "Pass") != 0 && strncmp(r + i, "\">", 2) == 0) {
+			strcpy(msg_status, status);
+			msg_len = 0;
+			take_message(r + i + 2, eol);
+		}
 #endif
 #ifdef CONFIG_GC_COMMON_RESULT_SNVS
 		deqp_snvs_progress(status, cur_case);
@@ -134,7 +218,7 @@ static int qpa_put(char c, FILE *f)
 {
 	(void)f;
 	if (c == '\n' || len == sizeof(line) - 1) {
-		take_line();
+		take_line(c == '\n');
 		len = 0;
 #ifdef CONFIG_DEQP_ECHO_QPA
 		echo_cont = c != '\n';
