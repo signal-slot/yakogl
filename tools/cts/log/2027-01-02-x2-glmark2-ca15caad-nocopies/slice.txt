@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-x2-glmark2-ca15caad-nocopies: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=x2
+set=glmark2
+commit=ca15caad5cbdf17fbba63784d773dd0b5e761e77
+date=2027-01-02
+result=cases
+value=ms
+scope=glmark2-es2 800x600, the sample's default 33-entry list, crash-route kexec-dev from Linux (the image adopts Linux's 1920x1080 HDMI scan-out), after the last derived copy is deleted, measured on the Armadillo-X2 in place of the i.MX8MP (Verdin iMX8MP away; same SoC and GC7000UL GPU)
