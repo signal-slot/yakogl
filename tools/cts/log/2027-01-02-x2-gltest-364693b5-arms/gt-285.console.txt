@@ -1,0 +1,281 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-x2-gltest-364693b5-arms: console of gt-285, the list 285, measured on the Armadillo-X2
+12:30:55 [   35.709745] persist_file (1888): drop_caches: 2
+12:30:55 [   36.039210] psci: CPU1 killed (polled 0 ms)
+12:30:55 [   36.090651] psci: CPU2 killed (polled 0 ms)
+12:30:55 [   36.142929] psci: CPU3 killed (polled 0 ms)
+12:30:56 [   36.469703] sysrq: Trigger a crash
+12:30:56 [   36.477232] Kernel panic - not syncing: sysrq triggered crash
+12:30:56 [   36.487055] CPU: 0 UID: 0 PID: 1905 Comm: kexec_zephyr Kdump: loaded Not tainted 6.12.105-0-at #1-Alpine
+12:30:56 [   36.500688] Hardware name: Atmark-Techno Armadillo-X2 Board (DT)
+12:30:56 [   36.510829] Call trace:
+12:30:56 [   36.517361]  dump_backtrace.part.0+0xcc/0xe0
+12:30:56 [   36.525727]  show_stack+0x18/0x30
+12:30:56 [   36.533093]  dump_stack_lvl+0x60/0x80
+12:30:56 [   36.540760]  dump_stack+0x18/0x24
+12:30:56 [   36.548017]  panic+0x154/0x34c
+12:30:56 [   36.554951]  sysrq_reset_seq_param_set+0x0/0x9c
+12:30:56 [   36.563293]  __handle_sysrq+0xac/0x1dc
+12:30:56 [   36.570749]  write_sysrq_trigger+0xb0/0xe0
+12:30:56 [   36.578491]  proc_reg_write+0x88/0xe4
+12:30:56 [   36.585737]  vfs_write+0xd0/0x414
+12:30:56 [   36.592598]  ksys_write+0x68/0x104
+12:30:56 [   36.599522]  __arm64_sys_write+0x18/0x24
+12:30:56 [   36.606971]  invoke_syscall.constprop.0+0x40/0xe0
+12:30:56 [   36.615225]  el0_svc_common.constprop.0+0x38/0xe0
+12:30:56 [   36.623459]  do_el0_svc+0x1c/0x28
+12:30:56 [   36.630260]  el0_svc+0x24/0x68
+12:30:56 [   36.636775]  el0t_64_sync_handler+0xc8/0xdc
+12:30:56 [   36.644402]  el0t_64_sync+0x174/0x178
+12:30:56 [   36.651730] Starting crashdump kernel...
+12:30:56 [   36.659014] Bye!
+12:30:56 x2 display: adopt (LCDIF3 scanning a frame buffer), 1920x1080 32 bpp pitch 7680 at 0xb0100000
+12:30:56 I: GPC: gpu-share-logic on
+12:30:56 I: GPC: gpu-3d on
+12:30:56 I: identity 0x14010000: GC7000 rev 0x6204 product 0x70003 customer 0x11 eco 0 (built 20181228 13363800)
+12:30:56 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+12:30:56 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+12:30:56 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+12:30:56 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+12:30:56 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+12:30:56 I: GC7000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0x80000000+128M)
+12:30:56 *** Booting Zephyr OS build af17c0c8aa2a ***
+12:30:56 yk-record: 594b0502 000000a1 0000003f 00000002
+12:30:56 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+12:30:56 Secondary CPU core 1 (MPID:0x1) is up
+12:30:56 Secondary CPU core 2 (MPID:0x2) is up
+12:30:56 Secondary CPU core 3 (MPID:0x3) is up
+12:30:56 I: the LCDIF runs 1920x1080 inside the 1920x1200 buffer: cropped
+12:30:56 I: adopting the LCDIF: 1920x1080, 32 bpp, pitch 7680 at 0xb0100000, scan-out kept
+12:30:56 I: gc_gl_test: case 7 on the GC7000UL, skipping 25,26,39
+12:30:56 yk-record: 594b0503 00000101 00000065 00000003
+12:30:56 yk-record: 594b0504 00000101 00000069 00000004
+12:30:56 yk-record: 594b0505 00000102 0000006d 00000005
+12:30:56 I: carveout: 0x80000000 (128 MiB) at 0x68000000
+12:30:56 yk-record: 594b0506 00000103 00000076 00000006
+12:30:56 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+12:30:56 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+12:30:56 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+12:30:56 yk-record: 594b0507 00000104 00000096 00000007
+12:30:56 I: mmu: MTLB at 0x80000000, carveout 0x80000000+131072K identity-mapped in 32 slave tables
+12:30:56 yk-record: 594b0508 00000105 000000a7 00000008
+12:30:56 I: irq 35 connected
+12:30:56 yk-record: 594b0509 00000106 000000ad 00000009
+12:30:56 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+12:30:56 yk-record: 594b050a 00000107 000000b8 0000000a
+12:30:56 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+12:30:56 yk-record: 594b050b 00000108 000000c1 0000000b
+12:30:56 I: render service up: 30 events, pool 130688 KiB free
+12:30:56 I: gc_gl_test: list 2, 1 cases
+12:30:56 gl_test: start (case=-1 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+12:30:56 yk-record: 594b050c 00000101 000000d4 0000000c
+12:30:56 yk-record: 594b050d 00000101 000000d8 0000000d
+12:30:56 I: osal(gc): ready
+12:30:56 gl_test: vidarms C (array + constants, no gl_VertexID, RGBA32I): drawing
+12:30:56 gl_test: vidarms C (array + constants, no gl_VertexID, RGBA32I): PASS, GPU resets 0, lost work 0, R(0,0) = 1234478 want 1234478, 0 of 3 px wrong, GL error 0x0, 1 ms
+12:30:56 gl_test: vidarms D (constants + gl_VertexID + a read array, RGBA32I): drawing
+12:30:56 gl_test: vidarms D (constants + gl_VertexID + a read array, RGBA32I): PASS, GPU resets 0, lost work 0, R(0,0) = 1234478 want 1234478, 0 of 3 px wrong, GL error 0x0, 1 ms
+12:30:56 gl_test: vidarms E (constants + float(gl_VertexID), RGBA32I): drawing
+12:30:58 E: fence 3 did not complete in 2000 ms (completed 2)
+12:30:58 E: === GC7000 stall dump: fence timeout ===
+12:30:58 E: fences: next 4, completed 2; irq errors 0
+12:30:58 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff6 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+12:30:58 E: idle: BUSY -> FE SH (0x7ffffff6; a set bit means idle)
+12:30:58 E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030000 MODULE_STATUS 0x002000f4 PULSE_EATER 0x015d0880
+12:30:58 E: fe: DMA_ADDRESS 0x80044120 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+12:30:58 E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x80044120 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff6
+12:30:58 E: gc_gl_test: a kick did not complete in case 285
+12:30:58 E: ring: 0x80044000, pos 76 dwords, idle-loop WAIT at 72
+12:30:58 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop, 0 words past its WAIT
+12:30:58 E:   ring[68] 0x48000000
+12:30:58 E:   ring[69] 0x00000701
+12:30:58 E:   ring[70] 0x08010e01
+12:30:58 E:   ring[71] 0x00000040
+12:30:58 E:   ring[72] 0x38005f5e  <- FE
+12:30:58 E:   ring[73] 0x00000000
+12:30:58 E:   ring[74] 0x40000002
+12:30:58 E:   ring[75] 0x80044120
+12:30:58 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+12:30:58 E: sec: SEC_COMMAND_CONTROL 0x00000000
+12:30:58 E: irq: INTR_ACKNOWLEDGE 0x00000000
+12:30:58 E: irq: line 35 GIC pend 0 enable 1, isr entered 2 times
+12:30:58 E: counter: vertex shader instructions 0 then 0 after 5004 us: not counting
+12:30:58 E: counter: rasterizer pixels 128 then 128 after 5004 us: constant
+12:30:58 E: counter: pixel shader instructions 0 then 0 after 5063 us: not counting
+12:30:58 E: counter: pixels drawn 1 then 1 after 5063 us: constant
+12:30:58 E: counter: rasterizer quads 44 then 44 after 5063 us: constant
+12:30:58 E: counter: rasterizer primitives 14 then 14 after 5086 us: constant
+12:30:58 E:   event 0 in flight for fence 3
+12:30:58 E: === 1 events in flight ===
+12:30:58 E: recovering the GPU (fence timeout): fences 3..3 abandoned, 2 already done
+12:30:58 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+12:30:58 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+12:30:58 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+12:30:58 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+12:30:59 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+12:30:59 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+12:30:59 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+12:30:59 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+12:30:59 E: recover: GPU reset and re-initialised (reset 1); fences through 3 report a lost context
+12:30:59 I: yakogl: GPU work lost: backend finish returned -140; results that depended on it are withheld (yakogl_gpu_work_lost counts every loss)
+12:30:59 gl_test: vidarms E (constants + float(gl_VertexID), RGBA32I): FAIL, GPU resets 1, lost work 1, R(0,0) = -1515870811 want 1234478, 3 of 3 px wrong, GL error 0x0, 2249 ms
+12:30:59 gl_test: vidarms B (constants + gl_VertexID, R32I): drawing
+12:31:01 E: fence 4 did not complete in 2000 ms (completed 3)
+12:31:01 E: === GC7000 stall dump: fence timeout ===
+12:31:01 E: fences: next 5, completed 3; irq errors 0
+12:31:01 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff6 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+12:31:01 E: idle: BUSY -> FE SH (0x7ffffff6; a set bit means idle)
+12:31:01 E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030000 MODULE_STATUS 0x002000f4 PULSE_EATER 0x015d0880
+12:31:01 E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+12:31:01 E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x80044060 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff6
+12:31:01 E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+12:31:01 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop, 0 words past its WAIT
+12:31:01 E:   ring[20] 0x48000000
+12:31:01 E:   ring[21] 0x00000701
+12:31:01 E:   ring[22] 0x08010e01
+12:31:01 E:   ring[23] 0x00000040
+12:31:01 E:   ring[24] 0x38005f5e  <- FE
+12:31:01 E:   ring[25] 0x00000000
+12:31:01 E:   ring[26] 0x40000002
+12:31:01 E:   ring[27] 0x80044060
+12:31:01 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+12:31:01 E: sec: SEC_COMMAND_CONTROL 0x00000000
+12:31:01 E: irq: INTR_ACKNOWLEDGE 0x00000000
+12:31:01 E: irq: line 35 GIC pend 0 enable 1, isr entered 2 times
+12:31:01 E: counter: vertex shader instructions 0 then 0 after 5020 us: not counting
+12:31:01 E: counter: rasterizer pixels 16 then 16 after 5020 us: constant
+12:31:01 E: counter: pixel shader instructions 0 then 0 after 5036 us: not counting
+12:31:01 E: counter: pixels drawn 1 then 1 after 5036 us: constant
+12:31:01 E: counter: rasterizer quads 6 then 6 after 5036 us: constant
+12:31:01 E: counter: rasterizer primitives 2 then 2 after 5061 us: constant
+12:31:01 E:   event 0 in flight for fence 4
+12:31:01 E: === 1 events in flight ===
+12:31:01 E: recovering the GPU (fence timeout): fences 4..4 abandoned, 3 already done
+12:31:01 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+12:31:01 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+12:31:01 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+12:31:01 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+12:31:01 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+12:31:01 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+12:31:01 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+12:31:01 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+12:31:01 E: recover: GPU reset and re-initialised (reset 2); fences through 4 report a lost context
+12:31:01 gl_test: vidarms B (constants + gl_VertexID, R32I): FAIL, GPU resets 1, lost work 1, R(0,0) = -1515870811 want 1234478, 3 of 3 px wrong, GL error 0x0, 2231 ms
+12:31:01 gl_test: vidarms A (constants + gl_VertexID, RGBA32I (control)): drawing
+12:31:03 E: fence 5 did not complete in 2000 ms (completed 4)
+12:31:03 E: === GC7000 stall dump: fence timeout ===
+12:31:03 E: fences: next 6, completed 4; irq errors 0
+12:31:03 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffff6 AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+12:31:03 E: idle: BUSY -> FE SH (0x7ffffff6; a set bit means idle)
+12:31:03 E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030000 MODULE_STATUS 0x002000f4 PULSE_EATER 0x015d0880
+12:31:03 E: fe: DMA_ADDRESS 0x80044060 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+12:31:03 E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x80044060 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffff6
+12:31:03 E: ring: 0x80044000, pos 28 dwords, idle-loop WAIT at 24
+12:31:03 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop, 0 words past its WAIT
+12:31:03 E:   ring[20] 0x48000000
+12:31:03 E:   ring[21] 0x00000701
+12:31:03 E:   ring[22] 0x08010e01
+12:31:03 E:   ring[23] 0x00000040
+12:31:03 E:   ring[24] 0x38005f5e  <- FE
+12:31:03 E:   ring[25] 0x00000000
+12:31:03 E:   ring[26] 0x40000002
+12:31:03 E:   ring[27] 0x80044060
+12:31:03 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+12:31:03 E: sec: SEC_COMMAND_CONTROL 0x00000000
+12:31:03 E: irq: INTR_ACKNOWLEDGE 0x00000000
+12:31:03 E: irq: line 35 GIC pend 0 enable 1, isr entered 2 times
+12:31:03 E: counter: vertex shader instructions 0 then 0 after 5022 us: not counting
+12:31:03 E: counter: rasterizer pixels 32 then 32 after 5022 us: constant
+12:31:03 E: counter: pixel shader instructions 0 then 0 after 5034 us: not counting
+12:31:03 E: counter: pixels drawn 1 then 1 after 5034 us: constant
+12:31:03 E: counter: rasterizer quads 12 then 12 after 5034 us: constant
+12:31:03 E: counter: rasterizer primitives 4 then 4 after 5088 us: constant
+12:31:03 E:   event 0 in flight for fence 5
+12:31:03 E: === 1 events in flight ===
+12:31:03 E: recovering the GPU (fence timeout): fences 5..5 abandoned, 4 already done
+12:31:03 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+12:31:03 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+12:31:03 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+12:31:03 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+12:31:03 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+12:31:03 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+12:31:03 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+12:31:03 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+12:31:03 E: recover: GPU reset and re-initialised (reset 3); fences through 5 report a lost context
+12:31:03 gl_test: vidarms A (constants + gl_VertexID, RGBA32I (control)): FAIL, GPU resets 1, lost work 1, R(0,0) = -1515870811 want 1234478, 3 of 3 px wrong, GL error 0x0, 2232 ms
+12:31:03 gl_test: vidarms: meaning: D passes while A and B hang: the missing per-vertex stream
+12:31:03 gl_test: case 285 vidarms: FAIL
+12:31:03 yk-record: 594b0701 00000000 00000000 80000000
+12:31:03 gl_test: all: 1 of 1 cases failed (0 passed; 0 timed out; first failure case 285 at index 0; second failure case -1; 0 skipped, first skip case -1); precompiled hits 0, compiler runs 28
+12:31:03 gl_test: done
+12:31:03 I: gc_gl_test: the suite took 6 s
+12:31:03 osal(gc): pending frees: high-water 0/128, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept), held peak 0 KiB
+12:31:03 osal(gc): log: 0 causes logged once, 0 repeats not printed
+12:31:03 yk-record: 594b07ff 00030303 0000ff00 00000000
+12:31:03 I: gc_gl_test: 0 of 1 cases passed; failures: first case 285, second case -1; 0 skipped, the first case -1
+12:31:03 E: gc_gl_test: FAIL at least one case failed
+12:31:03 E: gc_gl_test: the GPU was reset 3 time(s) -- a recovered hang, not a clean run
+12:31:03 E: === GC7000 stall dump: gc_gl_test failed ===
+12:31:03 E: fences: next 6, completed 5; irq errors 0
+12:31:03 E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffffe AXI_STATUS 0x000000d1 INTR_ENBL 0xffffffff
+12:31:03 E: idle: BUSY -> FE (0x7ffffffe; a set bit means idle)
+12:31:03 E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030000 MODULE_STATUS 0x002000fc PULSE_EATER 0x015d0880
+12:31:03 E: fe: DMA_ADDRESS 0x80044000 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+12:31:03 E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x80044000 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffffe
+12:31:03 E: ring: 0x80044000, pos 4 dwords, idle-loop WAIT at 0
+12:31:03 E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop, 0 words past its WAIT
+12:31:03 E:   ring[0] 0x38005f5e  <- FE
+12:31:03 E:   ring[1] 0x00000000
+12:31:03 E:   ring[2] 0x40000002
+12:31:03 E:   ring[3] 0x80044000
+12:31:03 E:   ring[4] 0x08010e03
+12:31:03 E:   ring[5] 0x00000003
+12:31:03 E:   ring[6] 0x08010e02
+12:31:03 E:   ring[7] 0x00000701
+12:31:03 E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+12:31:03 E: sec: SEC_COMMAND_CONTROL 0x00000000
+12:31:03 E: irq: INTR_ACKNOWLEDGE 0x00000000
+12:31:03 E: irq: line 35 GIC pend 0 enable 1, isr entered 2 times
+12:31:03 E: counter: vertex shader instructions 0 then 0 after 5088 us: not counting
+12:31:03 E: counter: rasterizer pixels 0 then 0 after 5088 us: constant
+12:31:03 E: counter: pixel shader instructions 0 then 0 after 5009 us: not counting
+12:31:03 E: counter: pixels drawn 1 then 1 after 5009 us: constant
+12:31:03 E: counter: rasterizer quads 0 then 0 after 5009 us: constant
+12:31:03 E: counter: rasterizer primitives 0 then 0 after 5062 us: constant
+12:31:03 E: === 0 events in flight ===
+12:31:03 E: hold code 58: the GPU was reset 3 time(s)
+12:31:03 I: hold code 58: 418 s
+12:35:56 gc_wdog_arm: feeding bound of 300 s over; WDOG1 resets the SoC within 60000 ms
+12:36:56
+12:36:56 U-Boot SPL 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+12:36:56 DDRINFO: start DRAM init
+12:36:56 DDRINFO: DRAM rate 4000MTS
+12:36:57 DDRINFO:ddrphy calibration done
+12:36:57 DDRINFO: ddrmix config done
+12:36:57 Normal Boot
+12:36:57 Trying to boot from BOOTROM
+12:36:57 image offset 0x0, pagesize 0x200, ivt offset 0x0
+12:36:57 NOTICE:  BL31: v2.4(release):2020.04-at28
+12:36:57 NOTICE:  BL31: Built : 05:54:19, Oct 10 2025
+12:36:57
+12:36:57
+12:36:57 U-Boot 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+12:36:57
+12:36:57 CPU:   i.MX8MP[8] rev1.1 1600 MHz (running at 1200 MHz)
+12:36:57 CPU:   Industrial temperature grade (-40C to 105C) at 50C
+12:36:57 Model: Atmark-Techno Armadillo X2 Series
+12:36:57 DRAM:    Hold key pressed for tests: t (fast) / T (slow)
+12:36:57 2 GiB
+12:36:57 WDT:   Started with servicing (10s timeout)
+12:36:58 MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+12:36:58 Loading Environment from MMC... OK
+12:36:58 In:    serial
+12:36:58 Out:   serial
+12:36:58 Err:   serial
+12:36:58
+12:36:58  BuildInfo:
+12:36:58   - ATF 2020.04
+12:36:58   - U-Boot 2020.04-at30
+12:36:58
+12:36:58 reset cause: watchdog

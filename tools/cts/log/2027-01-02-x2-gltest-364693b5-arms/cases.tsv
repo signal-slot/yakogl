@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-x2-gltest-364693b5-arms: one line per case, read from gl_test consoles by tools/cts/slices.py cases
+case	status	value	detail
+gl_test.216.mipchains	Pass	-	
+gl_test.218.shadowcmp	Pass	-	
+gl_test.241.es3_precision_int	Fail	-	
+gl_test.242.es3_precision_uint	Fail	-	
+gl_test.250.miplevels	Pass	-	
+gl_test.277.imgdepth	Pass	-	
+gl_test.279.msdepth	Pass	-	
+gl_test.285.vidarms	Fail	-	
