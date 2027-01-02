@@ -40,6 +40,18 @@
 # ("[effect2d] kernel=0,1,0;1,-4,1;0,1,0;" -> effect2d-kernel-0-1-0-1-4-1-0-1-0).
 # tools/cts/pi4-glmark2-dumps.sh names its board pictures by the same rule.
 #
+# [terrain] is run with fragment-precision=default,high,default,default, and no
+# other scene is. Its height map comes from data/shaders/terrain-noise.frag,
+# which asks for mediump: llvmpipe computes that in 16-bit float, a GPU such as
+# the GC7000UL in 32-bit. In some gradient cells a comparison with exactly zero
+# is then decided by the rounding error, so the hills have other shapes. Both
+# are allowed results; highp makes the host draw the 32-bit one. Only the float
+# precision is set: high for the samplers too fails to link (a sampler
+# precision mismatch). glmark2 puts the option into the scene's name; the
+# script writes the name back to "[terrain] <default>" in the log, which the
+# decoder, the file names and the picture tables go by, and adds a line there
+# that says so.
+#
 # Mesa: the system's when it has llvmpipe EGL and GLES2 (GMREF_MESA_PREFIX=/usr
 # says so: a prefix whose lib/ or lib/<triplet>/ holds libEGL.so.1 and
 # libGLESv2.so.2), else Mesa 26.2.1 (the release third_party/mesa-26.2.1 is
@@ -127,6 +139,25 @@ SCENES=(
   "loop:vertex-steps=5:fragment-steps=5:fragment-uniform=false|[loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5"
   "loop:vertex-steps=5:fragment-steps=5:fragment-uniform=true|[loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5"
 )
+
+# The option [terrain] is run with (header).
+TERRAIN_OPTION=fragment-precision=default,high,default,default
+
+# run_arg <-b argument of SCENES>: the -b argument handed to glmark2.
+run_arg() {
+  case "$1" in
+    terrain) printf '%s\n' "$1:$TERRAIN_OPTION" ;;
+    *) printf '%s\n' "$1" ;;
+  esac
+}
+
+# name_log <log> <-b argument of SCENES>: after the run, the scene's name in
+# the log is the one without the option run_arg added.
+name_log() {
+  [ "$2" = terrain ] || return 0
+  sed -i "s/\[terrain\] $TERRAIN_OPTION/[terrain] <default>/g" "$1"
+  echo "glmark2-host-ref.sh: drawn with -b $(run_arg "$2"), named [terrain] <default> in this log" >> "$1"
+}
 
 # slug <scene info string>: the rule in the header.
 slug() {
@@ -229,6 +260,25 @@ $(diff <(echo "$want") <(echo "$got") || true)"
     [ "[$name] $opts" = "${SCENES[$i]#*|}" ] ||
       fail "entry $i: -b $arg gives '[$name] $opts', the list says '${SCENES[$i]#*|}'"
   done
+  # -b: the option is terrain's alone, and the log gets the scene's name back
+  local arg
+  for i in "${!SCENES[@]}"; do
+    arg="${SCENES[$i]%%|*}"
+    [ "$arg" = terrain ] || [ "$(run_arg "$arg")" = "$arg" ] || fail "run_arg changes -b $arg"
+  done
+  [ "$(run_arg terrain)" = "terrain:fragment-precision=default,high,default,default" ] ||
+    fail "run_arg terrain gives '$(run_arg terrain)'"
+  local log
+  log=$(mktemp)
+  echo "glmark2-picture: [terrain] $TERRAIN_OPTION: 800x600" > "$log"
+  name_log "$log" terrain
+  [ "$(head -1 "$log")" = "glmark2-picture: [terrain] <default>: 800x600" ] ||
+    fail "name_log leaves '$(head -1 "$log")'"
+  [ "$(wc -l < "$log")" = 2 ] || fail "name_log does not say how terrain was drawn"
+  echo "[shadow] <default>: x" > "$log"
+  name_log "$log" shadow
+  [ "$(cat "$log")" = "[shadow] <default>: x" ] || fail "name_log changes another scene's log"
+  rm -f "$log"
   # --scenes
   [ "$(select_scenes texture | paste -sd' ' -)" = "2 3 4" ] || fail "--scenes texture"
   [ "$(select_scenes terrain,refract-default | paste -sd' ' -)" = "22 24" ] || fail "--scenes terrain,refract-default"
@@ -336,6 +386,9 @@ DRIVER=llvmpipe
 while [ $# -gt 0 ]; do
   case "$1" in
     --self-test) self_test; exit $? ;;
+    # for glmark2-host-pose.sh, which runs glmark2 itself
+    --run-arg) run_arg "${2:?--run-arg ARG}"; exit 0 ;;
+    --name-log) name_log "${2:?--name-log LOG ARG}" "${3:?--name-log LOG ARG}"; exit 0 ;;
     --list)
       for i in "${!SCENES[@]}"; do printf '%s\t%s\n' "$(slug "${SCENES[$i]#*|}")" "${SCENES[$i]#*|}"; done
       exit 0 ;;
@@ -386,7 +439,10 @@ for i in "${PICK[@]}"; do
   s=$(slug "$info")
   echo "== $s"
   rc=0
-  "${run_env[@]}" "$GM" --off-screen -s 800x600 -b "$arg" > "$OUT/$s.log" 2>&1 || rc=$?
+  run=$(run_arg "$arg")
+  [ "$run" = "$arg" ] || echo "   -b $run"
+  "${run_env[@]}" "$GM" --off-screen -s 800x600 -b "$run" > "$OUT/$s.log" 2>&1 || rc=$?
+  name_log "$OUT/$s.log" "$arg"
   [ "$rc" = 0 ] || echo "glmark2 exited $rc" >> "$OUT/$s.log"
   # a reference is the software renderer's, never a GPU's
   if ! grep -aq "GL_RENDERER: *$DRIVER" "$OUT/$s.log"; then

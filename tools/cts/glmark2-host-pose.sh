@@ -30,6 +30,10 @@
 # glmark2-host-ref.sh runs it (surfaceless EGL, --off-screen, llvmpipe):
 # DIR/<slug>/dt<d>[-r<n>].log, decoded by tools/cts/glmark2-fb.py to .png.
 #
+# [terrain] is drawn with the fragment precision glmark2-host-ref.sh gives it
+# (its header says why: at the shader's mediump llvmpipe's hills are not a
+# 32-bit GPU's), through that script's --run-arg and --name-log.
+#
 # Output. DIR/poses.txt has one line per scene and d, in the probe notation of
 # tools/cts/glmark2-pictures.txt:
 #   <scene info string> | dt <d> | <the text after "glmark2-picture: <scene>: "> | crc32 <frame crc32>
@@ -180,6 +184,10 @@ self_test() {
   [ "$(barg '[effect2d] kernel=0,1,0;1,-4,1;0,1,0;')" = 'effect2d:kernel=0,1,0;1,-4,1;0,1,0;' ] || fail "barg effect2d"
   [ "$(barg '[buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map')" = \
     buffer:columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map ] || fail "barg buffer"
+  # terrain's precision option, glmark2-host-ref.sh's
+  [ "$(bash "$REF" --run-arg "$(barg '[terrain] <default>')")" = \
+    terrain:fragment-precision=default,high,default,default ] || fail "--run-arg terrain"
+  [ "$(bash "$REF" --run-arg "$(barg '[jellyfish] <default>')")" = jellyfish ] || fail "--run-arg jellyfish"
   # --dt
   [ "$(parse_dts 8,12,14,14.5,16.95,250 | paste -sd' ' -)" = "8 12 14 14.5 16.95 250" ] || fail "--dt good list"
   local bad
@@ -292,6 +300,8 @@ run_env=(env LD_LIBRARY_PATH="$LIBDIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 fails=0
 while IFS=$'\t' read -r s info; do
   arg=$(barg "$info")
+  run=$(bash "$REF" --run-arg "$arg")
+  [ "$run" = "$arg" ] || echo "== $s: -b $run"
   mkdir -p "$OUT/$s"
   for d in "${DT[@]}"; do
     crcs=()
@@ -300,7 +310,8 @@ while IFS=$'\t' read -r s info; do
       [ "$REPEAT" = 1 ] || base="$base-r$r"
       if [ "$REPEAT" = 1 ]; then echo "== $s dt $d"; else echo "== $s dt $d (repeat $r of $REPEAT)"; fi
       grc=0
-      "${run_env[@]}" GMREF_FIXED_DT_MS="$d" "$GM" --off-screen -s 800x600 -b "$arg" > "$base.log" 2>&1 || grc=$?
+      "${run_env[@]}" GMREF_FIXED_DT_MS="$d" "$GM" --off-screen -s 800x600 -b "$run" > "$base.log" 2>&1 || grc=$?
+      bash "$REF" --name-log "$base.log" "$arg"
       why=""
       [ "$grc" = 0 ] || why="glmark2 exited $grc"
       grep -aq 'GL_RENDERER: *llvmpipe' "$base.log" || why="${why:+$why; }the renderer is not llvmpipe"
