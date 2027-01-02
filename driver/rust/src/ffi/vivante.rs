@@ -62,22 +62,6 @@ pub unsafe extern "C" fn yd_gc_power_on(
     }
 }
 
-/// The core and shader roots of every later [`yd_gc_power_on_imx8mn`] at
-/// 400 MHz; off until [`yd_gc_imx8mn_clock_400`] sets it.
-#[cfg(any(feature = "imx8mn", test))]
-static IMX8MN_CLOCK_400: AtomicBool = AtomicBool::new(false);
-
-/// Choose, before the power-up, the i.MX 8M Nano's GPU core and shader
-/// clock: 400 MHz when `on` (a diagnosis of the GPU hang, issue #36745),
-/// else the default 600 MHz. Returns the rate the roots are then set to, Hz
-/// (`soc::imx8mn::gpu_power::core_hz`).
-#[cfg(any(feature = "imx8mn", test))]
-#[unsafe(no_mangle)]
-pub extern "C" fn yd_gc_imx8mn_clock_400(on: bool) -> u32 {
-    IMX8MN_CLOCK_400.store(on, Ordering::Relaxed);
-    crate::soc::imx8mn::gpu_power::core_hz(on)
-}
-
 /// The i.MX 8M Nano's GPU power-up (`soc::imx8mn::gpu_power`: the GPU
 /// PLL, four clock roots, two gates, GPUMIX, the optional `SRC_GPU_RCR` pulse, the two
 /// ADB400 bridges), for the board layer's `gc_board_power_on`
@@ -109,10 +93,7 @@ pub unsafe extern "C" fn yd_gc_power_on_imx8mn(
     ctx: *mut c_void,
 ) -> i32 {
     // SAFETY: the caller's contract.
-    unsafe {
-        let clock_400 = IMX8MN_CLOCK_400.load(Ordering::Relaxed);
-        gc_power_on_imx8mn(&hwio(), anatop, ccm, gpc, src, &*env, mark, ctx, clock_400)
-    }
+    unsafe { gc_power_on_imx8mn(&hwio(), anatop, ccm, gpc, src, &*env, mark, ctx) }
 }
 
 /// [`yd_gc_power_on_imx8mn`] over any bus and environment (the host tests
@@ -131,7 +112,6 @@ pub(crate) unsafe fn gc_power_on_imx8mn(
     env: &impl crate::env::Env,
     mark: Option<unsafe extern "C" fn(ctx: *mut c_void, step: u32)>,
     ctx: *mut c_void,
-    clock_400: bool,
 ) -> i32 {
     let mut call = |n: u32| {
         if let Some(f) = mark {
@@ -140,8 +120,7 @@ pub(crate) unsafe fn gc_power_on_imx8mn(
         }
     };
     let src = (src != 0).then_some(src);
-    let up = crate::soc::imx8mn::gpu_power::power_on_marked_at(m, anatop, ccm, gpc, src, env, &mut call, clock_400);
-    match up {
+    match crate::soc::imx8mn::gpu_power::power_on_marked(m, anatop, ccm, gpc, src, env, &mut call) {
         Ok(r) => {
             crate::ylog!(
                 env,
