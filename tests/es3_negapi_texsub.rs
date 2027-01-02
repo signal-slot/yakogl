@@ -221,6 +221,9 @@ fn texsubimage2d_controls_still_pass() {
     let p = px.as_ptr() as *const c_void;
     tex2d(GL_RGBA, GL_RGBA, GL_UNSIGNED_BYTE);
     assert_eq!(sub2d(GL_RGBA, GL_UNSIGNED_BYTE, p), GL_NO_ERROR);
+    /* GL_RGB is a pair of an RGB texture, not of an RGBA one (table 3.3) */
+    assert_eq!(sub2d(GL_RGB, GL_UNSIGNED_BYTE, p), GL_INVALID_OPERATION);
+    tex2d(GL_RGB, GL_RGB, GL_UNSIGNED_BYTE);
     assert_eq!(sub2d(GL_RGB, GL_UNSIGNED_BYTE, p), GL_NO_ERROR);
     tex2d(GL_RGB32F, GL_RGB, GL_FLOAT);
     assert_eq!(sub2d(GL_RGB, GL_FLOAT, p), GL_NO_ERROR);
