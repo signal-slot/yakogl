@@ -29,8 +29,10 @@
 //!   (the glmark2 conf: 0x1f000000, so the window ends at 0xbf000000 where
 //!   `ltdc_fb` starts). A node that is not mapped 1:1 may lie wholly inside or
 //!   wholly outside the window, never across its end; the 1:1 node may only
-//!   lie wholly outside. An overlay without that conf line has no window to
-//!   check.
+//!   lie wholly outside. The gl_test image's confs set no such line, so it is
+//!   checked with the default its build gets (GL_TEST_DEFAULT_VM_SIZE); a line
+//!   in one of them wins. Any other overlay without that conf line has no
+//!   window to check.
 //!
 //! The overlays are read as text; the parser knows `reg = <addr size>` with
 //! one address cell and one size cell, numbers as hex or decimal, and the
@@ -42,6 +44,14 @@ use std::path::{Path, PathBuf};
 
 const IMAGE_BASE: u64 = 0xa000_0000;
 const IMAGE_END: u64 = 0xb000_0000;
+
+/// `CONFIG_KERNEL_VM_SIZE` of the DK's gl_test image when no conf sets it. Not
+/// Zephyr's own default (0x800000, kernel/Kconfig.vm at the revision west.yml
+/// pins; its ARM64 and STM32MP2 Kconfig files give none): the image's Vivante
+/// driver (CONFIG_YAKOGL_DRV_GPU_VIVANTE,
+/// driver/zephyr/lib/board/stm32mp2/app.conf) raises it with a `configdefault`
+/// in driver/zephyr/Kconfig.
+const GL_TEST_DEFAULT_VM_SIZE: u64 = 0x1000_0000;
 
 #[derive(Debug, Clone, PartialEq)]
 struct Node {
@@ -179,6 +189,20 @@ fn vm_size(conf: &str) -> Option<u64> {
         .next_back()
 }
 
+/// The window size of the DK's gl_test image: its confs in the order Zephyr
+/// merges them (samples/zephyr/gl_test/CMakeLists.txt adds the board layer's
+/// app.conf as EXTRA_CONF_FILE, after boards/<board>.conf), else the default.
+fn gl_test_vm_size(overlay: &Path) -> u64 {
+    let confs = [
+        root().join("driver/samples/zephyr/gl_test/prj.conf"),
+        overlay.with_extension("conf"),
+        root().join("driver/zephyr/lib/board/stm32mp2/app.conf"),
+    ];
+    let text: Vec<String> =
+        confs.iter().map(|p| std::fs::read_to_string(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))).collect();
+    vm_size(&text.join("\n")).unwrap_or(GL_TEST_DEFAULT_VM_SIZE)
+}
+
 /// Every violation of the rules for one overlay.
 fn check(nodes: &[Node], direct: Option<&str>, vm: Option<u64>) -> Vec<String> {
     let mut bad = Vec::new();
@@ -245,13 +269,19 @@ fn dk_overlays() -> Vec<PathBuf> {
 fn dk_overlays_reserved_memory_is_consistent() {
     let overlays = dk_overlays();
     assert!(!overlays.is_empty(), "no DK overlay found");
+    let gl_test = root().join("driver/samples/zephyr/gl_test/boards/stm32mp257f_dk_stm32mp257fxx_a35.overlay");
+    assert!(overlays.contains(&gl_test), "no gl_test DK overlay found");
     let mut failures = Vec::new();
     for p in &overlays {
         let nodes =
             reserved_nodes(&std::fs::read_to_string(p).unwrap()).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
         let direct = direct_mapped(&with_includes(p).unwrap_or_else(|e| panic!("{e}")));
         let conf = Path::new(p).with_extension("conf");
-        let vm = std::fs::read_to_string(&conf).ok().and_then(|c| vm_size(&c));
+        let vm = if *p == gl_test {
+            Some(gl_test_vm_size(p))
+        } else {
+            std::fs::read_to_string(&conf).ok().and_then(|c| vm_size(&c))
+        };
         for m in check(&nodes, direct.as_deref(), vm) {
             failures.push(format!("{}: {m}", p.display()));
         }
