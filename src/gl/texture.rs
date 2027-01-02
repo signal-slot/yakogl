@@ -1771,6 +1771,12 @@ impl NpotChain {
     fn from(chain: bool, stacked: bool) -> Self {
         Self { chain, stacked }
     }
+
+    /// The whole chain of a `w x h` texture of `target`, packed where its back
+    /// end needs that.
+    fn whole(target: GLenum, w: u32, h: u32, layers: u32) -> Self {
+        Self::from(true, packed_npot_cube(target, w, h, layers) || packed_npot_array(target, w, h, layers))
+    }
 }
 
 /// Level-0 storage. A power-of-two texture gets room for its whole chain
@@ -2111,7 +2117,7 @@ fn relayout_choice(
      * tests/gc_tiled_storage_relayout_outchain.rs). */
     let gl_levels = u32::from(context::gl_mip_levels(w, h)).min(t.chain_levels as u32).min(CAP_MIP_LEVELS as u32);
     let npot_chain =
-        if keep && (1..gl_levels).any(fits) { NpotChain::from(true, npot_chain.stacked) } else { npot_chain };
+        if keep && (1..gl_levels).any(fits) { NpotChain::whole(t.target, w, h, layers) } else { npot_chain };
     let layout = storage_layout(t.target, t.format, w, h, layers, texfmt, false, npot_chain)?;
     /* only the levels the new layout holds (a back end without
      * non-power-of-two chains lays one out): one past it has no place */
@@ -4046,8 +4052,11 @@ unsafe fn tex_image_2d(
          * depend on GPU timing. */
         if differs || (!is_face_target(target) && t.level_defined & !1 == 0 && backend::kick_pending(t.last_use)) {
             /* levels uploaded before any level 0 survive a level 0 that
-             * shows the chain is another shape (relayout_keeping_levels) */
-            let relayout = t.level_defined & 1 == 0 && !t.mem.impl_.is_null() && t.format == format;
+             * shows the chain is another shape (relayout_keeping_levels), but
+             * not one of another ES 3.0 format with the same texels
+             * (GL_RGB10_A2 held as RGBA8 before GL_RGBA8): it would read complete */
+            let relayout =
+                t.level_defined & 1 == 0 && !t.mem.impl_.is_null() && t.format == format && t.es3_fmt == es3_idx;
             let (rw, rh, chain) = (width as u32, height as u32, NpotChain::from(false, false));
             /* the kept levels are read on the CPU: after the renders into them */
             let mut unwritten = false;
@@ -4130,7 +4139,11 @@ unsafe fn tex_image_2d(
          * before level 0 was lost (dEQP texture.specification.
          * random_teximage2d uploads levels in random order). A 1-texel side
          * could be any level-0 size; the later level 0 lays the chain out
-         * again if it disagrees. */
+         * again if it disagrees. So could an odd one (13 is level 1 of 26 and
+         * of 27): a non-power-of-two chain is laid out whole here, as the
+         * level has its place in no other, and the texels wait in it. One
+         * level was laid out until 2027-01-02, and such a level was dropped
+         * and marked bad (issue #24, tests/gc_npot_level_first.rs). */
         let (w0, h0) = ((width as u32) << level, (height as u32) << level);
         /* a cube face the same: dEQP's random_teximage2d.cube_* start with a
          * level above 0 of some face (AM62P cube_1/2/8 at 33a24bd7) */
@@ -4143,7 +4156,8 @@ unsafe fn tex_image_2d(
             && h0 <= MAX_TEXTURE_SIZE as u32
         {
             t.format = format; /* the layout asks whether it is depth (owned_or) */
-            if texture_alloc_storage(t, w0, h0, layers, texfmt_of(internalformat, t.render_wide)) != 0 {
+            let texfmt = texfmt_of(internalformat, t.render_wide);
+            if texture_alloc_storage_ex(t, w0, h0, layers, texfmt, false, true) != 0 {
                 c.set_error(GL_OUT_OF_MEMORY, FUNC);
                 return false;
             }
@@ -4172,7 +4186,8 @@ unsafe fn tex_image_2d(
             && w0 <= MAX_TEXTURE_SIZE as u32
             && h0 <= MAX_TEXTURE_SIZE as u32
         {
-            let (texfmt, chain) = (texfmt_of(internalformat, t.render_wide), NpotChain::from(false, false));
+            let texfmt = texfmt_of(internalformat, t.render_wide);
+            let chain = NpotChain::whole(t.target, w0, h0, layers);
             let mut unwritten = false;
             if relayout_choice(t, w0, h0, layers, texfmt, chain).is_some_and(|(_, keeps)| keeps != 0) {
                 unwritten = texels_unwritten(c, ti);
