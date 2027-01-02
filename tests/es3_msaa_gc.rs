@@ -3,25 +3,30 @@
 //! 4x framebuffer objects on the GC7000UL (i.MX8MP), through the GL API into
 //! the Vivante back end, on the host (items msaa-pin-gc-file, gc-msaa-fbo).
 //!
-//! docs/notes/es3-msaa-renderbuffers.md (a), (c3): the back end's
-//! `max_samples` is 4 only in a `msaa-fbo` build (src/vivante/backend.rs),
-//! and then a 4x renderbuffer's draws render into a supertiled scratch of
-//! their own, kept across jobs (src/vivante/msaa_fbo.rs, keyed on the colour
-//! target's address), resolved by the RS into the renderbuffer's storage at
-//! every job end. Without the feature `max_samples` is 0: `GL_MAX_SAMPLES` is
-//! 1, `glRenderbufferStorageMultisample` gives `GL_INVALID_OPERATION` for 2
-//! or more samples, one sample is plain storage and draws reach the back end
+//! docs/notes/es3-msaa-renderbuffers.md (a), (c3), docs/notes/gc-tiled-storage.md:
+//! the back end's `max_samples` is 4 only in a `msaa-fbo` build
+//! (src/vivante/backend.rs), and then a 4x colour renderbuffer's storage is
+//! the image of its samples (src/vivante/ms_colour.rs; gl/framebuffer.rs
+//! `rb_ms_colour_samples`): its draws render straight into it, it lives and
+//! dies with the renderbuffer, and only a colour glBlitFramebuffer out of it
+//! averages the samples, through the RS into a temporary. Nothing is resolved
+//! where a job ends, and no scratch, slot or reload draw exists for a
+//! renderbuffer (src/vivante/msaa_fbo.rs now serves 4x surfaces only).
+//! Without the feature `max_samples` is 0: `GL_MAX_SAMPLES` is 1,
+//! `glRenderbufferStorageMultisample` gives `GL_INVALID_OPERATION` for 2 or
+//! more samples, one sample is plain storage and draws reach the back end
 //! single-sampled. The window's 4x stays behind the `gc_debug_msaa` knob in
 //! both builds.
 //!
 //! The real `yakogl_backend_vivante` runs on the stand-in OSAL and the GPU
 //! model of `tests/common/gc_msaa_model.rs` (read its module doc). What the PE
 //! rasterises is the test's to say (each queued [`Layer`] is the coverage the
-//! GL draw has at 4x); what is checked is the back end's wiring: the scratch
-//! it draws into, that the RS reads the same scratch at the same pitch and
-//! writes the renderbuffer's storage, which draws it records (a reload draw or
-//! none), and the pixels the GL core's resolve blit then reads. How the hardware
-//! averages and which sample pattern it uses is a board fact (note (f3)).
+//! GL draw has at 4x); what is checked is the wiring: that the PE draws into
+//! the renderbuffer's own storage at the samples' pitch, that the RS reads
+//! the same storage at the same pitch for a blit and writes neither storage,
+//! which draws are recorded (no reload draw), and the pixels the GL core's
+//! resolve blit then reads. How the hardware averages and which sample
+//! pattern it uses is a board fact (note (f3)).
 //!
 //! Every test takes the lock: the online compiler's store is one static.
 //!
@@ -174,7 +179,7 @@ fn negative_and_integer_counts_are_refused() {
     });
 }
 
-/// The same for the zero-sample framebuffer: one sample, and no slot kept.
+/// The same for the zero-sample framebuffer: one sample, and no scratch kept.
 #[test]
 fn a_draw_into_zero_samples_reaches_the_back_end_single_sampled() {
     on_gc7000(|| {
@@ -210,12 +215,13 @@ fn internalformat_counts_four() {
 }
 
 /// A 4x RGBA8 framebuffer: storage is legal, reads back 4, the framebuffer is
-/// complete, and the draw reaches the back end with `samples` 4. It renders
-/// into the target's own scratch (not the window's `msaa`), whose first job
-/// starts from the storage in every sample (no samples kept yet, no clear:
-/// the reload draw, then the draw), and the job ends in the RS's 2x2
-/// downsample of that scratch into the renderbuffer's storage, after which
-/// the slot's samples count (note (c3), (b)7).
+/// complete, and the draw reaches the back end with `samples` 4. The
+/// renderbuffer's storage is the image of its samples, and the draw renders
+/// straight into it: the pixel engine is pointed at the storage at the
+/// samples' pitch, there is no scratch, no slot in the sample store, no
+/// reload draw (the storage was zeroed when it was made) and no resolve in
+/// the draw's kick. The samples are averaged only by the blit, into a
+/// temporary the resolve engine writes, at the pitch the pixel engine drew.
 #[cfg(feature = "msaa-fbo")]
 #[test]
 fn rgba8_4x_fbo_draws_four_samples_and_resolves() {
@@ -223,40 +229,37 @@ fn rgba8_4x_fbo_draws_four_samples_and_resolves() {
         let fbo = framebuffer(4, None).expect("4 samples are legal storage");
         assert_eq!(rb_samples(fbo.colour), 4);
         assert_eq!(geti(GL_SAMPLES), 4);
-        let (m, d) = (kicked(), ms_draws());
-        /* the reload reads the target's storage, whose address the draw
-         * names: the layers are queued between the draw and the finish,
-         * since the model runs at the submit */
-        colour_program(RED);
-        SEEN.lock().unwrap().clear();
-        let quad = [-1.0f32, -1.0, 0.5, 1.0, 1.0, -1.0, 0.5, 1.0, -1.0, 1.0, 0.5, 1.0, 1.0, 1.0, 0.5, 1.0];
-        // SAFETY: plain GL calls; `quad` outlives the finish below.
-        unsafe {
-            glViewport(0, 0, SIZE as GLsizei, SIZE as GLsizei);
-            glEnableVertexAttribArray(0);
-            glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, quad.as_ptr() as *const c_void);
-            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-        }
-        let s = SEEN.lock().unwrap().iter().rev().find(|s| s.draws).cloned().expect("the draw reached the back end");
-        let target = s.targets[0].0;
-        expect_layers([Layer::Broadcast { src: target }, all(RED8)]);
-        // SAFETY: a plain GL call.
-        unsafe { glFinish() };
+        let (own, l) = samples_of_sized(fbo.colour, (SIZE, SIZE));
+        let (m, d, r) = (kicked(), ms_draws(), resolves());
+        expect_layers([all(RED8)]);
+        let s = draw(RED);
         assert_eq!((s.samples, s.targets.len(), s.size), (4, 1, (SIZE, SIZE)));
+        assert_in_place(&s, own, "RGBA8");
         let w = kicks_since(m);
-        assert!(downsamples(&w), "the job ends in the RS downsample");
-        let (scratch, loadable) = yakogl::vivante::msaa_fbo::kept(target).expect("a slot for the 4x target");
-        assert!(loadable, "the submitted job's samples count");
-        assert_eq!(ms_draws_since(d), [scratch, scratch], "the reload and the draw, into the slot's scratch");
-        let scratch_pe = w.iter().filter(|(r, _)| *r == pe_pipe_color_addr(0)).any(|(_, v)| u64::from(*v) == scratch);
-        assert!(scratch_pe, "the PE is pointed at the slot's scratch");
-        assert_eq!(with_platform(|p| p.resolves.last().copied()), Some((scratch, target)));
-        let src_stride = w.iter().rev().find(|(r, _)| *r == GC_RS_SOURCE_STRIDE).unwrap().1;
+        assert!(!downsamples(&w), "a draw's kick averages nothing");
+        assert_eq!(resolves_since(r), [], "nothing is resolved where the job ends");
+        assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "no scratch is kept for a renderbuffer");
+        assert_eq!(ms_draws_since(d), [own], "one draw, into the storage: no reload");
+        let pe: Vec<u64> = w.iter().filter(|(r, _)| *r == pe_pipe_color_addr(0)).map(|(_, v)| u64::from(*v)).collect();
+        assert!(!pe.is_empty() && pe.iter().all(|a| *a == own), "the PE is pointed at the storage: {pe:x?}");
         let pe_stride = w.iter().rev().find(|(r, _)| *r == GC_PE_COLOR_STRIDE).unwrap().1;
-        assert_eq!((src_stride & !(0x8000_0000 | 0x0800_0000)) >> 2, pe_stride, "the RS reads the PE's pitch");
+        assert_eq!(pe_stride, l.pitch, "a padded row of samples");
         assert_eq!(pe_stride, yakogl::msaa_hw::gc::scratch_pitch(SIZE, 4));
-        let (e, _dst) = resolve_blit(&fbo, GL_COLOR_BUFFER_BIT);
+
+        /* the blit is the resolve */
+        let (m, live) = (kicked(), live_allocations());
+        let (e, dst) = resolve_blit(&fbo, GL_COLOR_BUFFER_BIT);
         assert_eq!(e, GL_NO_ERROR);
+        let made = resolves_since(r);
+        assert_eq!(made.len(), 1, "one resolve, the blit's: {made:x?}");
+        let (src, tmp) = made[0];
+        assert_eq!(src, own, "the RS reads the storage");
+        assert!(tmp != own && tmp != rb_gpu(dst.colour), "into a temporary, neither storage: {tmp:#x}");
+        assert!(!allocation_live(tmp), "the temporary is freed");
+        assert_eq!(live_allocations(), live + 2, "only the destination's two renderbuffers are new");
+        let w = kicks_since(m);
+        let src_stride = w.iter().rev().find(|(r, _)| *r == GC_RS_SOURCE_STRIDE).unwrap().1;
+        assert_eq!((src_stride & !(0x8000_0000 | 0x0800_0000)) >> 2, pe_stride, "the RS reads the PE's pitch");
         assert_eq!(pixel(0), RED8);
         assert_eq!(pixel(15), RED8);
     });
@@ -264,8 +267,8 @@ fn rgba8_4x_fbo_draws_four_samples_and_resolves() {
 
 /// A 4x RGBA8 FBO cleared and drawn with a half-covered edge, resolved by a
 /// blit into a 1x FBO: the pixel the edge crosses averages its four samples
-/// (two red, two black), the interior is exact. A job that begins with a
-/// whole clear needs no reload: the clear and the draw are its two 4x draws.
+/// (two red, two black), the interior is exact. The clear and the draw are
+/// the job's two 4x draws.
 #[cfg(feature = "msaa-fbo")]
 #[test]
 fn a_half_covered_edge_resolves_to_the_average() {
@@ -287,28 +290,77 @@ fn a_half_covered_edge_resolves_to_the_average() {
 }
 
 /// A second job drawing into the same 4x FBO without a clear draws on in the
-/// samples the first one kept: the same scratch, no reload draw, and pixel 8
-/// ends with two red samples from job 1 and two blue ones from job 2.
+/// samples the first one left in the storage: the same address, no reload
+/// draw, and pixel 8 ends with two red samples from job 1 and two blue ones
+/// from job 2. A blit between the two jobs averages a copy and leaves the
+/// samples as they are.
 #[cfg(feature = "msaa-fbo")]
 #[test]
 fn a_second_job_draws_on_in_the_kept_samples() {
     on_gc7000(|| {
         let fbo = framebuffer(4, None).expect("4 samples are legal storage");
+        let own = samples_of(fbo.colour);
         let d = ms_draws();
         expect_layers([all(BLACK8), left_half_edge(RED8)]);
         clear(BLACK);
-        let target = draw_left_of(HALF_EDGE_X, 0.5, RED).targets[0].0;
-        let first = ms_draws_since(d);
-        let (scratch, loadable) = yakogl::vivante::msaa_fbo::kept(target).expect("a slot");
-        assert!(loadable);
-        assert_eq!(first, [scratch, scratch]);
+        assert_in_place(&draw_left_of(HALF_EDGE_X, 0.5, RED), own, "job 1");
+        assert_eq!(ms_draws_since(d), [own, own]);
+        let (e, _dst) = resolve_blit(&fbo, GL_COLOR_BUFFER_BIT);
+        assert_eq!(e, GL_NO_ERROR);
+        assert!(near(pixel(8), [128, 0, 0, 255]), "the edge after job 1: {:?}", pixel(8));
 
         /* job 2: the other half, no clear */
+        bind(fbo.fb);
         let d = ms_draws();
         expect_layers([right_half_edge(BLUE8)]);
-        assert_eq!(draw_quad(HALF_EDGE_X, 1.0, 0.5, BLUE).samples, 4);
-        assert_eq!(ms_draws_since(d), [scratch], "one draw, into the kept scratch: no reload");
+        assert_in_place(&draw_quad(HALF_EDGE_X, 1.0, 0.5, BLUE), own, "job 2");
+        assert_eq!(ms_draws_since(d), [own], "one draw, into the same samples: no reload");
         let (e, _dst) = resolve_blit(&fbo, GL_COLOR_BUFFER_BIT);
+        assert_eq!(e, GL_NO_ERROR);
+        assert_eq!(pixel(3), RED8);
+        assert_eq!(pixel(13), BLUE8);
+        let edge = pixel(8);
+        assert!(near(edge, [128, 0, 128, 255]), "two red samples kept, two blue drawn: {edge:?}");
+        assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0);
+    });
+}
+
+/// More live 4x targets than the sample store had slots
+/// (`msaa_store::MSAA_SLOTS`): none is evicted, because each holds its
+/// samples in its own storage. The first target's next job draws on in its
+/// samples with no reload draw, so pixel 8 keeps its two red samples beside
+/// the two blue ones (a reload from a resolved image left a quarter red).
+#[cfg(feature = "msaa-fbo")]
+#[test]
+fn more_targets_than_the_store_had_slots_all_keep_their_samples() {
+    on_gc7000(|| {
+        let a = framebuffer(4, None).expect("4 samples are legal storage");
+        let (own, l) = samples_of_sized(a.colour, (SIZE, SIZE));
+        expect_layers([all(BLACK8), left_half_edge(RED8)]);
+        clear(BLACK);
+        assert_in_place(&draw_left_of(HALF_EDGE_X, 0.5, RED), own, "A");
+        let live = live_allocations_of(l.bytes as usize);
+        let mut others = vec![own];
+        for _ in 0..yakogl::msaa_store::MSAA_SLOTS {
+            let other = framebuffer(4, None).unwrap();
+            expect_layers([all(BLACK8), all(BLACK8)]);
+            clear(BLACK);
+            let at = samples_of(other.colour);
+            assert_in_place(&draw(BLACK), at, "another target");
+            let _ = ms_draws_since(0);
+            assert!(!others.contains(&at), "each target has storage of its own");
+            others.push(at);
+        }
+        let now = live_allocations_of(l.bytes as usize);
+        assert_eq!(now, live + yakogl::msaa_store::MSAA_SLOTS, "one allocation of samples a target");
+        assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "and no scratch");
+        // SAFETY: a framebuffer this test made.
+        unsafe { glBindFramebuffer(GL_FRAMEBUFFER, a.fb) };
+        let d = ms_draws();
+        expect_layers([right_half_edge(BLUE8)]);
+        assert_in_place(&draw_quad(HALF_EDGE_X, 1.0, 0.5, BLUE), own, "A again");
+        assert_eq!(ms_draws_since(d), [own], "the draw alone: nothing to reload");
+        let (e, _dst) = resolve_blit(&a, GL_COLOR_BUFFER_BIT);
         assert_eq!(e, GL_NO_ERROR);
         assert_eq!(pixel(3), RED8);
         assert_eq!(pixel(13), BLUE8);
@@ -317,47 +369,11 @@ fn a_second_job_draws_on_in_the_kept_samples() {
     });
 }
 
-/// A target whose slot was evicted (more live 4x targets than
-/// `msaa_store::MSAA_SLOTS`) starts its next job from its resolved storage
-/// in every sample: the reload draw comes first, so pixel 8 is its resolved
-/// average in two samples and blue in two.
-#[cfg(feature = "msaa-fbo")]
-#[test]
-fn an_evicted_target_reloads_its_resolved_image() {
-    on_gc7000(|| {
-        let a = framebuffer(4, None).expect("4 samples are legal storage");
-        expect_layers([all(BLACK8), left_half_edge(RED8)]);
-        clear(BLACK);
-        let target = draw_left_of(HALF_EDGE_X, 0.5, RED).targets[0].0;
-        for _ in 0..yakogl::msaa_store::MSAA_SLOTS {
-            let _other = framebuffer(4, None).unwrap();
-            expect_layers([all(BLACK8), all(BLACK8)]);
-            clear(BLACK);
-            let _ = draw(BLACK);
-            let _ = ms_draws_since(0);
-        }
-        assert!(yakogl::vivante::msaa_fbo::kept(target).is_none(), "evicted");
-        // SAFETY: a framebuffer this test made.
-        unsafe { glBindFramebuffer(GL_FRAMEBUFFER, a.fb) };
-        let d = ms_draws();
-        expect_layers([Layer::Broadcast { src: target }, right_half_edge(BLUE8)]);
-        assert_eq!(draw_quad(HALF_EDGE_X, 1.0, 0.5, BLUE).samples, 4);
-        assert_eq!(ms_draws_since(d).len(), 2, "the reload, then the draw");
-        let (e, _dst) = resolve_blit(&a, GL_COLOR_BUFFER_BIT);
-        assert_eq!(e, GL_NO_ERROR);
-        assert_eq!(pixel(3), RED8);
-        assert_eq!(pixel(13), BLUE8);
-        let edge = pixel(8);
-        assert!(near(edge, [64, 0, 128, 255]), "the resolved edge reloaded in two samples, blue in two: {edge:?}");
-    });
-}
-
 /// After the storage is specified again at the same size (the stand-in hands
-/// back the same address), the slot is gone with the old storage
-/// (`texture_released`), so no sample of the old storage comes back: the
-/// next job reloads the new, zeroed storage, and a draw after a clear shows
-/// only what was drawn since. A deleted and re-made renderbuffer at the same
-/// address is the same.
+/// back the same address), no sample of the old storage comes back: the new
+/// storage is zeroed when it is made, so a draw without a clear shows only
+/// what was drawn since, and so does one after a clear. A deleted and re-made
+/// renderbuffer at the same address is the same.
 #[cfg(feature = "msaa-fbo")]
 #[test]
 fn no_stale_samples_after_a_same_size_respecification() {
@@ -366,8 +382,8 @@ fn no_stale_samples_after_a_same_size_respecification() {
         expect_layers([all(BLACK8), all(RED8)]);
         clear(BLACK);
         let old = draw(RED).targets[0].0;
-        assert!(yakogl::vivante::msaa_fbo::kept(old).is_some_and(|k| k.1));
-        let gone = GONE.lock().unwrap().len();
+        assert_eq!(old, samples_of(fbo.colour));
+        let (gone, live) = (GONE.lock().unwrap().len(), live_allocations());
         // SAFETY: a renderbuffer this test made; the same size and format again.
         unsafe {
             glBindRenderbuffer(GL_RENDERBUFFER, fbo.colour);
@@ -375,14 +391,14 @@ fn no_stale_samples_after_a_same_size_respecification() {
         }
         assert_eq!(err(), GL_NO_ERROR);
         assert_eq!(GONE.lock().unwrap().len(), gone + 1, "the back end is told the colour samples are gone");
-        assert!(yakogl::vivante::msaa_fbo::kept(old).is_none(), "the slot went with the storage");
+        assert_eq!(live_allocations(), live, "the old storage is freed, the new one made");
 
-        /* no clear: the job starts from the new storage, not the old samples */
+        /* no clear: the job starts from the new storage's zeros, not the old samples */
         let d = ms_draws();
-        expect_layers([Layer::Broadcast { src: old }, left_half_edge(BLUE8)]);
+        expect_layers([left_half_edge(BLUE8)]);
         let s = draw_left_of(HALF_EDGE_X, 0.5, BLUE);
         assert_eq!(s.targets[0].0, old, "the stand-in gave the storage its old address back");
-        assert_eq!(ms_draws_since(d).len(), 2, "a reload: nothing kept");
+        assert_eq!(ms_draws_since(d), [old], "the draw alone");
         let (e, _dst) = resolve_blit(&fbo, GL_COLOR_BUFFER_BIT);
         assert_eq!(e, GL_NO_ERROR);
         assert_eq!(pixel(3), BLUE8, "no red from the old storage");
@@ -402,21 +418,23 @@ fn no_stale_samples_after_a_same_size_respecification() {
         assert!(near(pixel(8), [0, 0, 128, 255]));
 
         /* deleted and made again: the same address, no samples */
+        let live = live_allocations();
         // SAFETY: names this test made.
         unsafe {
             glBindFramebuffer(GL_FRAMEBUFFER, fbo.fb);
             glDeleteRenderbuffers(1, &fbo.colour);
         }
-        assert!(yakogl::vivante::msaa_fbo::kept(old).is_none(), "deleted: the slot went too");
+        assert_eq!(live_allocations(), live - 1, "deleted: the samples went with the storage");
+        assert!(!allocation_live(old));
         let (e, rb) = storage(4, GL_RGBA8);
         assert_eq!(e, GL_NO_ERROR);
         // SAFETY: a renderbuffer this test made.
         unsafe { glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb) };
         let d = ms_draws();
-        expect_layers([Layer::Broadcast { src: old }, left_half_edge(RED8)]);
+        expect_layers([left_half_edge(RED8)]);
         let s = draw_left_of(HALF_EDGE_X, 0.5, RED);
         assert_eq!(s.targets[0].0, old, "the new renderbuffer at the old address");
-        assert_eq!(ms_draws_since(d).len(), 2, "a reload, not the deleted one's samples");
+        assert_eq!(ms_draws_since(d), [old], "the draw alone, into zeroed samples");
         let fbo2 = Fbo { fb: fbo.fb, colour: rb, depth: None };
         let (e, _dst) = resolve_blit(&fbo2, GL_COLOR_BUFFER_BIT);
         assert_eq!(e, GL_NO_ERROR);
@@ -424,12 +442,14 @@ fn no_stale_samples_after_a_same_size_respecification() {
     });
 }
 
-/// The slot is keyed on `(target_id, target_gen)`: respecifying the
-/// renderbuffer bumps the generation and drops the samples, deleting it frees
-/// the slot, and a new renderbuffer at the same address loads nothing stale.
+/// The samples follow the renderbuffer's storage, which the draw names by
+/// `(target_id, target_gen)` and its address: respecifying the renderbuffer
+/// bumps the generation and replaces the storage, deleting it frees the
+/// storage, and a new renderbuffer at the same address shows nothing stale.
+/// The sample store keeps no slot at any point.
 #[cfg(feature = "msaa-fbo")]
 #[test]
-fn slots_follow_the_attachment_identity() {
+fn the_samples_follow_the_attachment_identity() {
     on_gc7000(|| {
         let fbo = framebuffer(4, None).expect("4 samples are legal storage");
         expect_layers([all(BLACK8), all(RED8)]);
@@ -437,10 +457,9 @@ fn slots_follow_the_attachment_identity() {
         let s = draw(RED);
         let (id, gen) = s.ident;
         assert_ne!(id, 0, "a renderbuffer has an identity");
-        let (_, kept_gen, loadable) = yakogl::vivante::msaa_fbo::kept_id(id).expect("a slot keyed on the id");
-        assert_eq!(kept_gen, gen);
-        assert!(loadable);
-        let slots = yakogl::vivante::msaa_fbo::slots();
+        assert_in_place(&s, samples_of(fbo.colour), "the first storage");
+        assert!(yakogl::vivante::msaa_fbo::kept_id(id).is_none(), "no slot is keyed on the id");
+        let live = live_allocations();
 
         /* respecified: the generation moves, the samples are dropped */
         // SAFETY: a renderbuffer this test made.
@@ -449,38 +468,41 @@ fn slots_follow_the_attachment_identity() {
             glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_RGBA8, SIZE as GLsizei, SIZE as GLsizei);
         }
         assert_eq!(err(), GL_NO_ERROR);
-        assert!(yakogl::vivante::msaa_fbo::kept_id(id).is_none(), "the samples went with the old generation");
-        assert_eq!(yakogl::vivante::msaa_fbo::slots(), slots - 1);
-        expect_layers([Layer::Broadcast { src: s.targets[0].0 }, left_half_edge(BLUE8)]);
+        assert_eq!(live_allocations(), live, "one storage freed, one made");
+        expect_layers([left_half_edge(BLUE8)]);
         let s2 = draw_left_of(HALF_EDGE_X, 0.5, BLUE);
         assert_eq!(s2.ident.0, id, "the same renderbuffer");
         assert!(s2.ident.1 > gen, "the generation moved: {} then {}", gen, s2.ident.1);
-        let (_, kept_gen, _) = yakogl::vivante::msaa_fbo::kept_id(id).expect("a new slot");
-        assert_eq!(kept_gen, s2.ident.1);
+        assert_in_place(&s2, samples_of(fbo.colour), "the second storage");
+        let (e, _dst) = resolve_blit(&fbo, GL_COLOR_BUFFER_BIT);
+        assert_eq!(e, GL_NO_ERROR);
+        assert_eq!(pixel(13), [0, 0, 0, 0], "no red from the storage before");
 
-        /* deleted: the slot is freed */
+        /* deleted: the storage is freed */
+        let live = live_allocations();
         // SAFETY: names this test made.
         unsafe {
             glBindFramebuffer(GL_FRAMEBUFFER, fbo.fb);
             glDeleteRenderbuffers(1, &fbo.colour);
         }
-        assert!(yakogl::vivante::msaa_fbo::kept_id(id).is_none(), "deleted: the slot is freed");
-        assert_eq!(yakogl::vivante::msaa_fbo::slots(), slots - 1);
+        assert_eq!(live_allocations(), live - 1, "deleted: the storage is freed");
 
         /* a new renderbuffer, perhaps at the same address: another id, no stale samples */
         let (e, rb) = storage(4, GL_RGBA8);
         assert_eq!(e, GL_NO_ERROR);
+        assert_eq!(live_allocations(), live);
         // SAFETY: a renderbuffer this test made.
         unsafe { glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb) };
         let d = ms_draws();
-        expect_layers([Layer::Broadcast { src: s.targets[0].0 }, left_half_edge(RED8)]);
+        expect_layers([left_half_edge(RED8)]);
         let s3 = draw_left_of(HALF_EDGE_X, 0.5, RED);
         assert_ne!(s3.ident.0, id, "a new renderbuffer is a new identity");
-        assert_eq!(ms_draws_since(d).len(), 2, "a reload, not the deleted one's samples");
+        assert_eq!(ms_draws_since(d), [samples_of(rb)], "the draw alone, into its own zeroed samples");
         let fbo2 = Fbo { fb: fbo.fb, colour: rb, depth: None };
         let (e, _dst) = resolve_blit(&fbo2, GL_COLOR_BUFFER_BIT);
         assert_eq!(e, GL_NO_ERROR);
         assert_eq!(pixel(13), [0, 0, 0, 0], "no blue from the deleted renderbuffer");
+        assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0);
     });
 }
 
@@ -489,25 +511,44 @@ fn slots_follow_the_attachment_identity() {
 /// so an SRGB8_ALPHA8 4x FBO resolves through the same words as RGBA8.
 /// A 4x RGB10_A2 renderbuffer is stored as RGBA8888 (gl/framebuffer.rs
 /// `rgb10a2_renderbuffer_surface`), since the RS has no row for the packed
-/// 10/10/10/2 word, and resolves through those words too. A 4x float FBO
-/// (RGBA16F) draws single-sampled: no downsample in its kick and no slot.
+/// 10/10/10/2 word, and resolves through those words too. Both hold their
+/// samples in their own storage, and the words are the blit's. A 4x float
+/// FBO (RGBA16F) draws single-sampled: no downsample in its kick or its
+/// blit's.
 #[cfg(feature = "msaa-fbo")]
 #[test]
 fn srgb_and_rgb10_a2_resolve_as_a8r8g8b8_and_float_draws_single_sampled() {
     on_gc7000(|| {
         let a8r8g8b8 = yakogl::msaa_hw::gc::rs_config_resolve(yakogl::msaa_hw::gc::RS_FORMAT_A8R8G8B8);
         for (f, surf) in [(GL_SRGB8_ALPHA8, GLES_SURF_SRGB8_A8), (GL_RGB10_A2, GLES_SURF_RGBA8888)] {
-            let _fbo = framebuffer_of(4, f, None).expect("4x storage");
+            let fbo = framebuffer_of(4, f, None).expect("4x storage");
             let m = kicked();
             expect_layers([all(BLACK8), all(RED8)]);
             clear(BLACK);
             let s = draw(RED);
-            assert_eq!((s.samples, s.targets[0].1), (4, surf), "{f:#x}");
+            assert_eq!(s.targets[0].1, surf, "{f:#x}");
+            assert_in_place(&s, samples_of(fbo.colour), "the format");
+            assert!(!downsamples(&kicks_since(m)), "{f:#x}: the draws' kicks average nothing");
+            let m = kicked();
+            let (mut dst_fb, mut dst_rb) = (0, 0);
+            // SAFETY: plain GL calls on names this test makes: a 1x destination of the same format.
+            unsafe {
+                glGenFramebuffers(1, &mut dst_fb);
+                glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst_fb);
+                glGenRenderbuffers(1, &mut dst_rb);
+                glBindRenderbuffer(GL_RENDERBUFFER, dst_rb);
+                glRenderbufferStorage(GL_RENDERBUFFER, f, SIZE as GLsizei, SIZE as GLsizei);
+                glFramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, dst_rb);
+                glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo.fb);
+                let n = SIZE as GLint;
+                glBlitFramebuffer(0, 0, n, n, 0, 0, n, n, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            }
+            assert_eq!(err(), GL_NO_ERROR, "{f:#x}: the resolve blit");
             let w = kicks_since(m);
-            let cfg = w.iter().rev().find(|(r, _)| *r == GC_RS_CONFIG).map(|w| w.1);
-            assert_eq!(cfg, Some(a8r8g8b8));
-            assert!(yakogl::vivante::msaa_fbo::kept(s.targets[0].0).is_some());
-            assert_eq!(ms_draws_since(0).len() % 2, 0);
+            let both = GC_RS_DOWNSAMPLE_X | GC_RS_DOWNSAMPLE_Y;
+            let cfg: Vec<u32> = w.iter().filter(|(r, v)| *r == GC_RS_CONFIG && v & both == both).map(|w| w.1).collect();
+            assert_eq!(cfg, [a8r8g8b8], "{f:#x}: one averaging resolve, as A8R8G8B8");
+            assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0);
         }
 
         {
@@ -655,17 +696,17 @@ fn pad_pattern(w: u32, h: u32) -> Layer {
 }
 
 /// A 4x RGBA8 FBO of `w` x `h`, a size the RS cannot take as its window
-/// (gc-msaa-pad): its draws keep 4 samples in the target's own scratch (no
-/// single-sample fallback), the job ends in the RS's 2x2 downsample over the
-/// padded rectangle (`rs_resolve_extent`) into a temporary at the padded
-/// pitch (never the storage), and the storage then holds exactly the
-/// resolved `w` x `h`: every byte of its allocation outside that rectangle
-/// (the odd width's pitch column, the bytes past the last row) keeps what
-/// it held, and the scratch's padding (garbage here) reaches nothing. A
-/// resolve blit into a 1x FBO of the same size reads the same pixels back.
+/// (gc-msaa-pad): its draws keep 4 samples in the renderbuffer's own storage
+/// (no single-sample fallback, no scratch), whose padding holds whatever the
+/// pixel engine leaves there (garbage here). Nothing is resolved where the
+/// job ends. The resolve blit into a 1x FBO of the same size averages the
+/// padded rectangle (`ms_colour::window`, `rs_resolve_extent`) into a
+/// temporary of exactly that window, never into either storage; the
+/// destination then holds exactly the resolved `w` x `h`, the padding
+/// reaches nothing, and the samples are as they were.
 #[cfg(feature = "msaa-fbo")]
 fn a_padded_4x_fbo_resolves_exactly_its_rectangle(w: u32, h: u32) {
-    use yakogl::msaa_hw::gc::{resolve_pad_pitch, rs_resolvable, rs_resolve_extent, rs_window_resolve};
+    use yakogl::msaa_hw::gc::{rs_resolvable, rs_resolve_extent, rs_window_resolve};
     assert!(!rs_resolvable(w, h), "{w}x{h} is a padded size");
     on_gc7000(|| {
         with_platform(|p| {
@@ -673,12 +714,12 @@ fn a_padded_4x_fbo_resolves_exactly_its_rectangle(w: u32, h: u32) {
             p.pad_garbage = Some(GARBAGE8);
         });
         let fbo = framebuffer_sized(4, w, h);
-        let (m, d) = (kicked(), ms_draws());
+        let (own, l) = samples_of_sized(fbo.colour, (w, h));
+        let (m, d, r) = (kicked(), ms_draws(), resolves());
         colour_program(RED);
         SEEN.lock().unwrap().clear();
         let quad = [-1.0f32, -1.0, 0.5, 1.0, 1.0, -1.0, 0.5, 1.0, -1.0, 1.0, 0.5, 1.0, 1.0, 1.0, 0.5, 1.0];
-        /* the clear and the draw are recorded, not submitted, until the
-         * finish below: the storage is filled and the layers queued between */
+        expect_layers([all(BLACK8), pad_pattern(w, h)]);
         // SAFETY: plain GL calls; `quad` outlives the finish.
         unsafe {
             glViewport(0, 0, w as GLsizei, h as GLsizei);
@@ -687,63 +728,22 @@ fn a_padded_4x_fbo_resolves_exactly_its_rectangle(w: u32, h: u32) {
             glEnableVertexAttribArray(0);
             glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, quad.as_ptr() as *const c_void);
             glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            glFinish();
         }
         assert_eq!(err(), GL_NO_ERROR);
         let seen = SEEN.lock().unwrap().iter().rev().find(|s| s.draws).cloned();
         let s = seen.expect("the draw reached the back end");
         assert_eq!((s.samples, s.targets.len(), s.size), (4, 1, (w, h)));
-        let target = s.targets[0].0;
-        /* the whole allocation holding the storage */
-        let (base, len) = with_platform(|p| {
-            let (&base, a) = p.allocs.range_mut(..=target).next_back().expect("the storage's allocation");
-            // SAFETY: the allocation's own bytes.
-            let all = unsafe { core::slice::from_raw_parts_mut(a.as_mut_ptr() as *mut u8, a.len() * 8) };
-            all.fill(SENTINEL);
-            (base, all.len())
-        });
-        let stride = ((w + 1) & !1) * 4;
-        assert!(target - base + u64::from(stride * h) <= len as u64, "the storage fits its allocation");
-        expect_layers([all(BLACK8), pad_pattern(w, h)]);
-        // SAFETY: a plain GL call.
-        unsafe { glFinish() };
+        assert_in_place(&s, own, "the padded size");
 
-        /* kept at 4x: the clear and the draw into the slot's scratch */
-        let (scratch, loadable) = yakogl::vivante::msaa_fbo::kept(target).expect("a slot for the padded 4x target");
-        assert!(loadable, "the submitted job's samples count");
-        assert_eq!(ms_draws_since(d), [scratch, scratch], "the clear and the draw at 4x, no single-sample fallback");
+        /* kept at 4x: the clear and the draw into the storage, nothing resolved */
+        assert_eq!(ms_draws_since(d), [own, own], "the clear and the draw at 4x, no single-sample fallback");
+        assert!(!downsamples(&kicks_since(m)), "the job does not end in a resolve");
+        assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0);
+        let samples_before = with_platform(|p| bytes(p, own, l.bytes as usize).to_vec());
 
-        /* the resolve: the padded window, into the temporary at its pitch */
-        let kicked_words = kicks_since(m);
-        assert!(downsamples(&kicked_words), "the job ends in the RS downsample");
-        let last = |reg: u32| kicked_words.iter().rev().find(|(r, _)| *r == reg).map(|w| w.1);
-        let (ew, eh) = rs_resolve_extent(w, h);
-        assert_eq!(last(GC_RS_WINDOW_SIZE), Some(rs_window_resolve(ew, eh)), "{ew}x{eh} pixels, in samples");
-        assert_eq!(last(GC_RS_DEST_STRIDE), Some(resolve_pad_pitch(w, 4)));
-        let (src, pad) = with_platform(|p| p.resolves.last().copied()).expect("a resolve");
-        assert_eq!(src, scratch, "the RS reads the slot's scratch");
-        assert!(!(base..base + len as u64).contains(&pad), "the RS writes the temporary, never the storage");
-
-        /* the storage: the rectangle resolved, every other byte untouched */
-        with_platform(|p| {
-            let all = bytes(p, base, len).to_vec();
-            let mut wrong = Vec::new();
-            for (i, &b) in all.iter().enumerate() {
-                let off = i as i64 - (target - base) as i64;
-                let (y, x) = (off.div_euclid(i64::from(stride)), off.rem_euclid(i64::from(stride)) / 4);
-                let want = if off >= 0 && (y as u32) < h && (x as u32) < w {
-                    let [r, g, b, a] = pad_expected(w, h, x as u32, y as u32);
-                    [b, g, r, a][(off % 4) as usize]
-                } else {
-                    SENTINEL
-                };
-                if b.abs_diff(want) > 1 && wrong.len() < 8 {
-                    wrong.push((x, y, off % 4, b, want));
-                }
-            }
-            assert!(wrong.is_empty(), "{w}x{h}: (x, y, byte, got, want) {wrong:?}");
-        });
-
-        /* the GL resolve blit reads the same pixels */
+        /* the GL resolve blit: the padded window, into a temporary of its size */
+        let m = kicked();
         let dst = framebuffer_sized(0, w, h);
         // SAFETY: plain GL calls on names this test made.
         unsafe {
@@ -754,6 +754,24 @@ fn a_padded_4x_fbo_resolves_exactly_its_rectangle(w: u32, h: u32) {
             glBlitFramebuffer(0, 0, wi, hi, 0, 0, wi, hi, GL_COLOR_BUFFER_BIT, GL_NEAREST);
         }
         assert_eq!(err(), GL_NO_ERROR);
+        let kicked_words = kicks_since(m);
+        assert!(downsamples(&kicked_words), "the blit is the RS downsample");
+        let last = |reg: u32| kicked_words.iter().rev().find(|(r, _)| *r == reg).map(|w| w.1);
+        let (ew, eh) = rs_resolve_extent(w, h);
+        assert_eq!(last(GC_RS_WINDOW_SIZE), Some(rs_window_resolve(ew, eh)), "{ew}x{eh} pixels, in samples");
+        assert_eq!(last(GC_RS_DEST_STRIDE), Some(ew * 4), "rows of the window's own width");
+        let made = resolves_since(r);
+        assert_eq!(made.len(), 1, "one resolve: {made:x?}");
+        let (src, tmp) = made[0];
+        assert_eq!(src, own, "the RS reads the storage");
+        let in_storage = |base: u64, len: u64| (base..base + len).contains(&tmp);
+        assert!(!in_storage(own, u64::from(l.bytes)), "the RS writes a temporary, never the samples");
+        assert!(tmp != rb_gpu(dst.colour) && !allocation_live(tmp), "nor the destination; and it is freed");
+        with_platform(|p| {
+            assert!(bytes(p, own, l.bytes as usize) == &samples_before[..], "{w}x{h}: the blit left the samples alone")
+        });
+
+        /* the destination: exactly the resolved rectangle */
         let mut px = vec![0u8; (w * h * 4) as usize];
         // SAFETY: room for w x h RGBA8 pixels.
         unsafe {

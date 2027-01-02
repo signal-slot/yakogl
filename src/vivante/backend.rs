@@ -1786,11 +1786,13 @@ fn ms_via_scratch(gl: &GlesDraw) -> bool {
 /// where the stream ends. The samples stay where they were drawn, for the
 /// next draw and for the resolve engine's averaging read (storage.rs).
 ///
-/// The GL core gives no such target yet: it stores 4x colour of 32 bits as
-/// linear rows (gl/framebuffer.rs `rb_ms_colour_owned`), and a texture image
-/// has no samples. [`ms_in_place_refusal`] has the lists of several targets
-/// that are not drawn. Host-tested only (tests/gc_ms_inplace_draw.rs,
-/// tests/gc_ms_inplace_mrt.rs).
+/// Every 4x colour renderbuffer of such a size and format is such a target:
+/// the GL core allocates it as this layout (gl/framebuffer.rs
+/// `rb_ms_colour_samples`) and averages it only for a colour blit out of it,
+/// through the read hook. A texture image has no samples.
+/// [`ms_in_place_refusal`] has the lists of several targets that are not
+/// drawn. Host-tested only (tests/gc_ms_inplace_draw.rs,
+/// tests/gc_ms_inplace_mrt.rs, tests/gc_ms_colour_in_place.rs).
 ///
 /// A 4x surface that owns its samples ([`ms_surface`]) is such a draw as
 /// well, in both row orientations, and is the one kind that is resolved: its
@@ -2076,12 +2078,15 @@ fn ms_no_scratch(gl: &GlesDraw) -> bool {
 
 /// A draw into a multisampled framebuffer object in a `msaa-fbo` build: more
 /// than one sample and not mirrored (`flip_y` is the window's, never an
-/// FBO's; gl/framebuffer.rs `fb_flip_y`). Such a draw renders 4x into its
-/// target's own scratch (msaa_fbo.rs) with the whole of arm 19's state
-/// (bits 1 and 4 of `gc_debug_msaa`: [`msaa_extras`], [`single_buffer`];
+/// FBO's; gl/framebuffer.rs `fb_flip_y`). Such a draw renders 4x with the
+/// whole of arm 19's state (bits 1 and 4 of `gc_debug_msaa`:
+/// [`msaa_extras`], [`single_buffer`];
 /// docs/notes/es3-msaa-renderbuffers.md (c3) "Gate", the one measured arm),
-/// whatever the knob says; or single-sampled when [`fbo_4x`] says it cannot.
-/// The window keeps the knob's rule.
+/// whatever the knob says: into its targets' own samples ([`ms_in_place`],
+/// every 4x colour renderbuffer with a sample layout), or into a scratch of
+/// the sample store (msaa_fbo.rs: a 4x pbuffer or lent surface, whose
+/// storage is linear rows); or single-sampled when [`fbo_4x`] says it can do
+/// neither. The window keeps the knob's rule.
 fn fbo_draw(gl: &GlesDraw) -> bool {
     super::msaa_fbo::ON && gl.samples > 1 && !gl.flip_y
 }

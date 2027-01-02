@@ -9,12 +9,16 @@
 //! renderbuffer stores one (`GL_RENDERBUFFER_SAMPLES` 1). With `msaa-fbo` it
 //! stores four, and one of 8 bytes a pixel, which the resolve engine cannot
 //! average, is drawn single-sampled in storage of its own size; one of 32
-//! bits or fewer keeps linear storage and its 4x scratch. For RGBA8, RGBA16F,
+//! bits or fewer is owned too, as the SUPER_TILED image of its samples
+//! (`vivante::ms_colour`; gl/framebuffer.rs `rb_ms_colour_samples`), and is
+//! drawn 4x in place: no linear rows and no scratch. For RGBA8, RGBA16F,
 //! RG16F and R8 this file checks:
 //!
 //! - the storage and the sample count GL reports;
 //! - a clear and a draw: into that storage in place, TILED at the layout's
-//!   row pitch;
+//!   row pitch where it holds one sample a pixel, SUPER_TILED at the
+//!   samples' pitch where it holds four (tests/es3_msaa_gc*.rs and
+//!   tests/gc_ms_colour_in_place.rs have that storage's other cases);
 //! - glBlitFramebuffer from it, whole and in part, into a texture, and into
 //!   the window where GL allows it: the texels placed in the tiles arrive;
 //! - what GL refuses (glReadPixels, glCopyTexImage2D, a blit into it) and
@@ -308,8 +312,9 @@ impl Format {
         self.bpp == 8
     }
 
-    /// Is the storage owned? All of it in a default build; with four samples
-    /// stored, the formats the resolve engine cannot average.
+    /// Is the storage one owned TILED level of one sample a pixel? All of it
+    /// in a default build; with four samples stored, the formats the resolve
+    /// engine cannot average. The others then hold their samples.
     fn owned(self) -> bool {
         SAMPLES == 1 || self.half()
     }
@@ -526,7 +531,16 @@ fn a_one_sample_storage_is_owned_and_rendered_in_place() {
             fbo(&[(GL_COLOR_ATTACHMENT0, rb)]);
             let (m, pitch) = rb_storage(rb);
             let l = f.layout();
-            if f.owned() {
+            /* four samples of 32 bits: the image of the samples */
+            let ms = (!f.owned()).then(|| {
+                let surface = yakogl::backend::GLES_SURF_RGBA8888;
+                yakogl::vivante::ms_colour::layout_of(W, H, surface).expect("a layout of samples")
+            });
+            if let Some(ms) = ms {
+                assert!(m.size >= ms.bytes as usize, "{what}: {} bytes of {} of samples", m.size, ms.bytes);
+                assert_eq!(m.gpu % u64::from(ms.align), 0, "{what}: the sample layout's alignment");
+                assert_eq!(pitch, ms.pitch / f.bpp, "{what}: a row of samples");
+            } else {
                 assert!(m.size >= l.bytes as usize, "{what}: {} bytes of {}", m.size, l.bytes);
                 assert_eq!(m.gpu % u64::from(l.align), 0, "{what}: the layout's alignment");
                 assert_eq!(pitch, l.level[0].pitch / f.bpp, "{what}: the layout's row");
@@ -542,23 +556,23 @@ fn a_one_sample_storage_is_owned_and_rendered_in_place() {
             }
             assert!(kicks() > kicks0, "{what}: the clear is submitted");
             assert_eq!(refused(), refused0, "{what}: the clear is not refused");
-            if f.owned() {
-                let rt0 = all(&writes_since(kicks0), pe_pipe_color_addr(0));
-                assert!(rt0.iter().all(|&v| v == m.gpu as u32), "{what}: the clear's RT0 {rt0:x?}");
-            }
+            let rt0 = all(&writes_since(kicks0), pe_pipe_color_addr(0));
+            assert!(rt0.iter().all(|&v| v == m.gpu as u32), "{what}: the clear's RT0 {rt0:x?}");
 
             let w = draw(program(FS), what);
             let rt0 = last(&w, pe_pipe_color_addr(0));
             let tiling = last(&w, GC_PE_COLOR_FORMAT).expect("PE_COLOR_FORMAT") & GC_PE_COLOR_FORMAT_SUPER_TILED;
-            if f.owned() {
-                assert_eq!(rt0, Some(m.gpu as u32), "{what}: RT0 is the renderbuffer");
+            assert_eq!(rt0, Some(m.gpu as u32), "{what}: RT0 is the renderbuffer");
+            if let Some(ms) = ms {
+                assert_eq!(last(&w, GC_PE_COLOR_STRIDE), Some(ms.pitch), "{what}: a row of samples");
+                assert_ne!(tiling, 0, "{what}: the samples are super-tiled");
+                assert_eq!(last(&w, GC_GL_MULTI_SAMPLE_CONFIG).map(|v| v & 3), Some(GC_MSAA_SAMPLES_4X), "{what}: 4x");
+            } else {
                 assert_eq!(last(&w, GC_PE_COLOR_STRIDE), Some(l.level[0].pitch), "{what}: the layout's row");
                 assert_eq!(tiling, 0, "{what}: TILED, not super-tiled");
-            } else {
-                let (scratch, _) = yakogl::vivante::msaa_fbo::kept(m.gpu).expect("the 4x scratch");
-                assert_eq!(rt0, Some(scratch as u32), "{what}: RT0 is the 4x scratch");
-                assert_ne!(tiling, 0, "{what}: the scratch is super-tiled");
             }
+            assert!(yakogl::vivante::msaa_fbo::kept(m.gpu).is_none(), "{what}: no scratch is kept for it");
+            assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "{what}: the sample store is empty");
         });
     }
 }
@@ -630,8 +644,10 @@ fn an_owned_multisampled_renderbuffer_resolves_from_its_tiles() {
     }
 }
 
-/// Two draw buffers, each in place. In an `msaa-fbo` build a linear 4x
-/// target beside another is not this item's.
+/// Two draw buffers, each in place. In an `msaa-fbo` build the narrow
+/// targets hold their samples: tests/es3_msaa_gc_mrt.rs and
+/// tests/gc_ms_colour_in_place.rs draw several of those, and a list that
+/// mixes them with a one-sample target is not drawn.
 #[cfg(not(feature = "msaa-fbo"))]
 #[test]
 fn two_multisampled_draw_buffers_are_rendered_in_place() {

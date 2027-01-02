@@ -12,7 +12,10 @@
 //! below are the GL core's own draw into an owned level with the one field
 //! changed on its way into `gc_draw` (the table's `draw` hook), and the GL
 //! path that does exist -- a 4x renderbuffer resolved by glBlitFramebuffer
-//! into an owned level -- is checked through the API.
+//! into an owned level -- is checked through the API. That renderbuffer has
+//! no scratch: its storage is the image of its samples, drawn in place, and
+//! the blit is what averages them (the resolve engine, into a temporary the
+//! GL core then tiles into the level).
 //!
 //! - Bottom-up (`flip_y`): drawn in place, TILED at the level's padded row,
 //!   with the viewport and clip mirrored exactly as for a linear target of
@@ -89,6 +92,18 @@ static PLATFORM: Mutex<Option<Platform>> = Mutex::new(None);
 /// Serialises the tests: the OSAL pointer, the back end and `g_backend` are process-global.
 static SERIAL: Mutex<()> = Mutex::new(());
 
+/// While not 0, a new allocation holds [`fresh_byte`] at every offset
+/// instead of zeros: this stand-in runs no GPU, so that is what a resolve's
+/// temporary "holds" when the GL core reads it back.
+static FRESH_PATTERN: AtomicU8 = AtomicU8::new(0);
+
+/// The byte at offset `i` of an allocation made under [`FRESH_PATTERN`]:
+/// another value in each of the four bytes of a pixel and in neighbouring
+/// pixels and rows.
+fn fresh_byte(i: usize) -> u8 {
+    (i as u8).wrapping_mul(29) ^ ((i >> 6) as u8).wrapping_mul(7) ^ 0x33
+}
+
 fn with_platform<R>(f: impl FnOnce(&mut Platform) -> R) -> R {
     let mut g = PLATFORM.lock().unwrap_or_else(|e| e.into_inner());
     f(g.get_or_insert_with(Platform::default))
@@ -100,6 +115,11 @@ unsafe extern "C" fn p_gpu_alloc(heap_base: u64, size: usize, _flags: u32, out: 
     }
     with_platform(|p| {
         let mut mem = vec![0u64; size.div_ceil(8)].into_boxed_slice();
+        if FRESH_PATTERN.load(Ordering::SeqCst) != 0 {
+            // SAFETY: the new allocation's own bytes.
+            let b = unsafe { core::slice::from_raw_parts_mut(mem.as_mut_ptr() as *mut u8, size) };
+            b.iter_mut().enumerate().for_each(|(i, v)| *v = fresh_byte(i));
+        }
         let at = p.bump.entry(heap_base).or_insert(0);
         let gpu = heap_base + 0x1000 + *at;
         *at += (size as u64).div_ceil(4096) * 4096;
@@ -686,13 +706,18 @@ fn a_4x_draw_into_an_owned_array_layer_resolves_into_its_tiles() {
 }
 
 /// The path GL has: a 4x renderbuffer resolved into an owned cube face
-/// level by glBlitFramebuffer. The 4x draw resolves into the
-/// renderbuffer's own storage (linear), and the blit lands that in the
-/// level's tiles: no GL error, no refused draw, nothing outside the level's
-/// rectangle written.
+/// level by glBlitFramebuffer. The 4x draw goes into the renderbuffer's own
+/// storage, which holds its samples, and resolves nothing. The blit has the
+/// resolve engine average the samples into a temporary (neither the
+/// renderbuffer nor the texture), and the GL core lands that in the level's
+/// tiles: no GL error, no refused draw, nothing outside the level's
+/// rectangle written. The stand-in runs no GPU, so the temporary holds the
+/// pattern it was allocated with, and each texel must be that pattern's
+/// pixel of the resolve's window (its red and blue in the texture's order).
 #[cfg(feature = "msaa-fbo")]
 #[test]
 fn a_4x_renderbuffer_blitted_into_an_owned_level_lands_in_its_tiles() {
+    use yakogl::vivante::ms_colour;
     on_gc7000(|| {
         let t = CUBE;
         let layout = t.layout();
@@ -724,15 +749,22 @@ fn a_4x_renderbuffer_blitted_into_an_owned_level_lands_in_its_tiles() {
         unsafe { glBindFramebuffer(GL_DRAW_FRAMEBUFFER, read) };
         let (s, refused) = draw_under(AS_GIVEN, p, w, h);
         assert_eq!(refused, 0, "the 4x draw");
-        let k = s.iter().rposition(|(x, _)| *x == rs_pipe_dest_addr(0)).expect("the 4x renderbuffer is resolved");
-        let rb = s[k].1;
-        assert!(!(gpu..gpu + size as u64).contains(&u64::from(rb)), "resolved into the renderbuffer, not the texture");
-        let pitch = (w.next_multiple_of(2) * 4) as usize;
-        let resolved = read_gpu(u64::from(rb), pitch * (h as usize - 1) + (w * 4) as usize);
+        /* in place: the PE's colour surface is the renderbuffer's samples,
+         * and the draw's kick resolves nothing */
+        let ms = ms_colour::layout_of(w, h, yakogl::backend::GLES_SURF_RGBA8888).expect("a layout of samples");
+        let rb = last_before(&s, s.len(), pe_pipe_color_addr(0)).expect("the draw's colour surface");
+        assert_eq!(last_before(&s, s.len(), GC_PE_COLOR_STRIDE), Some(ms.pitch), "a row of samples");
+        let tiling = last_before(&s, s.len(), GC_PE_COLOR_FORMAT).unwrap() & GC_PE_COLOR_FORMAT_SUPER_TILED;
+        assert_ne!(tiling, 0, "the renderbuffer's samples are super-tiled");
+        assert!(!(gpu..gpu + size as u64).contains(&u64::from(rb)), "drawn into the renderbuffer, not the texture");
+        assert!(s.iter().all(|(x, _)| *x != rs_pipe_dest_addr(0)), "the draw's kick resolves nothing");
+        assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "no scratch is kept for the renderbuffer");
         let before = read_gpu(gpu, size);
 
         attach(&t, name, GL_DRAW_FRAMEBUFFER);
         let refused0 = yakogl::vivante::backend::gc_refused_draws();
+        let kicks0 = with_platform(|p| p.kicks.len());
+        FRESH_PATTERN.store(1, Ordering::SeqCst);
         // SAFETY: plain GL calls.
         unsafe {
             glBindFramebuffer(GL_READ_FRAMEBUFFER, read);
@@ -750,8 +782,26 @@ fn a_4x_renderbuffer_blitted_into_an_owned_level_lands_in_its_tiles() {
             );
             glFinish();
         }
+        FRESH_PATTERN.store(0, Ordering::SeqCst);
         no_error("glBlitFramebuffer of the 4x renderbuffer into the owned level");
         assert_eq!(yakogl::vivante::backend::gc_refused_draws(), refused0, "nothing refused");
+
+        /* the blit's resolve: the samples averaged into a temporary */
+        let b: Vec<(u32, u32)> = with_platform(|p| p.kicks[kicks0..].iter().flat_map(|k| writes(k)).collect());
+        let k = b.iter().rposition(|(x, _)| *x == rs_pipe_dest_addr(0)).expect("the blit resolves the renderbuffer");
+        assert_eq!(b.iter().filter(|(x, _)| *x == rs_pipe_dest_addr(0)).count(), 1, "one RS job");
+        let config = last_before(&b, b.len(), GC_RS_CONFIG).expect("RS_CONFIG");
+        let want = GC_RS_SOURCE_TILED | GC_RS_DOWNSAMPLE_X | GC_RS_DOWNSAMPLE_Y;
+        assert_eq!(config & (want | GC_RS_DEST_TILED), want, "supertiled source, linear temporary: 0x{config:x}");
+        assert_eq!(last_before(&b, b.len(), rs_pipe_source_addr(0)), Some(rb), "the RS reads the renderbuffer");
+        let tmp = u64::from(b[k].1);
+        assert!(!(gpu..gpu + size as u64).contains(&tmp), "resolved into a temporary, not the texture");
+        assert!(!(u64::from(rb)..u64::from(rb) + u64::from(ms.bytes)).contains(&tmp), "nor over the samples");
+        with_platform(|p| assert!(!p.allocs.contains_key(&tmp), "the temporary is freed"));
+        let win = ms_colour::window(&ms, ms_colour::Rect { x: 0, y: 0, w, h }).expect("the resolve's window");
+        assert_eq!((win.x, win.y), (0, 0));
+        let pitch = (win.w * 4) as usize;
+        assert_eq!(last_before(&b, b.len(), GC_RS_DEST_STRIDE), Some(pitch as u32), "rows of the window's width");
 
         let after = read_gpu(gpu, size);
         let level_at = (at - gpu) as usize;
@@ -761,7 +811,10 @@ fn a_4x_renderbuffer_blitted_into_an_owned_level_lands_in_its_tiles() {
                 /* TILED: 4x4 tiles of 64 bytes, a row of tiles per 4 rows */
                 let off = level_at + (y / 4) * lv.pitch as usize * 4 + (x / 4) * 64 + ((y % 4) * 4 + x % 4) * 4;
                 let src = y * pitch + x * 4;
-                assert_eq!(after[off..off + 4], resolved[src..src + 4], "texel ({x},{y}) is the resolved pixel");
+                /* the pixel engine's B,G,R,A of the renderbuffer becomes the
+                 * R,G,B,A of a texture that was uploaded and never rendered */
+                let resolved: [u8; 4] = [2, 1, 0, 3].map(|i| fresh_byte(src + i));
+                assert_eq!(after[off..off + 4], resolved, "texel ({x},{y}) is the temporary's pixel");
                 inside[off..off + 4].fill(true);
             }
         }

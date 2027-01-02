@@ -6,13 +6,15 @@
 //!
 //! The stand-in OSAL and its GPU model are those of
 //! `tests/common/gc_msaa_model.rs` (read its module doc): the real
-//! `yakogl_backend_vivante` runs on host memory, a draw into a 4x supertiled
-//! scratch takes the next queued [`Layer`], an RS 2x2 downsample averages the
-//! samples into the renderbuffer's storage and the GL core's resolve blit reads
-//! that back. A single-sample draw (the 1x FBO, the window) is not modelled:
+//! `yakogl_backend_vivante` runs on host memory, a draw into a 4x
+//! renderbuffer's own supertiled samples takes the next queued [`Layer`], and
+//! the RS 2x2 downsample of the GL core's resolve blit averages the samples
+//! into a temporary the blit copies from. Leaving a 4x framebuffer resolves
+//! nothing: its samples stay in its storage, and the next draw into it draws
+//! on in them. A single-sample draw (the 1x FBO, the window) is not modelled:
 //! such a target is checked by what the back end was given (`samples`, target
-//! address, identity), by the kicks (no 4x scratch draw, no RS resolve
-//! into it) and by its storage staying what it was.
+//! address, identity), by the kicks (no 4x draw, no RS resolve) and by its
+//! storage staying what it was.
 //!
 //! Every test needs `msaa-fbo`; without it the file has no tests.
 //!
@@ -64,11 +66,11 @@ fn read_at(fb: GLuint) -> [u8; 4] {
 
 /// One pass of the sequence: 4x (clear black, left of pixel 8's edge in `a`),
 /// 1x (`b`), the window (`b`), then the 4x one again (right of the edge in
-/// `b`), and its resolve. `first` says A has no slot yet. Returns A's edge
-/// pixel after the resolve.
-fn pass(a: &Fbo, one: &Fbo, left: ([f32; 4], [u8; 4]), right: ([f32; 4], [u8; 4]), first: bool) -> Seen4 {
-    let (m, d) = (kicked(), ms_draws());
-    let _ = (m, first);
+/// `b`), and its resolve blit. No switch resolves anything: the one resolve
+/// is the blit's. Returns A's edge pixel after the blit.
+fn pass(a: &Fbo, one: &Fbo, left: ([f32; 4], [u8; 4]), right: ([f32; 4], [u8; 4])) -> Seen4 {
+    let (d, r) = (ms_draws(), resolves());
+    let own = samples_of(a.colour);
 
     /* 4x: a whole clear, then the left half */
     bind(a.fb);
@@ -76,19 +78,16 @@ fn pass(a: &Fbo, one: &Fbo, left: ([f32; 4], [u8; 4]), right: ([f32; 4], [u8; 4]
     expect_layers([all(BLACK8), left_half_edge(left.1)]);
     clear(BLACK);
     let sa = draw_left_of(HALF_EDGE_X, 0.5, left.0);
-    assert_eq!(sa.samples, 4);
-    let scratch = ms_draws_since(d);
-    assert_eq!(scratch.len(), 2, "the clear and the draw, into the scratch");
-    let (slot, _) = yakogl::vivante::msaa_fbo::kept(sa.targets[0].0).expect("A keeps a slot");
-    assert_eq!(scratch, [slot, slot]);
-    let resolves_a = with_platform(|p| p.resolves.len());
+    assert_in_place(&sa, own, "A");
+    assert_eq!(ms_draws_since(d), [own, own], "the clear and the draw, into A's own samples");
+    assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "A keeps no scratch");
 
     /* 1x: no 4x draw, no resolve */
     bind(one.fb);
     assert_eq!(geti(GL_SAMPLES), 0);
     let d1 = ms_draws();
     let sb = draw_single(GREEN);
-    assert_eq!(ms_draws_since(d1), Vec::<u64>::new(), "the 1x draw is not a scratch draw");
+    assert_eq!(ms_draws_since(d1), Vec::<u64>::new(), "the 1x draw is not a 4x draw");
     assert_ne!(sb.targets[0].0, sa.targets[0].0, "its own storage");
     assert_ne!(sb.ident, sa.ident, "its own identity");
     assert_eq!(sb.size, (SIZE, SIZE));
@@ -97,7 +96,7 @@ fn pass(a: &Fbo, one: &Fbo, left: ([f32; 4], [u8; 4]), right: ([f32; 4], [u8; 4]
     bind(0);
     let d2 = ms_draws();
     let sw = draw_single(WHITE);
-    assert_eq!(ms_draws_since(d2), Vec::<u64>::new(), "the window draw is not a scratch draw");
+    assert_eq!(ms_draws_since(d2), Vec::<u64>::new(), "the window draw is not a 4x draw");
     assert_ne!(sw.targets[0].0, sa.targets[0].0);
     assert_ne!(sw.targets[0].0, sb.targets[0].0);
 
@@ -108,16 +107,19 @@ fn pass(a: &Fbo, one: &Fbo, left: ([f32; 4], [u8; 4]), right: ([f32; 4], [u8; 4]
     expect_layers([right_half_edge(right.1)]);
     let sa2 = draw_quad(HALF_EDGE_X, 1.0, 0.5, right.0);
     assert_eq!((sa2.samples, sa2.targets[0].0, sa2.ident), (4, sa.targets[0].0, sa.ident));
-    assert_eq!(ms_draws_since(d3), [slot], "one draw into the kept scratch: no reload");
-    assert_eq!(yakogl::vivante::msaa_fbo::kept(sa.targets[0].0).map(|k| k.0), Some(slot));
+    assert_eq!(ms_draws_since(d3), [own], "one draw into the same samples: no reload");
 
-    /* every RS resolve since A's first job went to A's storage, none to 1x */
-    let _ = resolves_a;
-    with_platform(|p| {
-        assert!(p.resolves.iter().all(|&(s, t)| s == slot && t == sa.targets[0].0), "{:?}", p.resolves);
-    });
-    let (e, _dst) = resolve_blit(a, GL_COLOR_BUFFER_BIT);
+    /* the switches resolved nothing; the blit is the one resolve, out of
+     * A's samples into a temporary, never into a target */
+    assert_eq!(resolves_since(r), [], "leaving and entering a 4x framebuffer resolves nothing");
+    let (e, dst) = resolve_blit(a, GL_COLOR_BUFFER_BIT);
     assert_eq!(e, GL_NO_ERROR);
+    let made = resolves_since(r);
+    assert_eq!(made.len(), 1, "the blit's resolve: {made:x?}");
+    let (src, tmp) = made[0];
+    assert_eq!(src, own, "the RS reads A's samples");
+    let targets = [own, sb.targets[0].0, sw.targets[0].0, rb_gpu(dst.colour)];
+    assert!(!targets.contains(&tmp) && !allocation_live(tmp), "into a temporary, freed: {tmp:#x}");
     Seen4 { a: sa, one: sb, window: sw, edge: [pixel(3), pixel(8), pixel(13)] }
 }
 
@@ -138,15 +140,15 @@ fn check_edge(e: &[[u8; 4]; 3], left: [u8; 4], right: [u8; 4]) {
 
 /// 4x, 1x, window, 4x again, each with its own colour: the 4x FBO keeps the
 /// samples of its first job across the two switches (pixel 8 is half the
-/// first colour, half the second) and neither other target is its resolve's
-/// destination.
+/// first colour, half the second) in its own storage, and no resolve writes
+/// any of the three targets.
 #[test]
 fn each_target_keeps_its_own_contents() {
     on_gc7000(|| {
         let a = framebuffer(4, None).unwrap();
         let one = framebuffer(0, None).unwrap();
         let before = read_at(one.fb);
-        let r = pass(&a, &one, (RED, RED8), (BLUE, BLUE8), true);
+        let r = pass(&a, &one, (RED, RED8), (BLUE, BLUE8));
         check_edge(&r.edge, RED8, BLUE8);
         assert_ne!(r.edge[0], GREEN8);
         assert_eq!(read_at(one.fb), before, "the 1x target is not touched by A's resolves");
@@ -155,16 +157,16 @@ fn each_target_keeps_its_own_contents() {
 }
 
 /// The same sequence twice, the second with other colours, on the same three
-/// targets: no state of the first (slot, scratch, MSAA or tile-status
+/// targets: no state of the first (samples, MSAA or tile-status
 /// registers) bleeds into the second.
 #[test]
 fn the_sequence_repeats_without_stale_state() {
     on_gc7000(|| {
         let a = framebuffer(4, None).unwrap();
         let one = framebuffer(0, None).unwrap();
-        let r1 = pass(&a, &one, (RED, RED8), (BLUE, BLUE8), true);
+        let r1 = pass(&a, &one, (RED, RED8), (BLUE, BLUE8));
         check_edge(&r1.edge, RED8, BLUE8);
-        let r2 = pass(&a, &one, (GREEN, GREEN8), (RED, RED8), false);
+        let r2 = pass(&a, &one, (GREEN, GREEN8), (RED, RED8));
         check_edge(&r2.edge, GREEN8, RED8);
         assert_eq!(r1.a.targets[0], r2.a.targets[0], "the same storage");
         assert_eq!(r1.a.ident, r2.a.ident, "the same identity");

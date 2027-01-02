@@ -4,7 +4,9 @@
 //! lie, and the resolve engine (RS) words that average them. Pure functions.
 //! The back end draws one or several such targets in place (`backend.rs`
 //! `ms_in_place`), and a 4x surface's samples with the resolve into its rows
-//! (`backend.rs` `MsSurface`); the GL core allocates none yet.
+//! (`backend.rs` `MsSurface`). The GL core allocates every 4x colour
+//! renderbuffer that [`layout_of`] answers for this way (gl/framebuffer.rs
+//! `rb_ms_colour_samples`); no surface yet.
 //!
 //! Mesa's etnaviv keeps a multisampled renderbuffer as one resource that
 //! holds every sample, with no second copy. This is that resource for 4

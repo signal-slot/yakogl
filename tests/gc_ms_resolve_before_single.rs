@@ -1,23 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! A 4x colour target is resolved before a later single-sampled draw to it,
-//! on the GC7000UL (i.MX8MP), through the GL API into the Vivante back end,
-//! on the host (issue #24).
+//! A 4x colour target keeps its samples when a later draw names more draw
+//! buffers, on the GC7000UL (i.MX8MP), through the GL API into the Vivante
+//! back end, on the host (issue #24).
 //!
 //! The shape: a 4x framebuffer with two colour renderbuffers draws to one
-//! draw buffer, then `glDrawBuffers` enables the second and draws again. The
-//! first colour target does not change, so the stream goes on; the second
-//! draw has two targets, so it is drawn single-sampled, straight into the
-//! storage (`vivante::msaa_fbo::unsupported`). The resolve of the first
-//! draw's scratch must come before it: at the end of the stream it would
-//! copy the older samples over the newer pixels.
+//! draw buffer, then `glDrawBuffers` enables the second and draws again.
+//! While a 4x renderbuffer was linear rows with a scratch, the second draw
+//! was single-sampled, straight into the rows, and the scratch had to be
+//! resolved before it. Each 4x colour renderbuffer now holds its samples in
+//! its own storage (`vivante::ms_colour`), and a draw of several such
+//! targets is drawn 4x in place like a draw of one
+//! (`vivante::backend`'s `ms_in_place`). So the hazard is gone with its
+//! cause: no draw of the sequence is single-sampled, none writes one sample
+//! a pixel over the samples, and nothing is resolved between the draws or
+//! where a stream ends.
 //!
 //! The stand-in OSAL and its GPU model are those of
-//! `tests/common/gc_msaa_model.rs`. The model does not draw single-sampled
-//! draws, so what is checked is the order in the kicked streams: 4x draw,
-//! RS downsample into the first target, single-sampled draw, and no
-//! downsample after it. Nothing here runs `glFinish` between the two draws:
-//! a finish would end the stream itself.
+//! `tests/common/gc_msaa_model.rs`. What is checked is the order in the
+//! kicked streams (4x draws only, into the renderbuffers' own storage, no
+//! RS downsample) and, through a resolve blit, that the first target holds
+//! the samples of every draw. Nothing here runs `glFinish` between the two
+//! draws.
 //!
 //! Without `msaa-fbo` there is no 4x framebuffer object and so no such order
 //! to keep; that build checks only that.
@@ -88,8 +92,9 @@ mod order {
 
     #[derive(Debug, PartialEq, Eq)]
     enum Job {
-        /// A draw into a supertiled (4x scratch) colour surface.
-        Draw4x,
+        /// A draw into a supertiled colour surface (an image of 4x samples),
+        /// by its first colour surface.
+        Draw4x(u64),
         /// Any other draw, by its first colour surface.
         Draw1x(u64),
         /// An RS 2x2 downsample, by its destination.
@@ -115,10 +120,11 @@ mod order {
                         }
                     },
                     || {
+                        let at = u64::from(reg(pe_pipe_color_addr(0)));
                         jobs.borrow_mut().push(if reg(GC_PE_COLOR_FORMAT) & GC_PE_COLOR_FORMAT_SUPER_TILED != 0 {
-                            Job::Draw4x
+                            Job::Draw4x(at)
                         } else {
-                            Job::Draw1x(u64::from(reg(pe_pipe_color_addr(0))))
+                            Job::Draw1x(at)
                         })
                     },
                 );
@@ -127,8 +133,12 @@ mod order {
         (jobs.into_inner(), streams)
     }
 
+    /// The draw with two draw buffers is a 4x draw into both renderbuffers'
+    /// own samples: it follows the 4x draws of one draw buffer with no
+    /// resolve and no single-sampled draw in between, and the samples of
+    /// the first target hold all three draws afterwards.
     #[test]
-    fn a_draw_with_more_draw_buffers_comes_after_the_resolve() {
+    fn a_draw_with_more_draw_buffers_draws_on_in_the_samples() {
         on_gc7000(|| {
             let a = framebuffer(4, None).unwrap();
             let (e, second) = storage(4, GL_RGBA8);
@@ -137,40 +147,49 @@ mod order {
             unsafe { glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_RENDERBUFFER, second) };
             // SAFETY: a plain GL call.
             assert_eq!(unsafe { glCheckFramebufferStatus(GL_FRAMEBUFFER) }, GL_FRAMEBUFFER_COMPLETE);
+            let (first, other) = (samples_of(a.colour), samples_of(second));
+            assert_ne!(first, other, "each renderbuffer has storage of its own");
 
-            let mark = kicked();
-            expect_layers([all(BLACK8), all(RED8)]);
+            let (mark, r) = (kicked(), resolves());
+            /* the clear and the first draw; then the draw of both buffers,
+             * one layer a target: the left half of the first, all of the second */
+            expect_layers([all(BLACK8), all(RED8), left_half_edge(BLUE8), all(BLUE8)]);
             clear(BLACK);
             let one = draw_no_finish(RED);
-            assert_eq!((one.samples, one.targets.len()), (4, 1));
-            let first = one.targets[0].0;
+            assert_eq!(one.targets.len(), 1);
+            assert_in_place(&one, first, "one draw buffer");
 
             draw_buffers(&[GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1]);
             let two = draw_no_finish(BLUE);
             assert_eq!(two.targets.len(), 2, "both draw buffers reach the back end");
-            assert_eq!(two.targets[0].0, first, "the first colour target did not change");
+            assert_in_place(&two, first, "two draw buffers: the first colour target did not change");
+            assert_eq!(two.targets[1].0, other, "and the second is its renderbuffer's own samples");
 
-            let (jobs, streams) = jobs_since(mark);
+            let (jobs, _streams) = jobs_since(mark);
             assert_eq!(
                 jobs,
-                [Job::Draw4x, Job::Draw4x, Job::Resolve(first), Job::Draw1x(first)],
-                "the clear and the draw at 4x, their resolve, then the single-sampled draw"
+                [Job::Draw4x(first), Job::Draw4x(first), Job::Draw4x(first)],
+                "the clear and both draws at 4x in the storage: no resolve, no single-sampled draw"
             );
-            assert_eq!(streams, 2, "the resolve ends the first stream");
-            assert_eq!(
-                yakogl::vivante::msaa_fbo::kept(first).map(|k| k.1),
-                Some(false),
-                "the kept samples are older than the storage"
-            );
+            assert_eq!(resolves_since(r), [], "nothing is resolved where a stream ends");
+            assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "no scratch is kept for a renderbuffer");
 
-            /* back to one draw buffer: the samples are taken from the storage
-             * again (a reload draw), not drawn on from the older scratch */
+            /* back to one draw buffer: the draw goes on in the same samples,
+             * with no reload draw */
             draw_buffers(&[GL_COLOR_ATTACHMENT0]);
             let at = ms_draws();
-            expect_layers([all(BLACK8), all(RED8)]);
-            assert_eq!(draw_no_finish(RED).samples, 4);
-            assert_eq!(ms_draws_since(at).len(), 2, "the reload and the draw");
-            let _ = a;
+            expect_layers([right_half_edge(RED8)]);
+            assert_in_place(&draw_no_finish(RED), first, "one draw buffer again");
+            assert_eq!(ms_draws_since(at), [first], "the draw alone: nothing to reload");
+
+            /* the first target holds every draw's samples: blue left of the
+             * edge from the second draw, red right of it from the third */
+            let (e, _dst) = resolve_blit(&a, GL_COLOR_BUFFER_BIT);
+            assert_eq!(e, GL_NO_ERROR);
+            assert_eq!(pixel(3), BLUE8);
+            assert_eq!(pixel(13), RED8);
+            let edge = pixel(8);
+            assert!(near(edge, [128, 0, 128, 255]), "two blue samples, two red: {edge:?}");
         });
     }
 }
