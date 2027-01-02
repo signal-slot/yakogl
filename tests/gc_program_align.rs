@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2027 Signal Slot, Inc.
 //! GC7000 and the STM32MP257F-DK's GPU: every program the GL core uploads
-//! for a draw, its variants included, asks the allocator for a 256-byte
-//! boundary (`alloc_program`, src/gl/draw.rs). The real Vivante back end and
-//! the online compiler draw over a stand-in OSAL that records the flags of
-//! each allocation in the shader heap:
+//! for a draw, its variants included, and every program the back end uploads
+//! for itself asks the allocator for a 256-byte boundary (`alloc_program`,
+//! src/gl/draw.rs; `upload_shader`, src/vivante/backend.rs). The real Vivante
+//! back end and the online compiler draw over a stand-in OSAL that records the
+//! flags of each allocation in the shader heap:
 //!
+//! * the back end's clear vertex, clear fragment and mipmap fragment
+//!   programs, which `gc_init` uploads before the first draw;
 //! * a program's own vertex and fragment code;
 //! * its blend variant (the gl_FrontFacing twin);
 //! * the state variant the build has: the sampler-state variant (a build
 //!   that reports ES 2.0) or the 128-bit plane variant (a build that reports
 //!   ES 3.0).
-//!
-//! The back end's own programs are uploaded by `gc_init`, before the first
-//! draw, and are not asked about here.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_program_align
@@ -59,6 +59,8 @@ struct Platform {
     faults: Vec<String>,
     /// The flags of every allocation in the shader heap, in order.
     shader_flags: Vec<u32>,
+    /// Those of `gc_init`'s.
+    init_shader_flags: Vec<u32>,
 }
 
 static PLATFORM: Mutex<Option<Platform>> = Mutex::new(None);
@@ -200,6 +202,7 @@ fn with_backend<R>(case: impl FnOnce() -> R) -> R {
         yakogl::backend::g_backend = &yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(gc_init(), 0, "gc_init");
+        with_platform(|p| p.init_shader_flags = core::mem::take(&mut p.shader_flags));
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -296,6 +299,18 @@ fn texture(internal: GLenum, format: GLenum, ty: GLenum, min: GLenum, mag: GLenu
 }
 
 const VS: &str = "attribute vec4 p;\nvoid main() { gl_Position = p; }\n";
+
+/* `gc_init` also takes the incomplete texture's texel from the shader heap,
+ * which is no program and asks for no boundary. */
+#[test]
+fn the_back_ends_own_programs_ask_for_the_boundary() {
+    with_backend(|| {
+        let flags = with_platform(|p| p.init_shader_flags.clone());
+        let (programs, other): (Vec<u32>, Vec<u32>) = flags.iter().partition(|&&f| f == PROGRAM_FLAGS);
+        assert_eq!(programs.len(), 3, "the clear vertex, clear fragment and mipmap fragment programs: {flags:x?}");
+        assert!(other.iter().all(|&f| f == OSAL_MEM_DATA), "{flags:x?}");
+    });
+}
 
 #[test]
 fn a_programs_own_code_asks_for_the_boundary() {

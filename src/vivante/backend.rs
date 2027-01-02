@@ -24,6 +24,7 @@
 //! encodings; VIVANTE_NOTES.md says what each group is for.
 
 use core::ffi::c_void;
+use yakogl_core::gpu::vivante::PROGRAM_ALIGN;
 
 use crate::backend::*;
 use crate::draw_steps::{Step, Timer};
@@ -422,19 +423,16 @@ pub const GC_INT_RT_64BPP: u32 = int_rt_bit(GLES_SURF_RGBA16I)
     | int_rt_bit(GLES_SURF_RG32I)
     | int_rt_bit(GLES_SURF_RG32UI);
 
-/// The depth/stencil buffer. The pixel engine reads and writes it tiled, so
-/// only it ever touches these bytes; the backend just has to give it enough
-/// room and a stride. One buffer serves every target: a draw either clears it
-/// or continues from what the previous draw to the same target left. It is
-/// padded to 64x64, which is a super-tile -- what PE_DEPTH_CONFIG tells the
-/// pixel engine this surface is.
 /// Multisampling, and whether the rasteriser is told about it.
 ///
-/// 4x rasterises into a scratch surface twice the size on each axis and the
-/// resolve engine averages it back. OFF unless `gc_debug_msaa` asks, until
-/// the board has measured it: the first attempt never wrote the target, and
-/// set up the surface and the resolve unlike etnaviv in four ways (Mesa,
-/// MIT), which is what the switch now carries --
+/// This switch is the window's: a multisampled framebuffer object in a
+/// `msaa-fbo` build ([`fbo_draw`]) and a surface that owns its samples
+/// ([`ms_surface`]) do not ask it. With it, 4x rasterises into a scratch
+/// surface twice the size on each axis and the resolve engine averages it
+/// back. OFF unless `gc_debug_msaa` asks, until the board has measured it: the
+/// first attempt never wrote the target, and set up the surface and the
+/// resolve unlike etnaviv in four ways (Mesa, MIT), which is what the switch
+/// now carries --
 ///
 /// 1. a multisampled render target is SUPERTILED (etnaviv_resource.c: the
 ///    "MSAA render target" layout), padded to 64x64; ours was linear;
@@ -4545,9 +4543,10 @@ fn frame_submit() -> i32 {
 
 /* ---- the clear quad ----------------------------------------------------- */
 
-/// glClear is a full-screen quad here: the tile-status fast clear is an
-/// optimisation this backend leaves out, and a quad also lets one draw clear
-/// colour, depth and stencil together with the state the GL asked for.
+/// A glClear the resolve engine's fill does not take ([`emit_rs_clear`]) is a
+/// full-screen quad, which lets one draw clear colour, depth and stencil
+/// together with the state the GL asked for. The tile-status fast clear is an
+/// optimisation this backend leaves out.
 fn emit_clear(f: &mut GcFrame, gl: &GlesDraw, code: (u64, u64), depth: (u32, u32)) -> i32 {
     const CORNER: [[f32; 2]; 4] = [[-1.0, -1.0], [1.0, -1.0], [-1.0, 1.0], [1.0, 1.0]];
     /* GL's window-space clear depth 0..1, back through the viewport transform
@@ -4908,11 +4907,12 @@ pub(super) fn fence_outcome(fence: i64) -> Option<i32> {
 }
 
 /// The instruction cache fetches a shader from memory, so the backend's own
-/// two shaders are uploaded once, the way the GL core uploads a program's.
+/// programs are uploaded once, the way the GL core uploads a program's, on a
+/// [`PROGRAM_ALIGN`] boundary.
 fn upload_shader(sh: &ShcShader, out: &mut OsalGpuMem) -> i32 {
     let bytes = sh.usc_dw as usize * 4;
 
-    if osal::gpu_alloc(GC_HEAP_SHADER, bytes, OSAL_MEM_DATA, out) != 0 {
+    if osal::gpu_alloc_aligned(GC_HEAP_SHADER, bytes, PROGRAM_ALIGN, OSAL_MEM_DATA, out) != 0 {
         return -1;
     }
     if !out.cpu.is_null() {
@@ -5342,10 +5342,10 @@ unsafe fn copy_elements(src: *const u8, size: usize, dst: *mut u8, row: usize, r
 /// arrays) of one divisor and one row count share one stream, interleaved
 /// again into one per-draw copy, each element at its offset in the vertex.
 /// The arrays interleaved in one buffer object share one stream over that
-/// buffer ([`StreamPlan::join_buffer`]), as Mesa binds them; every other
-/// attribute has a stream of its own. With two streams over one buffer the
-/// STM32MP257F-DK read much more memory in a long draw
-/// (docs/notes/imx8mp-draw-state.md "Vertex streams").
+/// buffer ([`StreamPlan::join_buffer`]); every other attribute has a stream
+/// of its own. One shared stream is what Mesa binds, and its command stream is
+/// shorter than that of one stream an array (STM32MP257F-DK,
+/// tools/cts/log/2027-01-02-mp2-glmark2-c5ed0118-stream-merge).
 ///
 /// The GL core stages each client array in a scratch of its own (gl/draw.rs),
 /// so the application's interleaving is gone by the time the arrays reach
