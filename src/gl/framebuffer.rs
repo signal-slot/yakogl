@@ -3646,17 +3646,22 @@ fn widen_colour_texture(c: &mut GlContext, attachment: GLenum, texture: GLuint, 
     }
 }
 
-/// Is a level above 0 of texture `ti` attached to one of this context's
-/// framebuffers? Such a level is rendered into and read through the
-/// storage, so glGenerateMipmap keeps the chain there (texture.rs) rather
-/// than in a backend's image.
+/// Is a level above 0 of texture `ti` attached to a framebuffer of `c` or of
+/// another context of its share group? Such a level is rendered into and read
+/// through the storage, so glGenerateMipmap keeps the chain there (texture.rs)
+/// rather than in a backend's image. Another context's framebuffer counts
+/// because its next read or draw only binds it, which asks no chain back
+/// (ES 3.0.6 D.3.3 rule 2: it sees the new levels once the call completed).
 pub(super) fn level_above_zero_attached(c: &GlContext, ti: usize) -> bool {
-    c.framebuffers.iter().filter(|fb| fb.used).any(|fb| {
-        [&fb.color, &fb.depth, &fb.stencil]
-            .into_iter()
-            .chain(fb.color_n.iter())
-            .any(|a| a.type_ == GL_TEXTURE && a.name as usize == ti && a.level > 0)
-    })
+    let attached = |c: &GlContext| {
+        c.framebuffers.iter().filter(|fb| fb.used).any(|fb| {
+            [&fb.color, &fb.depth, &fb.stencil]
+                .into_iter()
+                .chain(fb.color_n.iter())
+                .any(|a| a.type_ == GL_TEXTURE && a.name as usize == ti && a.level > 0)
+        })
+    };
+    attached(c) || context::contexts_of(c.group, Some(c.index)).any(|other| attached(other))
 }
 
 /// Rendering into a level fills it: the sampler may then walk down to it
