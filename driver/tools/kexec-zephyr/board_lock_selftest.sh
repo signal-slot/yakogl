@@ -734,8 +734,12 @@ case "\$last" in
 	if [ -n "\${T6_FAKE_GONE:-}" ]; then touch "$tmp/gone"; sleep 2; exit 255; fi
 	# A new Linux once the image jumped; with T6_FAKE_BACK_AFTER_PICTURE, only
 	# once the capture loop has its first picture of the jump (the fake
-	# connected marks loop-picture when it has written a screen-SSS.jpg).
-	if [ -e "$tmp/jumped" ] && { [ -z "\${T6_FAKE_BACK_AFTER_PICTURE:-}" ] || [ -e "$tmp/loop-picture" ]; }
+	# connected marks loop-picture when it has written a screen-SSS.jpg). On the
+	# RFC 2217 adapter's wire, only once the image's line is in uart.log: the
+	# runner stops its capture when Linux is back, and the line has a fifo, the
+	# adapter, a socket and the tool's pty to cross first.
+	if [ -e "$tmp/jumped" ] && { [ -z "\${T6_FAKE_BACK_AFTER_PICTURE:-}" ] || [ -e "$tmp/loop-picture" ]; } &&
+		{ [ -z "\${T6_FAKE_WIRE:-}" ] || grep -qsaF 'T6:A image line' "$tmp"/rec/*/uart.log; }
 	then echo boot-after; else echo boot-before; fi ;;
 esac
 exit 0
