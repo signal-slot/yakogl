@@ -1,50 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! The public `msaa_hw::gc` words driven with `msaa_store::MsaaStore` the
-//! way `gc-msaa-fbo` will drive them (docs/notes/es3-msaa-renderbuffers.md
-//! (c3), (f3); docs/notes/gc-msaa-addresses.md section 2; gc-msaa-record.md).
+//! The public `msaa_hw::gc` words: the sizes of a 4x image, its resolve and
+//! the 4x draw state (docs/notes/es3-msaa-renderbuffers.md (c3), (f3);
+//! docs/notes/gc-msaa-addresses.md section 2; gc-msaa-record.md).
 //!
 //! Run with:
 //!   cargo test --test msaa_hw_gc_api --no-default-features --features host-test,gpu-vivante
 //!
-//! (`msaa_hw` and `msaa_store` are unconditional modules; the library itself
-//! needs one back end feature to compile, here the GC7000UL's.)
+//! (`msaa_hw` is an unconditional module; the library itself needs one back
+//! end feature to compile, here the GC7000UL's.)
 //!
 //! gate: test host-test,gpu-vivante
 
 use yakogl::backend::{GLES_SURF_RGB565, GLES_SURF_RGBA8888, GLES_SURF_SRGB8_A8, GLES_SURF_XRGB8888};
 use yakogl::gl::consts::*;
 use yakogl::msaa_hw::gc::*;
-use yakogl::msaa_store::{MsaaStore, SampleSize, MSAA_SLOTS};
 
 const SIZES: [(u32, u32); 4] = [(1, 1), (64, 64), (65, 33), (1920, 1080)];
 
-/// A recording allocator: handles count up from 1.
-#[derive(Default)]
-struct Heap {
-    next: u32,
-    asked: Vec<usize>,
-    freed: Vec<u32>,
-}
-
-fn get(t: &mut MsaaStore<u32>, h: &mut Heap, id: u64, gen: u32, size: SampleSize) -> Option<u32> {
-    let (asked, next, freed) = (&mut h.asked, &mut h.next, &mut h.freed);
-    t.get_or_alloc(
-        id,
-        gen,
-        size,
-        |b| {
-            asked.push(b);
-            *next += 1;
-            Some(*next)
-        },
-        |x| freed.push(x),
-    )
-    .map(|s| s.handle)
-}
-
 #[test]
-fn scratch_covers_four_samples_and_store_asks_for_them() {
+fn scratch_covers_four_samples() {
     for (w, h) in SIZES {
         for bpp in [2u32, 4] {
             let (p, r, b) = (scratch_pitch(w, bpp), scratch_rows(h), scratch_bytes(w, h, bpp));
@@ -54,15 +29,6 @@ fn scratch_covers_four_samples_and_store_asks_for_them() {
             let packed = w as u64 * h as u64 * bpp as u64 * 4;
             assert!(b as u64 >= packed, "{w}x{h}x{bpp}: {b} < {packed}");
             assert!(p >= 2 * w * bpp && r >= 2 * h);
-
-            let s = sample_size(w, h, bpp);
-            assert_eq!(s, SampleSize { w, h, bytes_per_sample: bpp, samples: 4 });
-            let (mut t, mut heap) = (MsaaStore::<u32>::new(), Heap::default());
-            assert!(get(&mut t, &mut heap, 1, 1, s).is_some());
-            // The store asks for the packed samples; the back end's alloc
-            // closure pads that up to scratch_bytes itself.
-            assert_eq!(heap.asked, [packed as usize], "{w}x{h}x{bpp}");
-            assert!(heap.asked[0] <= b as usize);
         }
     }
 }
@@ -143,64 +109,4 @@ fn rs_words_match_the_recorded_4x_frame() {
     assert_eq!(ps_temps_4x(1, 3), 5);
     assert_eq!(ps_temps_4x(9, 3), 10);
     assert_eq!(depth_extent_4x(w, h), (128, 128));
-}
-
-#[test]
-fn store_slot_reuse_generation_and_eviction_with_gc_sizes() {
-    const { assert!(MSAA_SLOTS >= 2, "(e)2: at least two slots") };
-    let a = sample_size(64, 64, 4);
-    let b = sample_size(128, 128, 4);
-    let c = sample_size(64, 64, 2);
-    let (mut t, mut h) = (MsaaStore::<u32>::new(), Heap::default());
-
-    // First draw: no samples yet, so the back end must not load them.
-    assert_eq!(get(&mut t, &mut h, 10, 1, a), Some(1));
-    assert!(!t.get(10).unwrap().needs_load());
-    // Job end: resolved, slot stored; the next job reuses it and loads.
-    t.get(10).unwrap().mark_stored();
-    assert_eq!(get(&mut t, &mut h, 10, 1, a), Some(1), "reuse: same handle");
-    assert_eq!(h.asked.len(), 1);
-    assert!(t.get(10).unwrap().needs_load());
-    // A whole clear drops the validity.
-    t.get(10).unwrap().mark_cleared();
-    assert!(!t.get(10).unwrap().needs_load());
-    t.get(10).unwrap().mark_stored();
-
-    // Generation change (respecified renderbuffer): old scratch freed, fresh slot.
-    assert_eq!(get(&mut t, &mut h, 10, 2, a), Some(2));
-    assert_eq!(h.freed, [1]);
-    assert!(!t.get(10).unwrap().needs_load());
-    // A size change at the same gen behaves the same.
-    assert_eq!(get(&mut t, &mut h, 10, 2, c), Some(3));
-    assert_eq!(h.freed, [1, 2]);
-    assert_eq!(h.asked, [64 * 64 * 4 * 4, 64 * 64 * 4 * 4, 64 * 64 * 2 * 4]);
-
-    // Eviction: fill the slots, touch the first, add one more: the LRU goes.
-    let mut t = MsaaStore::<u32>::new();
-    let mut h = Heap::default();
-    for id in 1..=MSAA_SLOTS as u64 {
-        get(&mut t, &mut h, id, 1, b);
-        t.get(id).unwrap().mark_stored();
-    }
-    get(&mut t, &mut h, 1, 1, b); // id 1 is now the most recent
-    assert_eq!(t.len(), MSAA_SLOTS);
-    let extra = MSAA_SLOTS as u64 + 1;
-    get(&mut t, &mut h, extra, 1, b);
-    assert_eq!(t.len(), MSAA_SLOTS);
-    assert!(t.get(1).is_some(), "recently used survives");
-    assert!(t.get(2).is_none(), "least recently used evicted, its scratch freed");
-    assert_eq!(h.freed, [2]);
-    // An evicted target comes back with nothing to load (refuse or clear).
-    get(&mut t, &mut h, 2, 1, b);
-    assert!(!t.get(2).unwrap().needs_load());
-    // Deleting a renderbuffer frees its scratch; id 0 is never stored.
-    t.gone(2, |x| h.freed.push(x));
-    assert!(t.get(2).is_none());
-    assert!(get(&mut t, &mut h, 0, 1, b).is_none());
-    // Teardown frees everything.
-    let live = t.len();
-    let before = h.freed.len();
-    t.clear(|x| h.freed.push(x));
-    assert_eq!(h.freed.len(), before + live);
-    assert!(t.is_empty());
 }
