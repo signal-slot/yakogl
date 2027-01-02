@@ -161,8 +161,11 @@ tools/cts/slices.py state --set gles3 --mustpass tools/cts/gles3-mustpass.txt`
 prints the current result of each board, `slices.py families` the not-pass
 cases by cause with `tools/cts/<board>-gles3-families.txt`):
 
-- AM62P: the whole tree has run, row by row over several builds. Images of
-  `texture.filtering.3d` hang the GPU (#1285).
+- AM62P: the whole tree has run from one main commit, every image to its end
+  with no reset and no watchdog end, the `texture.filtering.3d` images
+  included (the newest slices `tools/cts/log/*-am62p-gles3-*`). The PowerVR
+  samples 3D textures natively (`docs/notes/pvr-3d-native.md`). The stage
+  still needs whole trees for all its boards from one main commit.
 - Raspberry Pi 4: the whole tree has run, every case with a result. Most
   NotSupported cases are allowed by ES 3.0 (ASTC, float render targets,
   indexed draw buffers, sRGB R8/RG8, samples above 4, no multisample default
