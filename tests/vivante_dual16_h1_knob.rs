@@ -8,7 +8,9 @@
 //! mask and sample-coverage fields; yakogl's context init writes only
 //! 0xffff6fff (alpha to coverage), so those fields keep their power-on
 //! value. Under mode 6 the context init writes Mesa's word just before
-//! yakogl's. A diagnostic A/B mode; no board run has checked it.
+//! yakogl's. A diagnostic A/B mode; on the DK its gl_test arm read exactly
+//! as mode 0's (slice
+//! tools/cts/log/2026-12-23-mp2-gltest-820b658f-lanezab).
 //!
 //! Pinned here:
 //!

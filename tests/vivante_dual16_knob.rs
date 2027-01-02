@@ -6,7 +6,9 @@
 //! (`GCNANOULTRA31_VIP2_ST`, GC8000 customer 0x15) the draw state sets the
 //! dual16 bits Mesa etnaviv names and never sets: `SH_CONFIG` DUAL16 (0x4,
 //! beside RTNE_ROUNDING 0x2) and `PS_INPUT_COUNT` DUAL16 (bit 16). A
-//! diagnostic A/B mode; no board run has checked it.
+//! diagnostic A/B mode, under which every gl_test case run on the DK failed,
+//! with GPU resets (slice
+//! tools/cts/log/2026-12-23-mp2-gltest-820b658f-lanezab).
 //!
 //! Pinned here:
 //!

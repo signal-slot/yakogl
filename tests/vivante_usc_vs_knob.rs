@@ -10,7 +10,9 @@
 //! A/B modes. The GPU keeps both registers and mode 0 writes neither, so a
 //! mode 0 arm after mode 8 or 9 is not a clean baseline. The board slice
 //! tools/cts/log/2026-12-30-mp2-gltest-b59d5578-splitsoff ran both modes,
-//! mode 8 with its former value 0x300; no board run has checked 0x330.
+//! mode 8 with its former value 0x300. The slice
+//! tools/cts/log/2027-01-01-mp2-gltest-b4363be9-vsfs-ab ran 0x330: no effect
+//! of mode 8 was seen.
 //!
 //! Pinned here:
 //!
