@@ -78,11 +78,13 @@ report-es2 = ["yakogl/report-es2"]
 test-knobs = ["yakogl/test-knobs"]
 # PowerVR index reuse for non-indexed triangle lists (the yakogl crate's own
 # feature; CMake YAKOGL_PVR_VERTEX_REUSE, Kconfig
-# YAKOGL_DRV_GPU_PVR_VERTEX_REUSE). Off by default.
+# YAKOGL_DRV_GPU_PVR_VERTEX_REUSE, default y on the AM62P). Not a default
+# feature.
 pvr-vertex-reuse = ["yakogl/pvr-vertex-reuse"]
 # PowerVR fragment programs' independent texture fetches behind one wait
 # (the yakogl crate's own feature; CMake YAKOGL_PVR_FETCH_GANG, Kconfig
-# YAKOGL_DRV_GPU_PVR_FETCH_GANG). Off by default.
+# YAKOGL_DRV_GPU_PVR_FETCH_GANG, default y on the AM62P). Not a default
+# feature.
 pvr-fetch-gang = ["yakogl/pvr-fetch-gang"]
 # PowerVR hardware instance divisors (the yakogl crate's own feature, P3;
 # CMake YAKOGL_PVR_INSTANCE_DIVISOR, Kconfig YAKOGL_PVR_INSTANCE_DIVISOR).

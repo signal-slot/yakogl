@@ -159,16 +159,18 @@ below.
 
 ### Fetch waits
 
-Both compilers wait after every texture fetch (`wdf`), so the program stops
-five times for fetches that do not depend on each other. gl_test case 274
+Mesa's compiler waits after every texture fetch (`wdf`), and so did ours, so
+the program stopped five times for fetches that do not depend on each other.
+gl_test case 274
 (`fetchgang`) puts five fetches behind one wait
 (`2027-01-01-am62p-gltest-f2a4882c` and `-rerun`): the pictures are equal bit
 for bit, and on the long forms one wait saves more than the 5 % that the
 case's rule asks for before a compiler change
 (`driver/tools/pvrlab/README.md`, "Case 274"); on the short forms it is
-slower than a wait for each fetch. The compiler still waits after every
-fetch. What one wait would save on terrain's program, whose length lies
-between the two forms, is not known.
+slower than a wait for each fetch. The compiler now shares one wait in long
+programs with independent fetches (`src/shaderc/online/powervr/fetch_gang.rs`),
+terrain's among them; on the AM62P that is the default ("The AM62P's
+defaults").
 
 ## The other passes
 
@@ -256,7 +258,7 @@ it):
 | # | state | commit | decided by | board value against the prediction |
 |---:|---|---|---|---|
 | 1 | landed | `fedfd0fc1` | fence and step; `2027-01-01-am62p-gltest-9e5ac328-vtxorder` | **as predicted**: the terrain `ta` starts after both maps' `3d` have ended, and the case reads this frame's data. Its cost was not isolated |
-| 2 | landed behind an option, off (`YAKOGL_DRV_GPU_PVR_VERTEX_REUSE`) | `8537661d6` | heavy kick | **as predicted** for the `ta`: down to under half; steady frames fell by at least as much in time, and the terrain `3d` fell too, which was not predicted and is not explained. Frame 0 still draws without the list, so the first drained frame does not show it. Pictures judged correct from picture probes. Making the list stalls one frame for seconds, which makes the scene's average frame longer than with the option off |
+| 2 | landed, on by default on the AM62P (`YAKOGL_DRV_GPU_PVR_VERTEX_REUSE`, "The AM62P's defaults") | `8537661d6` | heavy kick | **as predicted** for the `ta`: down to under half; steady frames fell by at least as much in time, and the terrain `3d` fell too, which was not predicted and is not explained. Frame 0 still draws without the list, so the first drained frame does not show it. Pictures judged correct from picture probes. Making the list stalled one frame for seconds then, which made the scene's average frame longer than with the option off; it is made in steps over many frames since ("The AM62P's defaults") |
 | 3 | landed behind an option, off (`YAKOGL_DRV_GPU_PVR_TWIDDLED_MAPS`) | `2e483e3b8` | heavy kick | **as predicted**, at the low end: the terrain `3d` fell, so texture memory costs something but is not the main limit. Three maps are copied, not four |
 | 4 | landed | `9e5ac3285` | compiler fixes | as predicted in direction: terrain `3d` fell (five fixes together). The `if` is now predicated, as predicted (host listing) |
 | 5 | probe recorded, then landed | probe: `2026-12-31-am62p-gltest-b4639cc2` (case 270); `bb1b352b1` | the probe; compiler fixes | **as predicted** in the probe: right values, reading in place faster. Slot 1, a floor, `abs` in slot 2 and registers past `sh255` (which wrap) keep the copy, so `index_high_shared` was not used. Terrain `ta` and `3d` fell (five fixes together) |
@@ -286,6 +288,47 @@ buffers, and when no fragment program of the frame writes more than two output
 registers. The suspected cause of the old lockup was two words that disagreed
 about the width (the tile count took 2 registers while the output control
 said 4), not the width of two itself.
+
+## The AM62P's defaults
+
+Index reuse (`YAKOGL_DRV_GPU_PVR_VERTEX_REUSE`, fix 2) and the shared fetch
+wait (`YAKOGL_DRV_GPU_PVR_FETCH_GANG`, "Fetch waits") are both `default y if
+SOC_AM62P54_A53` in `driver/zephyr/Kconfig`
+(`tests/pvr_reuse_gang_default.rs`). The Cargo features and the CMake options
+stay off, and so does every other SoC.
+
+The board session that decided it ran each option off, on alone and both on,
+from one commit:
+
+- `2027-01-01-am62p-glmark2-68afa407-off`, `-off-rerun`, `-reuse`, `-gang` and
+  `-both` (every scene), `-off-repeat` and `-both-repeat` (pictures at
+  neighbouring moments);
+- `-off-fb`, `-both-fb` and `2027-01-02-am62p-glmark2-68afa407-off-fb-rerun`
+  (whole frames of terrain);
+- `2027-01-01-am62p-glmark2-68afa407-off-hwperf` and `-both-hwperf` (GPU time
+  by pass and each drained frame's time);
+- `2027-01-01-am62p-gltest-68afa407-both` (gl_test's default cases, both on).
+
+Each option alone met the same rule:
+
+- **Pictures** were judged correct. The probes that differ from the runs with
+  both off move with the clock there too. Whole frames were compared with both
+  on, not with one alone.
+- **No GPU recovery**, and gl_test passed with both on.
+- **No frame stalls visibly.** The index list is made in steps: while it is,
+  each frame takes somewhat longer, and terrain's and refract's frames are
+  drawn in order until it is whole.
+- **Terrain was faster** in its average over the scene, by more with index
+  reuse than with the shared wait, and the two gains add.
+- **No scene was slower because of the option.** `ideas` was a little slower
+  in every run with an option on, and one `build` scene with the shared wait
+  alone. The shared wait changes only terrain's program, and index reuse made
+  no list in `ideas`; the cause is not known.
+
+Open: a list that has started to be made holds the turn into the next scene
+for a while, so a later scene can draw in order longer before it gets its own
+list. This costs part of the gain, not correctness. No dEQP run on the AM62P
+has had either option on.
 
 ## Reproducing the static counts
 

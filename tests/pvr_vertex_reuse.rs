@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! A non-indexed triangle list that repeats vertices is drawn with reused
 //! indices (src/pvr/vertex_reuse.rs; the feature `pvr-vertex-reuse`, Kconfig
-//! `YAKOGL_DRV_GPU_PVR_VERTEX_REUSE`, off by default; fix 2 of
+//! `YAKOGL_DRV_GPU_PVR_VERTEX_REUSE`, on by default for the AM62P,
+//! tests/pvr_reuse_gang_default.rs; fix 2 of
 //! docs/notes/pvr-terrain-heavy-kick.md).
 //!
 //! The index lists themselves ([`yakogl::pvr::vertex_reuse::build`]):

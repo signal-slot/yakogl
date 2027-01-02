@@ -1007,11 +1007,12 @@ case's own vertex data, and that a wrong picture or an unused path fails.
 ## Case 274 (`fetchgang`): several texture fetches behind one wait
 
 The check for a fragment program that issues several texture fetches (`smp`)
-and then waits once (`wdf`) for all of them. PowerVR only. Our compiler and
-Mesa's wait after every fetch. glmark2 terrain's fragment shader has five
-fetches that do not depend on each other, so it waits five times. No compiler is
-known to emit the other order, so only the hardware can say whether it works
-and what it saves (issue #1199).
+and then waits once (`wdf`) for all of them. PowerVR only. Mesa's compiler
+waits after every fetch, and so does ours without its `pvr-fetch-gang` feature
+(on in the AM62P's images, docs/notes/pvr-terrain-heavy-kick.md). glmark2
+terrain's fragment shader has five fetches that do not depend on each other. No
+other compiler is known to emit the one-wait order, so only the hardware can
+say whether it works and what it saves (issue #1199).
 
 Each form is a fragment program of generated words. It fetches from five
 mipmapped 512x512 textures with a trilinear filter, at five coordinates, sums
