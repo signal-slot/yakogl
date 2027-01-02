@@ -1153,15 +1153,15 @@ mod gl_records {
     fn compare_off_packs_the_compare_off_record() {
         let _g = rig();
         let p = program(FS_SHADOW);
-        for (nearest, filter) in [(true, GL_NEAREST), (false, GL_LINEAR)] {
-            let t = texture(true, filter, GL_GREATER);
-            set_mode(GL_NONE);
-            draw_triangle("compare off");
-            let got = records();
-            assert_eq!(got.len(), 1, "{:?}", log_lines());
-            assert_eq!(got[0].1, mesa(nearest, 0), "nearest {nearest}");
-            delete(0, &[t]);
-        }
+        /* NEAREST only: a sized depth texture without compare is incomplete
+         * under LINEAR (ES 3.0.6 3.8.13, tests/es3_linear_completeness.rs) */
+        let t = texture(true, GL_NEAREST, GL_GREATER);
+        set_mode(GL_NONE);
+        draw_triangle("compare off");
+        let got = records();
+        assert_eq!(got.len(), 1, "{:?}", log_lines());
+        assert_eq!(got[0].1, mesa(true, 0));
+        delete(0, &[t]);
         delete(p, &[]);
     }
 
@@ -1194,14 +1194,19 @@ mod gl_records {
         // SAFETY: plain GL call.
         unsafe { glSamplerParameteri(s, GL_TEXTURE_COMPARE_FUNC, GL_NOTEQUAL as GLint) };
         draw_triangle("the sampler object's NOTEQUAL");
-        // SAFETY: plain GL call.
-        unsafe { glSamplerParameteri(s, GL_TEXTURE_COMPARE_MODE, GL_NONE as GLint) };
+        // SAFETY: plain GL calls. NEAREST with the compare off: LINEAR would
+        // leave the depth texture incomplete (ES 3.0.6 3.8.13).
+        unsafe {
+            glSamplerParameteri(s, GL_TEXTURE_MIN_FILTER, GL_NEAREST as GLint);
+            glSamplerParameteri(s, GL_TEXTURE_MAG_FILTER, GL_NEAREST as GLint);
+            glSamplerParameteri(s, GL_TEXTURE_COMPARE_MODE, GL_NONE as GLint);
+        }
         draw_triangle("the sampler object's compare off over the texture's EQUAL");
         // SAFETY: plain GL call.
         unsafe { glBindSampler(0, 0) };
         draw_triangle("the texture's EQUAL (NEAREST)");
         let got: Vec<[u32; 6]> = records().into_iter().map(|(_, w)| w).collect();
-        assert_eq!(got, [mesa(false, 4), mesa(false, 5), mesa(false, 0), mesa(true, 2)], "{:?}", log_lines());
+        assert_eq!(got, [mesa(false, 4), mesa(false, 5), mesa(true, 0), mesa(true, 2)], "{:?}", log_lines());
         // SAFETY: plain GL call.
         unsafe { glDeleteSamplers(1, &s) };
         delete(p, &[t]);

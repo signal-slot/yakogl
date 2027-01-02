@@ -1332,10 +1332,9 @@ fn resolve_sampler(
     settle_for_read(c, ti)?;
     let sampler_state = super::es3::sampler_state(c, unit);
     let t = &c.objs_ref().textures[ti];
-    let mut b = bound_of(t, sampler, dim, sampler_state).map_err(|why| refuse!("sampler {}: {why}", decl.name))?;
-    if let Some(compare) = super::es3::sampler_compare(c, unit) {
-        b.compare = compare;
-    }
+    let compare = super::es3::sampler_compare(c, unit);
+    let mut b =
+        bound_of(t, sampler, dim, sampler_state, compare).map_err(|why| refuse!("sampler {}: {why}", decl.name))?;
     /* a texture the back end owns is not linear in its storage: its levels
      * are untiled once into a scratch of the capture's arena */
     if !b.incomplete && super::texture::owned_layout_of(t).is_some() {
@@ -1403,7 +1402,8 @@ fn owned_scratch(a: &Arena<'_>, t: &GlTexture, b: &mut Bound) -> Result<(), Refu
 
 /// The [`Bound`] of texture `t` read at sampler binding `sampler` as a
 /// `dim` sampler, with `sampler_state` (a sampler object's min, mag, wrap S,
-/// wrap T and wrap R) in place of the texture's own when one is bound; or
+/// wrap T and wrap R) and `sampler_compare` (its compare mode and function)
+/// in place of the texture's own when one is bound; or
 /// why the capture cannot read it. The caller settled the texels
 /// ([`settle_for_read`]) and keeps `t` alive and its storage in place while
 /// the bound is used.
@@ -1412,6 +1412,7 @@ pub(super) fn bound_of(
     sampler: u8,
     dim: TexDim,
     sampler_state: Option<(GLenum, GLenum, GLenum, GLenum, GLenum)>,
+    sampler_compare: Option<(GLenum, GLenum)>,
 ) -> Result<Bound, Fault> {
     let name = format_name(t);
     if t.block_bytes != 0 {
@@ -1429,6 +1430,7 @@ pub(super) fn bound_of(
     let base = if base_out { 0 } else { t.base_level as u32 };
     let (min_filter, mag_filter, wrap_s, wrap_t, wrap_r) =
         sampler_state.unwrap_or((t.min_filter, t.mag_filter, t.wrap_s, t.wrap_t, t.wrap_r));
+    let compare = sampler_compare.unwrap_or((t.compare_mode, t.compare_func));
     let comp = match super::es3_formats::by_index(t.es3_fmt).map(|e| e.class) {
         Some(super::es3_formats::Class::Int) => Comp::Int,
         Some(super::es3_formats::Class::Uint) => Comp::Uint,
@@ -1456,7 +1458,9 @@ pub(super) fn bound_of(
     let mut b = Bound {
         sampler,
         dim,
-        incomplete: base_out || incomplete(t, base, min_filter, mag_filter, needed),
+        incomplete: base_out
+            || incomplete(t, base, min_filter, mag_filter, needed)
+            || super::draw::filters_unfilterable(t, min_filter, mag_filter, compare.0),
         base: t.mem.cpu as *const u8,
         bytes: t.mem.size,
         width,
@@ -1481,7 +1485,7 @@ pub(super) fn bound_of(
         min_lod: t.min_lod,
         max_lod: t.max_lod,
         swizzle: t.swizzle,
-        compare: (t.compare_mode, t.compare_func),
+        compare,
     };
     for l in 0..needed {
         let abs = l + base;

@@ -687,7 +687,7 @@ fn texture_grad_derives_the_level_from_the_gradients() {
     }
     assert_eq!(gl.error(), GL_NO_ERROR);
     let tex = &gl.ctx().objs_ref().textures[t as usize];
-    let b = [bound_of(tex, 0, TexDim::Cube, None).unwrap_or_else(|e| panic!("{e}"))];
+    let b = [bound_of(tex, 0, TexDim::Cube, None, None).unwrap_or_else(|e| panic!("{e}"))];
     let ask = |ddx: [f32; 4]| {
         let q = TexLookup {
             sampler: 0,
@@ -994,7 +994,7 @@ fn the_texel_source_reads_what_no_code_generator_selects_yet() {
     let (gl, _be) = fresh();
     let ask = |name: GLuint, dim: TexDim, ret: ScalarType, coord: [u32; 4], level: TexLevel, offset: [i32; 3]| {
         let t = &gl.ctx().objs_ref().textures[name as usize];
-        let b = [bound_of(t, 0, dim, None).unwrap_or_else(|e| panic!("{e}"))];
+        let b = [bound_of(t, 0, dim, None, None).unwrap_or_else(|e| panic!("{e}"))];
         GlTexels::new(&b)
             .sample(&TexLookup { sampler: 0, dim, ret, coord, level, offset, dref: None })
             .expect("sampled")
