@@ -5,7 +5,8 @@
 # Pins the exit status and summary of tools/v3d/check71.sh on its ok, gap and
 # failure paths, with scripts made in temporary directories (CHECK71_DIR):
 # all pass -> 0; one exits 77 -> 77 naming it; a failure and a gap -> 1;
-# a non-executable file is skipped; the counts in the summary are right.
+# a non-executable script is not run and fails by name; the counts in the
+# summary are right.
 # The scripts live in a directory of its own under TMPDIR, removed at exit
 # (a fixed one under build/, removed at the start, was shared by every run in
 # the checkout: issue #25431).
@@ -59,12 +60,14 @@ mk "$d" c 0
 run "$d"
 expect "failure and gap" 1 "1 ok, 1 failed, 1 gap(s)" "failed: a"
 
-d=$root/skip
+# b would be a gap if it ran: it must fail for its mode alone.
+d=$root/mode
 mkdir -p "$d"
 mk "$d" a 0
-mk "$d" b 1 644
+mk "$d" b 77 644
 run "$d"
-expect "non-executable skipped" 0 "1 ok, 0 failed, 0 gap(s)"
+expect "non-executable fails" 1 "1 ok, 1 failed, 0 gap(s)" \
+  "FAILED  b: not executable, so not run (chmod +x $d/b.sh)"
 
 d=$root/empty
 mkdir -p "$d"
