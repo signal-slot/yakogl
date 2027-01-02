@@ -124,6 +124,22 @@ Last login: Mon on ttyS0
 EOT
 if python3 -I "$tool" --check "$tmp/x2ok" >/dev/null 2>&1; then ok "legitimate X2 content not flagged"; else bad "legitimate X2 content flagged"; fi
 
+# a MAC address is joined by one separator throughout: a time range ('hh:mm:ss-hh:mm:ss', six digit pairs) is not
+# one, and stays as it is; made-up addresses in both forms and both cases are reported and replaced
+mkdir -p "$tmp/time" "$tmp/mac"
+printf 'Session 04:35:56-''04:40:08 UTC,\n23:59:58-''00:00:07\n' > "$tmp/time/s.txt"
+cp "$tmp/time/s.txt" "$tmp/time.orig"
+if python3 -I "$tool" --check "$tmp/time" >/dev/null 2>&1; then ok "a time range is clean"; else bad "a time range is reported"; fi
+python3 -I "$tool" --fix "$tmp/time" >/dev/null 2>&1
+if cmp -s "$tmp/time/s.txt" "$tmp/time.orig"; then ok "--fix leaves a time range"; else bad "--fix changed a time range"; fi
+printf 'a 02:ab:cd:''ef:12:34 b\na 02:AB:CD:''EF:12:34 b\na 02-ab-cd-''ef-12-34 b\na 02-AB-CD-''EF-12-34 b\n' > "$tmp/mac/s.txt"
+out=$(python3 -I "$tool" --check "$tmp/mac" 2>/dev/null)
+for n in 1 2 3 4; do
+    if grep -q ":$n: mac\$" <<<"$out"; then ok "address form $n reported"; else bad "address form $n not reported"; fi
+done
+python3 -I "$tool" --fix "$tmp/mac" >/dev/null 2>&1
+if [ "$(cat "$tmp/mac/s.txt")" = "$(printf 'a <mac> b\n%.0s' 1 2 3 4)" ]; then ok "--fix replaces both address forms"; else bad "--fix of the address forms"; fi
+
 # the c8 grep finds nothing in a --fix output of the X2 samples
 if grep -rEIn '/dev/tty(USB|ACM)|([0-9]{1,3}\.){3}[0-9]{1,3}(:[0-9]+)?|[A-Za-z0-9._-]+@[A-Za-z0-9-]+\.[A-Za-z]' "$tmp/x2" >/dev/null; then
     bad "c8 grep finds a hit after --fix of X2 samples"; else ok "c8 grep clean after --fix of X2 samples"; fi
