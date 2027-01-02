@@ -8,7 +8,10 @@
 # A row that started and is not done is listed with its elapsed time; a row
 # answered by a recorded pass (no .ended) and the rows of a check.sh that a
 # row started are not. A failed order row's runs are listed, each with its
-# target, row, kind, seed and failed tests.
+# target, row, kind, seed and failed tests. What failed in each failed row, the
+# notice gate-failed-details, is left out of these comparisons: it is the text
+# of tools/ci/gate_failures.py, which tools/ci/gate_failures_selftest.py pins
+# on this script's output; here, that a failed run has it and no other run.
 # gate-row: row: tools   gate notices: scope, failed rows and slowest rows from check.sh's log
 # gate-row: run: bash tools/ci/gate_notices_selftest.sh
 set -u
@@ -20,7 +23,7 @@ trap 'rm -rf "$t"' EXIT
 export GATE_NOTICES_ROWS="$t/none/rows" # never the rows of the gate this runs in
 expect() { # name, log, expected output
   local out
-  out=$(python3 -I tools/ci/gate_notices.py "$2")
+  out=$(python3 -I tools/ci/gate_notices.py "$2" | grep -v '^::notice title=gate-failed-details::')
   if [ "$out" != "$3" ]; then
     echo "gate_notices_selftest: FAIL: $1"; diff <(echo "$3") <(echo "$out"); bad=1
   fi
@@ -70,6 +73,9 @@ out=$(python3 -I tools/ci/gate_notices.py "$t/log")
 case "$out" in *'scopes: a%25b'*) ;; *) echo "gate_notices_selftest: FAIL: % not escaped"; bad=1 ;; esac
 case "$out" in *'r12=12, r11=11, r10=10, r9=9, r8=8, r7=7, r6=6, r5=5, r4=4, r3=3'$'\n'*) ;; *) echo "gate_notices_selftest: FAIL: ten longest"; bad=1 ;; esac
 [ "$(printf '%s\n' "$out" | wc -l)" -eq 4 ] || { echo "gate_notices_selftest: FAIL: not four lines"; bad=1; }
+details() { python3 -I tools/ci/gate_notices.py "$1" | grep -c '^::notice title=gate-failed-details::'; }
+[ "$(details "$fx/failed.log")" = 1 ] || { echo "gate_notices_selftest: FAIL: a failed run without gate-failed-details"; bad=1; }
+[ "$(details "$fx/scoped.log")" = 0 ] || { echo "gate_notices_selftest: FAIL: gate-failed-details without a failed row"; bad=1; }
 # The summary line, verbatim from 'check.sh: ' on. A nested check.sh's summary,
 # indented (a row answered by a recorded pass) or at the start of a line (a
 # failed row's quoted output), is not the run's; a log cut before the run's own
@@ -143,7 +149,7 @@ same "order: the quoted lines" "$cut
 $threads" "$(order "$t/quoted" "$top/$fx/order.log")"
 # the other notices of that run are the ones it had before
 others=$(cd "$t/whole" && python3 -I "$top/tools/ci/gate_notices.py" "$top/$fx/order.log" | grep -v '=gate-order-failures::' | cut -d: -f3 | paste -sd' ')
-same "order: the other notices" "notice title=gate-scope notice title=gate-failed-rows notice title=gate-slow-rows notice title=gate-summary" "$others"
+same "order: the other notices" "notice title=gate-scope notice title=gate-failed-rows notice title=gate-slow-rows notice title=gate-summary notice title=gate-failed-details" "$others"
 # No notice: the order row passed, a passed binary's lines beside it; the
 # order row of a check.sh that a failed row started, a row of the run after it.
 label='test    order runs: the test targets the change edits, in other orders'

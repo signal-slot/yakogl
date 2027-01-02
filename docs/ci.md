@@ -1269,8 +1269,35 @@ failed order run with the test target, the row whose binary it is (its
 feature set), the kind and the seed (one thread, threads, or alone), and the
 failed tests. It is read from the row's whole output, since the log quotes
 only the last 40 lines; where that file is missing, and when an annotation
-cannot hold every run, the notice says so. The command that runs an order
-again is in the artifact only.
+cannot hold every run, the notice says so.
+
+The command that runs an order again is in a second notice,
+`gate-failed-details`, which every red run has: each failed row and, below
+it, what failed in it. For a test row that is the failed binaries and their
+tests (libtest's and nextest's lines); for this row each failed run with its
+kind, seed, failed tests, the row whose binary it is and the command; for a
+compile failure the first error, for a row that fails on warnings the first
+warning. `tools/ci/red_main_issue.py` writes the same text into the main-red
+issue below its list of rows. Both take it from one extractor,
+`tools/ci/gate_failures.py`, which reads the rows' whole output
+(`build/check-fail/`), publishes only lines of those shapes, turns absolute
+paths into paths inside the repository (a test binary outside the checkout
+keeps what is below its target directory, `$CARGO_TARGET_DIR/set/<build>/...`,
+so the command can be run where that row was built), redacts with the classes
+of `tools/release/redaction-scan.py` (loaded, not copied; without that file
+nothing of a row's output is published) and the machine's own names, cuts a
+line only after that, and bounds the text: a row's entries and the rows that
+do not fit are counted, and rows that failed on warnings are cut first.
+
+The text is cleaned once, on the machine the gate ran on, because that
+machine's host name, runner name and user are among what is redacted: the
+notices step keeps the extractor's answer in `build/gate-failed-details.json`
+(`gate_notices.py --details-out`), which is part of the run's artifact. The
+red-main job runs on a GitHub-hosted machine that does not know those names,
+so it publishes that file's text and cleans nothing itself; without the file
+the issue names the rows only and says so. The issue's key (the same failure
+again) is of the rows alone, as before. `tools/ci/gate_failures_selftest.py`
+pins it on invented logs.
 
 **The gate does not stop at the first red row** (and why). `tools/check.sh`
 runs its rows through a pool and `run_row` records each row's verdict

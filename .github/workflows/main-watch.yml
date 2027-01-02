@@ -212,9 +212,12 @@ jobs:
       # slowest rows as check-run annotations, readable without a token
       # (tools/ci/gate_notices.py). It only reads build/gate-ci.log; the
       # rows step above decides the job.
+      # --details-out: what failed in the rows, cleaned here (this machine's
+      # names are among what is redacted), for the red-main job, which
+      # publishes it from the artifact (tools/ci/gate_failures.py).
       - name: the scope, failed rows and slowest rows as notices
         if: always() && steps.seen.outputs.run == 'true'
-        run: python3 -I tools/ci/gate_notices.py build/gate-ci.log || true
+        run: python3 -I tools/ci/gate_notices.py build/gate-ci.log --details-out build/gate-failed-details.json || true
       - name: end the check's process group (cancel or timeout)
         if: always() && steps.seen.outputs.run == 'true'
         run: |
@@ -246,6 +249,7 @@ jobs:
             build/build-check.log
             build/gate-ci.log
             build/check-fail/
+            build/gate-failed-details.json
           if-no-files-found: ignore
       # The newest runner release, as this job's last step: a green job on main
       # leaves the machine that is captured as the image's next generation

@@ -484,9 +484,12 @@ jobs:
       # check-run notices (annotations), which can be read through the API
       # without a token, unlike the job log (tools/ci/gate_notices.py). It
       # only reads build/gate-ci.log; the check step above decides the job.
+      # --details-out: what failed in the rows, cleaned here (this machine's
+      # names are among what is redacted), for the red-main job, which
+      # publishes it from the artifact (tools/ci/gate_failures.py).
       - name: the scope, failed rows and slowest rows as notices
         if: always()
-        run: python3 -I tools/ci/gate_notices.py build/gate-ci.log || true
+        run: python3 -I tools/ci/gate_notices.py build/gate-ci.log --details-out build/gate-failed-details.json || true
       # A cancelled or timed-out job: end check.sh's whole process group, the
       # one recorded above, never anything found by name. TERM first so that
       # check.sh's traps clean up, KILL after a grace period.
@@ -523,6 +526,7 @@ jobs:
           path: |
             build/gate-ci.log
             build/check-fail/
+            build/gate-failed-details.json
             build/check-times/
             build/gate-probe/
           if-no-files-found: ignore
