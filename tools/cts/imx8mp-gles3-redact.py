@@ -42,7 +42,7 @@ EXTRA = [
              r"|(?<![A-Za-z0-9_:.])(" + HEX + r"{1,4}:){1,6}:(" + HEX + r"{1,4}(:" + HEX + r"{1,4}){0,5})?(?![A-Za-z0-9_:])"
              r"|(?<![A-Za-z0-9_:.])::" + HEX + r"{1,4}(:" + HEX + r"{1,4}){0,5}(?![A-Za-z0-9_:])"
              r"|(?<![A-Za-z0-9_])fe80:[0-9A-Fa-f:]*(%[A-Za-z0-9._-]+)?", "<addr6>"),
-    ("mac", r"(?<![0-9A-Za-z:-])(" + HEX + r"{2}[:-]){5}" + HEX + r"{2}(?![0-9A-Za-z:-])", "<mac>"),
+    ("mac", r"(?<![0-9A-Za-z:-])" + HEX + r"{2}(?P<sep>[:-])(" + HEX + r"{2}(?P=sep)){4}" + HEX + r"{2}(?![0-9A-Za-z:-])", "<mac>"),
     ("tty", r"/dev/serial/|/dev/tty(USB|ACM)|/dev/cu\.(usb|wch)", "<tty>"),
     ("usbserial", r"\busb-[A-Za-z0-9_.-]+-if[0-9]+(-port[0-9]+)?\b"
                   r"|\biSerial\s+[0-9]+\s+[^\s<]"
