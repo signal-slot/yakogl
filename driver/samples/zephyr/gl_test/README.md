@@ -109,8 +109,8 @@ devicetree has the node.
 the library's `test-knobs` feature, in every PowerVR and Vivante image (the
 STM32MP257F-DK's among them); the `*_GL_TEST_MRT4` measurement options there
 select it too. The knobs are the switches and probes the suite sets to run an
-experiment's arms; on the GC7000 they include the 4x scratch probes for case 16
-(and `gc_debug_set_msaa`, in the `GC_GL_TEST_MSAA` image),
+experiment's arms; on the GC7000 they include `gc_debug_set_msaa` (the 4x EGL
+config, in the `GC_GL_TEST_MSAA` image),
 `gc_debug_set_narrow_la` for case 132's RGBA8 arm and
 `gc_debug_set_flip_experiment` for case 88. The sample's C calls them only under
 `CONFIG_YAKOGL_TEST_KNOBS`, and a product image has none of them (the row "no

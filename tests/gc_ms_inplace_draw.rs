@@ -466,7 +466,8 @@ mod in_place {
 
 /// Without `msaa-fbo` no framebuffer object is 4x, so a draw handed over
 /// with four samples and an owned 32-bit target is not drawn in place as
-/// samples: it is a single-sampled draw into a TILED level.
+/// samples: it is drawn 4x into the scratch, as every draw of more than one
+/// sample, and averaged into the target's TILED level.
 #[cfg(not(feature = "msaa-fbo"))]
 #[test]
 fn without_msaa_fbo_no_draw_is_in_place() {
@@ -476,10 +477,16 @@ fn without_msaa_fbo_no_draw_is_in_place() {
         let fb = framebuffer(0, None).unwrap();
         let (_, image) = sample_image(rb_gpu(fb.colour));
         let mark = kicked();
+        expect_layers([all(RED8)]);
         draw_no_finish(RED);
         assert_eq!(err(), GL_NO_ERROR);
-        assert_eq!(streams_since(mark), [[Job::Draw1x(image)]], "single-sampled");
-        let configs = written(&kicks_since(mark), GC_GL_MULTI_SAMPLE_CONFIG);
-        assert!(configs.iter().all(|v| v & 3 == GC_MSAA_SAMPLES_NONE), "one sample: {configs:x?}");
+        let streams = streams_since(mark);
+        let [[Job::Draw4x(at), Job::Rs(dst)]] = streams.iter().map(Vec::as_slice).collect::<Vec<_>>()[..] else {
+            panic!("a 4x draw and its resolve: {streams:x?}");
+        };
+        assert_ne!(*at, image, "the samples are the scratch's, not the target's");
+        assert_eq!(*dst, image, "averaged into the target");
+        let level = with_platform(|p| bytes(p, image, (SIZE * SIZE * 4) as usize).to_vec());
+        assert!(level.chunks(4).all(|px| px == stored(RED8)), "every pixel of the level is the draw's");
     });
 }

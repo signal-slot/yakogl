@@ -354,7 +354,7 @@ impl VaryingLink {
     }
 
     /// PS_INPUT_COUNT's count: position and the rows, and `ms_extra` (1 for
-    /// a 4x draw with gc_debug_msaa's etnaviv extras, else 0).
+    /// a 4x draw, else 0).
     pub fn ps_input_count(&self, ms_extra: u32) -> u32 {
         self.varyings as u32 + 1 + ms_extra
     }
@@ -454,8 +454,8 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
     );
     /* Both stages' counts are known here; refuse before programming either,
      * because a wrapped count is worse than no draw. */
-    /* A 4x draw with gc_debug_msaa's etnaviv extras: one more input and one
-     * more temporary (etnaviv_shader.c, PS_*_MSAA). */
+    /* A 4x draw: one more input and one more temporary (etnaviv_shader.c,
+     * PS_*_MSAA). */
     let ms_extra = super::backend::msaa_extras(d.gl) as u32;
     let fs_temps = link.ps_temps(d.fs.temps, ms_extra);
     if !check_temp_limits(d, vs_temps, fs_temps) {

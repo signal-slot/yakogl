@@ -40,7 +40,6 @@ mod py;
 // compiled here as it is in the board layer; recordcmd.rs is the host side.
 // The board layer's writer half is unused by a host tool.
 mod kickdiffrec;
-mod msaarec;
 #[allow(dead_code)]
 #[path = "../../../driver/rust/src/board/record.rs"]
 mod record;

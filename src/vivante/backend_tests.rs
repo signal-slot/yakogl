@@ -487,7 +487,6 @@ impl Rig {
 
     /// [`Rig::draw`] into the window with four samples a pixel: its depth
     /// image holds them, twice the size each way (128 words a row).
-    #[cfg(feature = "test-knobs")]
     fn ms_draw(&self, count: u32) -> GlesDraw {
         let mut d = self.draw(count);
         d.samples = 4;
@@ -1509,19 +1508,14 @@ fn a_view_window_puts_its_pitch_into_the_pixel_engines_and_the_resolves_stride()
     let s = rig.submit(&d);
     assert_eq!(s.reg(GC_PE_COLOR_STRIDE), 1280 * 4, "the view's pitch, not 800 * 4");
 
-    /* 4x is a test knob (gc_debug_msaa) */
-    #[cfg(feature = "test-knobs")]
-    {
-        d.samples = 4;
-        d.depth_owned_pitch = 512; /* the 64x64 depth image at four samples a pixel */
-        gc_debug_set_msaa(1);
-        let on = rig.submit(&d);
-        gc_debug_set_msaa(0);
-        d.depth_owned_pitch = 256;
-        let ms_pitch = (2 * 800u32).div_ceil(64) * 64 * 4;
-        assert_eq!(on.reg(GC_PE_COLOR_STRIDE), ms_pitch, "the scratch surface's own pitch");
-        assert_eq!(on.reg(GC_RS_DEST_STRIDE), 1280 * 4, "the resolve writes the view at its pitch");
-    }
+    /* the same target at 4x */
+    d.samples = 4;
+    d.depth_owned_pitch = 512; /* the 64x64 depth image at four samples a pixel */
+    let on = rig.submit(&d);
+    d.depth_owned_pitch = 256;
+    let ms_pitch = (2 * 800u32).div_ceil(64) * 64 * 4;
+    assert_eq!(on.reg(GC_PE_COLOR_STRIDE), ms_pitch, "the scratch surface's own pitch");
+    assert_eq!(on.reg(GC_RS_DEST_STRIDE), 1280 * 4, "the resolve writes the view at its pitch");
 
     /* the same target packed */
     d.samples = 1;
@@ -3387,14 +3381,14 @@ fn depth_is_not_written_while_the_depth_test_is_off() {
  * scratch under `msaa-fbo` (msaa_fbo.rs): this pins the build without it */
 #[cfg(not(feature = "msaa-fbo"))]
 #[test]
-fn multisampling_is_off_and_says_so() {
-    /* 4x is present and switched off (GC_MSAA_ENABLE): the resolve engine
-     * never wrote the target on this part. A draw that asks for samples gets
-     * the single-sampled state and no scratch surface. */
+fn a_4x_target_of_no_resolve_size_is_drawn_single_sampled() {
+    /* The resolve engine takes heights in multiples of 4 pixels at 4x. A draw
+     * into another height gets the single-sampled state and no scratch
+     * surface. */
     let rig = Rig::new();
     let mut d = rig.draw(3);
     d.samples = 4;
-    d.target_w = 64; /* a multiple of 16, so only the switch is stopping it */
+    d.target_h = 62;
     let d = colour_only(&d);
     let s = rig.submit(&d);
 
@@ -4375,102 +4369,28 @@ fn the_flip_study_ends_a_frame_with_flipped_resolve_copies_only_when_asked() {
     assert_eq!(on.reg(rs_pipe_dest_addr(0)), TARGET_GPU as u32, "the last copy lands back in the target");
 }
 
-/// 4x multisampling, on only while gc_debug_msaa asks: the scratch surface
-/// supertiled at twice the target's size (padded to 64), the PE told so and
-/// never told OVERWRITE, and the frame's resolve reading a TILED source with
-/// the stride times four and the supertile bits, over a window of SOURCE
-/// samples (etnaviv etnaviv_resource.c / etnaviv_state.c / etnaviv_rs.c on a
-/// CACHE128B256BPERLINE core). Off, a 4x draw is the single-sampled one it
-/// always was, with no resolve.
-/// gc_debug_msaa = 3 adds etnaviv's three 4x settings this backend did not
-/// make -- PE_LOGIC_OP UNK24 = 5, one more fragment input and temporary --
-/// and 1 does not, so the board can run the two as arms of one session. The
-/// scratch probe answers only once a scratch surface exists.
-#[cfg(feature = "test-knobs")]
+/// 4x multisampling: the scratch surface supertiled at twice the target's
+/// size (padded to 64), the PE told so and never told OVERWRITE, and the
+/// frame's resolve reading a TILED source with the stride times four and the
+/// supertile bits, over a window of SOURCE samples (etnaviv
+/// etnaviv_resource.c / etnaviv_state.c / etnaviv_rs.c on a
+/// CACHE128B256BPERLINE core).
 /* an unmirrored 4x draw is a framebuffer object's, drawn through its own
  * scratch under `msaa-fbo` (msaa_fbo.rs): this pins the build without it */
 #[cfg(not(feature = "msaa-fbo"))]
 #[test]
-fn msaa_bit_one_adds_etnaviv_s_small_msaa_settings_and_the_probe_reads_the_scratch() {
-    let rig = Rig::new();
-    let mut probe = [0u32; 4];
-    let d = rig.ms_draw(3);
-    let unk24 = |r: &Stream| (r.reg(GC_PE_LOGIC_OP) >> 24) & 0x7;
-    let inputs = |r: &Stream| r.reg(GC_PS_INPUT_COUNT) & 0x1f;
-
-    gc_debug_set_msaa(1);
-    let plain = rig.submit(&d);
-    gc_debug_set_msaa(3);
-    let extras = rig.submit(&d);
-    let single = rig.submit(&rig.draw(3));
-    // SAFETY: four writable u32s.
-    let probed = unsafe { gc_debug_msaa_scratch(probe.as_mut_ptr()) };
-    gc_debug_set_msaa(0);
-
-    assert_eq!(unk24(&plain), 0, "bit 0 alone: as before");
-    assert_eq!(unk24(&extras), 5, "bit 1: PE_LOGIC_OP UNK24 = 5");
-    assert_eq!(inputs(&extras), inputs(&plain) + 1, "bit 1: one more fragment input");
-    assert_eq!(unk24(&single), 0, "a single-sampled draw never takes them");
-    assert_eq!(inputs(&single), inputs(&plain), "nor the extra input");
-    assert_eq!(probed, 0, "a 4x draw made the scratch surface, so the probe answers");
-    let mut map = [7u8; 1024];
-    // SAFETY: 1024 writable bytes.
-    let chunks = unsafe { gc_debug_msaa_scratch_map(map.as_mut_ptr(), map.len() as u32) };
-    assert_eq!(chunks as u32, probe[0] / 256, "one flag per 256 bytes of the scratch");
-    assert!(map[..chunks as usize].iter().all(|f| *f <= 1), "each flag is 0 or 1");
-    assert!(probe[0] >= 2 * 64 * 2 * 64 * 4, "the scratch is at least 128 x 128 samples: {} bytes", probe[0]);
-}
-
-/// gc_debug_msaa bit 2 (7) writes etnaviv's per-draw PS_MSAA_CONFIG --
-/// coverage 16/16, the sample mask enabled with all four samples, their
-/// write masks cleared -- and 3 leaves the context word's, which writes none
-/// of those fields.
-#[cfg(feature = "test-knobs")]
-#[test]
-fn msaa_bit_two_writes_the_sample_mask_and_coverage_as_etnaviv_does() {
-    let rig = Rig::new();
-    let d = rig.ms_draw(3);
-    gc_debug_set_msaa(3);
-    let three = rig.submit(&d).reg(GC_PS_MSAA_CONFIG);
-    gc_debug_set_msaa(7);
-    let seven = rig.submit(&d).reg(GC_PS_MSAA_CONFIG);
-    gc_debug_set_msaa(0);
-    assert_eq!(three, !(GC_PS_MSAA_ALPHA_TO_COVERAGE | GC_PS_MSAA_ALPHA_TO_COVERAGE_MASK), "3: the context word");
-    assert_eq!(seven & GC_PS_MSAA_SAMPLE_MASK_FIELD, 0xf, "all four samples");
-    assert_ne!(seven & GC_PS_MSAA_SAMPLE_MASK_ENABLE, 0);
-    assert_eq!((seven & GC_PS_MSAA_SAMPLE_COVERAGE_VALUE_FIELD) >> 20, 16, "coverage 16/16");
-    assert_ne!(seven & GC_PS_MSAA_SAMPLE_COVERAGE, 0);
-    for m in [
-        GC_PS_MSAA_SAMPLE_MASK_MASK,
-        GC_PS_MSAA_SAMPLE_MASK_ENABLE_MASK,
-        GC_PS_MSAA_SAMPLE_COVERAGE_VALUE_MASK,
-        GC_PS_MSAA_SAMPLE_COVERAGE_MASK,
-        GC_PS_MSAA_SAMPLE_COVERAGE_INVERT_MASK,
-    ] {
-        assert_eq!(seven & m, 0, "write mask {m:#x} cleared, so the field is written");
-    }
-    assert_eq!(seven & GC_PS_MSAA_SAMPLE_COVERAGE_INVERT, 0, "not inverted");
-}
-
-#[cfg(feature = "test-knobs")]
-/* an unmirrored 4x draw is a framebuffer object's, drawn through its own
- * scratch under `msaa-fbo` (msaa_fbo.rs): this pins the build without it */
-#[cfg(not(feature = "msaa-fbo"))]
-#[test]
-fn a_multisampled_draw_is_supertiled_and_resolved_like_etnaviv_only_when_on() {
+fn a_multisampled_draw_is_supertiled_and_resolved_like_etnaviv() {
     let rig = Rig::new();
     let d = rig.ms_draw(3);
     let (w, bpp) = (64u32, 4u32);
     let ms_pitch = (2 * w).div_ceil(64) * 64 * bpp; /* 128 samples -> 512 bytes */
 
-    let off = rig.submit(&colour_only(&d));
-    assert_eq!(off.writes(GC_RS_KICKER).1, 0, "off: no resolve");
-    assert_eq!(off.reg(GC_PE_COLOR_STRIDE), w * bpp);
-    assert_ne!(off.reg(GC_PE_COLOR_FORMAT) & GC_PE_COLOR_FORMAT_OVERWRITE, 0, "off: the plain target");
+    let single = rig.submit(&rig.draw(3));
+    assert_eq!(single.writes(GC_RS_KICKER).1, 0, "one sample: no resolve");
+    assert_eq!(single.reg(GC_PE_COLOR_STRIDE), w * bpp);
+    assert_ne!(single.reg(GC_PE_COLOR_FORMAT) & GC_PE_COLOR_FORMAT_OVERWRITE, 0, "one sample: the plain target");
 
-    gc_debug_set_msaa(1);
     let on = rig.submit(&d);
-    gc_debug_set_msaa(0);
     let fmt = on.reg(GC_PE_COLOR_FORMAT);
     assert_ne!(fmt & GC_PE_COLOR_FORMAT_SUPER_TILED, 0);
     assert_ne!(fmt & GC_PE_COLOR_FORMAT_SUPER_TILED_NEW, 0);
@@ -4495,9 +4415,7 @@ fn a_multisampled_draw_is_supertiled_and_resolved_like_etnaviv_only_when_on() {
     /* a height the resolve cannot take stays single-sampled, never resolved past the target */
     let mut odd = colour_only(&d);
     odd.target_h = 62;
-    gc_debug_set_msaa(1);
     let fallback = rig.submit(&odd);
-    gc_debug_set_msaa(0);
     assert_eq!(fallback.writes(GC_RS_KICKER).1, 0);
     assert_eq!(fallback.reg(GC_PE_COLOR_STRIDE), w * bpp);
 }
@@ -4513,7 +4431,6 @@ fn a_multisampled_draw_is_supertiled_and_resolved_like_etnaviv_only_when_on() {
 /// before the frame decision in `draw_one` and kick 1 of the first case
 /// resolves into B while kick 2 resolves nothing; drop the `leaves_4x`
 /// term from the submit condition and the change away from A ends no kick.
-#[cfg(feature = "test-knobs")]
 #[test]
 fn leaving_a_4x_target_resolves_it_into_its_own_storage() {
     let rig = Rig::new();
@@ -4528,7 +4445,6 @@ fn leaving_a_4x_target_resolves_it_into_its_own_storage() {
         /* each target's own depth image, at its own sample count */
         da.depth_owned_pitch = 512;
         (db.depth_owned_gpu, db.depth_owned_pitch) = (DEPTH_GPU + 0x10_0000, 128 * 4 * u32::from(b_samples));
-        gc_debug_set_msaa(1);
         // SAFETY: live draws for the calls.
         unsafe {
             assert_eq!(gc_draw(&da), 0);
@@ -4537,7 +4453,6 @@ fn leaving_a_4x_target_resolves_it_into_its_own_storage() {
         assert_eq!(rig.kicks(), k0 + 1, "{b_samples}x B: leaving the 4x target A ended the kick");
         let first = rig.last_stream();
         assert_eq!(gc_flush(), 0);
-        gc_debug_set_msaa(0);
         assert_eq!(rig.kicks(), k0 + 2);
         let second = rig.last_stream();
 
@@ -4556,105 +4471,97 @@ fn leaving_a_4x_target_resolves_it_into_its_own_storage() {
 }
 
 /// A 4x RGB565 target resolves as R5G6B5 on both sides of RS_CONFIG, as etnaviv does.
-#[cfg(feature = "test-knobs")]
 #[test]
 fn a_4x_rgb565_target_resolves_as_r5g6b5() {
     let rig = Rig::new();
     let mut d = rig.ms_draw(3);
     d.target_format = GLES_SURF_RGB565;
     d.targets[0].format = GLES_SURF_RGB565;
-    gc_debug_set_msaa(1);
     let on = rig.submit(&d);
-    gc_debug_set_msaa(0);
     let cfg = on.reg(GC_RS_CONFIG);
     assert_ne!(on.writes(GC_RS_KICKER).1, 0, "resolved");
     let want = rs_source_format(GC_RS_FORMAT_R5G6B5) | rs_dest_format(GC_RS_FORMAT_R5G6B5);
     assert_eq!(cfg & (rs_source_format(0x1f) | rs_dest_format(0x1f)), want);
 }
 
-/// Issue #4's first host question: is the surface the probes read the one
-/// the frame writes? Every PE colour address of a 4x frame -- the clear
-/// quad's and the draw's, both pipes -- is the scratch allocation that
-/// `gc_debug_msaa_scratch` reads (`g().msaa`), the resolve reads that same
-/// address and writes the target, and the probe's size is the supertiled
-/// 128x128 scratch (512-byte rows, 64 KiB). Case 16's shape: a 64x64 RGBA8
-/// target cleared and drawn in one frame, arms 1 and 9 of the board record
-/// (ab43a20c5:tools/cts/log/board-sessions/imx8mp-gltest-r2.md).
-#[cfg(feature = "test-knobs")]
-/* an unmirrored 4x draw is a framebuffer object's, drawn through its own
- * scratch under `msaa-fbo` (msaa_fbo.rs): this pins the build without it */
-#[cfg(not(feature = "msaa-fbo"))]
+/// Every 4x draw carries the state Mesa's etnaviv writes for a multisampled
+/// target on this core, with no knob set: PE_LOGIC_OP UNK24 = 5
+/// (etnaviv_state.c:524-525) and SINGLE_BUFFER 2 for a target of 32 bits a
+/// pixel, 3 for 16 (:536-539), and one more fragment input and temporary
+/// (PS_INPUT_COUNT_MSAA, PS_TEMP_REGISTER_CONTROL_MSAA, etnaviv_shader.c:
+/// 236-241). It is the one arm that passed on the board
+/// (docs/notes/gc-msaa-addresses.md, arm 19). Checked in every write of the
+/// stream, the clear quad's too, for each kind of 4x target the build draws:
+/// the scratch, a surface that owns its samples, and with `msaa-fbo` a
+/// renderbuffer drawn in its own samples and a framebuffer with depth only.
+///
+/// Deliberate breaks: `msaa_extras` false for any of them, or
+/// [`single_buffer`]'s 4x arm gone, and that target's words fail by name.
 #[test]
-fn every_4x_colour_address_is_the_scratch_the_probe_reads() {
+fn every_4x_draw_carries_etnaviv_s_multisample_words() {
     let rig = Rig::new();
-    let mut d = rig.ms_draw(3);
-    d.do_clear = true;
-    d.clear_rgba = [0.0, 0.0, 0.0, 1.0];
-    for bits in [1, 9] {
-        gc_debug_set_msaa(bits);
-        let s = rig.submit(&d);
-        let mut probe = [0u32; 4];
-        // SAFETY: four writable u32s.
-        let probed = unsafe { gc_debug_msaa_scratch(probe.as_mut_ptr()) };
-        let scratch = g().msaa.gpu as u32;
-        gc_debug_set_msaa(0);
-
-        assert_eq!(probed, 0, "arm {bits}: the probe answers");
-        assert_eq!(probe[0], 512 * 128, "arm {bits}: 128 rows of 512 bytes");
-        assert_eq!(s.draws().len(), 2, "arm {bits}: the clear quad and the draw");
-        let mut colour = Vec::new();
-        walk(&s.0, |r, v, _| {
-            if r == pe_pipe_color_addr(0) || r == pe_pipe_color_addr(1) {
-                colour.push(v);
-            }
-        });
-        assert_eq!(colour.len(), 4, "arm {bits}: two pipes, two draws");
-        assert!(colour.iter().all(|a| *a == scratch), "arm {bits}: {colour:x?} vs scratch {scratch:#x}");
-        assert_eq!(s.writes(rs_pipe_source_addr(0)), (Some(scratch), 1), "arm {bits}: one resolve, from the scratch");
-        assert_eq!(s.writes(rs_pipe_dest_addr(0)), (Some(TARGET_GPU as u32), 1), "arm {bits}: into the target");
-        assert_eq!(s.reg(GC_PE_COLOR_STRIDE), 512, "arm {bits}");
-    }
-}
-
-/// gc_debug_msaa bit 4 (16) gives a 4x draw the PE_LOGIC_OP word Mesa's
-/// etnaviv writes for a supertiled target on this SINGLE_BUFFER core:
-/// SINGLE_BUFFER 2 for 32 bits a pixel, 3 for 16 (etnaviv_state.c:536-539);
-/// with bit 1 as well, UNK24 = 5 (etnaviv_state.c:524-525) and Mesa's
-/// PS_INPUT_COUNT_MSAA / PS_TEMP_REGISTER_CONTROL_MSAA (etnaviv_shader.c:
-/// 236-241): one more input and one more temporary. Without bit 4, or on a
-/// single-sampled draw, the field stays 1 (the linear value). The words are
-/// read back out of the stream, whole.
-#[cfg(feature = "test-knobs")]
-/* an unmirrored 4x draw is a framebuffer object's, drawn through its own
- * scratch under `msaa-fbo` (msaa_fbo.rs): this pins the build without it */
-#[cfg(not(feature = "msaa-fbo"))]
-#[test]
-fn msaa_bit_four_writes_etnaviv_s_single_buffer_value_for_the_scratch() {
-    let rig = Rig::new();
-    let d = rig.ms_draw(3);
-    let logic = |bits: i32, d: &GlesDraw| {
-        gc_debug_set_msaa(bits);
+    let words = |d: &GlesDraw, what: &str| {
         let s = rig.submit(d);
-        gc_debug_set_msaa(0);
-        (s.reg(GC_PE_LOGIC_OP), s.reg(GC_PS_INPUT_COUNT), s.reg(GC_PS_TEMP_REGISTER_CONTROL))
+        let (mut logic, mut inputs, mut temps, mut samples) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        walk(&s.0, |r, v, _| match r {
+            GC_PE_LOGIC_OP => logic.push(v),
+            GC_PS_INPUT_COUNT => inputs.push(v & 0x1f),
+            GC_PS_TEMP_REGISTER_CONTROL => temps.push(v & 0x3f),
+            GC_GL_MULTI_SAMPLE_CONFIG => samples.push(v & 3),
+            _ => {}
+        });
+        for (name, w) in [("PE_LOGIC_OP", &logic), ("PS_INPUT_COUNT", &inputs), ("MULTI_SAMPLE_CONFIG", &samples)] {
+            assert!(!w.is_empty(), "{what}: {name} is written");
+        }
+        (logic, inputs, temps, samples)
     };
-    let base = GC_PE_LOGIC_OP_BASE | pe_logic_op_op(GC_LOGIC_OP_COPY);
+    /* a clear quad and a draw in one stream */
+    let cleared = |mut d: GlesDraw| {
+        d.do_clear = true;
+        d.clear_rgba = [0.0, 0.0, 0.0, 1.0];
+        d
+    };
 
-    let (one, in1, tmp1) = logic(1, &d);
-    assert_eq!(one, base | pe_logic_op_single_buffer(1), "bit 0 alone: the linear value, as before");
-    assert_eq!(one, 0x000e_410c);
-    assert_eq!(logic(17, &d).0, 0x000e_420c, "bit 4: SINGLE_BUFFER 2");
-    let (all, in19, tmp19) = logic(19, &d);
-    assert_eq!(all, 0x050e_420c, "bits 1 and 4: Mesa's whole 4x word, UNK24 = 5 and SINGLE_BUFFER 2");
-    assert_eq!(in19 & 0x1f, (in1 & 0x1f) + 1, "bit 1: PS_INPUT_COUNT_MSAA, one more input");
-    assert_eq!(tmp19 & 0x3f, (tmp1 & 0x3f) + 1, "bit 1: PS_TEMP_REGISTER_CONTROL_MSAA, one more temporary");
+    let (logic, in1, tmp1, samples) = words(&cleared(rig.draw(3)), "one sample");
+    assert!(samples.iter().all(|&v| v == GC_MSAA_SAMPLES_NONE));
+    assert!(logic.iter().all(|&v| v == 0x000e_410c), "one sample: UNK24 0, SINGLE_BUFFER 1: {logic:x?}");
 
-    let mut small = rig.ms_draw(3);
-    small.target_format = GLES_SURF_RGB565;
-    small.targets[0].format = GLES_SURF_RGB565;
-    assert_eq!(logic(17, &small).0, 0x000e_430c, "a 16-bit 4x target: SINGLE_BUFFER 3");
-
-    assert_eq!(logic(17, &rig.draw(3)).0, 0x000e_410c, "a single-sampled draw keeps 1");
+    let rgb565 = |mut d: GlesDraw| {
+        d.target_format = GLES_SURF_RGB565;
+        d.targets[0].format = GLES_SURF_RGB565;
+        d
+    };
+    let in_samples = |mut d: GlesDraw| {
+        d.target_tiled = 1;
+        d
+    };
+    let surface = |flip_y: bool| {
+        let mut d = in_samples(rig.ms_draw(3));
+        d.target_resolve_gpu = TARGET_GPU + 0x10_0000;
+        d.target_resolve_pitch = d.target_w;
+        d.flip_y = flip_y;
+        d
+    };
+    let mut kinds = vec![
+        ("scratch", rig.ms_draw(3), 0x050e_420c),
+        ("scratch, 16 bits a pixel", rgb565(rig.ms_draw(3)), 0x050e_430c),
+        ("surface", surface(false), 0x050e_420c),
+        ("top-down surface", surface(true), 0x050e_420c),
+    ];
+    if cfg!(feature = "msaa-fbo") {
+        let mut depth_only = rig.ms_draw(3);
+        (depth_only.target_gpu, depth_only.targets[0].gpu) = (0, 0);
+        kinds.push(("renderbuffer in its own samples", in_samples(rig.ms_draw(3)), 0x050e_420c));
+        kinds.push(("depth only", depth_only, 0x050e_420c));
+    }
+    for (what, d, want) in kinds {
+        let (logic, inputs, temps, samples) = words(&cleared(d), what);
+        assert!(samples.iter().all(|&v| v == GC_MSAA_SAMPLES_4X), "{what}: 4x: {samples:x?}");
+        assert!(logic.iter().all(|&v| v == want), "{what}: PE_LOGIC_OP {logic:x?}, want {want:#x}");
+        let plus_one = |v: &[u32]| v.iter().map(|n| n + 1).collect::<Vec<_>>();
+        assert_eq!(inputs, plus_one(&in1), "{what}: one more fragment input in each draw");
+        assert_eq!(temps, plus_one(&tmp1), "{what}: one more temporary in each draw");
+    }
 }
 
 /// A draw's descriptor writes are Mesa's order (the i.MX8MP stale vertex
@@ -4855,48 +4762,6 @@ fn a_frame_flushes_and_stalls_as_etnaviv_does() {
     want.extend_from_slice(&per_draw); /* the clear quad */
     want.extend_from_slice(&per_draw); /* the draw */
     assert_eq!(got, want, "the clear, then the draw, each behind its flushes; nothing after the last draw");
-}
-
-/// gc_debug_msaa bit 3 (9): the 4x draw's viewport and clip are in the
-/// scratch surface's samples, twice the target on each axis. Without it they
-/// stay in target pixels (the board has not said which this core wants, issue
-/// #4); a single-sampled draw is never scaled.
-#[cfg(feature = "test-knobs")]
-#[test]
-fn msaa_bit_three_scales_the_viewport_and_clip_to_the_scratch_samples() {
-    let rig = Rig::new();
-    let d = rig.ms_draw(3);
-    let single = rig.submit(&rig.draw(3));
-
-    gc_debug_set_msaa(1);
-    let plain = rig.submit(&d);
-    gc_debug_set_msaa(9);
-    let scaled = rig.submit(&d);
-    let scaled_single = rig.submit(&rig.draw(3));
-    gc_debug_set_msaa(0);
-
-    let scaled_regs = [
-        GC_PA_VIEWPORT_SCALE_X,
-        GC_PA_VIEWPORT_SCALE_Y,
-        GC_PA_VIEWPORT_OFFSET_X,
-        GC_PA_VIEWPORT_OFFSET_Y,
-        GC_SE_SCISSOR_RIGHT,
-        GC_SE_SCISSOR_BOTTOM,
-        GC_SE_CLIP_RIGHT,
-        GC_SE_CLIP_BOTTOM,
-    ];
-    for r in scaled_regs {
-        assert_eq!(plain.reg(r), single.reg(r), "bit 0 alone leaves register {r:#x} in target pixels");
-        assert_eq!(scaled_single.reg(r), single.reg(r), "a single-sampled draw is never scaled ({r:#x})");
-    }
-    for r in [GC_PA_VIEWPORT_SCALE_X, GC_PA_VIEWPORT_SCALE_Y, GC_PA_VIEWPORT_OFFSET_X, GC_PA_VIEWPORT_OFFSET_Y] {
-        assert_eq!(scaled.reg(r) as i32, 2 * plain.reg(r) as i32, "viewport register {r:#x} is twice as large");
-    }
-    for r in [GC_SE_CLIP_RIGHT, GC_SE_CLIP_BOTTOM] {
-        let (p, s) = (plain.reg(r) - GC_SE_CLIP_MARGIN, scaled.reg(r) - GC_SE_CLIP_MARGIN);
-        assert_eq!(s, 2 * p, "clip register {r:#x} is twice as far from the origin");
-    }
-    assert_eq!(scaled.reg(GC_SE_SCISSOR_LEFT), plain.reg(GC_SE_SCISSOR_LEFT), "the origin stays at 0");
 }
 
 /* ---- occlusion queries: GL_OCCLUSION_QUERY_ADDR / _CONTROL ---- */
