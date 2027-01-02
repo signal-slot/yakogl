@@ -15,6 +15,12 @@ GITHUB_SERVER_URL, GITHUB_API_URL). It
    and `FAIL  <label>: N warning(s) [Ns]` lines of report_row, and the `gap`
    lines (a gap is not a pass and turns the run red too); with no row in the
    log (the job failed before or after check.sh), the failed steps of the run;
+   and, below the rows, what failed in each (the failed tests, an order run's
+   seed and command, the first error or warning), from the rows' whole output
+   in the artifact's check-fail/: tools/ci/gate_failures.py, the extractor the
+   run's notice `gate-failed-details` uses too, which shortens paths, redacts
+   and bounds the text (DETAILS characters here). It is not part of the key
+   of step 4: the same rows failing on another test are the same failure;
 2. finds the last green run of the workflow that is running (--workflow; by
    default the file of GITHUB_WORKFLOW_REF, gate.yml without it: main-watch.yml
    is judged against its own green runs) on main and lists the commits between
@@ -51,6 +57,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it out
+import gate_failures  # noqa: E402
+
 LABEL = "nightly-red"
 LABELS = (LABEL, "bug")
 WORKFLOW = "gate.yml"
@@ -58,6 +67,8 @@ BRANCH = "main"
 FULL_EVENTS = ("schedule", "workflow_dispatch")  # the gate's runs of every row
 TITLE_ROWS = 3  # rows named in the title; the body names them all
 MAX_COMMITS = 100
+DETAILS = 20000  # characters of what failed in the rows, while the body has room
+BODY = 60000  # characters of a body with it; GitHub refuses more than 65536
 # What the script writes into its own reports to know them again: MARK is the
 # first line (a quote of it is not: a quote starts with `> `), TALLY the last
 # two. Only a report of AUTHOR, whose token the workflow's is, is ever edited.
@@ -90,18 +101,7 @@ def failed_rows(text):
     row's output.
     """
     lines = [ANSI.sub("", ln).rstrip("\r\n") for ln in text.splitlines()]
-    pid = None
-    gap_tail = 0
-    for ln in lines:
-        if GAP.match(ln):
-            gap_tail = 5
-            continue
-        if TIME.match(ln):
-            continue
-        m = WHOLE.match(ln)
-        if m and gap_tail == 0:
-            pid = m.group("pid")
-        gap_tail = max(gap_tail - 1, 0)
+    pid = gate_failures.outer_pid(lines)
     fails, gaps, summary = [], [], None
     i = 0
     while i < len(lines):
@@ -145,6 +145,24 @@ def finished_ok(text):
         if m:
             out.append(m.group("label"))
     return out
+
+
+def what_failed(text, log_path, room=DETAILS):
+    """The lines of a body that say what failed in each failed row, in no more
+    than `room` characters, from the shared extractor; [] when no row failed
+    or it cannot say."""
+    if room < 2 * gate_failures.FLOOR:
+        return ["What failed in each row is left out: the rows alone fill the body "
+                "(the artifact's check-fail/ holds each row's output).", ""]
+    try:
+        said = gate_failures.render(gate_failures.details(text, log_path), min(room, DETAILS))
+    except Exception as e:  # never the reason a red run has no issue
+        print(f"red_main_issue: what failed in the rows is not known: {type(e).__name__}")
+        return []
+    if not said:
+        return []
+    return ["What failed in each row (from the row's whole output; paths shortened, private values redacted, "
+            "cut where it says so):", "", "```text", said, "```", ""]
 
 
 def quiet(text):
@@ -271,7 +289,7 @@ def cancelled_title(fails, gaps):
     return quiet(title if len(title) <= 240 else title[:237] + "...")
 
 
-def cancelled_body(env, oks, fails, gaps, summary, green, commits, log_found):
+def cancelled_body(env, oks, fails, gaps, summary, green, commits, log_found, what=()):
     run_url = f"{env['server']}/{env['repo']}/actions/runs/{env['run_id']}"
     out = [f"The gate run on main at {env['sha']} was cut at the job's time limit (the run ended as cancelled, "
            "not failed): it gave no verdict.", "", f"Run: {run_url}",
@@ -283,6 +301,8 @@ def cancelled_body(env, oks, fails, gaps, summary, green, commits, log_found):
         out.append("")
         out.append(f"Rows that failed: {len(fails)}")
         out += [f"- `{f}`" for f in fails]
+        if what:
+            out += [""] + list(what[:-1])
         if gaps:
             out += ["", "Gaps (an input was missing; a gap is not a pass):"] + [f"- `{g}`" for g in gaps]
         out += ["", "Rows that never started, or were cut while running: every other row of the plan "
@@ -307,7 +327,7 @@ def cancelled_body(env, oks, fails, gaps, summary, green, commits, log_found):
     return quiet("\n".join(out))
 
 
-def body_of(env, fails, gaps, summary, steps, green, commits, log_found):
+def body_of(env, fails, gaps, summary, steps, green, commits, log_found, what=()):
     run_url = f"{env['server']}/{env['repo']}/actions/runs/{env['run_id']}"
     out = [f"The gate failed on main at {env['sha']}.", "", f"Run: {run_url}",
            f"Artifact: gate-{env['sha']} (build/gate-ci.log and the whole output of each failed row in build/check-fail/)", ""]
@@ -315,6 +335,7 @@ def body_of(env, fails, gaps, summary, steps, green, commits, log_found):
         out.append("Failed rows:")
         out += [f"- `{f}`" for f in fails]
         out.append("")
+        out += what
     if gaps:
         out.append("Gaps (an input was missing; a gap is not a pass):")
         out += [f"- `{g}`" for g in gaps]
@@ -432,10 +453,13 @@ def run(api, env, job_status, log_path):
     steps = [] if cut or fails or gaps else api.failed_steps(env["run_id"])
     green = api.last_green(env["run_id"], env.get("workflow") or WORKFLOW, env.get("event", ""))
     commits = api.commits_between(green[0], env["sha"]) if green and green[0] != env["sha"] else []
-    if cut:
-        body = cancelled_body(env, finished_ok(text), fails, gaps, summary, green, commits, log_found)
-    else:
-        body = body_of(env, fails, gaps, summary, steps, green, commits, log_found)
+    def body_with(what):
+        if cut:
+            return cancelled_body(env, finished_ok(text), fails, gaps, summary, green, commits, log_found, what)
+        return body_of(env, fails, gaps, summary, steps, green, commits, log_found, what)
+
+    # what failed in the rows takes the room the rest of the body leaves
+    body = body_with(what_failed(text, log_path, BODY - len(body_with([])) - 300) if fails else [])
     key = key_of(env.get("workflow") or WORKFLOW, cut, fails, gaps, steps, log_found)
     if key:
         body = f"<!-- red-main-issue key={key} -->\n{body}\n\n{tally_of(env, 1)}"

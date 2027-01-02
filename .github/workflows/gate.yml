@@ -703,7 +703,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: tools/ci
+          # tools/release: the redaction rules that what failed in the rows
+          # goes through before it is published (tools/ci/gate_failures.py)
+          sparse-checkout: |
+            tools/ci
+            tools/release
       # The log is missing when the job failed before check.sh ran: the
       # script then names the failed steps.
       - name: the gate log of the failed run

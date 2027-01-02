@@ -5,8 +5,9 @@
 
 usage: tools/ci/gate_notices.py [<gate log>]     (default build/gate-ci.log)
 
-Prints four workflow commands (one more when a compiler was above its class,
-one more when rows were running, one more when the order row failed), so that the facts of a run can be read
+Prints four workflow commands (one more when a row failed, one more when a
+compiler was above its class, one more when rows were running, one more when
+the order row failed), so that the facts of a run can be read
 without a token, from the job's check-run annotations
 (GET /repos/<repo>/check-runs/<job id>/annotations):
 
@@ -20,6 +21,18 @@ without a token, from the job's check-run annotations
   ::notice title=gate-summary::<check.sh's summary line, from `check.sh: ` to
                           its end, verbatim: `check.sh: N ok, M failed, K
                           gap(s) ...`, or `none`>
+
+  ::notice title=gate-failed-details::<each failed row and, below it and
+                          indented, what failed in it: a test row's failed
+                          binaries and tests, an order run's kind, seed, row and
+                          command, the first error of a compile failure, the
+                          first warning of a row that fails on warnings>
+                          (only when a row failed. The text is the one
+                          tools/ci/red_main_issue.py writes into the main-red
+                          issue, from the same extractor, tools/ci/gate_failures.py,
+                          which reads the rows' whole output, shortens absolute
+                          paths, redacts, and says what it cut: here to DETAILS
+                          characters, below an annotation's 4096)
 
   ::notice title=gate-over-class::<one compiler per line: crate (kind, class)
                           peaked at N MB, above the M MB its class books>
@@ -77,6 +90,9 @@ import os
 import re
 import sys
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it out
+import gate_failures  # noqa: E402
 
 _TS = re.compile(r"^\d{4}-\d\d-\d\dT[\d:.]+Z ?")
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
@@ -187,6 +203,7 @@ QUOTED = 40  # report_row's `tail -40`
 NAMED = 5  # order_runs' `head -5`
 ANNOTATION = 4096  # the runner cuts a longer message (actions/runner, ExecutionContext.cs)
 TESTS = 300  # characters of test names a line holds
+DETAILS = 4000  # characters of gate-failed-details
 
 
 def order_output(text):
@@ -281,6 +298,15 @@ def order_failures(text):
     return "\n".join(head + [out[i] for i in sorted(keep)] + ([f"{left} failed run(s) left out"] if left else []))
 
 
+def failed_details(text, path):
+    """The gate-failed-details message; '' when no row failed or the extractor
+    cannot say (this script never fails)."""
+    try:
+        return gate_failures.render(gate_failures.details(text, path), DETAILS)
+    except Exception as e:
+        return f"what failed in the rows is not known: {type(e).__name__}" if parse(text)[1] else ""
+
+
 def started(rows):
     """{<rows>/<n>: epoch seconds} of the rows that directory says started."""
     out = {}
@@ -322,6 +348,9 @@ def main(argv):
         text = ""
     for title, msg in notices(text):
         print(f"::notice title={title}::{escape(msg)}")
+    what = failed_details(text, path)
+    if what:
+        print("::notice title=gate-failed-details::" + escape(what))
     over = over_class(text)
     if over:
         print("::notice title=gate-over-class::" + escape("\n".join(over)))

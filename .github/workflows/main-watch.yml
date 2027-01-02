@@ -278,7 +278,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: tools/ci
+          # tools/release: the redaction rules that what failed in the rows
+          # goes through before it is published (tools/ci/gate_failures.py)
+          sparse-checkout: |
+            tools/ci
+            tools/release
       - name: the log of the failed run
         continue-on-error: true
         uses: actions/download-artifact@v4
