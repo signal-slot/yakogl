@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-x2-gltest-ca15caad-vswindow: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the Armadillo-X2
+board=x2
+set=gltest
+commit=ca15caad5cbdf17fbba63784d773dd0b5e761e77
+date=2027-01-02
+result=cases
+variant=vswindow
+scope=gl_test case 262 (vsfscost) alone with VSFSCOST_NXP_WINDOW=1 (each arm under today's vertex-window words and under NXP's), two kexec-dev boots of one image; on the Armadillo-X2 (i.MX 8M Plus, GC7000UL rev 0x6204), not the Verdin i.MX8MP
