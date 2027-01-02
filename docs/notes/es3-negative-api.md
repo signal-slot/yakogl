@@ -49,44 +49,30 @@ all on a 32x32 (3D: 4x4x4) `GL_RGBA`/`GL_UNSIGNED_BYTE` texture:
 | `RGBA`/`UNSIGNED_SHORT_5_6_5`; `RGB`/`..._4_4_4_4`; `RGB`/`..._5_5_5_1` (2D also the first); `RGBA_INTEGER`/`UNSIGNED_INT` | INVALID_OPERATION |
 | **`RGB`/`GL_FLOAT`** (ES contexts only, `isES`) | **INVALID_OPERATION** |
 
-Actual: everything up to the last row is right. The last row is accepted.
+At `dfae7366` everything up to the last row was right and the last row was
+accepted. It is refused today (below).
 
 **Rule.** ES 3.0.6 section 3.8.5 ("Texture Image Specification", for
 `TexSubImage*`: "the combination of the internal format of the previously
 specified texture array, format and type must be a row of table 3.2,
-INVALID_OPERATION otherwise; as the dEQP section text puts it) and table 3.2: the unsized internal formats
-`RGBA` and `RGB` take `UNSIGNED_BYTE` and their packed types only. `FLOAT`
-pairs with the sized `R32F`, `RG32F`, `RGB32F`, `RGBA32F` (and `RGB9_E5`,
-`R11F_G11F_B10F`, `DEPTH_COMPONENT*`), never with an unsized colour format.
-(GL_OES_texture_float would allow it; this build does not claim it,
-`src/gl/state.rs:1636`.)
+INVALID_OPERATION otherwise; as the dEQP section text puts it) and tables 3.2
+and 3.3: the unsized internal formats `RGBA` and `RGB` take `UNSIGNED_BYTE`,
+their packed types and, by the OES half-float extension, `HALF_FLOAT_OES`.
+`FLOAT` pairs with the sized float formats (`R16F`, `RG16F`, `RGB16F`,
+`RGBA16F`, `R32F`, `RG32F`, `RGB32F`, `RGBA32F`, `R11F_G11F_B10F`,
+`RGB9_E5`) and with depth (`DEPTH_COMPONENT32F`, and the unsized
+`DEPTH_COMPONENT` this core takes), never with an unsized colour format.
+(GL_OES_texture_float would allow it; this build does not claim it.)
 
-**Fix site.** `es3_sub_image_check`, `src/gl/texture.rs:5997`, its `None`
-arm at `:6005` (a texture with no row in `es3_formats`, i.e. an unsized or an
-8-bit sized one): `only_for_new_formats` (`src/gl/es3_formats.rs:288`) does
-not list `GL_FLOAT`, because the ES 2.0 surface unpacks it and that table
-means "pairs only the ES 3.0 formats take". The one function serves both
-entry points (`glTexSubImage2D` at `:3071`, `tex_sub_image_3d` at `:5489`),
-so one edit fixes both rows. Change: in a non-`report-es2` build, a texture
-whose `es3_fmt` is `None` refuses `GL_FLOAT` when its base format is an
-unsized colour one (check what the texture records of its format first: the
-R32F/RGBA32F/depth textures must keep taking it, `src/gl/texture.rs:11937`
-uploads `GL_RED`/`GL_FLOAT` and `tests/es3_blit_ds.rs:1015` uploads depth
-`GL_FLOAT`). Do not widen it to `GL_HALF_FLOAT_OES`, which the build claims
-(`state.rs:110`).
-
-Not in these rows, same rule: `glTexImage2D/3D(RGBA, FLOAT)` into an unsized
-internal format (`es3_image_check`, `texture.rs:5913`) is accepted too; no
-listed case reaches it, so leave it to the fix item to decide with its test.
-
-**Host test (fix item `fix-texsub`).** A new test file, never committed
-(not `report-es2`, no GPU gate; the stand-in back end): the two dEQP
-sequences above, plus controls that still pass: `RGB`/`FLOAT` into an
-`RGB32F` texture, `RED`/`FLOAT` into `R32F`, `RGBA`/`UNSIGNED_BYTE` into
-`RGBA`.
-
-**Files and holders.** `src/gl/texture.rs` (held by #333/#328: wait for
-them), possibly `src/gl/es3_formats.rs` (no holder named), the new test.
+**As built.** One pair check serves `glTexImage2D/3D` and
+`glTexSubImage2D/3D` (`pair_listed`, `src/gl/texture.rs`: `TEXEL_PAIRS` and
+the rows of `es3_formats`). An image call judges its own internal format
+(`es3_image_check`), a sub-image call the one recorded for the level
+(`es3_sub_image_check`). So `RGB`/`FLOAT` into an `RGBA` texture is
+INVALID_OPERATION, and so is `glTexImage2D/3D(RGBA, FLOAT)` with the unsized
+internal format `RGBA`. `GL_HALF_FLOAT_OES` is taken by the unsized names
+alone. A `report-es2` build keeps the ES 2.0 rules. Host test:
+`tests/es3_texel_pairs.rs`.
 
 ## 2. `negative_api.shader.uniformui_incompatible_type` and `uniformuiv_incompatible_type`
 
@@ -179,13 +165,13 @@ separate fix site for the case.
 
 | case | first wrong call | fix site | holder |
 |---|---|---|---|
-| texsubimage2d | `RGB`/`GL_FLOAT` into an RGBA8 texture | `texture.rs:6005` (`es3_sub_image_check`, `None` arm) | #333/#328 |
-| texsubimage3d | same, 3D | same function (`texture.rs:5489`) | #333/#328 |
+| texsubimage2d | `RGB`/`GL_FLOAT` into an RGBA8 texture | done: `pair_listed`, `src/gl/texture.rs` (section 1) | none |
+| texsubimage3d | same, 3D | same check | none |
 | uniformui_incompatible_type | `glUniform4ui(ivec4)` | `program.rs:2353` (`setter_accepts`) plus a per-program GLSL version flag | none named |
 | uniformuiv_incompatible_type | `glUniform4uiv(ivec4)` | same | none named |
 | read_pixels_fbo_format_mismatch | `glRenderbufferStorageMultisample(4)` error, without `msaa-fbo` only | `msaa::stored_samples`, `src/gl/msaa.rs` (section 3) | #339 |
 
-Of the four fix items, `fix-texsub` waits on other plans for its file,
+Of the four fix items, `fix-texsub` is done,
 `fix-uniformui` can go now, and `fix-readpixels` has no change of its own
 (section 3). The Pi 4 and AM62P show the
 same rows because none of the sites is back-end code; the GC7000UL's
