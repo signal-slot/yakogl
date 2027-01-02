@@ -233,13 +233,11 @@ shaders are not changed.
 None of them is open. With the flop reset on, which the ring init does by
 default, no case of the whole dEQP-GLES2 list fails with all four lowerings or
 with none, and gl_test 6, 11, 47, 182 and 189 pass. With the two lowerings the
-default build keeps, only a part of the list's shards was run, chosen from
-those that had failed, and it passes, as those gl_test cases do (6.14 names the
-slices). Those shards hold nearly all the cases that still failed with a part
-of the lowerings on (the fragment-split and both-splits runs). Most of the
-texture and fbo failures of the images before the fragment split lie outside
-them: those cases were run with all four lowerings and with none, not at the
-default combination. What follows sorts the failures of earlier images, which
+default build keeps, shards 0..91 of the list have run without a Fail, and a
+set of shards chosen from those that had failed, and those gl_test cases,
+pass (6.14 names the slices). The slices in the tree hold no run of shards
+92..137 as a whole at the default; the colour `texture.*` cases are among
+them. What follows sorts the failures of earlier images, which
 ran without the flop-reset job. The names in bold are used below.
 
 - **The fragment-split runs**: after the fragment split (6.8, `87ac0838c`) and
@@ -269,20 +267,24 @@ of the targeted dEQP slice, which fail beside their float `*_vec4_vertex` twins
 
 | subsection | status |
 | --- | --- |
-| 6.1 per-power-on lane-z gain | closed: with the flop reset on, no case fails with all four lowerings or with none; the gain without it is not explained |
-| 6.2 per-boot alpha excess | old draft replaced: lane w of the vertex fault, part of Cause 2 of 6.10, no issue of its own |
-| 6.3 div vec3 Pass-to-Fail | closed: no `div` case fails, no draft |
-| 6.4 shards without a level reading | closed: with the flop reset on, those shards have no Fail with all four lowerings or with none; only some of them ran in the default build; no issue |
-| 6.5 mp2_bootstate abort | closed, no draft |
-| 6.6 no cold or NRST boot from a task machine | open |
-| 6.7 lane shape and stage | the sort of the earlier sweeps, all closed |
-| 6.8, 6.9 the ST splits | design records, no draft |
-| 6.10 causes of the Fail cases left | Cause 1 and Cause 2 closed, no draft; Cause 3 fixed, draft for a general issue |
-| 6.13 issue texts | comment texts for #1281 and #7 |
+| 6.1 per-power-on lane-z gain | closed: right results rest on the flop reset; why the gain took two values is not explained and nothing waits for it |
+| 6.2 per-boot alpha excess | closed with Cause 2 of 6.10; no issue of its own |
+| 6.3 div vec3 Pass-to-Fail | closed |
+| 6.4 shards without a level reading | closed; shards 96 and 119-121 have not run at the present default |
+| 6.5 mp2_bootstate abort | closed |
+| 6.6 boot after a real power-off | open: needs a person at the board |
+| 6.7 lane shape and stage | closed: the sort of the earlier sweeps |
+| 6.8, 6.9 the ST splits | in force, for speed (6.14) |
+| 6.10 causes of the Fail cases left | Cause 1, 2 and 3 closed; one general issue text for Cause 3 |
+| 6.11 knob mode 12 | test mode, no row's default |
+| 6.12 knob mode 13 | test mode, no row's default |
+| 6.12a the defaults of modes 12 and 13 | withdrawn: history |
+| 6.13 issue texts | comment texts for #1281 and #7, for a person to post |
 | 6.14 the lowerings after the flop reset | the decision in force: the two `mul`/`mad` splits stay, for speed; the dot-product lowering and the output split are off |
 
-The sweep comparison with P9 (`tools/cts/mp2-p9-diff.py`) is dominated by each
-boot's level. The fragment-split sweep's `deqp: lane-z level=exact` lines do
+In the runs without the job, the sweep comparison with P9
+(`tools/cts/mp2-p9-diff.py`) was dominated by each boot's level. The
+fragment-split sweep's `deqp: lane-z level=exact` lines do
 not read it: its image compiles its level draw with the fragment split on,
 which hides the gain (the help of `CONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT`), so
 the sweep has no level reading for any shard. Only the targeted dEQP slice
@@ -291,54 +293,48 @@ reads the level, per shard (6.4).
 ### 6.1 Per-power-on lane-z gain (blue)
 
 Status: closed. With the flop reset on, no case fails with all four lowerings
-or with none; section 6's introduction says which part ran in the default build.
-What follows is the fault as it was seen without that job; why the gain took
-those two values is not explained. The text below was the issue draft and is
-not to be posted.
+or with none (6.14). The issue draft that stood here asked for a GPU re-power
+sweep, an init comparison against galcore and a hold on the constant-file
+gate while the cause was sought. It is removed: do not post it.
 
-**Title:** `DK (GC8000): lane-z results carry a gain (x1.3125 or x1.875) chosen per GPU power-on on one fixed half of the pixels`
-
-**Body:** On the STM32MP257F-DK, lane-z results (constants and ALU products)
-come back with extra bits in their f20 field (about `| 0x280` at low,
-`| 0x700` at high). gl_test 189 checks 2 and 3 read blue `0x3f`/`0x54` on low
-boots and `0x5a`/`0x78` on high boots, where `0x30`/`0x40` is wanted. Check 1
-passes on every boot. Cases 6 and 11 pass on low boots only. Before the
-fragment split became the ST default, the same cause failed every colour
-`texture.*` case that goes through `u_colorScale.z` (`texture.filtering.2d`,
-`.size`, `.mipmap`, `.format`, `.wrap`) and `fbo.render.color.mix_*`; under
-the split they pass, as do gl_test 6, 11 and 189 (slices
+The fault as it was seen without that job: lane-z results (constants and ALU
+products) came back with extra bits in their f20 field (about `| 0x280` at
+the low level, `| 0x700` at the high one), on one fixed half of the pixels
+(sections 2 and 5). Before the fragment split became the ST default, the same
+fault failed every colour `texture.*` case that goes through
+`u_colorScale.z` (`texture.filtering.2d`, `.size`, `.mipmap`, `.format`,
+`.wrap`) and `fbo.render.color.mix_*`; under the split they passed, as did
+gl_test 6, 11 and 189 (slices
 `tools/cts/log/2026-12-22-mp2-gltest-f2538b20` and
-`tools/cts/log/2026-12-23-mp2-gltest-f1a37b23`). The
-TextureRenderer shader has no literal and compiles byte-identically to the
-i.MX8MP's (`tests/vivante_st_texture_renderer.rs`). A8 passes because its
-blue is 0, and groups that only `texld` pass.
+`tools/cts/log/2026-12-23-mp2-gltest-f1a37b23`). The TextureRenderer shader
+has no literal and compiles byte-identically to the i.MX8MP's
+(`tests/vivante_st_texture_renderer.rs`). A8 passed because its blue is 0,
+and so did groups that only `texld`.
 
-The literal placement is not the cause: the three arms of the lane-z knob give
-the same pixels within a boot (records `20261211-1402-gltest_lanez5-*`,
-`20261211-1409-gltest_lanez_ab-`, `20261211-1436-gltest_lanez_ab2-`).
+How it was settled: galcore renders correctly on the same chip (section 5),
+so yakogl's GPU init was compared with galcore's (issue #29705). Of the state
+tried on the board, galcore's PPU flop-reset job is what made the values right
+(slices `tools/cts/log/2026-12-23-mp2-gltest-820b658f-lanezab`, where
+`VS_HALTI5_UNK008B8` and `GL_USC_CONTROL` changed nothing, and
+`tools/cts/log/2026-12-24-mp2-gles2-89192e49-flopinit`).
 
-`mp2_bootstate` over warm boots (records
-`records/stm32mp257f-dk/20261212-0810-bootstate-*-2` .. `-10` and
-`-session`) shows the following:
-- The SCMI state, the performance level (800 MHz found and set), the counted
-  clock and every `gc_power`/`gc diag` line are the same on high and low
-  boots. H1 and H2 are refuted.
-- Register 0x00c, the only one in 0x000..0x1fc that varies, does not follow
-  the level (H3 not supported there).
-- Unloading galcore before the reboot changes nothing (H4 not supported).
-- Low and high boots fault on the same pixels (one half, by column pair).
-  Only the gain differs, which points to one shader core.
+What the flop reset did not settle:
 
-Next:
-- `bootstate-sweep`: re-power the GPU inside one boot and read the level
-  each time.
-- Compare yakogl's GPU init with galcore's (shader-core and per-core
-  configuration), with registers from 0x200 read safely (6.5).
-
-Do not remove the constant-file gate before the cause is known. See
-`docs/notes/stm32mp257f-dk-lane-z.md` sections 2 and 5.
+- Why the gain took those two values. Only a measurement with
+  `CONFIG_YAKOGL_STM32MP2_GC_FLOP_RESET=n` could show it, and right results
+  do not depend on the answer.
+- Whether the constant-file literal placement is still needed
+  (`reads_lane_z_literals` is false on the ST row). 6.14 does not decide it:
+  the value checks it rests on kept float literals in the constant file. A
+  run of the cases that showed the fault under knob mode 1 (f20 immediates,
+  no split) with the flop reset on would settle it.
+- A boot after a real power-off (6.6).
 
 ### 6.2 Per-boot alpha excess (replaced: lane w of the vertex fault)
+
+Status: closed with Cause 2 of 6.10. gl_test 47 and 182 pass with the flop
+reset on, with and without the vertex split (6.14). There is no issue to
+post.
 
 The earlier draft here asked whether the state-B alpha excess of gl_test 47
 and 182 (and the alpha of 141) shares 6.1's cause. The alpha-excess study
@@ -364,7 +360,8 @@ the runs.
 
 ### 6.3 dEQP div vec3 Pass-to-Fail (closed)
 
-Closed, no issue. A group of `shaders.operator.binary_operator.div` cases
+Status: closed, no issue. A group of
+`shaders.operator.binary_operator.div` cases
 passed in P9 and failed in later sweeps; `div-gate-study` ruled out the
 constant-file gate and left the fragment colour output off `t1` (commit
 `965d678b9`) or 6.1 as the two suspects. Under the ST defaults no `div` case
@@ -374,8 +371,8 @@ register has no case left to explain, and no board check is planned for it.
 
 ### 6.4 Other shard clusters from the sweep
 
-Closed, no issue: shards 75, 82, 85, 96 and 119-121 have no Fail in the
-whole-list runs with the flop reset on, with all four lowerings and with none
+Status: closed, no issue: shards 75, 82, 85, 96 and 119-121 have no Fail in
+the whole-list runs with the flop reset on, with all four lowerings and with none
 (6.14). The history: the sweep-b list for finding causes is shards 119-121 and the shader
 clusters 75, 82, 85 and 96. The sweep-b runs did not record the boot level, so
 a failure there could not be told apart from 6.1. The targeted slice
@@ -384,15 +381,14 @@ its image prints the lane-z level of its boot (level draw compiled with the
 z/w split off, `CONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT`), and `times.tsv` has
 one `level` value per shard, so each of those shards can be sorted by its own
 boot. That closes the "level unrecorded" part for shards 62..86 (which hold
-75, 82 and 85) and 116 and 117. Left: shards 96 and 119-121 are outside that
-slice, and no sweep slice has the column (the fragment-split sweep's
-`level=exact` is the split level draw, not a reading; section 6's
-introduction). gl_test's five-case slice records no level (its image has no
-level reader; reading it needs one in the gl_test image, or a run of
-`mp2_bootstate` in the same boot). The fragment-split sweep
-(`tools/cts/log/2026-12-22-mp2-gles2-f2538b20-shards*`) leaves nothing in shards
-96 and 119-121 that waits for a level today; the level
-matters for them only once a run fails there.
+75, 82 and 85) and 116 and 117. The sweeps without the job never read a level
+for shards 96 and 119-121 (the fragment-split sweep's `level=exact` is the
+split level draw, not a reading; section 6's introduction), and gl_test's
+five-case slice records none. None of that waits for a reading now: with the
+flop reset on, these shards pass with all four lowerings and with none. At
+the present default, shards 75, 82 and 85 have run and pass
+(`tools/cts/log/2027-01-02-mp2-gles2-6c04d9ea-shards046-091`); 96 and 119-121
+are outside shards 0..91, and a run of them at the default would settle them.
 
 The integer immediates (`imm_s20`, `imm_u20`) are not a cause, and no issue is
 filed for them. The integer-immediate study read same-boot pairs where an
@@ -410,33 +406,46 @@ integer-immediate group fails in the fragment-split sweep.
 
 ### 6.5 mp2_bootstate aborts reading GPU+0x200 (closed)
 
-The abort is fixed on main (`bootstate-window`: "mp2_bootstate reads a table
-of answering GPU offsets that reaches above 0x1fc"). The probe now reads
-only the offsets that answer, so the window past 0x200 can be read without
-the external abort that `bootstate_mp2.c` took in boot 1 of the session
-(`ESR_ELn 0x96000210`, `FAR_ELn 0x48280200`, record
-`20261212-0810-bootstate-*-1`). No issue is needed. What is left of
-this draft is the use of the registers above 0x200 for H3 (section 5); that
-belongs to `bootstate-session2`, not to the probe.
+Status: closed, no issue. The abort is fixed on main (`bootstate-window`:
+"mp2_bootstate reads a table of answering GPU offsets that reaches above
+0x1fc"). The probe reads only the offsets that answer, so the window past
+0x200 can be read without the external abort that `bootstate_mp2.c` took in
+boot 1 of the session (`ESR_ELn 0x96000210`, `FAR_ELn 0x48280200`, record
+`20261212-0810-bootstate-*-1`). The draft also asked for those registers to
+test H3 (section 5); right results no longer wait for that reading (6.14).
 
-### 6.6 No cold or NRST boot can be run from a task machine
+### 6.6 No boot after a real power-off can be run from a task machine
 
-**Title:** `board-stm32mp2 sessions: stm32mp257f-dk-reset cannot be used from the task machine that holds the lease`
+Status: open. Every run behind 6.14 is a warm boot. The issue
+draft that stood here asked for a forwarded reset tool; do not post it, since
+that tool would not give a cold boot either.
 
-**Body:** `stlink-nrst` exists only on the machine that the ST-LINK is
-plugged into. A task machine that leases `resource:stm32mp257f-dk-reset` has
-no forwarded command or tool for it, so `bootstate-session` ran warm (SYSRST)
-boots only (records `20261212-0810-bootstate-*`). The difference
-between a power-cycled and a warm boot is what H3 needs, so H3 is untested for
-any state that a warm reset keeps. Fix: a forwarded reset tool, as the serial
-console has, then a rerun of the session with power-cycled boots (6.5, the
-probe's abort, is fixed already).
+What the farm's records say about the reset resource
+(`resource:stm32mp257f-dk-reset`):
+
+- It drives NRST through the on-board ST-LINK (`stlink-nrst`). This is a warm
+  reset: the board's supply stays on. It is not a power cut, although the
+  resource's capability is named `power-cycle`. When it was tried
+  (2026-11-06), TF-A read `Pin reset from NRST` and `Warm boot.`.
+- The tool is installed only on the machine the ST-LINK is plugged into.
+  `bootstate-session` ran from a task machine that could not use it, so its
+  boots are warm (SYSRST) boots (section 5).
+
+So neither the resource nor any runner gives a boot after a real
+power-off. What would settle it: a person removes the board's supply,
+restores it, checks that BL2's `Reset reason:` is a power-on reset
+(`stm32mp257f-dk-bringup.md` has the texts), and on that boot runs gl_test 6,
+11, 47, 182 and 189 and dEQP shards at the default build, reading the lane-z
+level line. This also covers what H3 of section 5 left untested, state that a
+warm reset keeps.
 
 ### 6.7 Lane shape and stage of the dEQP-GLES2 failures
 
+Status: closed. With the flop reset on none of these classes fails (6.14).
+
 This section sorts the DK-only dEQP-GLES2 Fail cases (the cases the X2 passes)
 by pipeline stage and by the output lanes the result depends on, to show which
-of them 6.1 can explain and which it cannot. It carries no counts; the
+of them 6.1 could explain and which it could not. It carries no counts; the
 families of `tools/cts/mp2-gles2-families.txt` and the slices hold the figures.
 Lane z is the third lane of the colour the case reads back: 6.1 gives it a
 gain chosen per GPU power-on, on one fixed half of the pixels. The dEQP shader
@@ -528,13 +537,14 @@ Everything else in texture, fbo and fragment_ops fits class F-z or C
   letters: `a`, `ab`, `ar`, `qp`, `qs`, `wz`, `www`, `aaaa`), studied
   separately (ivec4-swizzle-study, ivec4-swizzle-diff): no `swizzles` case
   fails after the fragment split, so they have no draft here.
-- A class-V or F-z failure that survives a boot read as low is not shown
-  to be 6.1 either; the boot level has to be read per shard (6.4). Class V
-  is now Cause 2 (6.10).
+- A class-V or F-z failure that survived a boot read as low was not shown
+  to be 6.1 either. Class V is Cause 2 (6.10), and with the flop reset on
+  neither class fails, so no per-shard level reading is owed (6.4).
 
 ### 6.8 The ST row splits fragment mul/mad z and w by default
 
-Still the default, but for another reason than the one below: 6.14.
+Status: in force. Still the default, but for another reason than the one
+below: 6.14.
 
 Lane-z knob mode 4 (`LANE_Z_FS_ZW_SPLIT`, `src/shaderc/online/vivante/zw_split.rs`)
 keeps every fragment-shader `mul` and `mad` result out of lanes z and w: such
@@ -573,7 +583,8 @@ Pinned in `tests/vivante_st_zw_split_default.rs`.
 
 ### 6.9 The ST row splits vertex mul/mad z and w by default
 
-Still the default, but for another reason than the one below: 6.14.
+Status: in force. Still the default, but for another reason than the one
+below: 6.14.
 
 Lane-z knob mode 11 (`LANE_Z_VS_ZW_SPLIT`, debug name `vs-zw-split`,
 `src/shaderc/online/vivante/vs_split.rs`) is the same rewrite on a vertex
@@ -611,7 +622,8 @@ already at the register limit is refused (`OutOfRegisters`), as under mode
 
 ### 6.10 The Fail cases left, by cause
 
-All closed (section 6's introduction). Every Fail case of the fragment-split runs (section 6's introduction names
+Status: all three causes closed (section 6's introduction). Every Fail case
+of the fragment-split runs (section 6's introduction names
 them) falls under one of the three causes below. Groups only; the case names
 are in the slices' `cases.tsv`. The same shards fail different cases in the
 sweep and in the targeted slice (the `sequence.side_effects` and
@@ -643,7 +655,8 @@ identical result (slices `tools/cts/log/2026-12-25-mp2-gles2-769b7a3c-mode12` an
 `tools/cts/log/2026-12-25-mp2-gles2-769b7a3c-mode12-default`). So Cause 1 is
 not seen on a flop-reset boot, and it is closed without a draft: builds that
 keep their dot products pass these cases (section 6's introduction). The likely
-cause above was never shown on the board.
+cause above was never shown on the board. Right results do not depend on it;
+only mode 0 against mode 12 with the flop reset off would show it.
 
 What was seen without the job: under the fragment split (`87ac0838c`) the DK
 failed the dEQP-GLES2 R1 group (slices
@@ -682,7 +695,8 @@ of section 6's introduction. In the gl_test set 47 passed and 182 still failed
 checks 2 and 4, as 6.2 predicts. In the sweep the `mod`, `smoothstep`, `log`,
 `refract`, `loops`, `unary_operator` and `vector_subscript` vertex cases
 passed, and the vertex groups below failed (beside Cause 1's `matrix.mul`). That
-sweep's image reads no level (`level=n/a`), so a level does not sort them:
+sweep's image reads no level (`level=n/a`), so a level did not sort them, and
+what the sweep alone left unread was this:
 - `sequence.side_effects` vec4 vertex: without the split they failed in the
   targeted slice and passed in the fragment-split sweep, so one sweep with the
   split cannot tell a gap of the split from the boot's state.
@@ -749,11 +763,15 @@ What the vertex split does, read from the three `cases.tsv`:
   gone. The mode-7 rerun slice
   `tools/cts/log/2026-12-23-mp2-gles2-27e77735-rerun-mode7`, where no case
   fails either, points the same way. To separate them, repeat it on a build
-  with the flop reset off.
+  with the flop reset off. That would say what made these fragment cases
+  differ then; all of them pass with the flop reset on, so no result waits for
+  it.
 
 Cause 2 is closed without a draft. With the flop reset on, gl_test 182, the
 `sequence.side_effects` and `acos` vec4 vertex cases and the other `_vertex`
-cases above pass without the output split (section 6's introduction).
+cases above pass without the output split (section 6's introduction). That
+also answers the list above: those cases pass with the vertex split on, so
+its rewrite of the `acos` programs is not wrong.
 
 **Cause 3: a compiler regression, not a board cause.**
 `shaders.random.exponential.fragment.66` failed to link (the varying-row plan
@@ -762,8 +780,9 @@ that change the case is Fail with "Failed to compile shader" in
 `tools/cts/log/2026-12-22-mp2-gles2-f2538b20-shards092-114/cases.tsv`
 (shard 98, its `shard-0098.log` has the link message); after it, the case is
 Pass in `tools/cts/log/2026-12-23-mp2-gles2-7d917455-shards092-114/cases.tsv`.
-It is not a DK cause, so the draft below is for a general issue (not the
-DK's), to be posted and closed by that commit.
+Status: fixed. It is not a DK cause, so the text below is for a general issue
+(not the DK's), to be posted and closed by that commit; skip it if the tracker
+already has one.
 
 Title: `vivante: a fragment shader whose own varying packing shares a row the vertex shader keeps apart failed to link (random.exponential.fragment.66)`
 
@@ -784,6 +803,9 @@ open except posting and closing; the same cause explains the case on the X2.
 See `docs/notes/stm32mp257f-dk-lane-z.md` 6.10.
 
 ### 6.11 Knob mode 12: dot products as a mul/mad chain (`dp-mul-mad`, r1-h1-knob)
+
+Status: a test mode. No row's default uses the lowering; cases pass without it
+with the flop reset on, and it costs time (6.14).
 
 Lane-z knob mode 12 (`LANE_Z_DP_MUL_MAD`, debug name `dp-mul-mad`,
 `src/core/gpu/vivante/knobs_lane_z.rs`) is a test mode for the R1 group of
@@ -851,6 +873,10 @@ note.
 
 ### 6.12 Knob mode 13: the vertex split takes the output registers (`vs-out-split`)
 
+Status: a test mode. No row's default uses the split; gl_test 182 reads right
+without it with the flop reset on, and it costs time (6.14). The cause given
+below is what was read without that job.
+
 Lane-z knob mode 13 (`LANE_Z_VS_OUT_SPLIT`, debug name `vs-out-split`) is
 mode 11 (6.9) with one difference: the vertex split no longer leaves the
 shader's output registers alone. Mode 11 and the ST default keep a vertex
@@ -898,8 +924,8 @@ Pinned in `tests/vivante_lane_z_vs_out_split.rs`.
 
 ### 6.12a The ST defaults of modes 12 and 13 (`mode12-default`, `vs-out-default`)
 
-Both defaults are withdrawn (6.14): `dp_mul_mad` and `vs_out_zw_split` are
-false on every row. This section is their history.
+Status: both defaults are withdrawn (6.14): `dp_mul_mad` and `vs_out_zw_split`
+are false on every row. This section is their history.
 
 With these two changes the ST row (`GCNANOULTRA31_VIP2_ST`) compiled by
 default as modes 12 and 13 together: its own literal placement (mode 2's),
@@ -962,50 +988,38 @@ level before the first case so each shard's result can be read against it.
 
 ### 6.13 Issue texts
 
-Texts for a person to post; agents do not run `gh`. They name code changes and
-slice directories, no counts or scores; the figures are in the slices. The one
+Status: to be posted by a person (check the tracker first); agents do not run
+`gh`. They name code changes and slice
+directories, no counts or scores; the figures are in the slices. The one
 new issue is the draft of 6.10's Cause 3, which is posted and closed at once;
 Cause 1 and Cause 2 need none.
 
 Comment for #1281 (STM32MP257F-DK):
 
-> The DK's own dEQP-GLES2 and gl_test failures are traced, and the lane-z
-> f20-immediate hypothesis of P9 is refuted by a board A/B: the ST constant-file
-> literal gate (`4bba247ee`) changes nothing; the excess differs per power-on.
-> Landed on origin/main: the gate (`4bba247ee`), the ST row's line width range
-> 1..16 with the glLineWidth clamp (`67910ff41`, board record
-> `20261125-1540-q11-*`), the fragment z/w split as the ST default
-> (`87ac0838c`) and the vertex z/w split (`326b51bdf`), the varying-row fix
-> `1c08f3451`. Confirming runs, as slice directories under `tools/cts/log/`:
-> `2026-12-22-mp2-gles2-f2538b20-shards000-022` .. `-shards115-137` and
-> `2026-12-22-mp2-gltest-f2538b20`; `2026-12-23-mp2-gles2-7d917455-shards000-022` ..
-> `-shards115-137`; `2026-12-23-mp2-gltest-f1a37b23` with
-> `2026-12-23-mp2-gles2-f1a37b23-shards062-086-116-117`;
-> `2026-12-24-mp2-gles2-e52a3708-mode4`, `-mode4-default`, `-mode4-default3`.
-> With the GPU's flop-reset job at the ring init (`63cd4bafb`) those failures
-> are gone over the whole dEQP-GLES2 list with all four lowerings and with none.
-> The default build, which keeps two of them, ran only a part of the list: see
-> `docs/notes/stm32mp257f-dk-lane-z.md` 6.14. Cause 3 (the varying-row link
-> failure) is fixed. Not run: a boot after a real power-off (6.6).
+> The DK's own dEQP-GLES2 and gl_test failures came from a GPU that had not
+> had its flop-reset job, which the ring init runs since `63cd4bafb`. The
+> lane-z f20-immediate hypothesis of P9 is refuted by a board A/B. With the
+> job those failures are gone over the whole dEQP-GLES2 list with all four
+> compiler lowerings and with none. The default build keeps two of them, for
+> speed; the parts of the list it has run are named in
+> `docs/notes/stm32mp257f-dk-lane-z.md` 6.14. The varying-row link failure of
+> `random.exponential.fragment.66` is fixed by `1c08f3451`. Not run: a boot
+> after a real power-off. The farm's reset is a warm NRST reset, so that
+> needs a person at the board (6.6).
 
 Comment for #7 (stage 5, more boards):
 
 > STM32MP257F-DK (Vivante GCNANOULTRA31_VIP2, `gpu-vivante` with
-> `vivante-st`): gl_test and dEQP-GLES2 run on the board from origin/main images
-> with no hang and no refusal; the whole 138-shard sweeps are the slice
-> directories `2026-12-30-mp2-gles2-7abb37b1-shards000-022` to
-> `2026-12-30-mp2-gles2-7abb37b1-shards115-137`,
-> `2026-12-22-mp2-gles2-f2538b20-shards000-022` to `-shards115-137` and
-> `2026-12-23-mp2-gles2-7d917455-shards000-022` to `-shards115-137` under
-> `tools/cts/log/`. The DK-only
-> failures were not the P9 f20-immediate cause: they came from a GPU that had
-> not had its flop-reset job, which the ring init runs since `63cd4bafb`. The
-> ST row keeps the fragment and vertex `mul`/`mad` splits for speed. The link
-> failure of `random.exponential.fragment.66` was a general compiler
-> regression, fixed by `1c08f3451`. Details:
-> `docs/notes/stm32mp257f-dk-lane-z.md` 6.14.
+> `vivante-st`): the DK-only failures were not the P9 f20-immediate cause. The
+> GPU had not had its flop-reset job, which the ring init runs since
+> `63cd4bafb`. The ST row keeps the fragment and vertex `mul`/`mad` splits
+> for speed. Runs are slice directories under `tools/cts/log/`; details and
+> what has not run: `docs/notes/stm32mp257f-dk-lane-z.md` 6.14 and 6.6.
 
 ### 6.14 The lowerings after the flop reset: which stay, and why
+
+Status: the decision in force. Not settled by it: a boot after a real
+power-off (6.6), and why the fragment split is faster (below).
 
 The four lowerings of 6.8 to 6.12a were added against wrong values in lanes z
 and w while the GPU came up without galcore's PPU flop-reset job. Since
@@ -1029,8 +1043,12 @@ The default build now keeps two of the four (the table below). At that
 combination a part of the list's shards, chosen from those that had failed, and
 gl_test 6, 11, 47, 182 and 189 pass
 (`tools/cts/log/2026-12-30-mp2-gles2-fba8554f-newprofile`,
-`2026-12-30-mp2-gltest-fba8554f-newprofile`); the rest of the list was not run
-at it.
+`2026-12-30-mp2-gltest-fba8554f-newprofile`). Later, shards 0..91 of the list
+ran at it without a Fail
+(`tools/cts/log/2027-01-02-mp2-gles2-6c04d9ea-shards000-045` and
+`-shards046-091`; the first of these slices says which cases are NotSupported
+there, by a change that is not a lowering). The slices in the tree hold no run
+of shards 92..137 as a whole at it; that run would settle the whole list.
 
 **Speed decides.** The evidence is glmark2 on the board, one image a mode, each
 boot with mode 0 beside it: the ladder on terrain and refract
