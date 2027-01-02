@@ -12,23 +12,19 @@
 // licence (LICENSES/MIT.txt); our changes are Apache-2.0.
 //! The GC7000UL (i.MX8MP, `src/vivante`) words of a 4x multisample image,
 //! as plain integers (docs/notes/es3-msaa-renderbuffers.md (b)2, (c3), (e)4,
-//! (f3), (f5)): the size of the storage that holds its samples, the resolve
-//! engine (RS) words that average them and the PE and PS words of the
-//! measured 4x draw. Every 4x colour image holds its samples in its own
-//! storage (src/vivante/ms_colour.rs, which takes the sizes and the RS words
-//! from here), as Mesa's etnaviv keeps a multisampled resource.
+//! (f3), (f5)): the size of the storage that holds its samples and the resolve
+//! engine (RS) words that average them. Every 4x colour image holds its
+//! samples in its own storage (src/vivante/ms_colour.rs, which takes the sizes
+//! and the RS words from here), as Mesa's etnaviv keeps a multisampled
+//! resource.
 //!
 //! Three sources, each cited at the constant or function it supports:
 //!
-//! - yakogl's earlier window-only 4x path, and `src/vivante/shader.rs`
-//!   `ps_input_count` / `ps_temps`;
-//! - the measured arm 19 of docs/notes/gc-msaa-addresses.md ("The board A/B,
-//!   run", 2026-10-15/16, `aed962e2`: case 16 passes only with bits 1 and 4
-//!   together) and the register table of its section 2, read as
+//! - yakogl's earlier window-only 4x path;
+//! - the register table of docs/notes/gc-msaa-addresses.md section 2, read as
 //!   docs/notes/gc-msaa-record.md describes;
 //! - Mesa 26.2.1's etnaviv at tag `mesa-26.2.1`: `src/gallium/drivers/etnaviv/`
-//!   (`etnaviv_translate.h`, `etnaviv_state.c`, `etnaviv_shader.c`,
-//!   `etnaviv_emit.c`, `etnaviv_rs.c`, `etnaviv_resource.c`,
+//!   (`etnaviv_translate.h`, `etnaviv_rs.c`, `etnaviv_resource.c`,
 //!   `etnaviv_screen.c`, `etnaviv_internal.h`, `etnaviv_format.h`) and
 //!   `src/etnaviv/hw/state_3d.xml.h` (the rnndb header the driver is built
 //!   from). etnaviv is not in `third_party/mesa-26.2.1` (its UPSTREAM lists
@@ -59,7 +55,7 @@ const fn align_up(v: u32, a: u32) -> u32 {
     (v + a - 1) & !(a - 1)
 }
 
-/// The row pitch in bytes of the 4x scratch of a target `w` pixels wide at
+/// The row pitch in bytes of the 4x samples of a target `w` pixels wide at
 /// `bytes_per_pixel`: `2w` samples padded to a supertile (Mesa pads `width * msaa_xscale` to
 /// `paddingX` 64, etnaviv_resource.c:327, :390). Measured: `PE_COLOR_STRIDE`
 /// `0x200` for a 64x64 RGBA8 target (gc-msaa-addresses.md section 1).
@@ -67,14 +63,14 @@ pub const fn scratch_pitch(w: u32, bytes_per_pixel: u32) -> u32 {
     align_up(w * MS_SCALE, SUPERTILE) * bytes_per_pixel
 }
 
-/// The rows of the 4x scratch of a target `h` pixels high: `2h` samples
+/// The rows of the 4x samples of a target `h` pixels high: `2h` samples
 /// padded to a supertile (Mesa: `height * msaa_yscale` to `paddingY` 64, etnaviv_resource.c:328,
 /// :391).
 pub const fn scratch_rows(h: u32) -> u32 {
     align_up(h * MS_SCALE, SUPERTILE)
 }
 
-/// Bytes of the 4x scratch of a `w` x `h` target at `bytes_per_pixel`:
+/// Bytes of the 4x samples of a `w` x `h` target at `bytes_per_pixel`:
 /// `scratch_pitch * scratch_rows`, the samples with the supertile padding,
 /// what the storage of a 4x colour image takes (`ms_colour::layout_of`,
 /// src/vivante/ms_colour.rs).
@@ -114,7 +110,7 @@ pub const RS_RESOLVE_ALIGN_H: u32 = 4;
 /// etnaviv_rs.c:807-821). It may do that because every etnaviv resource is
 /// padded that far (`padded_width`, `padded_height`, the checks at
 /// :832-837), and it falls back to a draw otherwise (`goto manual`). Here the
-/// 4x scratch is padded further ([`scratch_pitch`], [`scratch_rows`]: a
+/// sample storage is padded further ([`scratch_pitch`], [`scratch_rows`]: a
 /// supertile, 32 pixels a side), so the padded window always reads inside it.
 /// The GL core's storage is not padded, so for a size [`rs_resolvable`]
 /// refuses the window is written into a padded temporary instead.
@@ -162,19 +158,6 @@ pub fn copy_resolved_rect(
         dst[to..to + row_bytes].copy_from_slice(&src[from..from + row_bytes]);
     }
     true
-}
-
-/// The depth/stencil surface a 4x draw tests and writes: the target's extent
-/// times [`MS_SCALE`] on both axes (`ds_w * ms`, `ds_h * ms`), the size the
-/// GL core gives a multisampled depth or stencil image's own storage
-/// (gl/framebuffer.rs `ms_depth_scale`, src/vivante/backend.rs
-/// `owned_depth`), where `ds_w`/`ds_h` are
-/// already the larger of the storage GL gave and the target. Note (c3)
-/// "Depth" (`ds_w * 2`); whether the PE lays it out row-linear (measured
-/// under SINGLE_BUFFER 1, 2026-09-30) or supertiled as Mesa's (E) is the
-/// item's decision, not this function's.
-pub const fn depth_extent_4x(ds_w: u32, ds_h: u32) -> (u32, u32) {
-    (ds_w * MS_SCALE, ds_h * MS_SCALE)
 }
 
 /* ---- RS resolve format ------------------------------------------------- */
@@ -300,7 +283,7 @@ pub const RS_SOURCE_STRIDE_TILING: u32 = 0x8000_0000; // state_3d.xml.h:1375
 /// section 2).
 const RS_SOURCE_STRIDE_TILED_SHIFT: u32 = 2;
 
-/// The `RS_CONFIG` word of the 2x2 resolve of a supertiled scratch into the
+/// The `RS_CONFIG` word of the 2x2 resolve of supertiled samples into the
 /// linear storage, both sides `fmt`: `SOURCE_FORMAT | DEST_FORMAT |
 /// SOURCE_TILED | DOWNSAMPLE_X | DOWNSAMPLE_Y` (etnaviv_rs.c:95-102, the
 /// downsample bits set when the source has more samples, :697-707).
@@ -314,7 +297,7 @@ pub const fn rs_config_resolve(fmt: u32) -> u32 {
         | RS_CONFIG_DOWNSAMPLE_Y
 }
 
-/// The `RS_SOURCE_STRIDE` word of the resolve: the scratch's
+/// The `RS_SOURCE_STRIDE` word of the resolve: the samples'
 /// [`scratch_pitch`] times four with `TILING` and `SUPER_TILED_NEW`, TS mode
 /// 0 (etnaviv_rs.c:104-110). Measured `0x88000800` for the 512-byte pitch (gc-msaa-addresses.md section 2).
 pub const fn rs_source_stride_resolve(scratch_pitch: u32) -> u32 {
@@ -329,96 +312,12 @@ pub const fn rs_window_resolve(w: u32, h: u32) -> u32 {
     ((w * MS_SCALE) & 0xffff) | (((h * MS_SCALE) & 0xffff) << 16)
 }
 
-/* ---- the arm-19 state ---------------------------------------------------- */
-
-/// A 4x draw gives the fragment stage one more input and one more temporary
-/// than the program's: "MSAA adds another input" / "another temp",
-/// `PS_INPUT_COUNT_MSAA` and `PS_TEMP_REGISTER_CONTROL_MSAA`
-/// (etnaviv_shader.c:233-241), chosen whenever `msaa_mode`
-/// (etnaviv_emit.c:466-473). Today's `ms_extra`, src/vivante/shader.rs:
-/// 364-367 and :390 (bit 1 of `gc_debug_msaa`); (A) of gc-msaa-addresses.md
-/// section 3, in the passing arm 19.
-pub const PS_4X_EXTRA_INPUTS: u32 = 1;
-pub const PS_4X_EXTRA_TEMPS: u32 = 1;
-
-/// `PS_INPUT_COUNT.COUNT` is bits 4:0 (state_3d.xml.h:635-637;
-/// `ps_input_count_count`, src/vivante/regs.rs:357-359).
-const PS_INPUT_COUNT_COUNT_MASK: u32 = 0x1f;
-/// `PS_TEMP_REGISTER_CONTROL.NUM_TEMPS` is bits 5:0 (state_3d.xml.h:644-646;
-/// `temp_register_num`, src/vivante/regs.rs:224-226).
-const PS_TEMP_REGISTER_CONTROL_NUM_TEMPS_MASK: u32 = 0x3f;
-
-/// The `COUNT` field of `PS_INPUT_COUNT` for a 4x draw of a program with
-/// `varyings` inputs: the varyings, the position and the extra one,
-/// `num_varyings + 2` (etnaviv_shader.c:236-238), against `+ 1` single-sampled
-/// (:228-230). The caller ORs its `UNK8` field in as today
-/// (src/vivante/shader.rs:388-391). Masked as the hardware masks it; the
-/// caller's temp-limit check (`check_temp_limits`, src/vivante/shader.rs:368)
-/// refuses a count that would wrap.
-pub const fn ps_input_count_4x(varyings: u32) -> u32 {
-    (varyings + 1 + PS_4X_EXTRA_INPUTS) & PS_INPUT_COUNT_COUNT_MASK
-}
-
-/// The `NUM_TEMPS` field of `PS_TEMP_REGISTER_CONTROL` for a 4x draw of a
-/// program with `temps` temporaries and `varyings` inputs:
-/// `MAX2(num_temps + 1, num_varyings + 2)` (etnaviv_shader.c:240-241;
-/// `fs_temps`, src/vivante/shader.rs:367). Masked as [`ps_input_count_4x`].
-pub const fn ps_temps_4x(temps: u32, varyings: u32) -> u32 {
-    let a = temps + PS_4X_EXTRA_TEMPS;
-    let b = varyings + 1 + PS_4X_EXTRA_INPUTS;
-    (if a > b { a } else { b }) & PS_TEMP_REGISTER_CONTROL_NUM_TEMPS_MASK
-}
-
-/// `PE_LOGIC_OP.UNK24` is bits 26:24 (state_3d.xml.h:1144-1146; bit 27 is its
-/// write mask, :1147, left clear as today: `pe_logic_op_unk24`,
-/// src/vivante/regs.rs:553-557).
-const PE_LOGIC_OP_UNK24_SHIFT: u32 = 24;
-const PE_LOGIC_OP_UNK24_MASK: u32 = 0x0700_0000; // state_3d.xml.h:1144
-/// `PE_LOGIC_OP.SINGLE_BUFFER` is bits 9:8 (state_3d.xml.h:1135-1137;
-/// `pe_logic_op_single_buffer`, src/vivante/regs.rs:550-552).
-const PE_LOGIC_OP_SINGLE_BUFFER_SHIFT: u32 = 8;
-const PE_LOGIC_OP_SINGLE_BUFFER_MASK: u32 = 0x0000_0300; // state_3d.xml.h:1135
-
-/// `UNK24 = 5` for a 4x target on a SMALL_MSAA core (etnaviv_state.c:524-525;
-/// the feature: gc-msaa-addresses.md section 2, `REG_SmallMSAA` 1). Unnamed
-/// by Mesa. Every 4x draw takes it (`msaa_extras`, src/vivante/backend.rs);
-/// (C) of gc-msaa-addresses.md, in the passing arm 19.
-pub const PE_LOGIC_OP_UNK24_4X: u32 = 5 << PE_LOGIC_OP_UNK24_SHIFT;
-
-/// `SINGLE_BUFFER` of a 4x draw into the supertiled scratch: Mesa's value for
-/// a target that is not linear on a SINGLE_BUFFER core, 3 at 16 bits a pixel
-/// or less, else 2 (etnaviv_state.c:534-539, `target_16bpp` from the colour
-/// block size :266-267 or a 16-bit depth :423-424; the feature:
-/// `REG_PEEnhancements3` 1, `etna_hwdb.c:84`; `single_buffer`,
-/// src/vivante/backend.rs). **2 is measured** (arm 19,
-/// 32-bit target: (B) of gc-msaa-addresses.md); 3 is Mesa's rule for a
-/// 16-bit one, not run on a board. The single-sampled value is 1, the linear
-/// surface's (:2031-2033), which [`PE_LOGIC_OP_4X_MASK`] clears first.
-pub const fn pe_logic_op_single_buffer_4x(bytes_per_pixel: u32) -> u32 {
-    (if bytes_per_pixel <= 2 { 3 } else { 2 }) << PE_LOGIC_OP_SINGLE_BUFFER_SHIFT
-}
-
-/// The bits a 4x draw ORs into `PE_LOGIC_OP` over `BASE | op | sRGB`
-/// (src/vivante/backend.rs:2035-2042): [`PE_LOGIC_OP_UNK24_4X`] and
-/// [`pe_logic_op_single_buffer_4x`], after clearing [`PE_LOGIC_OP_4X_MASK`].
-/// Arm 19 is bit 1 (UNK24, with the PS extras) and bit 4 (SINGLE_BUFFER 2)
-/// together; neither alone writes the whole scratch (gc-msaa-addresses.md
-/// "The board A/B, run": arm 3 half the chunks, arm 17 none, arm 19 passes).
-pub const fn pe_logic_op_4x(bytes_per_pixel: u32) -> u32 {
-    PE_LOGIC_OP_UNK24_4X | pe_logic_op_single_buffer_4x(bytes_per_pixel)
-}
-
-/// The `PE_LOGIC_OP` fields [`pe_logic_op_4x`] sets: clear them from the
-/// single-sampled word before ORing (the single-sampled word has
-/// `SINGLE_BUFFER` 1 and `UNK24` 0).
-pub const PE_LOGIC_OP_4X_MASK: u32 = PE_LOGIC_OP_UNK24_MASK | PE_LOGIC_OP_SINGLE_BUFFER_MASK;
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::backend::*;
 
-    /// The scratch geometry computed by hand: `align_up(w * 2, 64) * bpp`
+    /// The sample geometry computed by hand: `align_up(w * 2, 64) * bpp`
     /// by `align_up(h * 2, 64)`.
     #[test]
     fn scratch_geometry_by_hand() {
@@ -460,9 +359,9 @@ mod tests {
     }
 
     /// The padded resolve of any size (gc-msaa-pad): the window is aligned
-    /// for the RS, covers the target, and reads inside the 4x scratch.
+    /// for the RS, covers the target, and reads inside the 4x samples.
     #[test]
-    fn padded_resolve_extent_fits_the_scratch() {
+    fn padded_resolve_extent_fits_the_samples() {
         assert_eq!(rs_resolve_extent(119, 131), (128, 132));
         assert_eq!(rs_resolve_extent(40, 40), (48, 40));
         assert_eq!(rs_resolve_extent(1, 1), (16, 4));
@@ -503,15 +402,6 @@ mod tests {
         assert!(short.iter().all(|&b| b == 0));
         assert!(!copy_resolved_rect(&src, 4, &mut dst, 6, 5, 2), "a row wider than its pitch");
         assert!(copy_resolved_rect(&src, 16, &mut dst, 6, 0, 3));
-    }
-
-    /// The depth surface of a 4x draw is twice the target on both axes
-    /// (src/vivante/backend.rs:3387-3388).
-    #[test]
-    fn depth_extent_doubles() {
-        assert_eq!(depth_extent_4x(64, 64), (128, 128));
-        assert_eq!(depth_extent_4x(100, 50), (200, 100));
-        assert_eq!(depth_extent_4x(1, 1), (2, 2));
     }
 
     /// `RS_FORMAT_*` pin state_3d.xml.h:76-87, and equal the PE's colour
@@ -645,70 +535,5 @@ mod tests {
         // 128x128: 256-sample window, 1024-byte pitch.
         assert_eq!(rs_window_resolve(128, 128), 0x0100_0100);
         assert_eq!(rs_source_stride_resolve(scratch_pitch(128, 4)), (1024 << 2) | 0x8800_0000);
-    }
-
-    /// The PS counts: `num_varyings + 2` and `MAX2(num_temps + 1,
-    /// num_varyings + 2)` (etnaviv_shader.c:236-241), one more than the
-    /// single-sampled `+ 1` / `MAX2(num_temps, num_varyings + 1)`
-    /// (:228-231), as the host test of bit 1 pins ("one more fragment
-    /// input", src/vivante/backend_tests.rs:4641).
-    #[test]
-    fn ps_counts_add_one() {
-        assert_eq!(PS_4X_EXTRA_INPUTS, 1);
-        assert_eq!(PS_4X_EXTRA_TEMPS, 1);
-        for varyings in 0..8 {
-            let single = varyings + 1;
-            assert_eq!(ps_input_count_4x(varyings), single + 1);
-            for temps in 0..12 {
-                let single_temps = temps.max(varyings + 1);
-                assert_eq!(ps_temps_4x(temps, varyings), (temps + 1).max(varyings + 2));
-                assert!(ps_temps_4x(temps, varyings) > single_temps);
-            }
-        }
-        // src/vivante/shader.rs:367 with ms_extra 1: a program of 3 temps and
-        // 1 varying wants max(4, 3) = 4 temporaries; of 1 temp and 1 varying,
-        // max(2, 3) = 3.
-        assert_eq!(ps_temps_4x(3, 1), 4);
-        assert_eq!(ps_temps_4x(1, 1), 3);
-        // Field widths (state_3d.xml.h:635, :644).
-        assert_eq!(ps_input_count_4x(0x1f), 1);
-        assert_eq!(ps_temps_4x(0x3f, 0), 0);
-    }
-
-    /// `PE_LOGIC_OP`: UNK24 5 in bits 26:24 and SINGLE_BUFFER 2 in bits 9:8
-    /// for a 32-bit target, the measured arm 19 (gc-msaa-addresses.md); 3
-    /// for a 16-bit one is Mesa's (etnaviv_state.c:539), unmeasured. The bit
-    /// positions are `pe_logic_op_unk24` / `pe_logic_op_single_buffer`
-    /// (src/vivante/regs.rs:550-557), read back as the host tests do
-    /// (`>> 24 & 7`, `>> 8 & 3`: src/vivante/backend_tests.rs:4627, :1431).
-    #[test]
-    fn pe_logic_op_words_pin_arm_19() {
-        assert_eq!(PE_LOGIC_OP_UNK24_4X, 0x0500_0000);
-        assert_eq!((PE_LOGIC_OP_UNK24_4X >> 24) & 0x7, 5);
-        for bpp in [4, 8] {
-            let w = pe_logic_op_4x(bpp);
-            assert_eq!((w >> 8) & 0x3, 2, "{bpp} bytes: SINGLE_BUFFER 2, measured");
-            assert_eq!((w >> 24) & 0x7, 5);
-            assert_eq!(w, 0x0500_0200);
-        }
-        for bpp in [1, 2] {
-            let w = pe_logic_op_4x(bpp);
-            assert_eq!((w >> 8) & 0x3, 3, "{bpp} bytes: SINGLE_BUFFER 3, Mesa's, not run");
-            assert_eq!(w, 0x0500_0300);
-        }
-        // Only the two fields are touched: the mask covers them and nothing
-        // else, and the write-mask bit 27 stays clear.
-        assert_eq!(PE_LOGIC_OP_4X_MASK, 0x0700_0300);
-        for bpp in [1, 2, 4, 8] {
-            assert_eq!(pe_logic_op_4x(bpp) & !PE_LOGIC_OP_4X_MASK, 0);
-            assert_eq!(pe_logic_op_4x(bpp) & 0x0800_0000, 0);
-        }
-        // Over today's single-sampled word (BASE | COPY | SINGLE_BUFFER 1,
-        // src/vivante/backend.rs:2035-2039): clear the mask, OR the bits.
-        let base = 0x000e_4000 | 0xc;
-        let single = base | (1 << 8);
-        let four = (single & !PE_LOGIC_OP_4X_MASK) | pe_logic_op_4x(4);
-        assert_eq!(four, base | 0x0500_0200);
-        assert_eq!((four >> 8) & 3, 2);
     }
 }
