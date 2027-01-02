@@ -16,6 +16,9 @@
 //! - a 4-sample surface's storage holds the samples. Without `test-knobs` the
 //!   back end draws no 4x window, and a draw is refused, not drawn
 //!   single-sampled beside it;
+//! - a format with no sample layout (RGB565) asked for with 4 samples has
+//!   one: GL_SAMPLES says so, the storage is the 1x one and draws are not
+//!   refused; RGBA8888 and XRGB8888 keep 4;
 //! - a surface of the same size and sample count bound next has the same
 //!   storage with its contents, any other one new, zeroed storage;
 //! - the storage is freed once, by a bind that replaces it and by the
@@ -351,16 +354,26 @@ fn lend(w: u32, h: u32) -> OsalGpuMem {
 
 /// A new context on lent surface `m`, current.
 fn create(m: &OsalGpuMem, w: u32, h: u32, samples: u8) -> *mut GlContext {
+    create_as(m, w, h, FORMAT, samples)
+}
+
+/// [`create`] of a surface of `format`.
+fn create_as(m: &OsalGpuMem, w: u32, h: u32, format: u8, samples: u8) -> *mut GlContext {
     let mut m = *m;
     // SAFETY: a plain call; the descriptor is read during it.
-    unsafe { context::gl_context_create_for_surface(&mut m, w, h, FORMAT, samples, context::GROUP_NONE) }
+    unsafe { context::gl_context_create_for_surface(&mut m, w, h, format, samples, context::GROUP_NONE) }
 }
 
 /// Bind lent surface `m` to the current context.
 fn bind(m: &OsalGpuMem, w: u32, h: u32, samples: u8) -> i32 {
+    bind_as(m, w, h, FORMAT, samples)
+}
+
+/// [`bind`] of a surface of `format`.
+fn bind_as(m: &OsalGpuMem, w: u32, h: u32, format: u8, samples: u8) -> i32 {
     let mut m = *m;
     // SAFETY: as above.
-    unsafe { context::gl_context_bind_surface(&mut m, w, h, FORMAT, samples) }
+    unsafe { context::gl_context_bind_surface(&mut m, w, h, format, samples) }
 }
 
 /// The one allocation made since `before`, and that it is the storage of the
@@ -689,40 +702,58 @@ fn blits_and_reads_move_the_values() {
     }
 }
 
+/// 4x drawing on (`test-knobs`; without it the back end has none) until the
+/// guard goes.
+#[cfg(feature = "test-knobs")]
+fn msaa_on() -> impl Drop {
+    struct Off;
+    impl Drop for Off {
+        fn drop(&mut self) {
+            yakogl::vivante::backend::gc_debug_set_msaa(0);
+        }
+    }
+    yakogl::vivante::backend::gc_debug_set_msaa(1);
+    Off
+}
+
+/// GL_SAMPLES and GL_SAMPLE_BUFFERS of the current context's surface.
+fn samples() -> (GLint, GLint) {
+    let (mut n, mut buffers) = (-1, -1);
+    // SAFETY: plain queries into locals.
+    unsafe {
+        glGetIntegerv(GL_SAMPLES, &mut n);
+        glGetIntegerv(GL_SAMPLE_BUFFERS, &mut buffers);
+    }
+    (n, buffers)
+}
+
 /// The storage of a 4-sample surface holds 2 x 2 texels a pixel, a depth
 /// blit takes the first of them, and a draw is in it where the back end draws
 /// a 4x window (`test-knobs`) and refused where it does not.
 #[test]
 fn a_4_sample_surface_s_storage_holds_its_samples() {
     const S: u32 = 64;
-    for by in [By::Creation, By::Bind] {
+    let formats = [FORMAT, yakogl::backend::GLES_SURF_XRGB8888];
+    for (by, format) in [By::Creation, By::Bind].into_iter().flat_map(|by| formats.map(|f| (by, f))) {
         on_gc7000(|| {
             #[cfg(feature = "test-knobs")]
-            let _off = {
-                struct Off;
-                impl Drop for Off {
-                    fn drop(&mut self) {
-                        yakogl::vivante::backend::gc_debug_set_msaa(0);
-                    }
-                }
-                yakogl::vivante::backend::gc_debug_set_msaa(1);
-                Off
-            };
+            let _off = msaa_on();
             let m = lend(S, S);
             let depth = match by {
                 By::Creation => {
                     let before = live();
-                    assert!(!create(&m, S, S, 4).is_null());
+                    assert!(!create_as(&m, S, S, format, 4).is_null());
                     made_since(&before, 2 * S, 2 * S)
                 }
                 By::Bind => {
                     surface(By::Creation, S, S);
                     settle();
                     let before = live();
-                    assert_eq!(bind(&m, S, S, 4), 0);
+                    assert_eq!(bind_as(&m, S, S, format, 4), 0);
                     made_since(&before, 2 * S, 2 * S)
                 }
             };
+            assert_eq!(samples(), (4, 1), "{by:?}, format {format}");
             let prog = program(FS);
             let refused = gc_refused_draws();
             let kicks0 = kicks();
@@ -743,6 +774,54 @@ fn a_4_sample_surface_s_storage_holds_its_samples() {
                 assert_eq!(e, GL_INVALID_OPERATION, "{by:?}");
                 assert!(gc_refused_draws() > refused, "{by:?}: drawn single-sampled");
             }
+        });
+    }
+}
+
+/// RGB565 has no sample layout: a surface of it asked for with 4 samples has
+/// one, decided when it is lent. The storage is the 1x one, and a quad is
+/// drawn in it without an error, with 4x drawing on and off; the surface
+/// bound again keeps it, in place of a 4x surface of its size too.
+#[test]
+fn a_4_sample_rgb565_surface_has_one_sample() {
+    const S: u32 = 64;
+    const RGB565: u8 = yakogl::backend::GLES_SURF_RGB565;
+    for (by, knob) in [By::Creation, By::Bind].into_iter().flat_map(|by| [false, true].map(|k| (by, k))) {
+        if knob && !cfg!(feature = "test-knobs") {
+            continue;
+        }
+        on_gc7000(|| {
+            let what = format!("{by:?}, knob {knob}");
+            #[cfg(feature = "test-knobs")]
+            let _off = knob.then(msaa_on);
+            let m = lend(S, S);
+            let depth = match by {
+                By::Creation => {
+                    let before = live();
+                    assert!(!create_as(&m, S, S, RGB565, 4).is_null());
+                    made_since(&before, S, S)
+                }
+                By::Bind => {
+                    surface(By::Creation, S, S);
+                    assert_eq!(bind(&m, S, S, 4), 0);
+                    assert_eq!(samples(), (4, 1), "{what}: the surface before it");
+                    settle();
+                    let before = live();
+                    assert_eq!(bind_as(&m, S, S, RGB565, 4), 0);
+                    made_since(&before, S, S)
+                }
+            };
+            assert_eq!(samples(), (0, 0), "{what}");
+            // SAFETY: a plain GL call.
+            unsafe { glViewport(0, 0, S as GLsizei, S as GLsizei) };
+            let s = Surface { ctx: context::current().expect("a context"), colour: m.gpu, depth, w: S, h: S };
+            let prog = program(FS);
+            frame(&s, prog, &what);
+            settle();
+            let before = live();
+            assert_eq!(bind_as(&m, S, S, RGB565, 4), 0);
+            assert_eq!(live(), before, "{what}: the same storage");
+            frame(&s, prog, &format!("{what}, bound again"));
         });
     }
 }

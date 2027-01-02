@@ -2399,6 +2399,9 @@ pub fn release_storage(mem: &mut OsalGpuMem, external: &mut bool) {
 /// a window's depth and stencil, the context makes and owns that storage;
 /// null, with nothing kept, when there is no memory for it.
 ///
+/// `samples` is not kept where the back end has no sample layout for
+/// `format`: the context then has one sample.
+///
 /// `group`: the share group whose objects the context is to use -- what
 /// EGL's `share_context` becomes (ES 3.0 2.6.1: buffers, textures,
 /// renderbuffers, shaders and programs). [`GROUP_NONE`] gives it objects of
@@ -2432,6 +2435,31 @@ pub(super) unsafe fn create_for_egl_surface(
     create_for_lent(surface, w, h, format, samples, group, false)
 }
 
+/// The sample count of a lent `w` x `h` surface of `format` that `samples`
+/// were asked for (0 says 1). Where the back end owns the layout of a
+/// window's depth and stencil it also says where a 4x colour image keeps its
+/// samples (`GLES_TEXTYPE_2D_MS`), and a format it has no such layout for
+/// (RGB565) gets one sample. Decided here and not at a draw: the depth made
+/// for the surface has this count, and GL_SAMPLES answers it. Any other back
+/// end keeps the count.
+fn lent_samples(w: u32, h: u32, format: u8, samples: u8) -> u8 {
+    let texfmt = crate::backend::gles_surf_texfmt(format);
+    if samples > 1
+        && super::framebuffer::window_depth_layout(w, h, 1).is_some()
+        && super::hooks::owned_layout(crate::backend::GLES_TEXTYPE_2D_MS, texfmt, w, h, 1, 1).is_none()
+    {
+        crate::glog_once!(
+            "yakogl: no {}-sample layout for a {}x{} surface of format {}: it has one sample",
+            samples,
+            w,
+            h,
+            format
+        );
+        return 1;
+    }
+    samples.max(1)
+}
+
 /// A context on the lent surface `s`, with depth and stencil storage of its
 /// own when `own_depth`.
 fn create_for_lent(
@@ -2454,6 +2482,7 @@ fn create_for_lent(
         glog!("gl_context_create_for_surface: {}x{} format {} needs {} bytes, got {}", w, h, format, need, s.size);
         return core::ptr::null_mut();
     }
+    let samples = lent_samples(w, h, format, samples);
     /* before the slot is taken: no memory leaves the pools as they were */
     let depth = if own_depth { super::framebuffer::new_window_depth(w, h, samples) } else { Some(OsalGpuMem::ZERO) };
     let Some(mut depth) = depth else {
@@ -2465,7 +2494,7 @@ fn create_for_lent(
         return core::ptr::null_mut();
     };
     c.default_format = format;
-    c.default_samples = samples.max(1);
+    c.default_samples = samples;
     c.default_pitch = 0;
     c.default_surface = *s;
     c.default_surface_valid = true;
@@ -2560,8 +2589,9 @@ fn bind_lent(s: &OsalGpuMem, w: u32, h: u32, format: u8, samples: u8, own_depth:
         glog!("gl_context_bind_surface: {}x{} format {} needs {} bytes, got {}", w, h, format, need, s.size);
         return -EINVAL;
     }
+    let samples = lent_samples(w, h, format, samples);
     let keep = own_depth
-        && (c.target_w, c.target_h, c.default_samples) == (w, h, samples.max(1))
+        && (c.target_w, c.target_h, c.default_samples) == (w, h, samples)
         && super::framebuffer::window_depth_mem(c).is_some();
     /* the new storage before anything of the previous surface goes: with no
      * memory for it that one stays bound, whole */
@@ -2593,7 +2623,7 @@ fn bind_lent(s: &OsalGpuMem, w: u32, h: u32, format: u8, samples: u8, own_depth:
     c.target_w = w;
     c.target_h = h;
     c.default_format = format;
-    c.default_samples = samples.max(1);
+    c.default_samples = samples;
     c.default_pitch = 0;
     if !keep {
         super::framebuffer::own_window_depth(c, &depth);
