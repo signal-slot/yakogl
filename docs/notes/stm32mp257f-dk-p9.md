@@ -14,6 +14,8 @@ sweep is complete: its result is the slices
 `tools/cts/log/2026-11-mp2-gles2-p9/` and `tools/cts/log/2026-11-mp2-gltest-p9/`,
 and section 6, "The full sweep", has what it found. Sections 1-5 are the procedure as written
 beforehand; section 6 corrects what the runs showed.**
+What these runs left open about the DK-only failures and the line width was
+settled later: `docs/notes/stm32mp257f-dk-lane-z.md` (sections 6 and 7).
 
 Citations are `file:line` on the tree this note was written on. The VK-GL-CTS
 facts (section 4) are from the CTS source on its `main` branch, read for this
@@ -66,6 +68,9 @@ builds exactly that first-run image (case 1 alone, `tools/cts/README.md:367-372`
 and is not the sign-off build. Whether all 49 cases of the default set finish
 inside 100 s is not known from main — time the first run, and if the set is cut,
 raise the lifetime and `RUN_BOUND` together (the board conf's comment, `:13-16`).
+Both have since been settled: the whole set fits (section 6), and
+`GL_TEST_MP2_SKIP` now defaults to `""`, so case 10 runs
+(`driver/samples/zephyr/gl_test/Kconfig`).
 
 **dEQP: one image, one patch slot per shard.**
 `tools/cts/board-stage.sh stm32mp257f-dk deqp` builds the whole 29-row tree
@@ -158,6 +163,14 @@ DK reports them NotSupported. They are not fixed; read them as the
 wide-line cases (section 4) before counting.
 
 ## 4. Q11: wide lines on the DK's WIDELINE_TRIANGLE_EMU core
+
+Settled; this section is the study as written before the board test. The
+measurement and the decision are in section 6, "Q11: the measured line width".
+The tree has since changed: the ST row reports [1, 16], the back end clamps the
+programmed width, and no name is excluded from the sweep
+(`docs/notes/stm32mp257f-dk-lane-z.md` section 7;
+`src/core/gpu/vivante/profile.rs`, `src/vivante/backend.rs`,
+`tools/cts/mp2-deqp-gles2-exclude.txt`).
 
 ### The facts in the tree
 
@@ -346,21 +359,23 @@ checks and a failure of any is a defect in the emulation.
 
 - Run order: gl_test regression set (section 2, 3), then the dEQP shards.
 - The 17 wide-line names stay out of the first sweep (exclude file) and come
-  back after step (1) of the recommendation.
+  back after step (1) of the recommendation. (They are back: section 6, "Q11".)
 - Not verified when this was written, and what section 6 answered: the DK's
   hardware behaviour for wide lines (answered: a line is as wide as asked up
   to 16 px, Q11 option A with the range [1, 16]); whether the 49 default
   gl_test cases finish inside the 100 s lifetime (answered: the whole set
   does, with a wide margin); the time per dEQP shard on the DK (answered:
   inside the 600 s lifetime, "The full sweep").
-- Still not verified: the `state_query.floats.aliased_line_width_range_*`
-  checks (not read in the CTS source); the 21 excluded names in the
-  list-shard sweep (they ran only in the first Q11 shard; they come back
-  with the Q11 follow-up); the cause of the DK-only failures (a source study,
-  not board-confirmed); why the colour-texture shard 117 is far slower than the others; per-case
-  times (the serial capture has no time stamps); and a judge verdict line for
-  the shard logs other than shard 116's (their `deqp:` lines are the
-  console's own text, but the logs carry the runner's blind line only).
+- Not verified when this was written, and settled since: the
+  `state_query.floats.aliased_line_width_range_*` checks and the other names
+  the exclude file then held (no name is excluded now, and the range queries
+  pass: `tools/cts/mp2-deqp-gles2-exclude.txt`); the cause of the DK-only
+  failures (`docs/notes/stm32mp257f-dk-lane-z.md` section 6.14).
+- Still not verified here: why the colour-texture shard 117 is far slower than
+  the others; per-case times (the serial capture has no time stamps); and a
+  judge verdict line for the shard logs other than shard 116's (their `deqp:`
+  lines are the console's own text, but the logs carry the runner's blind line
+  only).
 - A finished DK run is its slice under `tools/cts/log/` and gets an issue
   update on #1281 and #7;
   the Q11 decision goes back into the pre-study's Q11 row.
@@ -391,9 +406,13 @@ The shard image and the default-walk image were run again
 states, and the wrong pixels repeat exactly within each state: in state A, 6
 and 11 pass and the errors of 47, 182 and 189 are smaller; state B fails all
 of the cases above. The same `zephyr.bin` gave both, so 6 and 11 were not
-fixed. The bring-up note, "Board verdicts", has the pixel values. The cause is
-open. `tools/cts/mp2-gltest-expected.txt` is unchanged: Q11 is decided (option
-A), and the list has no stale entry.
+fixed. The bring-up note, "Board verdicts", has the pixel values. The cause was
+open then. It is settled: the GPU came up without galcore's flop-reset job,
+which the ring init runs since `63cd4bafb`, and with it 6, 11, 47, 182 and 189
+pass (`docs/notes/stm32mp257f-dk-lane-z.md` sections 6 and 6.14). Why the
+fault took different levels from boot to boot without the job is not explained
+(there, 6.1). `tools/cts/mp2-gltest-expected.txt` was not changed by this
+rerun: Q11 is decided (option A), and the list had no stale entry.
 
 The one-case image prints its tally line (bring-up note, step 8; log
 `tools/cts/log/2026-11-mp2-gltest-p9/tally/`).
@@ -404,23 +423,20 @@ The first sweep used group-prefix pattern shards, built with
 `tools/cts/board-stage.sh stm32mp257f-dk deqp`, because a flat list does not
 fit the 16 KiB slot. One shard ran past the 600 s lifetime, overflowed the
 console and had to be split again. It found three classes of failure that the
-i.MX8MP does not have (observed there, not root-caused):
+i.MX8MP does not have:
 
 - (a) Shader groups, mostly fragment.
-- (b) Colour-texture sampling; the `a8` cases pass. Later study: this class is
-  the lane-z cause (section "Cause of the DK-only failures" below) seen through
-  the texture cases. dEQP's TextureRenderer multiplies the sampled colour by
-  `u_colorScale` in the fragment shader, and that `mul` writes lane z. The
-  texture descriptor and tiling path (`src/vivante/texture.rs`) was ruled out:
-  the descriptor/tiling question is answered no. Why `a8` passes does not fit
-  the predicate yet and is open.
-- (c) `fragment_ops.interaction.basic_shader`. The failures share one
-  predicate: a fragment-shader `mul` or `mad` writes the colour's z or w, and
-  the excess is visible in the framebuffer. This is the lane-z cause itself,
-  not a separate one. Lane-z knob modes 2 and 3 do not touch these cases (the
-  offending result is an FS `mul`/`mad`, not a literal read). Mode 4
-  (`LANE_Z_FS_ZW_SPLIT`, which keeps FS `mul`/`mad` results out of lanes z and
-  w) is the arm that tests the predicate; it is not yet confirmed on the board.
+- (b) Colour-texture sampling; the `a8` cases pass.
+- (c) `fragment_ops.interaction.basic_shader`.
+
+They were not root-caused here; they are now. All three came from the lane-z/w
+fault of a GPU without the flop-reset job, which the ring init runs since
+`63cd4bafb` (`docs/notes/stm32mp257f-dk-lane-z.md` sections 6 and 6.14, which
+also say which part of the list ran on the default build). For (b) and (c) the
+fault showed through a fragment-shader `mul` or `mad` writing lane z or w (in
+(b), dEQP TextureRenderer's product with `u_colorScale`); `a8` passed because
+its blue is 0 (there, section 2). The texture descriptor and tiling path
+(`src/vivante/texture.rs`) was not the cause.
 
 ### dEQP-GLES2 list-shard sweep
 
@@ -447,7 +463,8 @@ What it found:
   with `rc=4 verdict=failed` is a shard whose record says that cases failed,
   not a board fault.
 - The failures the i.MX8MP does not have are all in the three classes above;
-  none is unclassified.
+  none is unclassified. Their cause is settled since
+  (`docs/notes/stm32mp257f-dk-lane-z.md` section 6.14).
 - Some `texture.mipmap.cube.generate` names fail on both boards. The names the
   diff calls `fixed` are warnings on both boards, not fixes (section 3's Q11
   caveat). The accepted NotSupported names are the i.MX8MP's. A results TSV
@@ -490,15 +507,21 @@ inside the 100 s lifetime.
 Q11 measured width: record `20261125-1540-q11-be8802a9`, a line drawn at glLineWidth 16 is 16 px wide, and at 1, 2, 3, 4, 5, 6 and 8 as wide as requested.
 
 **Decision: option A (the profile's range), no emulation, with the range
-[1, 16].** The ST row's `line_width_range: [1.0, 1.0]`
-(`src/core/gpu/vivante/profile.rs:165`) is wrong for this hardware and should be the
-i.MX8MP's `[1.0, 16.0]`. The DK image already reports 1 to 16 (`ACTIVE` is the
-i.MX8MP row). Two things stay open, as a follow-up and not in this note: the
-`glLineWidth` clamp (`src/gl/state.rs:789`) and the ST row as the DK build's
-`ACTIVE`. At [1, 16], the 21 names in the exclude file are expected to run as
-in the first Q11 shard. They stay listed until that follow-up lands.
+[1, 16].** The follow-ups this decision left have landed: the ST row's
+`line_width_range` is `[1.0, 16.0]` and is the DK build's `ACTIVE` row under
+`vivante-st` (`src/core/gpu/vivante/profile.rs`); the back end clamps the width
+it programs, while `GL_LINE_WIDTH` keeps the width as set
+(`programmed_line_width`, `src/vivante/backend.rs`); and the exclude file no
+longer lists any name (`docs/notes/stm32mp257f-dk-lane-z.md` section 7).
 
-### Cause of the DK-only failures (source study, not yet board-confirmed)
+### Cause of the DK-only failures (source study, refuted on the board)
+
+Settled, and not as proposed here. The constant-file fix below landed
+(`4bba247ee`) and the board showed that it changes nothing; what makes lanes z
+and w right is the flop-reset job at the ring init
+(`docs/notes/stm32mp257f-dk-lane-z.md` sections 2 and 6.14; its section 3
+corrects the reading of case 6). The rest of this section is the study as
+written.
 
 A source study of `src/shaderc/online/vivante` and `src/vivante` against
 Mesa's etnaviv, plus the arithmetic below, found a likely cause. Nothing here
@@ -618,80 +641,31 @@ cause.
 
 ## Hand-off to plan #392
 
-Plan #392 owns `README.md` and `ROADMAP.md`; agents never run `gh`. The texts
-below are for #392 to apply. They carry no run figure: the results are the
-slices under `tools/cts/log/`. All of it was measured on the STM32MP257F-DK.
+These were texts for plan #392 to apply (it owns `README.md` and `ROADMAP.md`;
+agents never run `gh`). Those that later work overtook are removed below and
+are not to be posted.
 
 ### 3.1 Comment for issue #1281
 
-> STM32MP257F-DK P9 (plan #405) is done on the board; details in
-> `docs/notes/stm32mp257f-dk-p9.md` section 6, "The full sweep".
->
-> - The gl_test regression set ran in one shard inside the 100 s lifetime:
->   `tools/cts/log/2026-11-mp2-gltest-p9/`.
-> - The dEQP-GLES2 list (less the Q11 names) ran in shards:
->   `tools/cts/log/2026-11-mp2-gles2-p9/`.
-> - No hang and no refusal in the Vivante back end. The failures against the
->   i.MX8MP are shader arithmetic, colour-texture sampling and
->   `fragment_ops.interaction`.
-> - Q11: option A, the range is 1 to 16, measured (record
->   `20261125-1540-q11-be8802a9`). The `src/gl/state.rs` and ST-profile
->   follow-up is a new issue (3.8).
-> - New causes: see the issues named in 3.3.
->
-> Left: P10 (direct boot, sign-off through `tools/board.sh`), then P8's display.
+Replaced by the comment for #1281 in
+`docs/notes/stm32mp257f-dk-lane-z.md` section 6.13. The P10 work this draft
+named as left is in `docs/notes/stm32mp257f-dk-p10.md`: the sign-off set has
+run through `tools/board.sh`, and its sections 5 and 7 say what is still
+lacking.
 
 ### 3.2 Comment for issue #7
 
-> STM32MP257F-DK: the gl_test regression set and the whole dEQP-GLES2 list
-> now ran on the board, one-shot from the DK's own U-Boot, returning to ST's
-> Linux by PSCI reset (plan #405, P9; see
-> `docs/notes/stm32mp257f-dk-p9.md` section 6; slices
-> `tools/cts/log/2026-11-mp2-gltest-p9/` and
-> `tools/cts/log/2026-11-mp2-gles2-p9/`). No hang, no refusal. The one-case
-> gl_test image now prints its `gl_test: all:` tally line. Q11 line width:
-> option A, range 1 to 16. The failures are arithmetic and colour-texture
-> sampling on this Vivante core and are filed as separate issues (3.3). This is
-> a bring-up result under Zephyr, not the sign-off through `tools/board.sh`
-> (P10).
+Replaced by the comment for #7 in
+`docs/notes/stm32mp257f-dk-lane-z.md` section 6.13.
 
 ### 3.3 New cause issues
 
-No hang and no refusal was found, so no issue is needed for one. The causes
-below are failures; the root cause of 1 is a source study and not confirmed on
-the board.
+No hang and no refusal was found, so no issue is needed for one. Drafts 1 to 3
+(shader arithmetic with gl_test 6, 11, 47, 182 and 189; colour texture;
+`fragment_ops.interaction.basic_shader`) are removed: their cause is settled
+(`docs/notes/stm32mp257f-dk-lane-z.md` sections 6 and 6.14), and section 6.13
+there has the current issue texts. Draft 4 is kept as written:
 
-1. **Title:** `DK (GC8000): dEQP-GLES2 shader arithmetic fails, and gl_test 6, 11, 47, 182, 189`
-   **Body:** On the STM32MP257F-DK (GCNANOULTRA31_VIP2, model 0x8000
-   revision 0x6205) dEQP-GLES2 `shaders.*` cases, mostly fragment, fail that
-   pass on the i.MX8MP. gl_test cases 6 `fbo`, 11 `persist`, 47 `es3inst`, 182
-   `fsat` and 189 `mulone` fail with blue-lane errors; 6 and 11 depend on the
-   run (two states). Likely cause (source study,
-   `docs/notes/stm32mp257f-dk-p9.md` "Cause of the DK-only failures"): an f20
-   immediate literal in an instruction source is read wrong in lane z, so 0.5
-   reads as 0.9375 and 1.0 as 1.875; case 189 matches to the byte. Proposed
-   fix: a `ChipProfile` field (`reads_lane_z_literals`) that moves such
-   literals to a uniform; it reaches the DK only with a `gpu-vivante-st`
-   image. Confirming run: cases 6, 11, 47, 182, 189 alone, then a few
-   arithmetic names. Slices: `tools/cts/log/2026-11-mp2-gles2-p9/`,
-   `tools/cts/log/2026-11-mp2-gltest-p9/`.
-2. **Title:** `DK (GC8000): colour-texture dEQP-GLES2 cases fail`
-   **Body:** The `texture.*` groups, `fbo.render.color.mix_*` and
-   `shaders.random.texture.fragment.*` fail against the i.MX8MP; the `a8` cases
-   pass. The cause is not a texture-descriptor or tiling fault: a later study
-   found it is the cause of issue 1 (lane z, see "Cause of the DK-only
-   failures" in section 6) seen through dEQP TextureRenderer's fragment `mul`
-   by `u_colorScale`, which writes lane z. The descriptor and tiling path
-   (`src/vivante/texture.rs`) was ruled out. One point does not fit: `a8`
-   textures pass. The shards with these groups are the slow ones, so a slower
-   failure path would end a shard at the lifetime.
-3. **Title:** `DK (GC8000): dEQP-GLES2.functional.fragment_ops.interaction.basic_shader fails`
-   **Body:** New Fail in the fragment-ops interaction shards. They share
-   one predicate: a fragment-shader `mul` or `mad` writes the colour's z or
-   w, and the excess is visible. This is the lane-z cause of issue 1, not a
-   separate cause, and lane-z knob modes 2 and 3 do not touch it. Mode 4
-   (`LANE_Z_FS_ZW_SPLIT`, FS `mul`/`mad` results kept out of lanes z and w)
-   is the arm that tests it; not yet confirmed on the board.
 4. **Title:** `DK: MP2_RAMLOG ring does not come back after a one-shot run`
    **Body:** Not a Vivante defect. The RAM ring is lost because the warm reset
    loses DDR (`driver/samples/zephyr/ramlog/README.md` (not in the tree: removed or never committed); c465a879), so blind
@@ -700,42 +674,22 @@ the board.
 
 ### 3.4 `ROADMAP.md` stage 5, DK paragraph
 
-STM32MP257F-DK (issues #7 and #1281): P9 is done on the board. The gl_test
-regression set and the dEQP-GLES2 list ran with no hang and no refusal
-(`tools/cts/log/2026-11-mp2-gltest-p9/`, `tools/cts/log/2026-11-mp2-gles2-p9/`).
-The failures against the i.MX8MP are shader arithmetic, colour texture and
-`fragment_ops.interaction`. The line-width question Q11 is decided as option A,
-range 1 to 16. Next are P10 (direct boot and sign-off through `tools/board.sh`)
-and P8's display.
+Removed: `ROADMAP.md` has its own DK paragraph, and what this draft named as
+next for P10 has since run (`docs/notes/stm32mp257f-dk-p10.md`, sections 5
+and 7).
 
 ### 3.5 Replacement for the pre-study P9 row
 
-```
-| P9 | `gl_test` regression set, then the dEQP-GLES2 sweep, diffed against the i.MX8MP's failures; the line-width decision (Q11) | board records | L, board. **Done 2026-11-24 to 2026-12-01** (details: `docs/notes/stm32mp257f-dk-p9.md`; slices `tools/cts/log/2026-11-mp2-gltest-p9/`, `tools/cts/log/2026-11-mp2-gles2-p9/`): no hang, no refusal; Q11 decided (option A, range 1 to 16, record 20261125-1540-q11-be8802a9) |
-```
+Removed: the P9 row of `docs/notes/pre-study-stm32mp257f-dk.md` says P9 is
+done and is the current text.
 
 ### 3.6 Follow-up issue draft: option A, `src/gl/state.rs` line width
 
-**Title:** `GL core: report the profile's line width range and clamp glLineWidth to it (Q11 option A)`
-
-**Body:** Q11 of the STM32MP257F-DK pre-study is decided as option A: the
-build reports the hardware's range, no emulation. The measured range is 1 to
-16 (record `20261125-1540-q11-be8802a9`, gl_test case 249: a line drawn at
-`glLineWidth` 16 is 16 px wide, and at 1, 2, 3, 4, 5, 6 and 8 as wide as
-requested). Open:
-
-- the ST row's `line_width_range: [1.0, 1.0]` (`src/core/gpu/vivante/profile.rs:165`)
-  is wrong for this hardware and should be the i.MX8MP's `[1.0, 16.0]`;
-- `glLineWidth` (`src/gl/state.rs:789`) stores any positive width and does
-  not clamp to the reported range (`state.rs:197-202`); under A it clamps to
-  the profile's range;
-- the DK build's `ACTIVE` profile is still the i.MX8MP row, so the ST row is
-  unreachable until the `gpu-vivante-st` build exists;
-- the 21 names in `tools/cts/mp2-deqp-gles2-exclude.txt` stay listed until
-  the change lands, then the exclude list shrinks, and `src/gl` owners (#397)
-  decide the tests it needs.
-
-Not landed in plan #405: the change belongs to `src/gl` and `src/vivante`.
+Removed, not to be posted: the follow-up has landed (section 6, "Q11: the
+measured line width"; `docs/notes/stm32mp257f-dk-lane-z.md` section 7). The
+range and the ST row are in `src/core/gpu/vivante/profile.rs`, the clamp is
+`programmed_line_width` in `src/vivante/backend.rs` (`src/gl/state.rs` stores
+the width as set), and `tools/cts/mp2-deqp-gles2-exclude.txt` excludes no name.
 
 ### Acceptance evidence (c6/c8)
 
