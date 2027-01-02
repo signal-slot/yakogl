@@ -116,6 +116,10 @@ pub(crate) struct GcState {
     /// The fence of the last kick submitted before the latest swap: what the
     /// next swap waits for ([`gc_finish_previous`]).
     swap_fence: i64,
+    /// Per stream slot, the last fence whose outcome is known: waited for, or
+    /// asked about once it read as complete ([`fence_outcome`]). It is the
+    /// slot's own fence once that kick is reported, and an older one before.
+    fence_settled: [i64; GC_FRAMES_MAX],
     /// GL_VARYING_COMPONENT_USE may hold a marked point coordinate: the last
     /// draw wrote one, or this process has not written the register yet and
     /// the GPU keeps what a previous client left (the class gl_test 63 found
@@ -244,6 +248,7 @@ impl GcState {
         waits: 0,
         finishes: 0,
         swap_fence: 0,
+        fence_settled: [0; GC_FRAMES_MAX],
         component_use_marked: false,
         shader_marks_after: false,
         refused: 0,
@@ -3938,14 +3943,20 @@ fn frame_open(target_gpu: u64, w: u32, h: u32) -> i32 {
 
     /* the frame's buffers are still in the GPU's hands until its fence has
      * completed; wait rather than overwrite a stream being fetched */
-    if fence > 0 && !fence_completed(fence) {
-        g.waits += 1;
-        let rc = wait_fence(fence);
-        if rc != 0 {
-            /* the caller's GL error speaks of its own draw; the kicks up to
-             * this slot's are lost as well */
-            crate::backend::note_work_lost("wait for a stream slot", rc);
-            return -1;
+    match fence_outcome(fence) {
+        Some(0) => {}
+        /* a reset threw the slot's kick away: counted, and the slot is free
+         * for the caller's draw */
+        Some(rc) => crate::backend::note_work_lost("a stream slot's kick", rc),
+        None => {
+            g.waits += 1;
+            let rc = wait_fence(fence);
+            if rc != 0 {
+                /* the caller's GL error speaks of its own draw; the kicks up to
+                 * this slot's are lost as well */
+                crate::backend::note_work_lost("wait for a stream slot", rc);
+                return -1;
+            }
         }
     }
     let f = &mut g.frames[cur];
@@ -4417,12 +4428,65 @@ pub(super) fn last_submitted_fence() -> i64 {
     g.frames[(g.cur + g.slots - 1) % g.slots].fence
 }
 
+/// Wait for `fence` without a bound: 0, or the OSAL's error. A kick that is
+/// over afterwards is settled: [`fence_outcome`] does not report it again.
 pub(super) fn wait_fence(fence: i64) -> i32 {
-    match osal::ops().and_then(|o| o.wait) {
+    let rc = match osal::ops().and_then(|o| o.wait) {
         // SAFETY: a plain wait on a fence this backend was handed.
         Some(f) => unsafe { f(fence, -1) },
         None => -1,
+    };
+    if rc == 0 || fence_completed(fence) {
+        settle_fence(fence);
     }
+    if rc != 0 {
+        /* the driver may have reset the GPU: the register's value is unknown */
+        g().component_use_marked = true;
+    }
+    rc
+}
+
+/// Note that the outcome of `fence` is known. False when it was before, or
+/// when no stream slot holds the fence any more: `frame_open` settled it
+/// before the slot was reused.
+fn settle_fence(fence: i64) -> bool {
+    let g = g();
+    match g.frames.iter().position(|f| f.fence == fence) {
+        Some(i) => core::mem::replace(&mut g.fence_settled[i], fence) != fence,
+        None => false,
+    }
+}
+
+/// How the kick of `fence` ended: `None` while it runs, `Some(0)` when there
+/// is nothing to report, and the OSAL's error, once, when the kick is lost.
+///
+/// A GPU reset makes the fences it abandons read as complete, since nothing
+/// uses their memory any more; only the OSAL's wait still tells them from
+/// finished ones (-ECANCELED, driver/src/vivante/gc_render.c
+/// `gc_render_recover`), and it does so every time. So a complete fence
+/// nobody waited for is asked about once; that wait returns at once. An OSAL
+/// without `completed` is not asked: a fence it has not finished would be
+/// taken for a hang.
+pub(super) fn fence_outcome(fence: i64) -> Option<i32> {
+    if fence <= 0 {
+        return Some(0);
+    }
+    if !fence_completed(fence) {
+        return None;
+    }
+    let Some(wait) = osal::ops().filter(|o| o.completed.is_some()).and_then(|o| o.wait) else {
+        return Some(0);
+    };
+    if !settle_fence(fence) {
+        return Some(0);
+    }
+    // SAFETY: a plain query of a fence this backend was handed.
+    let rc = unsafe { wait(fence, 0) };
+    if rc != 0 {
+        /* what the register holds after the reset is unknown */
+        g().component_use_marked = true;
+    }
+    Some(rc)
 }
 
 /// The instruction cache fetches a shader from memory, so the backend's own
@@ -5661,11 +5725,10 @@ fn wait_frame(i: usize) -> i32 {
     let g = g();
     let fence = g.frames[i].fence;
 
-    if fence <= 0 || fence_completed(fence) {
-        return 0;
-    }
-    g.waits += 1;
-    wait_fence(fence)
+    fence_outcome(fence).unwrap_or_else(|| {
+        g.waits += 1;
+        wait_fence(fence)
+    })
 }
 
 pub extern "C" fn gc_finish() -> i32 {
@@ -5675,16 +5738,17 @@ pub extern "C" fn gc_finish() -> i32 {
 /// [`gc_finish`] for Rust callers, which hand it on as a closure-free `Fn`.
 pub(super) fn finish() -> i32 {
     g().finishes += 1;
-    if frame_submit() != 0 {
-        return -1;
-    }
+    let mut rc = if frame_submit() != 0 { -1 } else { 0 };
     for i in 0..g().slots {
-        let rc = wait_frame(i);
-        if rc != 0 {
-            return rc;
+        if rc == 0 {
+            rc = wait_frame(i);
+        } else {
+            /* a reset abandons every kick in flight: this one error stands
+             * for all of them. A kick still running is not waited for. */
+            let _ = fence_outcome(g().frames[i].fence);
         }
     }
-    0
+    rc
 }
 
 /// Run one resolve-engine copy in a kick of its own, after everything
@@ -5730,12 +5794,10 @@ pub extern "C" fn gc_finish_previous() -> i32 {
     let newest = g.frames[(g.cur + g.slots - 1) % g.slots].fence;
     let prev = core::mem::replace(&mut g.swap_fence, newest);
 
-    if prev <= 0 || fence_completed(prev) {
-        0
-    } else {
+    fence_outcome(prev).unwrap_or_else(|| {
         g.waits += 1;
         wait_fence(prev)
-    }
+    })
 }
 
 /// The kick being recorded: the id the frame now open will be submitted

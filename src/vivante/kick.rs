@@ -59,7 +59,8 @@ impl GcKick {
 /// OSAL wait's error (-1 when the open frame could not be submitted).
 ///
 /// - 0, a kick that completed, or one too old to be in a stream slot: no
-///   wait.
+///   wait. A completed one that a GPU reset threw away is an error, for the
+///   first caller that meets it (`backend::fence_outcome`).
 /// - The kick being recorded: it is submitted, then waited for.
 /// - A submitted kick: its own fence is waited for. Kicks complete in
 ///   order on the one front end, so the ones before it are done too; the
@@ -71,15 +72,13 @@ impl GcKick {
 pub fn wait_kick(stamp: u32) -> i32 {
     use super::backend;
 
-    if !backend::kick_pending_retired(stamp) {
-        return 0;
-    }
+    /* only the open frame has this id: nothing to submit without one */
     if stamp == backend::gc_kick_id() && backend::gc_flush() != 0 {
         return -1;
     }
     let fence = backend::kick_fence(stamp);
-    if fence <= 0 || backend::fence_completed(fence) {
-        return 0;
+    if let Some(rc) = backend::fence_outcome(fence) {
+        return rc;
     }
     backend::g().waits += 1;
     let rc = backend::wait_fence(fence);
