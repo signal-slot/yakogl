@@ -14,9 +14,9 @@
 //! - (a) the error of each entry point from the RGBA8 framebuffer into the
 //!   six internal formats, and from an RGBA32I / RGBA32UI / RGBA32F
 //!   framebuffer attachment: the integer ones are complete (the GC draws
-//!   them as two planes, docs/notes/gc-128bit-render-targets.md) and the
-//!   GL core refuses a copy from them (GL_INVALID_OPERATION, even into the
-//!   same class, which ES 3.0 allows); RGBA32F is incomplete;
+//!   them as two planes, docs/notes/gc-128bit-render-targets.md) and are
+//!   copied into the formats of their own signedness, refused
+//!   (GL_INVALID_OPERATION) for the others; RGBA32F is incomplete;
 //! - (b) a refused copy leaves both planes of the destination unchanged,
 //!   read out of the submitted stream as tests/es3_wide128_planes_gc.rs does;
 //! - (c) glCopyTexImage2D with an RGBA32 internal format and its error.
@@ -599,12 +599,13 @@ fn a_refused_copy_teximage_defines_nothing() {
 
 /// The status of a framebuffer with an RGBA32I / RGBA32UI / RGBA32F texture
 /// attached, and what a copy from it does. RGBA32I/UI are complete (the GC
-/// draws them as two planes, docs/notes/gc-128bit-render-targets.md) and the
-/// GL core refuses every copy from them with GL_INVALID_OPERATION, the
-/// texture unchanged. RGBA32F is incomplete (or unsupported) and every copy
-/// from it is GL_INVALID_FRAMEBUFFER_OPERATION, the texture unchanged.
+/// draws them as two planes, docs/notes/gc-128bit-render-targets.md): a copy
+/// into a format of the same signedness is taken (its texels:
+/// tests/es3_copytex_int.rs), any other is GL_INVALID_OPERATION, the texture
+/// unchanged. RGBA32F is incomplete (or unsupported) and every copy from it
+/// is GL_INVALID_FRAMEBUFFER_OPERATION, the texture unchanged.
 #[test]
-fn an_rgba32_framebuffer_attachment_copies_nothing() {
+fn an_rgba32_framebuffer_attachment_copies_into_its_own_signedness_only() {
     for (name, internal) in [("RGBA32I", GL_RGBA32I), ("RGBA32UI", GL_RGBA32UI), ("RGBA32F", GL_RGBA32F)] {
         for d in REFUSING {
             on_gc7000(|| {
@@ -642,6 +643,15 @@ fn an_rgba32_framebuffer_attachment_copies_nothing() {
                 unsafe { glBindFramebuffer(GL_FRAMEBUFFER, fb) };
                 let (sub, img) = (copy(Entry::SubImage2D, &d, Kind::Tex2D), copy(Entry::Image2D, &d, Kind::Tex2D));
                 eprintln!("{name} -> {}: glCopyTexSubImage2D 0x{sub:x}, glCopyTexImage2D 0x{img:x}", d.0);
+                let same_signedness = match internal {
+                    GL_RGBA32I => matches!(d.1, GL_RGBA32I | GL_RGB32I),
+                    GL_RGBA32UI => matches!(d.1, GL_RGBA32UI | GL_RGB32UI),
+                    _ => false,
+                };
+                if same_signedness {
+                    assert_eq!((sub, img), (GL_NO_ERROR, GL_NO_ERROR), "{name} -> {}", d.0);
+                    return;
+                }
                 let want = if float { GL_INVALID_FRAMEBUFFER_OPERATION } else { GL_INVALID_OPERATION };
                 assert_eq!(sub, want, "{name} -> {}", d.0);
                 /* the image copy checks the format pair first: either refusal */

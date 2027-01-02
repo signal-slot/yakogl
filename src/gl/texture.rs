@@ -3656,7 +3656,9 @@ fn valid_format_type(format: GLenum, type_: GLenum) -> bool {
 /// the level's (dx, dy), through glReadPixels one 64-texel chunk at a time.
 /// `format` (the texture's) drops channels the framebuffer has and the
 /// texture does not, as GL specifies for glCopyTex*Image2D. Pixels outside
-/// the framebuffer come out as zero. False when a write failed.
+/// the framebuffer come out as zero. An integer framebuffer is read as the
+/// four 32-bit values glReadPixels gives (ES 3.0 table 3.15) and written as
+/// an upload of them, so every value survives. False when a write failed.
 ///
 /// # Safety
 /// (dx, dy, w, h) must lie inside the level's storage, which must be
@@ -3689,9 +3691,18 @@ unsafe fn texture_copy_from_fb(
      * Into an RGBA8 texture the decode to bytes stays. */
     let exact = framebuffer::fb_target_format(c) == GLES_SURF_RGB10_A2
         && c.objs_ref().textures[ti].texfmt == GLES_TEXFMT_RGB10A2;
-    let type_ = if exact { GL_UNSIGNED_INT_2_10_10_10_REV } else { GL_UNSIGNED_BYTE };
-    /* (the class is four-channel: nothing to drop) */
-    let format = if exact { GL_RGBA } else { format };
+    /* An integer image (`es3_copy_compatible` paired it with an integer buffer of
+     * its signedness); the upload drops the channels it lacks. */
+    let ints = backend::gles_surf_int_layout(framebuffer::fb_target_format(c));
+    let (read_format, type_) = match ints {
+        Some(l) => (GL_RGBA_INTEGER, if l.signed { GL_INT } else { GL_UNSIGNED_INT }),
+        None if exact => (GL_RGBA, GL_UNSIGNED_INT_2_10_10_10_REV),
+        None => (GL_RGBA, GL_UNSIGNED_BYTE),
+    };
+    /* bytes a pixel of `px`, and the pixels it holds */
+    let (pbytes, chunk) = if ints.is_some() { (16, CHUNK / 4) } else { (4, CHUNK) };
+    /* (the classes are four-channel: nothing to drop here) */
+    let format = if exact || ints.is_some() { GL_RGBA } else { format };
 
     /* Lost GPU work leaves the texture as it was, with no GL error: none in
      * ES 2.0/3.0 says it, and GL_OUT_OF_MEMORY (what `false` raises) would
@@ -3702,11 +3713,11 @@ unsafe fn texture_copy_from_fb(
     for j in 0..h {
         let mut x0 = 0u32;
         while x0 < w {
-            let n = (w - x0).min(CHUNK);
+            let n = (w - x0).min(chunk);
 
-            px[..n as usize * 4].fill(0);
+            px[..n as usize * pbytes].fill(0);
             gl_trace!(glReadPixels); /* the C calls the entry point */
-            // SAFETY: px holds CHUNK >= n RGBA texels and one row is read.
+            // SAFETY: px holds chunk >= n pixels of pbytes and one row is read.
             unsafe {
                 framebuffer::read_pixels(
                     c,
@@ -3714,7 +3725,7 @@ unsafe fn texture_copy_from_fb(
                     y.wrapping_add(j as GLint),
                     n as GLsizei,
                     1,
-                    GL_RGBA,
+                    read_format,
                     type_,
                     px.as_mut_ptr() as *mut c_void,
                     false, /* synced once for the whole copy */
@@ -3764,10 +3775,10 @@ unsafe fn texture_copy_from_fb(
                 n,
                 1,
                 px.as_ptr() as *const c_void,
-                GL_RGBA,
+                read_format,
                 type_,
             );
-            x0 += CHUNK;
+            x0 += chunk;
         }
     }
     ok
@@ -4479,7 +4490,7 @@ pub unsafe extern "C" fn glCopyTexImage2D(
         return;
     }
     if let Some((_, e)) = es3_formats::find(internalformat) {
-        if !es3_copy_compatible(c, e) {
+        if !es3_copy_compatible(c, Some(e)) {
             c.set_error(GL_INVALID_OPERATION, FUNC);
             return;
         }
@@ -4498,6 +4509,11 @@ pub unsafe extern "C" fn glCopyTexImage2D(
     }
     if !framebuffer::fb_target_ok(c) {
         c.set_error(GL_INVALID_FRAMEBUFFER_OPERATION, FUNC);
+        return;
+    }
+    /* an integer buffer into a format that is not one of es3_formats */
+    if !es3_copy_compatible(c, es3_formats::find(internalformat).map(|(_, e)| e)) {
+        c.set_error(GL_INVALID_OPERATION, FUNC);
         return;
     }
     /* define the level as glTexImage2D(level, w, h, NULL) would ... */
@@ -4600,7 +4616,7 @@ pub unsafe extern "C" fn glCopyTexSubImage2D(
         c.set_error(GL_INVALID_OPERATION, FUNC);
         return;
     };
-    if es3_formats::by_index(c.objs_ref().textures[ti].es3_fmt).is_some_and(|e| !es3_copy_compatible(c, e)) {
+    if !es3_copy_compatible(c, es3_formats::by_index(c.objs_ref().textures[ti].es3_fmt)) {
         c.set_error(GL_INVALID_OPERATION, FUNC);
         return;
     }
@@ -8019,7 +8035,7 @@ pub unsafe extern "C" fn glCopyTexSubImage3D(
         c.set_error(GL_INVALID_OPERATION, FUNC);
         return;
     };
-    if es3_formats::by_index(c.objs_ref().textures[ti].es3_fmt).is_some_and(|e| !es3_copy_compatible(c, e)) {
+    if !es3_copy_compatible(c, es3_formats::by_index(c.objs_ref().textures[ti].es3_fmt)) {
         c.set_error(GL_INVALID_OPERATION, FUNC);
         return;
     }
@@ -8186,15 +8202,32 @@ fn read_has_samples(c: &GlContext) -> bool {
     }
 }
 
-/// May the read framebuffer's colour buffer be copied into an image of this
-/// format (ES 3.0 3.8.5, "Alternate Texture Image Specification Commands":
-/// the component types must agree)? Colour buffers here are unsigned
-/// normalised or floating point (the RGBA16F / R16F / R32F texture
-/// attachments), never integer or signed normalised: an integer or snorm image
-/// is never a copy target, a float image needs a float buffer, and
-/// RGB10_A2 (unsigned normalised) a fixed-point one.
-fn es3_copy_compatible(c: &GlContext, e: &es3_formats::Es3Format) -> bool {
+/// May the read framebuffer's colour buffer be copied into an image of
+/// format `e` (None: one of the original tables, none of them integer)?
+/// ES 3.0.6 3.8.5, "Alternate Texture Image Specification Commands": the
+/// component types must agree.
+///
+/// An integer image takes an integer buffer of its signedness that has every
+/// channel the image has (table 3.16: channels are dropped, never added) at
+/// exactly the image's size ("If the component sizes of internalformat do
+/// not exactly match the corresponding component sizes of the source
+/// buffer's effective internal format ... INVALID_OPERATION"; an integer
+/// format is always sized). 3.8.5 puts "the same constraints" on the
+/// sub-image commands, for the format of the image they write. An
+/// incomplete framebuffer has no format: its own error comes later.
+///
+/// Otherwise: a signed normalised image is never a copy target, a float
+/// image needs a float buffer, and RGB10_A2 (unsigned normalised) a
+/// fixed-point one.
+fn es3_copy_compatible(c: &GlContext, e: Option<&es3_formats::Es3Format>) -> bool {
     let fmt = framebuffer::fb_target_format(c);
+    if !framebuffer::fb_target_ok(c) && e.is_none_or(|e| e.is_integer()) {
+        return true;
+    }
+    if let Some(l) = backend::gles_surf_int_layout(fmt) {
+        return e.is_some_and(|e| int_copy_sizes_match(c, l.signed, e));
+    }
+    let Some(e) = e else { return true };
     /* the extension surfaces (RG32F, RGBA32F, R11F_G11F_B10F) are float too */
     let float_buffer = backend::gles_surf_is_float(fmt) || backend::gles_surf_is_ext_float(fmt);
     match e.class {
@@ -8202,6 +8235,28 @@ fn es3_copy_compatible(c: &GlContext, e: &es3_formats::Es3Format) -> bool {
         es3_formats::Class::Float => float_buffer,
         es3_formats::Class::Unorm => !float_buffer,
     }
+}
+
+/// [`es3_copy_compatible`] of the bound framebuffer's integer colour buffer
+/// (`signed`) and an image of `e`. The buffer's sizes are those of the format
+/// it was made with, not of its store: a back end may keep R8I in RGBA8I.
+fn int_copy_sizes_match(c: &GlContext, signed: bool, e: &es3_formats::Es3Format) -> bool {
+    let class = if signed { es3_formats::Class::Int } else { es3_formats::Class::Uint };
+    let Some(fb) = c.framebuffer_ref(c.bound_framebuffer) else { return false };
+    let src = match fb.color.type_ {
+        GL_TEXTURE => c.texture_ref(fb.color.name).map(|t| framebuffer::texture_bits(t).rgba),
+        _ => c
+            .renderbuffer_ref(fb.color.name)
+            .map(|rb| framebuffer::renderbuffer_bits(rb.internalformat, rb.samples).rgba),
+    };
+    let Some(src) = src else { return false };
+    let dst = match e.types[0] {
+        GL_UNSIGNED_INT_2_10_10_10_REV => [10, 10, 10, 2],
+        GL_UNSIGNED_BYTE | GL_BYTE => [8; 4],
+        GL_UNSIGNED_SHORT | GL_SHORT => [16; 4],
+        _ => [32; 4],
+    };
+    e.class == class && src.iter().zip(dst).take(e.comps as usize).all(|(&s, d)| s == d)
 }
 
 /// The pair table 3.2 gives RGB5_A1 besides its own: the 10-bit word.

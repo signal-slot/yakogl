@@ -62,33 +62,7 @@ struct Known {
     cause: &'static str,
 }
 
-const KNOWN: &[Known] = &[Known {
-    name: "int-copy-refused",
-    paths: &["glCopyTexImage2D", "glCopyTexSubImage2D", "glCopyTexSubImage3D"],
-    formats: &[
-        "RGB10_A2UI",
-        "R8UI",
-        "R8I",
-        "R16UI",
-        "R16I",
-        "R32UI",
-        "R32I",
-        "RG8UI",
-        "RG8I",
-        "RG16UI",
-        "RG16I",
-        "RG32UI",
-        "RG32I",
-        "RGBA8UI",
-        "RGBA8I",
-        "RGBA16UI",
-        "RGBA16I",
-        "RGBA32UI",
-        "RGBA32I",
-    ],
-    error: "GL error 0x502",
-    cause: "gl/texture.rs es3_copy_compatible answers false for every integer format",
-}];
+const KNOWN: &[Known] = &[];
 
 /* ---- the stand-in OSAL ---------------------------------------------------- */
 
