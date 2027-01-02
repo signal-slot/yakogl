@@ -12,10 +12,8 @@
 //!   GL_MAX_SAMPLES is 1 without `msaa-fbo`, so the default build is tested:
 //!   one count, 1.
 //! - `glGetIntegerv(GL_RED_BITS ...)` with the target bound: the bits of the
-//!   bound draw framebuffer's colour buffer (6.1.13's sizes, 6.1 state
-//!   tables). Today the answer is a constant 8 (src/gl/state.rs, the
-//!   GL_RED_BITS arm), so that test is `#[ignore]`d; a passing test pins
-//!   today's answer.
+//!   bound draw framebuffer's colour buffer (ES 3.0.6 4.4.5: colour
+//!   attachment 0's sizes).
 //!
 //! The rule is GL core and the same on every GPU:
 //!
@@ -344,23 +342,9 @@ fn internalformat_sample_counts_default_build() {
     }
 }
 
-/// Today's answer of the *_BITS queries with a 16F target bound: the
-/// constant 8 of the default framebuffer, whatever is bound.
-#[test]
-fn color_bits_with_target_bound_today() {
-    let _g = context();
-    for h in &HALF {
-        for (kind, k) in KINDS {
-            let got = with_target(h, kind, || BITS.map(integer));
-            assert_eq!(got, [8; 4], "{GPU}: {} {k} RED/GREEN/BLUE/ALPHA_BITS today", h.name);
-        }
-    }
-}
-
 /// The *_BITS state follows the bound draw framebuffer's colour attachment:
 /// 16 for a channel of a 16F target and 0 for one it has not.
 #[test]
-#[ignore = "6.1.13 (*_BITS of the draw framebuffer): constant 8 today, src/gl/state.rs:1367 (glGetIntegerv GL_RED_BITS arm)"]
 fn color_bits_follow_the_bound_target() {
     let _g = context();
     for h in &HALF {

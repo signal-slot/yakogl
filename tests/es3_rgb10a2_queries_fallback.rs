@@ -368,10 +368,9 @@ mod es3 {
         }
     }
 
-    /// The *_BITS state with an RGB10_A2 framebuffer bound: today the
-    /// constant 8 whatever is bound (src/gl/state.rs, the GL_RED_BITS arm)
-    /// -- and on these builds 8 is what an RGB10_A2 attachment really holds,
-    /// so no row can tell the fallback from the class rule.
+    /// The *_BITS state with an RGB10_A2 framebuffer bound: the sizes of
+    /// colour attachment 0 (ES 3.0.6 4.4.5), which on these builds holds
+    /// eight bits a channel.
     #[test]
     fn color_bits_with_target_bound() {
         let _g = context();

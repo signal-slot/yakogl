@@ -1363,7 +1363,9 @@ fn get_integerv(c: &mut GlContext, pname: GLenum, out: &mut [GLint; STATE_VALUES
         GL_DEPTH_FUNC => c.depth_func as GLint,
         GL_CULL_FACE_MODE => c.cull_mode as GLint,
         GL_FRONT_FACE => c.front_face as GLint,
-        GL_RED_BITS | GL_GREEN_BITS | GL_BLUE_BITS | GL_ALPHA_BITS => 8,
+        GL_RED_BITS | GL_GREEN_BITS | GL_BLUE_BITS | GL_ALPHA_BITS => {
+            draw_color_bits(c)[(pname - GL_RED_BITS) as usize]
+        }
         GL_DEPTH_BITS => 24,
         GL_STENCIL_BITS => 8,
         GL_SUBPIXEL_BITS => 4,
@@ -1374,6 +1376,34 @@ fn get_integerv(c: &mut GlContext, pname: GLenum, out: &mut [GLint; STATE_VALUES
     };
     out[0] = v;
     1
+}
+
+/// GL_RED_BITS, GL_GREEN_BITS, GL_BLUE_BITS and GL_ALPHA_BITS: the sizes of
+/// the bound draw framebuffer's colour buffer.
+///
+/// A framebuffer object: its colour attachment 0, whatever glDrawBuffers
+/// selects, with the sizes GL_FRAMEBUFFER_ATTACHMENT_*_SIZE answers for it
+/// (ES 3.0.6 4.4.5), and 0 without an image there. The specification defines
+/// no value for an incomplete framebuffer or for colour attachments of
+/// differing formats; they get the same answer.
+///
+/// The default framebuffer: the surface's format. An XRGB8888 window has 8
+/// alpha bits, as its EGL config says, although its alpha reads as 1.
+fn draw_color_bits(c: &GlContext) -> [GLint; 4] {
+    use super::framebuffer::{renderbuffer_bits, texture_bits};
+    if c.bound_framebuffer == 0 {
+        return match c.default_format {
+            crate::backend::GLES_SURF_RGB565 => [5, 6, 5, 0],
+            _ => [8; 4],
+        };
+    }
+    let Some(fb) = c.framebuffer_ref(c.bound_framebuffer) else { return [0; 4] };
+    let bits = match fb.color.type_ {
+        GL_TEXTURE => c.texture_ref(fb.color.name).map(texture_bits),
+        GL_RENDERBUFFER => c.renderbuffer_ref(fb.color.name).map(|rb| renderbuffer_bits(rb.internalformat, rb.samples)),
+        _ => None,
+    };
+    bits.map_or([0; 4], |b| b.rgba)
 }
 
 #[no_mangle]
@@ -3411,6 +3441,84 @@ mod tests {
         assert_eq!(geti1(GL_DEPTH_BITS), 24);
         assert!(geti1(GL_SUBPIXEL_BITS) >= 4, "spec minimum");
         assert_eq!(gl.error(), GL_NO_ERROR);
+    }
+
+    /// RED, GREEN, BLUE and ALPHA_BITS, through all three getters' one path.
+    fn color_bits() -> [GLint; 4] {
+        [GL_RED_BITS, GL_GREEN_BITS, GL_BLUE_BITS, GL_ALPHA_BITS].map(geti1)
+    }
+
+    #[test]
+    fn color_bits_follow_the_default_surface_format() {
+        use crate::backend::{GLES_SURF_RGB565, GLES_SURF_RGBA8888, GLES_SURF_XRGB8888};
+        let gl = TestGl::new(8, 8);
+        for (format, want) in [
+            (GLES_SURF_RGB565, [5, 6, 5, 0]),
+            (GLES_SURF_RGBA8888, [8; 4]),
+            /* the EGL config's 8 alpha bits, not the buffer's X byte */
+            (GLES_SURF_XRGB8888, [8; 4]),
+        ] {
+            gl.ctx().default_format = format;
+            assert_eq!(color_bits(), want, "window format {format}");
+        }
+        gl.ctx().default_format = GLES_SURF_RGBA8888;
+        assert_eq!(gl.error(), GL_NO_ERROR);
+    }
+
+    #[test]
+    fn color_bits_follow_colour_attachment_zero() {
+        use crate::gl::framebuffer::{
+            glBindFramebuffer, glBindRenderbuffer, glCheckFramebufferStatus, glDeleteFramebuffers,
+            glDeleteRenderbuffers, glFramebufferRenderbuffer, glGenFramebuffers, glGenRenderbuffers,
+            glRenderbufferStorage,
+        };
+        let gl = TestGl::new(8, 8);
+        /* a window unlike every image below */
+        gl.ctx().default_format = crate::backend::GLES_SURF_RGB565;
+        let (mut fb, mut rb) = (0, [0; 3]);
+        // SAFETY: room for the names; plain GL calls.
+        unsafe {
+            glGenFramebuffers(1, &mut fb);
+            glBindFramebuffer(GL_FRAMEBUFFER, fb);
+            glGenRenderbuffers(3, rb.as_mut_ptr());
+            for (&r, format) in rb.iter().zip([GL_RGBA4, GL_RGB5_A1, GL_DEPTH_COMPONENT16]) {
+                glBindRenderbuffer(GL_RENDERBUFFER, r);
+                glRenderbufferStorage(GL_RENDERBUFFER, format, 8, 8);
+            }
+        }
+        /* nothing attached (incomplete), then depth only */
+        assert_eq!(color_bits(), [0; 4], "no attachment at all");
+        // SAFETY: plain GL calls on the names above.
+        unsafe { glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb[2]) };
+        assert_eq!(color_bits(), [0; 4], "no colour attachment");
+        /* attachment 1 alone is not the one queried */
+        // SAFETY: plain GL call.
+        unsafe { glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_RENDERBUFFER, rb[1]) };
+        assert_eq!(color_bits(), [0; 4], "attachment zero is empty");
+        // SAFETY: plain GL call.
+        unsafe { glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb[0]) };
+        assert_eq!(color_bits(), [4; 4], "attachment zero, beside a different attachment 1");
+        /* ES 3.0 only: the draw buffers do not move the answer */
+        if !crate::REPORT_ES2 {
+            use crate::gl::framebuffer::glDrawBuffers;
+            for bufs in [[GL_NONE, GL_COLOR_ATTACHMENT1], [GL_NONE, GL_NONE]] {
+                // SAFETY: two entries; the bound framebuffer is an object.
+                unsafe {
+                    glDrawBuffers(2, bufs.as_ptr());
+                    assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
+                }
+                assert_eq!(color_bits(), [4; 4], "draw buffers {bufs:x?}");
+            }
+        }
+        assert_eq!(gl.error(), GL_NO_ERROR);
+        // SAFETY: the names made above.
+        unsafe {
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            assert_eq!(color_bits(), [5, 6, 5, 0], "the window again");
+            glDeleteFramebuffers(1, &fb);
+            glDeleteRenderbuffers(3, rb.as_ptr());
+        }
+        gl.ctx().default_format = crate::backend::GLES_SURF_RGBA8888;
     }
 
     #[test]

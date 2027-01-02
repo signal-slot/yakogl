@@ -21,11 +21,8 @@
 //! An RGBA8 attachment of the same kinds answers 8/8/8/8 for contrast.
 //!
 //! `glGetIntegerv(GL_RED_BITS ...)` with the RGB10_A2 framebuffer bound
-//! should follow the bound draw framebuffer (6.1.13's sizes, 6.1 state
-//! tables); today the answer is the constant 8 of the default framebuffer
-//! whatever is bound (src/gl/state.rs, the GL_RED_BITS arm of
-//! glGetIntegerv), so the spec row is `#[ignore]`d and a passing test pins
-//! today's answer. The fallback builds are pinned by
+//! follows the bound draw framebuffer's colour attachment 0 (ES 3.0.6
+//! 4.4.5). The fallback builds are pinned by
 //! tests/es3_rgb10a2_queries_fallback.rs.
 //!
 //! No GPU runs: the stand-in back end draws nothing.
@@ -349,38 +346,15 @@ fn check_framebuffer_status_is_complete() {
     }
 }
 
-/// (c) Today: the *_BITS state with an RGB10_A2 or RGBA8 framebuffer bound
-/// is the constant 8 of the default framebuffer (src/gl/state.rs, the
-/// GL_RED_BITS arm of glGetIntegerv), whatever READ_BUFFER selects.
+/// (c) ES 3.0.6 4.4.5: with a framebuffer object bound, *_BITS take the
+/// component sizes of its colour attachment 0 -- 10/10/10/2 for the class's
+/// RGB10_A2, 8/8/8/8 for RGBA8.
 #[test]
-fn color_bits_with_target_bound_today() {
-    let _g = context();
-    for t in &TARGETS {
-        for (kind, k) in KINDS {
-            let got = with_target(t, kind, || {
-                // SAFETY: plain GL call on the framebuffer just bound.
-                unsafe { glReadBuffer(GL_COLOR_ATTACHMENT0) };
-                BITS.map(integer)
-            });
-            assert_eq!(got, [8; 4], "{} {k} RED/GREEN/BLUE/ALPHA_BITS today", t.name);
-        }
-    }
-}
-
-/// (c) ES 3.0 6.1.13: with a framebuffer object bound, *_BITS take the size
-/// of the component of the image attached at READ_BUFFER -- 10/10/10/2 for
-/// the class's RGB10_A2, 8/8/8/8 for RGBA8.
-#[test]
-#[ignore = "6.1.13 (*_BITS of the draw framebuffer): constant 8 today, src/gl/state.rs (glGetIntegerv GL_RED_BITS arm)"]
 fn color_bits_follow_the_bound_target() {
     let _g = context();
     for t in &TARGETS {
         for (kind, k) in KINDS {
-            let got = with_target(t, kind, || {
-                // SAFETY: plain GL call on the framebuffer just bound.
-                unsafe { glReadBuffer(GL_COLOR_ATTACHMENT0) };
-                BITS.map(integer)
-            });
+            let got = with_target(t, kind, || BITS.map(integer));
             assert_eq!(got, t.sizes, "{} {k} RED/GREEN/BLUE/ALPHA_BITS", t.name);
         }
     }
