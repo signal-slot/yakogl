@@ -745,6 +745,14 @@
  *               2:1 and rotated, with three mipmap filters, every pixel read
  *               back (gl_test_lod_bound.inc; README.md, "Case 284"). Every
  *               GPU. Not in the set; by number
+ * 285 vidarms   why does a draw with only constant attributes and
+ *               gl_VertexID hang the GC7000UL (issue #24)? Case 241's
+ *               'highp +' program into a 4x4 target in five arms, each with
+ *               its own PASS/FAIL line and GPU reset count, run in the order
+ *               C, D, E, B, A (README.md, "Case 285"). An arm that hangs
+ *               costs a fence timeout and a GPU reset; the next arm still
+ *               runs. Every GPU; an ES 2.0 library FAILs at the link. Not in
+ *               the set; by number
  * 221 instmix   dEQP's instanced "mixed" shape: a per-vertex position, an
  *               attribute with divisor 1 and one with divisor 3, 4 instances,
  *               arrays and elements; each instance in its own quadrant, its
@@ -9005,6 +9013,7 @@ static const char *const case_names[] = {
 	[282] = "msblitrect",
 	[283] = "parkedjob",
 	[284] = "lodbound",
+	[285] = "vidarms",
 	[274] = "fetchgang",
 	[275] = "ms3live", [276] = "msmrt", [277] = "imgdepth",
 	[278] = "streams16",
@@ -22839,6 +22848,207 @@ static int case_tearbars(void)
 #include "gl_test_prvariants.inc"
 #endif
 
+/* ---- case 285: the draw with only constants and gl_VertexID (vidarms) --------
+ *
+ * Cases 241 and 242 hang the GC7000UL on every draw: constant attributes plus
+ * gl_VertexID (no vertex stream has a stride), into a 128-bit integer target.
+ * Each part passes alone in other cases. This draws case 241's 'highp int +'
+ * program (1234567 + -89, case 241's clear, draw and glReadPixels) with one
+ * part changed per arm. The likely hangs run last (C, D, E, B, A). README.md,
+ * "Case 285". */
+enum va_pos {
+	VA_ID_INT,   /* the position from gl_VertexID, by shift and and: case 241's */
+	VA_ARRAY,    /* the position from an array; no gl_VertexID */
+	VA_ID_ARRAY, /* VA_ID_INT plus a per-vertex array of zeros added to it */
+	VA_ID_FLOAT, /* the position from float(gl_VertexID): no shift, no and */
+};
+
+static const struct va_arm {
+	char name;
+	const char *what;
+	enum va_pos pos;
+	GLenum format;
+} va_arms[] = {
+	{ 'C', "array + constants, no gl_VertexID, RGBA32I", VA_ARRAY, GL_RGBA32I },
+	{ 'D', "constants + gl_VertexID + a read array, RGBA32I", VA_ID_ARRAY, GL_RGBA32I },
+	{ 'E', "constants + float(gl_VertexID), RGBA32I", VA_ID_FLOAT, GL_RGBA32I },
+	{ 'B', "constants + gl_VertexID, R32I", VA_ID_INT, GL_R32I },
+	{ 'A', "constants + gl_VertexID, RGBA32I (control)", VA_ID_INT, GL_RGBA32I },
+};
+
+#define VA_WANT 1234478u /* 1234567 + -89 */
+
+/* One arm. `hung` says whether the GPU was reset or work was lost in it;
+ * true when all three pixels are right and neither happened. */
+static bool va_arm_run(const struct va_arm *arm, bool *hung)
+{
+	static const char *const pos_decl[] = {
+		[VA_ID_INT] = "",
+		[VA_ARRAY] = "layout(location = 0) in highp vec2 a_pos;\n",
+		[VA_ID_ARRAY] = "layout(location = 0) in highp vec2 a_off;\n",
+		[VA_ID_FLOAT] = "",
+	};
+	static const char *const pos_main[] = {
+		[VA_ID_INT] = "    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n"
+			      "    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n",
+		[VA_ARRAY] = "    gl_Position = vec4(a_pos, 0.0, 1.0);\n",
+		[VA_ID_ARRAY] = "    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n"
+				"    gl_Position = vec4(p * 2.0 - 1.0 + a_off, 0.0, 1.0);\n",
+		/* (-1,-1), (3,-1), (-1,3) for 0, 1, 2, as the integer form gives */
+		[VA_ID_FLOAT] = "    float f = float(gl_VertexID);\n"
+				"    gl_Position = vec4(4.0 * max(1.0 - abs(f - 1.0), 0.0) - 1.0,\n"
+				"                       4.0 * max(f - 1.0, 0.0) - 1.0, 0.0, 1.0);\n",
+	};
+	static const float tri[6] = { -1.0f, -1.0f, 3.0f, -1.0f, -1.0f, 3.0f };
+	static const float zeros[6] = { 0.0f };
+	static const GLint clr[4] = { 0x5eadbee, 0, 0, 0 };
+	static const GLint px_at[3][2] = { { 0, 0 }, { 2, 1 }, { 3, 3 } };
+	const bool array = arm->pos == VA_ARRAY || arm->pos == VA_ID_ARRAY;
+	GLuint rb = 0, fbo = 0, vbo = 0, prog;
+	char vs[768], fs[256], what[48], count[24];
+	uint32_t resets, lost, t0, ms, bad = 0;
+	GLuint px[4 * 4 * 4];
+	GLint drain[4];
+	GLenum err;
+	bool ok;
+
+	*hung = false;
+	snprintf(what, sizeof(what), "vidarms %c", arm->name);
+	snprintf(vs, sizeof(vs),
+		 "#version 300 es\n"
+		 "%s"
+		 "layout(location = 1) in highp int a_in0;\n"
+		 "layout(location = 2) in highp int a_in1;\n"
+		 "flat out highp int v_in0;\n"
+		 "flat out highp int v_in1;\n"
+		 "void main()\n"
+		 "{\n"
+		 "%s"
+		 "    v_in0 = a_in0;\n"
+		 "    v_in1 = a_in1;\n"
+		 "}\n",
+		 pos_decl[arm->pos], pos_main[arm->pos]);
+	snprintf(fs, sizeof(fs),
+		 "#version 300 es\n"
+		 "flat in highp int v_in0;\n"
+		 "flat in highp int v_in1;\n"
+		 "layout(location = 0) out highp int o_out;\n"
+		 "void main()\n"
+		 "{\n"
+		 "    o_out = v_in0 + v_in1;\n"
+		 "}\n");
+
+	glGenRenderbuffers(1, &rb);
+	glBindRenderbuffer(GL_RENDERBUFFER, rb);
+	glRenderbufferStorage(GL_RENDERBUFFER, arm->format, 4, 4);
+	glGenFramebuffers(1, &fbo);
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb);
+	glViewport(0, 0, 4, 4);
+	prog = link_program(vs, fs);
+	ok = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE && prog != 0;
+	if (!ok) {
+		pr_info("gl_test: vidarms %c (%s): FAIL, no draw (%s)\n", arm->name, arm->what,
+			prog ? "target incomplete" : "program does not link");
+		goto out;
+	}
+	if (array) {
+		glGenBuffers(1, &vbo);
+		glBindBuffer(GL_ARRAY_BUFFER, vbo);
+		glBufferData(GL_ARRAY_BUFFER, sizeof(tri), arm->pos == VA_ARRAY ? tri : zeros, GL_STATIC_DRAW);
+		glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, (const void *)0);
+		glEnableVertexAttribArray(0);
+	}
+	/* a loss an earlier case or arm left unread is not this arm's: the
+	 * first read after a loss is withheld */
+	glFinish();
+	glReadPixels(0, 0, 1, 1, GL_RGBA_INTEGER, GL_INT, drain);
+	ok &= check_gl_error(what);
+	resets = ls_resets();
+	lost = yakogl_gpu_work_lost();
+	t0 = now_ms();
+
+	memset(px, 0xa5, sizeof(px)); /* what a withheld read leaves */
+	glClearBufferiv(GL_COLOR, 0, clr);
+	glVertexAttribI4i(1, 1234567, 0, 0, 0);
+	glVertexAttribI4i(2, -89, 0, 0, 0);
+	glUseProgram(prog);
+	glDrawArrays(GL_TRIANGLES, 0, 3);
+	glReadPixels(0, 0, 4, 4, GL_RGBA_INTEGER, GL_INT, px);
+	glFinish();
+
+	ms = now_ms() - t0;
+	resets = ls_resets() - resets;
+	lost = yakogl_gpu_work_lost() - lost;
+	err = glGetError();
+	for (unsigned k = 0; k < 3; k++) {
+		const GLuint got = px[((unsigned)px_at[k][1] * 4 + (unsigned)px_at[k][0]) * 4];
+
+		bad += got != VA_WANT;
+	}
+	*hung = resets || lost;
+	ok &= !bad && !*hung && err == GL_NO_ERROR;
+	if (LS_RESETS_COUNTED)
+		snprintf(count, sizeof(count), "%u", (unsigned)resets);
+	else
+		snprintf(count, sizeof(count), "not counted");
+	pr_info("gl_test: vidarms %c (%s): %s, GPU resets %s, lost work %u, R(0,0) = %d want %u, %u of 3 px wrong, "
+		"GL error 0x%x, %u ms\n",
+		arm->name, arm->what, ok ? "PASS" : "FAIL", count, (unsigned)lost, (int)px[0], (unsigned)VA_WANT,
+		(unsigned)bad, (unsigned)err, (unsigned)ms);
+out:
+	glDisableVertexAttribArray(0);
+	glBindBuffer(GL_ARRAY_BUFFER, 0);
+	glDeleteBuffers(1, &vbo);
+	glUseProgram(0);
+	glDeleteProgram(prog);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glDeleteFramebuffers(1, &fbo);
+	glDeleteRenderbuffers(1, &rb);
+	glViewport(0, 0, TW, TH);
+	return ok;
+}
+
+static int case_vidarms(void)
+{
+	bool pass[sizeof(va_arms) / sizeof(va_arms[0])], hung[sizeof(va_arms) / sizeof(va_arms[0])];
+	bool ok = true, meant = false;
+	/* the rows of va_arms */
+	enum { C, D, E, B, A };
+
+	free_all_objects();
+	for (unsigned i = 0; i < sizeof(va_arms) / sizeof(va_arms[0]); i++) {
+		/* before the draw: a log that ends here names the arm */
+		pr_info("gl_test: vidarms %c (%s): drawing\n", va_arms[i].name, va_arms[i].what);
+		pass[i] = va_arm_run(&va_arms[i], &hung[i]);
+		ok &= gl_test_check(pass[i], pass[i], 1);
+	}
+
+	if (!hung[A]) {
+		pr_info("gl_test: vidarms: meaning: the control A did not hang: the arms say nothing about the hang\n");
+		return ok && check_gl_error("vidarms teardown") ? 0 : -1;
+	}
+	if (hung[C]) {
+		pr_info("gl_test: vidarms: meaning: C hangs without gl_VertexID: the ID is not needed for the hang\n");
+		meant = true;
+	}
+	if (pass[D] && hung[B]) {
+		pr_info("gl_test: vidarms: meaning: D passes while A and B hang: the missing per-vertex stream\n");
+		meant = true;
+	}
+	if (pass[E] && !pass[D] && !pass[B]) {
+		pr_info("gl_test: vidarms: meaning: E alone of the gl_VertexID arms passes: the integer operations on the ID\n");
+		meant = true;
+	}
+	if (pass[B]) {
+		pr_info("gl_test: vidarms: meaning: B passes while A hangs: the 128-bit target\n");
+		meant = true;
+	}
+	if (!meant)
+		pr_info("gl_test: vidarms: meaning: none of the single causes: compare the arms' lines\n");
+	return ok && check_gl_error("vidarms teardown") ? 0 : -1;
+}
+
 /* ---- case 252: one TQ blit timed against one render kick (tqprobe) --------
  *
  * Candidate 8 / path A of issue #1199 (docs/notes/pvr-tq-mipmap.md, "The
@@ -31567,6 +31777,7 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 		break;
 	case 220: rc = case_lodtime(); break;
 	case 284: rc = case_lodbound(); break;
+	case 285: rc = case_vidarms(); break;
 	case 221: rc = case_instmix(); break;
 	case 273:
 		rc = case_vtxorder();
