@@ -1,0 +1,1093 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-imx8mn-glmark2-81136ca8-knob0: the i.MX 8M Nano EVK console (UART2) of boot 2, from U-Boot SPL of the power cycle to the jog image after the reset
+U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+DDRINFO: start DRAM init
+DDRINFO: DRAM rate 3200MTS
+DDRINFO:ddrphy calibration done
+DDRINFO: ddrmix config done
+SEC0:  RNG instantiated
+Normal Boot
+Trying to boot from BOOTROM
+Boot Stage: Primary boot
+image offset 0x0, pagesize 0x200, ivt offset 0x0
+Failed to find node!, err: -1!
+Failed to find node!, err: -1!
+jog: full U-Boot
+
+
+U-Boot 2026.04-g35ccdb119a1d-dirty (Dec 28 2026 - 09:30:09 +0900)
+
+Reset cause: POR
+
+CPU:   NXP i.MX8MNano Quad Rev1.0 A53 at 1200 MHz
+CPU:   Consumer temperature grade (0C to 95C) at 44C
+Model: NXP i.MX8MNano EVK board
+DRAM:  2 GiB
+optee optee: OP-TEE api uid mismatch
+Core:  216 devices, 31 uclasses, devicetree: separate
+MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+Loading Environment from MMC... Reading from MMC(2)... OK
+In:    serial
+Out:   serial
+Err:   serial
+SEC0:  RNG instantiated
+switch to partitions #0, OK
+mmc2(part 0) is current device
+flash target is MMC:2
+Fastboot: Normal
+Normal Boot
+
+Hit any key to stop autoboot: 0
+jog: stopped
+Net:   eth0: ethernet@30be0000
+
+u-boot=> <INTERRUPT>
+u-boot=> fatload mmc 2:1 0x60000000 /yakogl/zephyr.bin
+13566448 bytes read in 112 ms (115.5 MiB/s)
+u-boot=> crc32 0x60000000 0xcf01f0
+crc32 for 60000000 ... 60cf01ef ==> bc5885d1
+u-boot=> dcache off
+u-boot=> icache off
+u-boot=> go 0x60000000
+## Starting application at 0x60000000 ...
+sample: build tree=81136ca8f table=6c5b8a70
+gc_power: imx8mn gpu at 0x38000000, ccm 0x30380000, gpc 0x303a0000, src pulsed
+gc_power: step 1 pll, roots
+gc_power: GPU PLL: 1200000000 Hz (programmed)
+gc_power: step 2 gates
+gc_power: step 3 gpumix
+gc_power: step 4 src reset
+gc_power: step 5 handshake
+gc_power: GPC: gpumix on
+gc_power: step 6 settle
+gc_power: clk 30360064=0xa0000a00 30360068=0x0012c031 30388180=0x11000001 30388200=0x11000001
+gc_power: imx8mn gpu power: roots 0xf gates 0x3 was_down 0x0 adb_no_ack false reset true
+gc_power: imx8mn power-up rc=0
+gc_power: clock diagnosis: gc-clock-400 off, gpu_core and gpu_shader roots set to 600000000 Hz
+gc_power: rev6203 gating diagnosis: gpipe-cg-off off, module-cg-off off
+gc_power: rev6203 init diagnosis: init-as-galcore off
+I: identity 0x14010000: GC7000 rev 0x6203 product 0x70003 customer 0x4 eco 0 (built 20180816 09364500)
+I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+I: gc_specs: 048=0xa2210960 09c=0x00008149 streams=8
+I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+I: GC7000 bring-up milestone 1 complete (Rust; core clock 600000000 Hz, carveout 0x80000000+240M)
+*** Booting Zephyr OS build af17c0c8aa2a ***
+yk-record: 594b0502 000000a1 0000007c 00000002
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+Secondary CPU core 1 (MPID:0x1) is up
+Secondary CPU core 2 (MPID:0x2) is up
+Secondary CPU core 3 (MPID:0x3) is up
+glmark2: upstream 22c527cb0556f3a1ac4445aaa52cc532760928d5 (2023.01), size 800x600, args "-b loop:fragment-steps=5:fragment-loop=false:vertex-steps=5 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=5 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=5 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=5 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=5 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=5 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=5 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=5 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=5 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=5 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=5 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=5 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1 -b loop:fragment-steps=5:fragment-loop=false:vertex-steps=1"
+yk-record: 594b0503 00000101 000001d0 00000003
+yk-record: 594b0504 00000101 000001d5 00000004
+yk-record: 594b0505 00000102 000001d9 00000005
+I: carveout: 0x80000000 (240 MiB) at 0x70e00000
+yk-record: 594b0506 00000103 000001e1 00000006
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+yk-record: 594b0507 00000104 00000202 00000007
+I: mmu: MTLB at 0x80000000, carveout 0x80000000+245760K identity-mapped in 60 slave tables
+yk-record: 594b0508 00000105 00000216 00000008
+I: irq 35 connected
+yk-record: 594b0509 00000106 0000021c 00000009
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+yk-record: 594b050a 00000107 00000227 0000000a
+I: fe: running the idle loop at 0x80044000 (WAIT 18310 cycles)
+yk-record: 594b050b 00000108 00000230 0000000b
+I: render service up: 30 events, pool 245376 KiB free
+glmark2: window 800x600, stride 3200, 4 bytes a pixel
+E: invalid file name!!
+glmark2: gc_debug_set_loop_hang(0) in force: the stream unchanged (a measurement, not a score)
+yk-record: 594b050c 00000101 0000024e 0000000c
+yk-record: 594b050d 00000101 00000252 0000000d
+I: osal(gc): ready
+=======================================================
+    glmark2 2023.01
+=======================================================
+    OpenGL Information
+    GL_VENDOR:      Signal Slot
+    GL_RENDERER:    Vivante GC7000UL (YakoGL)
+    GL_VERSION:     OpenGL ES 2.0 YakoGL
+    Surface Config: buf=32 r=8 g=8 b=8 a=8 depth=24 stencil=8 samples=0
+    Surface Size:   800x600 windowed
+=======================================================
+glmark2-mem: entry 0 before setup: osal(gc) mem: pool live 10341632, handed out once 10342400 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 240922624 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=5:glmark2: the window is double-buffered by EGL (shown by the swap)
+I: eglSwapBuffers: the display refused the window's buffer: -134
+I: counter check: no stall, 30 submits between the reads
+I: counter: vertex shader instructions 0 then 0 after 233728 us: not counting
+I: counter: rasterizer pixels 5594353 then 11802274 after 233728 us: rising
+I: counter: pixel shader instructions 0 then 0 after 226073 us: not counting
+I: counter: pixels drawn 2091842 then 2091842 after 226073 us: constant
+I: counter: rasterizer quads 3974969 then 5850746 after 226073 us: rising
+I: counter: rasterizer primitives 181823 then 238187 after 229667 us: rising
+ FPS: 143 FrameTime: 7.002 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 1431 frames; us per frame: gl 37, swap 6945, show 3, other 1, frame 6986; gpu job times: absent; g 6.980 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: frames 1431 waits 1427 wait.ns 9891024000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 22c9, crc16q 5cc1; mean 54 54 54; black no
+glmark2-mem: entry 0 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 1 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.928 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1446 frames; us per frame: gl 37, swap 6875, show 0, other 0, frame 6912; gpu job times: absent; g 7.125 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1446 waits 1446 wait.ns 9945539000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 7f75, crc16q f732; mean 53 53 53; black no
+glmark2-mem: entry 1 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 2 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.927 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1446 frames; us per frame: gl 37, swap 6875, show 0, other 0, frame 6912; gpu job times: absent; g 7.115 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1446 waits 1446 wait.ns 9945030000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 3769, crc16q ca5d; mean 53 53 53; black no
+glmark2-mem: entry 2 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 3 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.927 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1446 frames; us per frame: gl 37, swap 6875, show 0, other 0, frame 6912; gpu job times: absent; g 7.112 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1446 waits 1446 wait.ns 9944953000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 3769, crc16q ca5d; mean 53 53 53; black no
+glmark2-mem: entry 3 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 4 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1:E: fence 6271 did not complete in 2000 ms (completed 6270)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 6273, completed 6270; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7fffff82 AXI_STATUS 0x000000c4 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE PE SH PA SE RA (0x7fffff82; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030080 MODULE_STATUS 0x00200070 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x800471d0 DMA_DEBUG_STATE 0x00000905 (cmd state 5, dma state 1)
+E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7fffff82
+E: ring: 0x80044000, pos 3216 dwords, idle-loop WAIT at 3212
+E: ring: FRONT END NOT IN ITS IDLE LOOP -- at 0x800471d0, 24 words before the idle WAIT; the last submit is not fully consumed
+E:   ring[3184] 0x48000000
+E:   ring[3185] 0x00000701
+E:   ring[3186] 0x08010e01
+E:   ring[3187] 0x00000040
+E:   ring[3188] 0x40000005  <- FE
+E:   ring[3189] 0x800471e0
+E:   ring[3190] 0x40000002
+E:   ring[3191] 0x800471d0
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 6270 times
+E: counter: vertex shader instructions 0 then 0 after 5051 us: not counting
+E: counter: rasterizer pixels 1277763125 then 1277763125 after 5051 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5044 us: not counting
+E: counter: pixels drawn 2091850 then 2091850 after 5044 us: constant
+E: counter: rasterizer quads 417339740 then 417339740 after 5044 us: constant
+E: counter: rasterizer primitives 12686845 then 12686845 after 5031 us: constant
+E:   event 0 in flight for fence 6271
+E:   event 1 in flight for fence 6272
+E: === 2 events in flight ===
+E: recovering the GPU (fence timeout): fences 6271..6272 abandoned, 6270 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 18310 cycles)
+E: recover: GPU reset and re-initialised (reset 1); fences through 6272 report a lost context
+I: yakogl: GPU work lost: backend wait_kick returned -140; results that depended on it are withheld (yakogl_gpu_work_lost counts every loss)
+E: fence 6638 did not complete in 2000 ms (completed 6637)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 6640, completed 6637; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7fffff82 AXI_STATUS 0x000000c4 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE PE SH PA SE RA (0x7fffff82; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030080 MODULE_STATUS 0x00200070 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x8004c940 DMA_DEBUG_STATE 0x00000905 (cmd state 5, dma state 1)
+E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000041 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7fffff82
+E: ring: 0x80044000, pos 8812 dwords, idle-loop WAIT at 8808
+E: ring: FRONT END NOT IN ITS IDLE LOOP -- at 0x8004c940, 24 words before the idle WAIT; the last submit is not fully consumed
+E:   ring[8780] 0x48000000
+E:   ring[8781] 0x00000701
+E:   ring[8782] 0x08010e01
+E:   ring[8783] 0x00000041
+E:   ring[8784] 0x40000005  <- FE
+E:   ring[8785] 0x8004c950
+E:   ring[8786] 0x40000002
+E:   ring[8787] 0x8004c940
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 6635 times
+E: counter: vertex shader instructions 0 then 0 after 5056 us: not counting
+E: counter: rasterizer pixels 74627093 then 74627093 after 5056 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5094 us: not counting
+E: counter: pixels drawn 2091862 then 2091862 after 5094 us: constant
+E: counter: rasterizer quads 24382159 then 24382159 after 5094 us: constant
+E: counter: rasterizer primitives 741305 then 741305 after 5005 us: constant
+E:   event 0 in flight for fence 6639
+E:   event 1 in flight for fence 6638
+E: === 2 events in flight ===
+E: recovering the GPU (fence timeout): fences 6638..6639 abandoned, 6637 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 18310 cycles)
+E: recover: GPU reset and re-initialised (reset 2); fences through 6639 report a lost context
+ FPS: 82 FrameTime: 12.218 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 870 frames; us per frame: gl 37, swap 12165, show 0, other 1, frame 12203; gpu job times: absent; g 2244.107 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 870 waits 868 wait.ns 10571457000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 00000000, tl 080808ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 5936, crc16q 09e7; mean 53 53 53; black no
+glmark2-mem: entry 4 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 5 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.928 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1446 frames; us per frame: gl 37, swap 6875, show 0, other 1, frame 6913; gpu job times: absent; g 7.124 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1446 waits 1446 wait.ns 9945588000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 f937, crc16q ac27; mean 53 53 53; black no
+glmark2-mem: entry 5 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 6 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: FPS: 143 FrameTime: 6.997 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 1432 frames; us per frame: gl 37, swap 6944, show 0, other 1, frame 6982; gpu job times: absent; g 7.077 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: frames 1432 waits 1432 wait.ns 9948736000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 61e5, crc16q 1cb5; mean 54 54 54; black no
+glmark2-mem: entry 6 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 7 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.927 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1446 frames; us per frame: gl 37, swap 6874, show 0, other 1, frame 6912; gpu job times: absent; g 7.132 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1446 waits 1446 wait.ns 9944833000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 0a22, crc16q bd42; mean 53 53 53; black no
+glmark2-mem: entry 7 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 8 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.927 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1446 frames; us per frame: gl 37, swap 6875, show 0, other 0, frame 6912; gpu job times: absent; g 7.143 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1446 waits 1446 wait.ns 9944950000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 0f3a, crc16q ecd5; mean 54 54 54; black no
+glmark2-mem: entry 8 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 9 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.928 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1446 frames; us per frame: gl 37, swap 6875, show 0, other 0, frame 6912; gpu job times: absent; g 7.150 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1446 waits 1446 wait.ns 9945329000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 a154, crc16q c53c; mean 53 53 53; black no
+glmark2-mem: entry 9 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 10 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.927 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1446 frames; us per frame: gl 37, swap 6874, show 0, other 1, frame 6912; gpu job times: absent; g 7.136 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1446 waits 1446 wait.ns 9944460000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 3769, crc16q ca5d; mean 53 53 53; black no
+glmark2-mem: entry 10 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 11 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1:E: fence 16470 did not complete in 2000 ms (completed 16469)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 16472, completed 16469; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7fffff82 AXI_STATUS 0x000000c4 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE PE SH PA SE RA (0x7fffff82; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030080 MODULE_STATUS 0x00200070 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x8004aa10 DMA_DEBUG_STATE 0x00000905 (cmd state 5, dma state 1)
+E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000041 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7fffff82
+E: ring: 0x80044000, pos 6816 dwords, idle-loop WAIT at 6812
+E: ring: FRONT END NOT IN ITS IDLE LOOP -- at 0x8004aa10, 24 words before the idle WAIT; the last submit is not fully consumed
+E:   ring[6784] 0x48000000
+E:   ring[6785] 0x00000701
+E:   ring[6786] 0x08010e01
+E:   ring[6787] 0x00000041
+E:   ring[6788] 0x40000005  <- FE
+E:   ring[6789] 0x8004aa20
+E:   ring[6790] 0x40000002
+E:   ring[6791] 0x8004aa10
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 16465 times
+E: counter: vertex shader instructions 0 then 0 after 5016 us: not counting
+E: counter: rasterizer pixels 2003426769 then 2003426769 after 5016 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5044 us: not counting
+E: counter: pixels drawn 2091842 then 2091842 after 5044 us: constant
+E: counter: rasterizer quads 654400278 then 654400278 after 5044 us: constant
+E: counter: rasterizer primitives 19891596 then 19891596 after 5028 us: constant
+E:   event 0 in flight for fence 16471
+E:   event 1 in flight for fence 16470
+E: === 2 events in flight ===
+E: recovering the GPU (fence timeout): fences 16470..16471 abandoned, 16469 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 18310 cycles)
+E: recover: GPU reset and re-initialised (reset 3); fences through 16471 report a lost context
+ FPS: 112 FrameTime: 8.976 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1170 frames; us per frame: gl 37, swap 8926, show 0, other 1, frame 8964; gpu job times: absent; g 2245.843 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1170 waits 1169 wait.ns 10441972000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 00000000, tl 000000ff, tr 000000ff, bl 626262ff, br 868686ff; crc16 c62a, crc16q a3fd; mean 53 53 53; black no
+glmark2-mem: entry 11 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 12 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: FPS: 143 FrameTime: 6.998 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 1432 frames; us per frame: gl 37, swap 6945, show 0, other 0, frame 6982; gpu job times: absent; g 7.071 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: frames 1432 waits 1432 wait.ns 9949275000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 f319, crc16q b6e1; mean 55 55 55; black no
+glmark2-mem: entry 12 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 13 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.929 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1446 frames; us per frame: gl 37, swap 6875, show 0, other 1, frame 6913; gpu job times: absent; g 7.150 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1446 waits 1446 wait.ns 9946040000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 1196, crc16q 4554; mean 54 54 54; black no
+glmark2-mem: entry 13 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 14 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.928 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1446 frames; us per frame: gl 37, swap 6875, show 0, other 1, frame 6913; gpu job times: absent; g 7.142 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1446 waits 1446 wait.ns 9945893000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 90ed, crc16q c962; mean 54 54 54; black no
+glmark2-mem: entry 14 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 15 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.928 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1446 frames; us per frame: gl 37, swap 6875, show 0, other 0, frame 6912; gpu job times: absent; g 7.135 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1446 waits 1446 wait.ns 9945041000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 f64d, crc16q 4582; mean 53 53 53; black no
+glmark2-mem: entry 15 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 16 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.928 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1446 frames; us per frame: gl 37, swap 6875, show 0, other 0, frame 6912; gpu job times: absent; g 7.128 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1446 waits 1446 wait.ns 9944993000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 f64d, crc16q 4582; mean 53 53 53; black no
+glmark2-mem: entry 16 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 17 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1:E: fence 24121 did not complete in 2000 ms (completed 24120)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 24123, completed 24120; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7fffff82 AXI_STATUS 0x000000c4 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE PE SH PA SE RA (0x7fffff82; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030080 MODULE_STATUS 0x00200070 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x80047770 DMA_DEBUG_STATE 0x00000905 (cmd state 5, dma state 1)
+E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7fffff82
+E: ring: 0x80044000, pos 3576 dwords, idle-loop WAIT at 3572
+E: ring: FRONT END NOT IN ITS IDLE LOOP -- at 0x80047770, 24 words before the idle WAIT; the last submit is not fully consumed
+E:   ring[3544] 0x48000000
+E:   ring[3545] 0x00000701
+E:   ring[3546] 0x08010e01
+E:   ring[3547] 0x00000040
+E:   ring[3548] 0x40000005  <- FE
+E:   ring[3549] 0x80047780
+E:   ring[3550] 0x40000002
+E:   ring[3551] 0x80047770
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 24114 times
+E: counter: vertex shader instructions 0 then 0 after 5016 us: not counting
+E: counter: rasterizer pixels 1558979329 then 1558979329 after 5016 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5041 us: not counting
+E: counter: pixels drawn 2091858 then 2091858 after 5041 us: constant
+E: counter: rasterizer quads 509198409 then 509198409 after 5041 us: constant
+E: counter: rasterizer primitives 15478719 then 15478719 after 5028 us: constant
+E:   event 0 in flight for fence 24121
+E:   event 1 in flight for fence 24122
+E: === 2 events in flight ===
+E: recovering the GPU (fence timeout): fences 24121..24122 abandoned, 24120 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 18310 cycles)
+E: recover: GPU reset and re-initialised (reset 4); fences through 24122 report a lost context
+E: fence 24448 did not complete in 2000 ms (completed 24447)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 24450, completed 24447; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7fffff82 AXI_STATUS 0x000000c4 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE PE SH PA SE RA (0x7fffff82; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030080 MODULE_STATUS 0x00200070 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x8004ba40 DMA_DEBUG_STATE 0x00000905 (cmd state 5, dma state 1)
+E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000041 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7fffff82
+E: ring: 0x80044000, pos 7852 dwords, idle-loop WAIT at 7848
+E: ring: FRONT END NOT IN ITS IDLE LOOP -- at 0x8004ba40, 24 words before the idle WAIT; the last submit is not fully consumed
+E:   ring[7820] 0x48000000
+E:   ring[7821] 0x00000701
+E:   ring[7822] 0x08010e01
+E:   ring[7823] 0x00000041
+E:   ring[7824] 0x40000005  <- FE
+E:   ring[7825] 0x8004ba50
+E:   ring[7826] 0x40000002
+E:   ring[7827] 0x8004ba40
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 24439 times
+E: counter: vertex shader instructions 0 then 0 after 5022 us: not counting
+E: counter: rasterizer pixels 66340587 then 66340587 after 5022 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5094 us: not counting
+E: counter: pixels drawn 2091866 then 2091866 after 5094 us: constant
+E: counter: rasterizer quads 21668848 then 21668848 after 5094 us: constant
+E: counter: rasterizer primitives 659217 then 659217 after 5005 us: constant
+E:   event 0 in flight for fence 24449
+E:   event 1 in flight for fence 24448
+E: === 2 events in flight ===
+E: recovering the GPU (fence timeout): fences 24448..24449 abandoned, 24447 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 18310 cycles)
+E: recover: GPU reset and re-initialised (reset 5); fences through 24449 report a lost context
+ FPS: 76 FrameTime: 13.215 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 762 frames; us per frame: gl 37, swap 13158, show 0, other 0, frame 13195; gpu job times: absent; g 2244.962 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 762 waits 760 wait.ns 10027317000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 00000000, tl 080808ff, tr 2c2c2cff, bl 000000ff, br 000000ff; crc16 cd72, crc16q 5573; mean 54 54 54; black no
+glmark2-mem: entry 17 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 18 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: FPS: 143 FrameTime: 6.999 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 1431 frames; us per frame: gl 37, swap 6945, show 0, other 1, frame 6983; gpu job times: absent; g 7.000 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: frames 1431 waits 1430 wait.ns 9943153000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 1aef, crc16q 6bc5; mean 54 54 54; black no
+glmark2-mem: entry 18 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 19 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.928 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1446 frames; us per frame: gl 37, swap 6875, show 0, other 0, frame 6912; gpu job times: absent; g 7.115 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1446 waits 1446 wait.ns 9945011000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 90ed, crc16q c962; mean 54 54 54; black no
+glmark2-mem: entry 19 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 20 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1:E: fence 28537 did not complete in 2000 ms (completed 28536)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 28539, completed 28536; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7fffff82 AXI_STATUS 0x000000c4 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE PE SH PA SE RA (0x7fffff82; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030080 MODULE_STATUS 0x00200070 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x80053e30 DMA_DEBUG_STATE 0x00000905 (cmd state 5, dma state 1)
+E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000041 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7fffff82
+E: ring: 0x80044000, pos 16296 dwords, idle-loop WAIT at 16292
+E: ring: FRONT END NOT IN ITS IDLE LOOP -- at 0x80053e30, 24 words before the idle WAIT; the last submit is not fully consumed
+E:   ring[16264] 0x48000000
+E:   ring[16265] 0x00000701
+E:   ring[16266] 0x08010e01
+E:   ring[16267] 0x00000041
+E:   ring[16268] 0x40000005  <- FE
+E:   ring[16269] 0x80053e40
+E:   ring[16270] 0x40000002
+E:   ring[16271] 0x80053e30
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 28526 times
+E: counter: vertex shader instructions 0 then 0 after 5048 us: not counting
+E: counter: rasterizer pixels 833063806 then 833063806 after 5048 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5018 us: not counting
+E: counter: pixels drawn 2091854 then 2091854 after 5018 us: constant
+E: counter: rasterizer quads 272064786 then 272064786 after 5018 us: constant
+E: counter: rasterizer primitives 8271515 then 8271515 after 5031 us: constant
+E:   event 0 in flight for fence 28538
+E:   event 1 in flight for fence 28537
+E: === 2 events in flight ===
+E: recovering the GPU (fence timeout): fences 28537..28538 abandoned, 28536 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 18310 cycles)
+E: recover: GPU reset and re-initialised (reset 6); fences through 28538 report a lost context
+ FPS: 113 FrameTime: 8.872 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1212 frames; us per frame: gl 37, swap 8822, show 0, other 0, frame 8859; gpu job times: absent; g 2246.348 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1212 waits 1211 wait.ns 10689334000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 00000000, tl 080808ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 67bc, crc16q c628; mean 54 54 54; black no
+glmark2-mem: entry 20 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 21 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.929 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1446 frames; us per frame: gl 37, swap 6875, show 0, other 0, frame 6912; gpu job times: absent; g 7.135 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1446 waits 1445 wait.ns 9945635000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 3a74, crc16q 8924; mean 54 54 54; black no
+glmark2-mem: entry 21 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 22 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.929 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1446 frames; us per frame: gl 37, swap 6875, show 0, other 0, frame 6912; gpu job times: absent; g 7.140 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1446 waits 1446 wait.ns 9945157000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 add3, crc16q 2f6e; mean 54 54 54; black no
+glmark2-mem: entry 22 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 23 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.930 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1446 frames; us per frame: gl 37, swap 6875, show 0, other 1, frame 6913; gpu job times: absent; g 7.154 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1446 waits 1445 wait.ns 9946008000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 0156, crc16q 6a9f; mean 54 54 54; black no
+glmark2-mem: entry 23 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 24 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: FPS: 143 FrameTime: 6.999 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 1431 frames; us per frame: gl 37, swap 6945, show 0, other 0, frame 6982; gpu job times: absent; g 7.065 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: frames 1431 waits 1431 wait.ns 9942210000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 674a, crc16q 97cd; mean 53 53 53; black no
+glmark2-mem: entry 24 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 25 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: FPS: 143 FrameTime: 6.999 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 1431 frames; us per frame: gl 37, swap 6944, show 0, other 1, frame 6982; gpu job times: absent; g 7.070 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: frames 1431 waits 1431 wait.ns 9941727000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 39dc, crc16q 40b1; mean 54 54 54; black no
+glmark2-mem: entry 25 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 26 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.930 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1446 frames; us per frame: gl 37, swap 6875, show 0, other 1, frame 6913; gpu job times: absent; g 7.153 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1446 waits 1445 wait.ns 9946209000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 100b, crc16q 7266; mean 55 55 55; black no
+glmark2-mem: entry 26 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 27 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1:E: fence 38287 did not complete in 2000 ms (completed 38286)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 38289, completed 38286; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7fffff82 AXI_STATUS 0x000000c4 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE PE SH PA SE RA (0x7fffff82; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030080 MODULE_STATUS 0x00200070 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x80048b50 DMA_DEBUG_STATE 0x00000905 (cmd state 5, dma state 1)
+E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000041 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7fffff82
+E: ring: 0x80044000, pos 4848 dwords, idle-loop WAIT at 4844
+E: ring: FRONT END NOT IN ITS IDLE LOOP -- at 0x80048b50, 24 words before the idle WAIT; the last submit is not fully consumed
+E:   ring[4816] 0x48000000
+E:   ring[4817] 0x00000701
+E:   ring[4818] 0x08010e01
+E:   ring[4819] 0x00000041
+E:   ring[4820] 0x40000005  <- FE
+E:   ring[4821] 0x80048b60
+E:   ring[4822] 0x40000002
+E:   ring[4823] 0x80048b50
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 38274 times
+E: counter: vertex shader instructions 0 then 0 after 5016 us: not counting
+E: counter: rasterizer pixels 1986656894 then 1986656894 after 5016 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5044 us: not counting
+E: counter: pixels drawn 2091842 then 2091842 after 5044 us: constant
+E: counter: rasterizer quads 648828769 then 648828769 after 5044 us: constant
+E: counter: rasterizer primitives 19725260 then 19725260 after 5028 us: constant
+E:   event 0 in flight for fence 38288
+E:   event 1 in flight for fence 38287
+E: === 2 events in flight ===
+E: recovering the GPU (fence timeout): fences 38287..38288 abandoned, 38286 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 18310 cycles)
+E: recover: GPU reset and re-initialised (reset 7); fences through 38288 report a lost context
+ FPS: 110 FrameTime: 9.150 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1104 frames; us per frame: gl 37, swap 9097, show 0, other 1, frame 9135; gpu job times: absent; g 2245.846 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1104 waits 1103 wait.ns 10041836000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 00000000, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 4443, crc16q 8d12; mean 55 55 55; black no
+glmark2-mem: entry 27 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 28 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.930 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1446 frames; us per frame: gl 37, swap 6875, show 0, other 0, frame 6912; gpu job times: absent; g 7.140 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1446 waits 1446 wait.ns 9945590000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 4334, crc16q 5f1e; mean 54 54 54; black no
+glmark2-mem: entry 28 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 29 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.930 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1446 frames; us per frame: gl 37, swap 6875, show 0, other 0, frame 6912; gpu job times: absent; g 7.135 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1446 waits 1445 wait.ns 9945539000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 100b, crc16q 7266; mean 55 55 55; black no
+glmark2-mem: entry 29 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 30 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.930 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1446 frames; us per frame: gl 37, swap 6875, show 0, other 0, frame 6912; gpu job times: absent; g 7.129 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1446 waits 1446 wait.ns 9944915000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 a6eb, crc16q 21a6; mean 54 54 54; black no
+glmark2-mem: entry 30 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 31 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: FPS: 143 FrameTime: 7.000 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 1431 frames; us per frame: gl 37, swap 6945, show 0, other 0, frame 6982; gpu job times: absent; g 7.043 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: frames 1431 waits 1431 wait.ns 9941905000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 0a60, crc16q 69da; mean 53 53 53; black no
+glmark2-mem: entry 31 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 32 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.931 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1446 frames; us per frame: gl 37, swap 6875, show 0, other 1, frame 6913; gpu job times: absent; g 7.135 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1446 waits 1446 wait.ns 9945917000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 c532, crc16q 4476; mean 55 55 55; black no
+glmark2-mem: entry 32 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 33 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.930 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1446 frames; us per frame: gl 37, swap 6874, show 0, other 1, frame 6912; gpu job times: absent; g 7.136 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1446 waits 1446 wait.ns 9944732000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 81f7, crc16q 8523; mean 55 55 55; black no
+glmark2-mem: entry 33 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 34 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.931 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1446 frames; us per frame: gl 37, swap 6875, show 0, other 0, frame 6912; gpu job times: absent; g 7.130 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1446 waits 1446 wait.ns 9945023000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 c532, crc16q 4476; mean 55 55 55; black no
+glmark2-mem: entry 34 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 35 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.931 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1446 frames; us per frame: gl 37, swap 6875, show 0, other 0, frame 6912; gpu job times: absent; g 7.128 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1446 waits 1446 wait.ns 9945584000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 415d, crc16q 58d6; mean 55 55 55; black no
+glmark2-mem: entry 35 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 36 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1:E: fence 50995 did not complete in 2001 ms (completed 50994)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 50997, completed 50994; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7fffff82 AXI_STATUS 0x000000c4 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE PE SH PA SE RA (0x7fffff82; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030080 MODULE_STATUS 0x00200070 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x8004e190 DMA_DEBUG_STATE 0x00000905 (cmd state 5, dma state 1)
+E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000040 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7fffff82
+E: ring: 0x80044000, pos 10368 dwords, idle-loop WAIT at 10364
+E: ring: FRONT END NOT IN ITS IDLE LOOP -- at 0x8004e190, 24 words before the idle WAIT; the last submit is not fully consumed
+E:   ring[10336] 0x48000000
+E:   ring[10337] 0x00000701
+E:   ring[10338] 0x08010e01
+E:   ring[10339] 0x00000040
+E:   ring[10340] 0x40000005  <- FE
+E:   ring[10341] 0x8004e1a0
+E:   ring[10342] 0x40000002
+E:   ring[10343] 0x8004e190
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 50980 times
+E: counter: vertex shader instructions 0 then 0 after 5048 us: not counting
+E: counter: rasterizer pixels 2589373980 then 2589373980 after 5048 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5042 us: not counting
+E: counter: pixels drawn 2091842 then 2091842 after 5042 us: constant
+E: counter: rasterizer quads 845843730 then 845843730 after 5042 us: constant
+E: counter: rasterizer primitives 25709349 then 25709349 after 5031 us: constant
+E:   event 0 in flight for fence 50995
+E:   event 1 in flight for fence 50996
+E: === 2 events in flight ===
+E: recovering the GPU (fence timeout): fences 50995..50996 abandoned, 50994 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 18310 cycles)
+E: recover: GPU reset and re-initialised (reset 8); fences through 50996 report a lost context
+ FPS: 111 FrameTime: 9.021 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1155 frames; us per frame: gl 37, swap 8966, show 0, other 1, frame 9004; gpu job times: absent; g 2247.809 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1155 waits 1154 wait.ns 10354424000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 00000000, tl 080808ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 9f39, crc16q 1168; mean 54 54 54; black no
+glmark2-mem: entry 36 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 37 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: FPS: 143 FrameTime: 7.001 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 1431 frames; us per frame: gl 37, swap 6944, show 0, other 0, frame 6981; gpu job times: absent; g 6.975 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: frames 1431 waits 1431 wait.ns 9941226000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 e370, crc16q e1be; mean 54 54 54; black no
+glmark2-mem: entry 37 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 38 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.932 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1445 frames; us per frame: gl 37, swap 6875, show 0, other 0, frame 6912; gpu job times: absent; g 7.131 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1445 waits 1444 wait.ns 9938210000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 a86f, crc16q 3aa0; mean 54 54 54; black no
+glmark2-mem: entry 38 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 39 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1:E: fence 54291 did not complete in 2000 ms (completed 54290)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 54293, completed 54290; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7fffff82 AXI_STATUS 0x000000c4 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE PE SH PA SE RA (0x7fffff82; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030080 MODULE_STATUS 0x00200070 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x80051490 DMA_DEBUG_STATE 0x00000905 (cmd state 5, dma state 1)
+E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000041 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7fffff82
+E: ring: 0x80044000, pos 13632 dwords, idle-loop WAIT at 13628
+E: ring: FRONT END NOT IN ITS IDLE LOOP -- at 0x80051490, 24 words before the idle WAIT; the last submit is not fully consumed
+E:   ring[13600] 0x48000000
+E:   ring[13601] 0x00000701
+E:   ring[13602] 0x08010e01
+E:   ring[13603] 0x00000041
+E:   ring[13604] 0x40000005  <- FE
+E:   ring[13605] 0x800514a0
+E:   ring[13606] 0x40000002
+E:   ring[13607] 0x80051490
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 54274 times
+E: counter: vertex shader instructions 0 then 0 after 5047 us: not counting
+E: counter: rasterizer pixels 671671992 then 671671992 after 5047 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5018 us: not counting
+E: counter: pixels drawn 2091842 then 2091842 after 5018 us: constant
+E: counter: rasterizer quads 219322403 then 219322403 after 5018 us: constant
+E: counter: rasterizer primitives 6668918 then 6668918 after 5031 us: constant
+E:   event 0 in flight for fence 54292
+E:   event 1 in flight for fence 54291
+E: === 2 events in flight ===
+E: recovering the GPU (fence timeout): fences 54291..54292 abandoned, 54290 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 18310 cycles)
+E: recover: GPU reset and re-initialised (reset 9); fences through 54292 report a lost context
+ FPS: 111 FrameTime: 9.069 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1105 frames; us per frame: gl 37, swap 9006, show 0, other 0, frame 9043; gpu job times: absent; g 7.144 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1105 waits 1104 wait.ns 9958046000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 00000000, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 100b, crc16q 7266; mean 55 55 55; black no
+glmark2-mem: entry 39 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 40 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.932 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1445 frames; us per frame: gl 37, swap 6875, show 0, other 0, frame 6912; gpu job times: absent; g 7.117 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1445 waits 1445 wait.ns 9938488000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 7f75, crc16q f732; mean 53 53 53; black no
+glmark2-mem: entry 40 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 41 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.932 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1445 frames; us per frame: gl 37, swap 6874, show 0, other 1, frame 6912; gpu job times: absent; g 7.118 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1445 waits 1445 wait.ns 9937717000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 0f3a, crc16q ecd5; mean 54 54 54; black no
+glmark2-mem: entry 41 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 42 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.933 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1445 frames; us per frame: gl 37, swap 6875, show 0, other 0, frame 6912; gpu job times: absent; g 7.133 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1445 waits 1444 wait.ns 9938307000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 98f2, crc16q f3f6; mean 54 54 54; black no
+glmark2-mem: entry 42 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 43 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: FPS: 143 FrameTime: 7.003 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 1431 frames; us per frame: gl 37, swap 6945, show 0, other 0, frame 6982; gpu job times: absent; g 7.048 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: frames 1431 waits 1431 wait.ns 9942571000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 d7f9, crc16q 3645; mean 55 55 55; black no
+glmark2-mem: entry 43 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 44 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.933 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1445 frames; us per frame: gl 37, swap 6875, show 0, other 0, frame 6912; gpu job times: absent; g 7.120 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1445 waits 1444 wait.ns 9938068000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 98f2, crc16q f3f6; mean 54 54 54; black no
+glmark2-mem: entry 44 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 45 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.934 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1445 frames; us per frame: gl 37, swap 6875, show 0, other 0, frame 6912; gpu job times: absent; g 7.104 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1445 waits 1445 wait.ns 9938613000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 8a21, crc16q fe53; mean 54 54 54; black no
+glmark2-mem: entry 45 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 46 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.933 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1445 frames; us per frame: gl 37, swap 6874, show 0, other 1, frame 6912; gpu job times: absent; g 7.128 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1445 waits 1445 wait.ns 9937319000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 f64d, crc16q 4582; mean 53 53 53; black no
+glmark2-mem: entry 46 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 47 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.934 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1445 frames; us per frame: gl 37, swap 6875, show 0, other 0, frame 6912; gpu job times: absent; g 7.125 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1445 waits 1445 wait.ns 9938782000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 8a21, crc16q fe53; mean 54 54 54; black no
+glmark2-mem: entry 47 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 48 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.934 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1445 frames; us per frame: gl 37, swap 6875, show 0, other 0, frame 6912; gpu job times: absent; g 7.109 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1445 waits 1444 wait.ns 9938623000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 8a21, crc16q fe53; mean 54 54 54; black no
+glmark2-mem: entry 48 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 49 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: FPS: 143 FrameTime: 7.004 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 1430 frames; us per frame: gl 37, swap 6945, show 0, other 0, frame 6982; gpu job times: absent; g 7.062 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: frames 1430 waits 1430 wait.ns 9935511000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 39dc, crc16q 40b1; mean 54 54 54; black no
+glmark2-mem: entry 49 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 50 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: FPS: 143 FrameTime: 7.003 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 1431 frames; us per frame: gl 37, swap 6944, show 0, other 1, frame 6982; gpu job times: absent; g 7.061 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: frames 1431 waits 1431 wait.ns 9941422000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 7289, crc16q eb9c; mean 54 54 54; black no
+glmark2-mem: entry 50 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 51 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.934 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1445 frames; us per frame: gl 37, swap 6875, show 0, other 0, frame 6912; gpu job times: absent; g 7.124 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1445 waits 1445 wait.ns 9938102000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 3a74, crc16q 8924; mean 54 54 54; black no
+glmark2-mem: entry 51 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 52 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.934 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1445 frames; us per frame: gl 37, swap 6875, show 0, other 0, frame 6912; gpu job times: absent; g 7.117 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1445 waits 1445 wait.ns 9938908000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 0156, crc16q 6a9f; mean 54 54 54; black no
+glmark2-mem: entry 52 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 53 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.935 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1445 frames; us per frame: gl 37, swap 6875, show 0, other 1, frame 6913; gpu job times: absent; g 7.145 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1445 waits 1444 wait.ns 9938805000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 6301, crc16q 3b05; mean 54 54 54; black no
+glmark2-mem: entry 53 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 54 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.935 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1445 frames; us per frame: gl 37, swap 6875, show 0, other 1, frame 6913; gpu job times: absent; g 7.138 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1445 waits 1445 wait.ns 9939155000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 3ed4, crc16q d6ea; mean 54 54 54; black no
+glmark2-mem: entry 54 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 55 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.934 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1445 frames; us per frame: gl 37, swap 6874, show 0, other 1, frame 6912; gpu job times: absent; g 7.113 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1445 waits 1445 wait.ns 9937997000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 abbb, crc16q 973c; mean 54 54 54; black no
+glmark2-mem: entry 55 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 56 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: FPS: 143 FrameTime: 7.005 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 1430 frames; us per frame: gl 37, swap 6945, show 0, other 0, frame 6982; gpu job times: absent; g 7.056 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: frames 1430 waits 1429 wait.ns 9935234000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 2a82, crc16q 5629; mean 53 53 53; black no
+glmark2-mem: entry 56 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 57 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.935 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1445 frames; us per frame: gl 37, swap 6875, show 0, other 0, frame 6912; gpu job times: absent; g 7.140 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1445 waits 1445 wait.ns 9938702000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 100b, crc16q 7266; mean 55 55 55; black no
+glmark2-mem: entry 57 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 58 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1:E: fence 81442 did not complete in 2001 ms (completed 81441)
+E: === GC7000 stall dump: fence timeout ===
+E: fences: next 81444, completed 81441; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7fffff82 AXI_STATUS 0x000000c4 INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE PE SH PA SE RA (0x7fffff82; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_CONTROLS 0x00030080 MODULE_STATUS 0x00200070 PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x80050ef0 DMA_DEBUG_STATE 0x00000905 (cmd state 5, dma state 1)
+E: fe: DMA_LOW 0x08010e01 DMA_HIGH 0x00000041 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7fffff82
+E: ring: 0x80044000, pos 13272 dwords, idle-loop WAIT at 13268
+E: ring: FRONT END NOT IN ITS IDLE LOOP -- at 0x80050ef0, 24 words before the idle WAIT; the last submit is not fully consumed
+E:   ring[13240] 0x48000000
+E:   ring[13241] 0x00000701
+E:   ring[13242] 0x08010e01
+E:   ring[13243] 0x00000041
+E:   ring[13244] 0x40000005  <- FE
+E:   ring[13245] 0x80050f00
+E:   ring[13246] 0x40000002
+E:   ring[13247] 0x80050ef0
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 81423 times
+E: counter: vertex shader instructions 0 then 0 after 5048 us: not counting
+E: counter: rasterizer pixels 1236998005 then 1236998005 after 5048 us: constant
+E: counter: pixel shader instructions 0 then 0 after 5044 us: not counting
+E: counter: pixels drawn 2091854 then 2091854 after 5044 us: constant
+E: counter: rasterizer quads 1806903997 then 1806903997 after 5044 us: constant
+E: counter: rasterizer primitives 54926473 then 54926473 after 5055 us: constant
+E:   event 0 in flight for fence 81443
+E:   event 1 in flight for fence 81442
+E: === 2 events in flight ===
+E: recovering the GPU (fence timeout): fences 81442..81443 abandoned, 81441 already done
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 18310 cycles)
+E: recover: GPU reset and re-initialised (reset 10); fences through 81443 report a lost context
+ FPS: 113 FrameTime: 8.887 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1127 frames; us per frame: gl 37, swap 8821, show 0, other 0, frame 8858; gpu job times: absent; g 7.127 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1127 waits 1125 wait.ns 9947349000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 00000000, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 2cc1, crc16q cd75; mean 54 54 54; black no
+glmark2-mem: entry 58 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+glmark2-mem: entry 59 before setup: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: FPS: 145 FrameTime: 6.935 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 1445 frames; us per frame: gl 37, swap 6875, show 0, other 0, frame 6912; gpu job times: absent; g 7.132 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: us per frame: program 3, uniforms 0, attribs 0, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 14, map 0, unmap 0, buffer data 0; sum 25; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: frames 1445 waits 1445 wait.ns 9938680000
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 81f7, crc16q 8523; mean 55 55 55; black no
+glmark2-mem: entry 59 end: osal(gc) mem: pool live 14181632, handed out once 14268480 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 236996544 bytes
+=======================================================
+                                  glmark2 Score: 138 
+=======================================================
+glmark2: score 138: 60 scenes ran, 0 failed, 0 unsupported (60 list entries)
+glmark2: 800x600, shown yes, GPU resets 10, GL errors recorded 0
+glmark2: GL errors raised 0, draws that sampled an incomplete texture 0
+glmark2-list: 16 earlier entries not shown
+glmark2-list: 16 loop:vertex-steps=1         ran 145 fps 17 loop:vertex-steps=1         ran 76 fps
+glmark2-list: 18 loop:vertex-steps=5         ran 143 fps 19 loop:vertex-steps=1         ran 145 fps
+glmark2-list: 20 loop:vertex-steps=1         ran 113 fps 21 loop:vertex-steps=1         ran 145 fps
+glmark2-list: 22 loop:vertex-steps=1         ran 145 fps 23 loop:vertex-steps=1         ran 145 fps
+glmark2-list: 24 loop:vertex-steps=5         ran 143 fps 25 loop:vertex-steps=5         ran 143 fps
+glmark2-list: 26 loop:vertex-steps=1         ran 145 fps 27 loop:vertex-steps=1         ran 110 fps
+glmark2-list: 28 loop:vertex-steps=1         ran 145 fps 29 loop:vertex-steps=1         ran 145 fps
+glmark2-list: 30 loop:vertex-steps=1         ran 145 fps 31 loop:vertex-steps=5         ran 143 fps
+glmark2-list: 32 loop:vertex-steps=1         ran 145 fps 33 loop:vertex-steps=1         ran 145 fps
+glmark2-list: 34 loop:vertex-steps=1         ran 145 fps 35 loop:vertex-steps=1         ran 145 fps
+glmark2-list: 36 loop:vertex-steps=1         ran 111 fps 37 loop:vertex-steps=5         ran 143 fps
+glmark2-list: 38 loop:vertex-steps=1         ran 145 fps 39 loop:vertex-steps=1         ran 111 fps
+glmark2-list: 40 loop:vertex-steps=1         ran 145 fps 41 loop:vertex-steps=1         ran 145 fps
+glmark2-list: 42 loop:vertex-steps=1         ran 145 fps 43 loop:vertex-steps=5         ran 143 fps
+glmark2-list: 44 loop:vertex-steps=1         ran 145 fps 45 loop:vertex-steps=1         ran 145 fps
+glmark2-list: 46 loop:vertex-steps=1         ran 145 fps 47 loop:vertex-steps=1         ran 145 fps
+glmark2-list: 48 loop:vertex-steps=1         ran 145 fps 49 loop:vertex-steps=5         ran 143 fps
+glmark2-list: 50 loop:vertex-steps=5         ran 143 fps 51 loop:vertex-steps=1         ran 145 fps
+glmark2-list: 52 loop:vertex-steps=1         ran 145 fps 53 loop:vertex-steps=1         ran 145 fps
+glmark2-list: 54 loop:vertex-steps=1         ran 145 fps 55 loop:vertex-steps=1         ran 145 fps
+glmark2-list: 56 loop:vertex-steps=5         ran 143 fps 57 loop:vertex-steps=1         ran 145 fps
+glmark2-list: 58 loop:vertex-steps=1         ran 113 fps 59 loop:vertex-steps=1         ran 145 fps
+yk-record: 594b120e fc3f008a 61f0003f 00258320
+shaderc: keep high-water 7744 of 1048576 bytes (0 held now)
+yakogl: draws refused 0
+glmark2: FAIL the GPU was reset 10 time(s): a recovered hang, not a clean run
+yk-record: 594b020f 00000002 00000000 0000000a
+board: holding 40 s, then the reset
+board: resetting the SoC
+
+U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+DDRINFO: start DRAM init
+DDRINFO: DRAM rate 3200MTS
+DDRINFO:ddrphy calibration done
+DDRINFO: ddrmix config done
+SEC0:  RNG instantiated
+Normal Boot
+Trying to boot from BOOTROM
+Boot Stage: Primary boot
+image offset 0x0, pagesize 0x200, ivt offset 0x0
+Failed to find node!, err: -1!
+Failed to find node!, err: -1!
+gc_power: imx8mn gpu at 0x38000000, ccm 0x30380000, gpc 0x303a0000, src pulsed
+gc_power: step 1 roots
+gc_power: step 2 gates
+gc_power: step 3 gpumix
+gc_power: step 4 src reset
+gc_power: step 5 handshake
+gc_power: GPC: gpumix on
+gc_power: step 6 settle
+gc_power: imx8mn gpu power: roots 0xf gates 0x3 was_down 0x0 adb_no_ack false reset true
+gc_power: imx8mn power-up rc=0
+I: identity 0x14010000: GC7000 rev 0x6203 product 0x70003 customer 0x4 eco 0 (built 20180816 09364500)
+I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+I: GC7000 bring-up milestone 1 complete (Rust; core clock 600000000 Hz, carveout 0x80000000+128M)
+*** Booting Zephyr OS build v4.4.0-9848-gaf17c0c8aa2a ***
+yk-record: 594b0502 000000a1 00000001 00000002
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+Secondary CPU core 1 (MPID:0x1) is up
+Secondary CPU core 2 (MPID:0x2) is up
+Secondary CPU core 3 (MPID:0x3) is up
+jog: the Jog Display at 800x800
+yk-record: 594b0503 00000101 00000001 00000003
+yk-record: 594b0504 00000101 00000001 000
