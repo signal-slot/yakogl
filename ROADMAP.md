@@ -308,20 +308,24 @@ blue not swapped and no torn picture seen, while small text and exact colours
 were not judged and it is not compared pixel by pixel
 (`tools/cts/log/2027-01-01-imx8mn-display-bbe9c628-gpu/`); whole dEQP-GLES2
 trees are recorded (`python3 -I tools/cts/slices.py state --board imx8mn --set
-gles2` prints the newest result), and the family rules in
-`tools/cts/imx8mn-gles2-families/` name the not-pass cases. The current
-glmark2-es2 record is two slices from one commit, the whole scene list at
-800x600 (the same command with `--set glmark2`) and, in a separate run that
-sends the frames over the console, every scene's picture looked at by eye; for
-both, the image was read from the board's own eMMC and started at U-Boot's
-prompt (`tools/cts/log/2026-12-31-imx8mn-glmark2-b4639cc2/`,
-`tools/cts/log/2026-12-31-imx8mn-glmark2-b4639cc2-pictures/`). Every picture
-is judged right, `[shadow]` included, but the timed run is not clean: the GPU
-hung in `[loop] fragment-loop=false` and was reset. The `imx8mn` column of
-`tools/cts/glmark2-pictures.txt` holds the pictures judged right. What is open:
-that GPU hang; a glmark2 run from the eMMC with no command typed, which has no
-slice; and the NanoKVM region compare of the 800x800 picture inside
-1920x1080, which has no result yet: the board's HDMI output was last recorded
+gles2` prints the newest result), and the newest, run with the vertex-window
+words of NXP's driver, has no Fail
+(`tools/cts/log/2027-01-02-imx8mn-gles2-34313e2d/`); the family rules in
+`tools/cts/imx8mn-gles2-families/` name the not-pass cases. The glmark2-es2
+scene list has run on the board at 800x600 without a failed scene
+(`tools/cts/log/2027-01-02-imx8mn-glmark2-2b648f9d/`), the image read from the
+board's own eMMC and started at U-Boot's prompt. The GPU hang that glmark2's
+`[loop]` scenes had on this board (issue #36745) ended with those
+vertex-window words, now the default on this GPU
+(`docs/notes/gc-vs-output-unk008a0.md`). Every scene's picture was looked at
+by eye and judged right before the words became the default
+(`tools/cts/log/2026-12-31-imx8mn-glmark2-b4639cc2-pictures/`). With the words,
+the image's read-back lines were compared with the `imx8mn` column of
+`tools/cts/glmark2-pictures.txt`, which holds the lines of earlier pictures
+judged right, and the animated scenes that disagreed were looked at again
+(`tools/cts/log/2027-01-02-imx8mn-glmark2-2b648f9d-framedump/`). What is open:
+a glmark2 run from the eMMC with no command typed, which has no slice; and
+the NanoKVM region compare of the 800x800 picture inside 1920x1080, which has no result yet: the board's HDMI output was last recorded
 on the Waveshare panel, not on the NanoKVM, and no run forced to 1920x1080 has a slice
 (`docs/notes/imx8mn-display-800x800.md`). Its
 findings so far (the panel's timing, the path's mode limits, what the HDMI
