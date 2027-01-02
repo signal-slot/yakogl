@@ -293,7 +293,8 @@ pub(super) fn alloc_window_depth(c: &GlContext) -> bool {
 /// Storage for the depth and stencil of a default surface of `w` x `h` pixels
 /// and `samples` samples that has none of its own, as EGL makes it for its
 /// surfaces: zeroed, on the layout's alignment. `Some(ZERO)` where the back
-/// end keeps the plane itself, `None` when there is no memory.
+/// end keeps the plane itself, `None` when there is no memory or it cannot
+/// be zeroed.
 pub(super) fn new_window_depth(w: u32, h: u32, samples: u8) -> Option<OsalGpuMem> {
     let mut m = OsalGpuMem::ZERO;
     let Some(o) = window_depth_layout(w, h, samples) else {
@@ -308,7 +309,10 @@ pub(super) fn new_window_depth(w: u32, h: u32, samples: u8) -> Option<OsalGpuMem
         return None;
     }
     /* pool memory: no earlier user's depth reaches a blit */
-    super::context::clear_storage(&mut m);
+    if !super::context::clear_storage(&mut m) {
+        osal::gpu_free(&mut m);
+        return None;
+    }
     Some(m)
 }
 
@@ -1716,6 +1720,18 @@ fn is_stencil_format(f: GLenum) -> bool {
     matches!(f, GL_STENCIL_INDEX8 | GL_DEPTH24_STENCIL8 | GL_DEPTH32F_STENCIL8)
 }
 
+/// `a` is a depth or stencil renderbuffer whose storage the back end owns
+/// ([`rb_owned_layout`]) and that has none: glRenderbufferStorage was
+/// GL_OUT_OF_MEMORY. The attachment is incomplete, as a colour one without
+/// storage is. Where the back end keeps the plane itself a renderbuffer
+/// never has storage, and is complete without.
+fn depth_storage_lost(c: &GlContext, a: &GlAttachment) -> bool {
+    a.type_ == GL_RENDERBUFFER
+        && c.renderbuffer_ref(a.name).is_some_and(|rb| {
+            rb.mem.impl_.is_null() && rb_depth_question(rb.internalformat).is_some() && rb_owned_layout(rb).is_some()
+        })
+}
+
 pub(super) fn check_status(c: &GlContext, fb: &GlFramebuffer) -> GLenum {
     let (mut cw, mut ch) = (0u32, 0u32);
     let mut any = false;
@@ -1763,7 +1779,7 @@ pub(super) fn check_status(c: &GlContext, fb: &GlFramebuffer) -> GLenum {
      * fbo.completeness.size.distinct. ES 2.0 requires one size. */
     if fb.depth.type_ != GL_NONE {
         match attachment_storage(c, &fb.depth) {
-            Some(s) if is_depth_format(s.internalformat) => {
+            Some(s) if is_depth_format(s.internalformat) && !depth_storage_lost(c, &fb.depth) => {
                 if crate::REPORT_ES2 && any && (s.w != cw || s.h != ch) {
                     return GL_FRAMEBUFFER_INCOMPLETE_DIMENSIONS;
                 }
@@ -1776,7 +1792,7 @@ pub(super) fn check_status(c: &GlContext, fb: &GlFramebuffer) -> GLenum {
     }
     if fb.stencil.type_ != GL_NONE {
         match attachment_storage(c, &fb.stencil) {
-            Some(s) if is_stencil_format(s.internalformat) => {
+            Some(s) if is_stencil_format(s.internalformat) && !depth_storage_lost(c, &fb.stencil) => {
                 if crate::REPORT_ES2 && any && (s.w != cw || s.h != ch) {
                     return GL_FRAMEBUFFER_INCOMPLETE_DIMENSIONS;
                 }

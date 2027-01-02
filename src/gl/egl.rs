@@ -1376,7 +1376,7 @@ pub unsafe extern "C" fn eglChooseConfig(
 /// The storage of the depth and stencil of a surface of `w` x `h` pixels on
 /// `config` ([`EglSurface::depth`]; every config has D24S8): zeroed, on the
 /// layout's alignment. `Some(ZERO)` where the back end keeps the plane
-/// itself, `None` when there is no memory.
+/// itself, `None` when there is no memory or it cannot be zeroed.
 fn surface_depth(config: EGLConfig, w: u32, h: u32) -> Option<OsalGpuMem> {
     let mut m = OsalGpuMem::ZERO;
     let Some(o) = framebuffer::window_depth_layout(w, h, config_samples(config)) else {
@@ -1392,7 +1392,10 @@ fn surface_depth(config: EGLConfig, w: u32, h: u32) -> Option<OsalGpuMem> {
         return None;
     }
     /* pool memory: no earlier user's depth reaches a blit */
-    context::clear_storage(&mut m);
+    if !context::clear_storage(&mut m) {
+        osal::gpu_free(&mut m);
+        return None;
+    }
     Some(m)
 }
 
