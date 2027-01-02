@@ -19,13 +19,13 @@
 //!   first with no reload, and the image read back averaged has both;
 //! - a 4x depth/stencil renderbuffer beside it is drawn in its own storage;
 //! - a single-sampled draw after it starts a new stream;
-//! - two such targets in one draw are refused;
 //! - a 4x RGBA16F renderbuffer, owned too but one sample a pixel, is still
 //!   drawn single-sampled.
 //!
 //! The stand-in OSAL and its model of the pixel and resolve engines are
 //! those of `tests/common/gc_msaa_model.rs`. What the part draws with these
-//! words is a board's to show.
+//! words is a board's to show. Several such targets in one draw are
+//! tests/gc_ms_inplace_mrt.rs.
 //!
 //! Without `msaa-fbo` there is no 4x framebuffer object, so no draw is in
 //! place; that build checks only that.
@@ -443,33 +443,6 @@ mod in_place {
             draw_no_finish(BLUE);
             assert_eq!(err(), GL_NO_ERROR);
             assert_eq!(streams_since(mark), [[Job::Draw4x(image), Job::Draw4x(image)]], "one stream, no resolve");
-        });
-    }
-
-    #[test]
-    fn two_such_targets_in_one_draw_are_refused() {
-        on_gc7000(|| {
-            install_hook(false);
-            let (_fb, _, _, _) = target(None);
-            let (e, second) = storage(4, GL_RGBA8);
-            assert_eq!(e, GL_NO_ERROR);
-            // SAFETY: a renderbuffer this test made, on the bound framebuffer.
-            unsafe { glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_RENDERBUFFER, second) };
-            // SAFETY: a plain GL call.
-            assert_eq!(unsafe { glCheckFramebufferStatus(GL_FRAMEBUFFER) }, GL_FRAMEBUFFER_COMPLETE);
-            let _ = sample_image(rb_gpu(second));
-            let bufs = [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1];
-            // SAFETY: two enums.
-            unsafe { glDrawBuffers(2, bufs.as_ptr()) };
-            assert_eq!(err(), GL_NO_ERROR);
-
-            let refused = gc_refused_draws();
-            let mark = kicked();
-            draw_no_finish(RED);
-            assert_eq!(gc_refused_draws(), refused + 1, "the draw is refused");
-            assert_ne!(err(), GL_NO_ERROR, "and the GL core reports it");
-            let drawn: usize = streams_since(mark).iter().map(Vec::len).sum();
-            assert_eq!(drawn, 0, "nothing of it reaches the GPU");
         });
     }
 
