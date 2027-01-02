@@ -61,6 +61,12 @@ check() { # <what> <0 = ok>
 	fi
 }
 
+# What is waited for here is an event (a file, a port, a question asked),
+# never a time in which it should have come: how long it takes is the host's
+# load. Only an event that never comes ends at HANG seconds, and its check
+# fails.
+HANG=120
+
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 # The fake board's root has "yakogl" in its path on purpose: the gate's
@@ -89,7 +95,10 @@ cmd=\${cmd//\/sys\/kernel\/kexec_loaded/$root/kexec_loaded}
 cmd=\${cmd//\/boot/$root/boot}
 exec bash -c "id() { echo 0; }; \$cmd"
 EOF
-chmod +x "$tmp/fakebin/ssh"
+# prompt-lib.sh gives a command on the board 30 s, for a board that does not
+# answer. The fake one answers: only the hang bound ends it.
+printf '#!/bin/sh\nshift\nexec "%s" "%s" "$@"\n' "$(command -v timeout)" "$HANG" >"$tmp/fakebin/timeout"
+chmod +x "$tmp/fakebin/ssh" "$tmp/fakebin/timeout"
 fake() { PATH=$tmp/fakebin:$PATH BOARD_HOST=root@t6.invalid "$@" 2>&1; }
 # prompt-go.sh's commands go to a log of their own.
 fake_go() { SSH_LOG=$tmp/go.log fake bash "$here/prompt-go.sh" "$@"; }
@@ -208,11 +217,22 @@ check "prompt-go --go: a T6_UART that is no character device is refused (rc $rc)
 
 # prompt-reads.sh, which shares prompt-lib.sh: its dry run and its refusals.
 # A python3 first in PATH answers the reads' own self-test (a minute; it
-# runs in board_lock_selftest.sh) and passes everything else on.
+# runs in board_lock_selftest.sh), gives t6-uart-rfc2217.py the hang bound in
+# place of its 5 s to connect and to negotiate (the listener below does
+# answer, when the host lets it), and passes everything else on.
 real_py=$(command -v python3)
+cat >"$tmp/patient.py" <<'PY'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("t6_uart_rfc2217", sys.argv[2])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+m.CONNECT_S = m.NEGOTIATE_S = float(sys.argv[1])
+sys.exit(m.main(sys.argv[2:]))
+PY
 cat >"$tmp/fakebin/python3" <<PY
 #!/bin/bash
 for a in "\$@"; do [ "\$a" = --self-test ] && { echo "prompt-reads self-test: 1 checks run, 0 failed"; exit 0; }; done
+case "\$1 \$2" in "-I "*/t6-uart-rfc2217.py) shift; exec "$real_py" -I -B "$tmp/patient.py" "$HANG" "\$@" ;; esac
 exec "$real_py" "\$@"
 PY
 chmod +x "$tmp/fakebin/python3"
@@ -287,7 +307,8 @@ PY
 python3 -I "$tmp/listen.py" "$tmp/listen.port" "$tmp/listen.log" &
 listen_pid=$!
 trap 'kill "$listen_pid" 2>/dev/null; rm -rf "$tmp"' EXIT
-for _ in $(seq 50); do [ -s "$tmp/listen.port" ] && break; sleep 0.1; done
+end=$((SECONDS + HANG))
+until [ -s "$tmp/listen.port" ] || ! kill -0 "$listen_pid" 2>/dev/null || [ "$SECONDS" -ge "$end" ]; do sleep 0.1; done
 lport=$(cat "$tmp/listen.port" 2>/dev/null)
 lurl=rfc2217://127.0.0.1:${lport:-0}
 : >"$tmp/listen.log"
@@ -450,9 +471,10 @@ check "prompt-go exit 13: the tool's own 13 passes through with Armbian back (rc
 # questions from a list, one line each and the last line for the rest:
 # "old" the boot_id before the reboot, "new" another, "none" no answer. A
 # process is the tool: it ends with 6 when the file is there, and with 0
-# after <tenths> tenths of a second without it.
-told() { # <tenths> <answer> ...
-	local life=$1
+# when the runner asks for the <asks>th time without having made it: by then
+# the runner has dealt with the answers before. (9: neither within HANG.)
+told() { # <asks> <answer> ...
+	local asks=$1
 	shift
 	rm -rf "$tmp/told"
 	mkdir "$tmp/told"
@@ -466,27 +488,34 @@ told() { # <tenths> <answer> ...
 		board() {
 			local a
 			case "$1" in *boot_id*) ;; *) return 0 ;; esac
+			echo asked >>"$tmp/asked"
 			a=$(head -n 1 "$tmp/answers")
 			[ "$(wc -l <"$tmp/answers")" -le 1 ] || sed -i 1d "$tmp/answers"
 			case "$a" in old) echo old-boot ;; new) echo new-boot ;; *) return 1 ;; esac
 		}
 		: >"$tmp/py.out"
-		bash -c 'for ((i = 0; i < $1; i++)); do [ ! -e "$0" ] || exit 6; sleep 0.1; done' "$tmp/linux-back" "$life" &
+		: >"$tmp/asked"
+		bash -c 'while [ "$SECONDS" -lt "$3" ]; do
+			[ ! -e "$0" ] || exit 6
+			[ "$(wc -l <"$1")" -lt "$2" ] || exit 0
+			sleep 0.1
+		done
+		exit 9' "$tmp/linux-back" "$tmp/asked" "$asks" "$HANG" &
 		py_pid=$!
 		reboot_and_wait_tool
 		exit "$py_rc"
 	) >/dev/null 2>&1
 }
 is_told='Armbian answers over ssh with a new boot_id'
-told 25 old
+told 3 old
 rc=$?
 check "reboot_and_wait_tool: the old boot_id over ssh: the tool is not told, its own exit (rc $rc)" \
 	"$([ "$rc" = 0 ] && [ ! -e "$tmp/told/linux-back" ] && ! grep -qF "$is_told" "$tmp/told/record.txt"; echo $?)"
-told 25 none
+told 3 none
 rc=$?
 check "reboot_and_wait_tool: no answer over ssh: the tool is not told (rc $rc)" \
 	"$([ "$rc" = 0 ] && [ ! -e "$tmp/told/linux-back" ] && ! grep -qF "$is_told" "$tmp/told/record.txt"; echo $?)"
-told 300 old none new
+told 4 old none new
 rc=$?
 check "reboot_and_wait_tool: the old boot_id, no answer, then a new one: the file is made, said in the record, the tool ends on it (rc $rc)" \
 	"$([ "$rc" = 6 ] && [ -e "$tmp/told/linux-back" ] && [ "$(grep -cF "$is_told" "$tmp/told/record.txt")" = 1 ]; echo $?)"

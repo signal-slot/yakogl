@@ -776,6 +776,23 @@ def run(cmd):
 # Self-test: a made-up adapter on 127.0.0.1, commands that stand for the
 # runners.
 
+# The cases wait for events (a file the command makes, bytes at the adapter,
+# an answer of the tool), never for a time in which one should have come: how
+# long each takes is the host's load. Only an event that never comes ends at
+# this bound, and its check fails.
+HANG_S = 120
+
+
+def until(done):
+    """True once done() is true, False when it is not within HANG_S."""
+    end = time.monotonic() + HANG_S
+    while not done():
+        if time.monotonic() > end:
+            return False
+        time.sleep(0.01)
+    return True
+
+
 class FakeAdapter(threading.Thread):
     """An RFC 2217 server on 127.0.0.1, one client at a time (a second is
     told "busy"). Its line starts at 115200 8N1, as the adapter's
@@ -791,10 +808,11 @@ class FakeAdapter(threading.Thread):
     no command is answered; on_question = ("answer", value) answers the
     next question with value instead, ("reset",) resets the connection
     (TCP RST) when the next question comes. board(data, then) runs
-    then() in the same hold of the lock as the send and sets mark, the
+    then() in the same hold of the lock as the send and adds to marks the
     length of the client's wire at that moment: a question is handled
     wholly before or wholly after it, never between a sleep of the test
-    and the next call (issue #25583)."""
+    and the next call (issue #25583). settled() and over() wait for the
+    client."""
 
     def __init__(self, wrong=None):
         super().__init__(daemon=True)
@@ -810,7 +828,8 @@ class FakeAdapter(threading.Thread):
         self.line = {}
         self.stop = False
         self.muted, self.on_question, self.rst = None, None, None
-        self.mark = None
+        self.marks = []
+        self.probes = 199                     # settled()'s last option, none of telnet's own
 
     def line_ok(self):
         return [self.line.get(c) for c, _ in LINE] == [v for _, v in LINE]
@@ -822,8 +841,29 @@ class FakeAdapter(threading.Thread):
             else:
                 self.conn.sendall(escape(data))
             if then:
-                self.mark = len(self.wire[-1])
+                self.marks.append(len(self.wire[-1]))
                 then()
+
+    def settled(self):
+        """True once the client has handled all it was sent before this and
+        its loop has looked at the slave again. Two options it must
+        refuse, the second sent after the answer to the first: it answers
+        while it still handles the chunk the option came in, and reads the
+        second in a later turn of its loop."""
+        for _ in range(2):
+            with self.lock:
+                if self.conn is None:
+                    return False
+                self.probes += 1
+                no, cmds = ("opt", WONT, self.probes), self.cmds[-1]
+                self.conn.sendall(bytes((IAC, DO, self.probes)))
+            if not until(lambda: no in cmds):
+                return False
+        return True
+
+    def over(self):
+        """True once the client's connection has ended and all it sent is read."""
+        return until(lambda: self.conn is None)
 
     def drop(self):
         with self.lock:
@@ -939,20 +979,23 @@ class FakeAdapter(threading.Thread):
 def self_test():
     import shutil
     import tempfile
+    global CONNECT_S, NEGOTIATE_S
+    CONNECT_S = NEGOTIATE_S = HANG_S      # case 2's session, in this process; the tool's runs: tool_src
     check = Checks(self_test)
     here = os.path.abspath(__file__)
 
     # The command: a small program of steps, in argv, that stands for a
     # runner. Files in $T6_TEST_DIR carry the hand-over with the test.
     child_src = r'''
-import fcntl, os, select, signal, subprocess, sys, termios, time
-d, uart, fd, args = os.environ["T6_TEST_DIR"], os.environ["T6_UART"], None, sys.argv[1:]
+import fcntl, os, select, signal, struct, subprocess, sys, termios, time
+d, uart, fd = os.environ["T6_TEST_DIR"], os.environ["T6_UART"], None
+bound, args, held = float(sys.argv[1]), sys.argv[2:], b""
 def put(name, data=b""):
     with open(os.path.join(d, name), "wb") as f:
         f.write(data)
-def wait(name):
-    end = time.monotonic() + 15
-    while not os.path.exists(os.path.join(d, name)):
+def until(done):
+    end = time.monotonic() + bound
+    while not done():
         if time.monotonic() > end:
             sys.exit(99)
         time.sleep(0.01)
@@ -994,15 +1037,23 @@ while args:
     elif op == "mark":
         put(args.pop(0))
     elif op == "wait":
-        wait(args.pop(0))
-    elif op == "read":
-        until, name, got = args.pop(0).encode("latin-1"), args.pop(0), b""
-        end = time.monotonic() + 15
-        while until not in got and time.monotonic() < end:
+        name = args.pop(0)
+        until(lambda: os.path.exists(os.path.join(d, name)))
+    elif op in ("see", "read"):    # read hands out the bytes since the last read, see keeps them for it
+        text, name = args.pop(0).encode("latin-1"), args.pop(0)
+        end = time.monotonic() + bound
+        while text not in held and time.monotonic() < end:
             r, _, _ = select.select([fd], [], [], 0.1)
             if r:
-                got += os.read(fd, 4096)
-        put(name, got)
+                held += os.read(fd, 4096)
+        if op == "see" and text not in held:
+            sys.exit(99)
+        put(name, held)
+        if op == "read":
+            held = b""
+    elif op == "unread":    # that many bytes wait in the slave, and stay there
+        n = int(args.pop(0))
+        until(lambda: struct.unpack("i", fcntl.ioctl(fd, termios.FIONREAD, bytes(4)))[0] >= n)
     elif op == "write":
         os.write(fd, bytes.fromhex(args.pop(0)))
     elif op == "onterm":
@@ -1017,38 +1068,66 @@ while args:
     elif op == "exit":
         sys.exit(int(args.pop(0)))
 '''
+    # The tool around it: this file with its limits to connect and to
+    # negotiate at the hang bound, since the made-up adapter does answer.
+    # "deaf": the tool's own limit, from the moment it sends the settings.
+    # "watch": the watch on a silent link rests until the command has seen
+    # BEFORE, and again from the second session on, so no question is under
+    # way when a case begins or after it ended; in between it is the tool's.
+    tool_src = r'''
+import importlib.util, os, sys, time
+here, bound, case = sys.argv[1], float(sys.argv[2]), sys.argv[3]
+spec = importlib.util.spec_from_file_location("t6_uart_rfc2217", here)
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+own = m.NEGOTIATE_S
+m.CONNECT_S = m.NEGOTIATE_S = bound
+if case == "deaf":
+    setting = m.Session.setting
+    m.Session.setting = lambda s, _, wanted: setting(s, time.monotonic() + own, wanted)
+elif case == "watch":
+    watch_link, first = m.Relay.watch_link, []
+    def watch(relay):
+        if not first:
+            first.extend((relay.session, relay.silent_s))
+        on = relay.session is first[0] and os.path.exists(os.path.join(os.environ["T6_TEST_DIR"], "before"))
+        relay.silent_s = first[1] if on else 3600.0
+        left = watch_link(relay)
+        return left if on or left is None else min(left, m.TICK_S)
+    m.Relay.watch_link = watch
+sys.exit(m.main(sys.argv[3:]))
+'''
     tmp = tempfile.mkdtemp(prefix="t6-uart-rfc2217-")
     child_py = os.path.join(tmp, "child.py")
     with open(child_py, "w") as f:
         f.write(child_src)
 
-    def start(server, steps, url=None, extra=None):
+    def start(server, steps, url=None, extra=None, case="plain"):
+        """The tool around the command's steps. case: tool_src's, or None
+        for this file as it is, where nothing is waited for."""
         d = tempfile.mkdtemp(dir=tmp)
         env = dict(os.environ, T6_UART=url or "rfc2217://127.0.0.1:%d" % server.port, T6_TEST_DIR=d)
         env.pop(VIA, None)
         # The watch on a silent link stays out of the cases before 9, which
         # count every command on the wire; 9 sets it short.
-        env[SILENT_ENV], env[ANSWER_ENV] = "60", "60"
+        env[SILENT_ENV], env[ANSWER_ENV] = "3600", "3600"
         env.update(extra or {})
-        p = subprocess.Popen([sys.executable, "-I", here, "run", "--", sys.executable, "-I", child_py] + steps,
+        tool = [here] if case is None else ["-B", "-c", tool_src, here, str(HANG_S), case]
+        p = subprocess.Popen([sys.executable, "-I"] + tool
+                             + ["run", "--", sys.executable, "-I", child_py, str(HANG_S)] + steps,
                              env=env, stderr=subprocess.PIPE)
         return p, d
 
     def finish(p):
         try:
-            _, err = p.communicate(timeout=60)
+            _, err = p.communicate(timeout=2 * HANG_S)
         except subprocess.TimeoutExpired:
             p.kill()
             _, err = p.communicate()
         return p.returncode, err.decode(errors="replace")
 
-    def wait_file(d, name, t=15):
-        end = time.monotonic() + t
-        while not os.path.exists(os.path.join(d, name)):
-            if time.monotonic() > end:
-                return False
-            time.sleep(0.01)
-        return True
+    def wait_file(d, name):
+        return until(lambda: os.path.exists(os.path.join(d, name)))
 
     def touch(d, name):
         open(os.path.join(d, name), "wb").close()
@@ -1084,6 +1163,7 @@ while args:
         rb": a gap of \d+\.\d s \(its bytes are lost both ways\)"
     AGAIN = STAMP + rb"the line set again at " + T + rb": the board's bytes from " + T + \
         rb" \(the last one read\) to " + T + rb" are lost, if it sent any"
+    LOST_END, AGAIN_END = "(its bytes are lost both ways)\r\n", "are lost, if it sent any\r\n"
     DROPPED = rb"; the connection is dropped and opened again"
     # The question on the wire, and the negotiation's last command before it.
     ASK = bytes((IAC, SB, COM_PORT)) + bytes((QUESTION[0],)) + QUESTION[1] + bytes((IAC, SE))
@@ -1107,7 +1187,7 @@ while args:
         os.close(s)
         os.write(m, b"old boot")
         fd = os.open(name, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
-        time.sleep(0.05)
+        select.select([fd], [], [], HANG_S)
         try:
             queued = os.read(fd, 100)
         except BlockingIOError:
@@ -1129,12 +1209,10 @@ while args:
         opened = wait_file(d, "opened")
         srv.board(down)
         ok_down = wait_file(d, "down")
-        end = time.monotonic() + 5
-        while bytes(srv.got) != up and time.monotonic() < end:
-            time.sleep(0.01)
-        time.sleep(0.2)
+        until(lambda: bytes(srv.got) == up)
         touch(d, "sent")
         rc, err = finish(p)
+        srv.over()
         env = (read(d, "env") or b"").decode().split()
         check(rc == 7, "the tool exits with the command's status 7 (got %d: %s)" % (rc, err.strip()[-300:]))
         check(opened and ok_down and read(d, "down") == down,
@@ -1189,11 +1267,12 @@ while args:
         check("server baud 115200, expected 1500000" in err and quiet(err, srv),
               "the refusal gives the acknowledged baud and the expected one, not the address (%r)" % err.strip())
         srv.close()
-        # ... and one that never answers SET-BAUDRATE (waits NEGOTIATE_S).
+        # ... and one that never answers SET-BAUDRATE (waits NEGOTIATE_S,
+        # the tool's own, from the question on).
         srv = FakeAdapter()
         srv.deaf_baud = True
         srv.start()
-        p, d = start(srv, ["mark", "started", "exit", "0"])
+        p, d = start(srv, ["mark", "started", "exit", "0"], case="deaf")
         rc, err = finish(p)
         check(rc == BAUD_UNCONFIRMED and read(d, "started") is None,
               "a server never answering SET-BAUDRATE: exit %d, the command not started (rc %d)" % (BAUD_UNCONFIRMED, rc))
@@ -1202,19 +1281,17 @@ while args:
         srv.close()
 
         # 4. The connection lost once: opened and set again, the gap said,
-        # the bytes after it relayed.
+        # the bytes after it relayed. The command sees the gap's line once
+        # the tool relays again; what the board sends before that is lost.
         srv = FakeAdapter()
         srv.start()
-        p, d = start(srv, ["open", "mark", "opened", "read", "AFTER", "out", "exit", "0"])
+        p, d = start(srv, ["open", "mark", "opened", "see", "BEFORE ", "before", "see", LOST_END, "again",
+                           "read", "AFTER", "out", "exit", "0"])
         wait_file(d, "opened")
         srv.board(b"BEFORE ")
-        time.sleep(0.2)
+        wait_file(d, "before")
         srv.drop()
-        end = time.monotonic() + 10
-        while not (srv.conns == 2 and srv.conn and ("sb", PURGE_DATA, b"\x01") in srv.cmds[1]) \
-                and time.monotonic() < end:
-            time.sleep(0.01)
-        time.sleep(0.2)
+        wait_file(d, "again")
         srv.board(b"AFTER")
         rc, err = finish(p)
         out = read(d, "out") or b""
@@ -1233,27 +1310,25 @@ while args:
         srv = FakeAdapter()
         srv.start()
         p, d = start(srv, ["mark", "closed1", "wait", "sent1", "open", "mark", "open1", "read", "FRESH1", "a",
-                           "wait", "sent2", "close", "mark", "closed2", "wait", "go3",
+                           "unread", "6", "close", "mark", "closed2", "wait", "go3",
                            "open", "mark", "open2", "read", "FRESH2", "b", "exit", "0"])
         wait_file(d, "closed1")
         srv.board(b"STALE1")
-        time.sleep(0.5)
+        stale = srv.settled()     # the tool has read it, the slave still closed
         touch(d, "sent1")
         wait_file(d, "open1")
         srv.board(b"FRESH1")
         wait_file(d, "a")
-        srv.board(b"UNREAD")
-        time.sleep(0.5)
-        touch(d, "sent2")
+        srv.board(b"UNREAD")      # the command closes once it is in the slave, unread
         wait_file(d, "closed2")
-        time.sleep(0.3)
+        closed = srv.settled()    # the tool has seen the close
         touch(d, "go3")
         wait_file(d, "open2")
         srv.board(b"FRESH2")
         rc, err = finish(p)
-        check(rc == 0 and read(d, "a") == b"FRESH1",
+        check(rc == 0 and stale and read(d, "a") == b"FRESH1",
               "bytes that came while no process had the slave open are not delivered (%r)" % read(d, "a"))
-        check(read(d, "b") == b"FRESH2",
+        check(closed and read(d, "b") == b"FRESH2",
               "bytes the last reader left unread are not handed to the next one (%r)" % read(d, "b"))
         srv.close()
 
@@ -1261,9 +1336,11 @@ while args:
         # board's byte sent back to the board.
         srv = FakeAdapter()
         srv.start()
-        p, d = start(srv, ["open", "echo", "mark", "opened", "read", "E", "out", "sleep", "0.3", "exit", "0"])
+        p, d = start(srv, ["open", "echo", "mark", "opened", "read", "E", "out", "wait", "echoed", "exit", "0"])
         wait_file(d, "opened")
         srv.board(b"E")
+        until(lambda: srv.got)
+        touch(d, "echoed")
         rc, err = finish(p)
         check(rc == 0 and bytes(srv.got) == b"E", "with echo turned on, the board's byte comes back (%r)" % bytes(srv.got))
         srv.close()
@@ -1274,7 +1351,7 @@ while args:
         for sig, code in ((signal.SIGTERM, 5), (signal.SIGINT, 6)):
             srv = FakeAdapter()
             srv.start()
-            p, d = start(srv, ["onterm", str(code), "open", "mark", "opened", "sleep", "30"])
+            p, d = start(srv, ["onterm", str(code), "open", "mark", "opened", "sleep", str(HANG_S)])
             wait_file(d, "opened")
             p.send_signal(sig)
             rc, err = finish(p)
@@ -1286,25 +1363,24 @@ while args:
         # 8. Not started: no address, a closed port, the tool around itself.
         srv = FakeAdapter()
         srv.start()
-        p, d = start(srv, ["mark", "started"], url="/dev/ttyUSB0")
+        p, d = start(srv, ["mark", "started"], url="/dev/ttyUSB0", case=None)
         rc, err = finish(p)
         check(rc == NOT_STARTED and "T6_UART is not rfc2217://<host>:<port>" in err and read(d, "started") is None,
               "T6_UART that is no rfc2217:// address: refused (rc %d)" % rc)
-        p, d = start(srv, ["mark", "started"], extra={VIA: "1"})
+        p, d = start(srv, ["mark", "started"], extra={VIA: "1"}, case=None)
         rc, err = finish(p)
         check(rc == NOT_STARTED and read(d, "started") is None and srv.conns == 0,
               "the tool inside a run of itself: refused before it connects (rc %d)" % rc)
         port = srv.port
         srv.close()
-        p, d = start(srv, ["mark", "started"], url="rfc2217://127.0.0.1:%d" % port)
+        p, d = start(srv, ["mark", "started"], url="rfc2217://127.0.0.1:%d" % port, case=None)
         rc, err = finish(p)
         check(rc == NOT_STARTED and "cannot connect" in err and quiet(err, srv) and read(d, "started") is None,
               "a server that is not there: refused, no address in the message (%r)" % err.strip())
         busy = FakeAdapter()
         busy.start()
         hold = socket.create_connection(("127.0.0.1", busy.port))
-        while busy.conns == 0:
-            time.sleep(0.01)
+        until(lambda: busy.conns)
         p, d = start(busy, ["mark", "started"])
         rc, err = finish(p)
         check(rc == NOT_STARTED and "'busy..'" in err and quiet(err, busy),
@@ -1321,32 +1397,32 @@ while args:
         # resets the connection instead: a lost connection. In each, what
         # the tool sent after the negotiation is the question alone, no byte
         # reached the board, and a new session is the first one's bytes.
-        watch = {SILENT_ENV: "0.3", ANSWER_ENV: "0.5"}
-        steps = ["open", "mark", "opened", "read", "AFTER", "out", "sleep", "0.3", "exit", "0"]
 
-        def silent_run(srv, before, stop, silence=0.0):
+        def silent_run(srv, before, stop, again=None, answer=str(HANG_S)):
             """BEFORE and stop() on the fake in one hold of its lock, AFTER
-            once the second session is set (or after silence s when no
-            second one is wanted). The tool's watch runs from its own
-            start: a question it asks before BEFORE (a slow host) is
-            answered as the line is and does not count; stop() takes
-            effect at BEFORE, not after a sleep of this test."""
-            p, d = start(srv, steps, extra=watch)
+            once the command has seen AGAIN, the end of the line that says
+            the second session is set, or, when none is wanted, once the
+            tool has asked 4 times. The tool asks nothing before the
+            command has seen BEFORE (tool_src, "watch"), and has ANSWER
+            seconds of patience: short only where no answer is to come."""
+            steps = ["open", "mark", "opened", "see", before.decode(), "before"] \
+                + (["see", again, "again"] if again else []) + ["read", "AFTER", "out", "sleep", "0.3", "exit", "0"]
+            p, d = start(srv, steps, extra={SILENT_ENV: "0.3", ANSWER_ENV: answer}, case="watch")
             wait_file(d, "opened")
             srv.board(before, then=stop)
-            end = time.monotonic() + (silence or 10)
-            while not (srv.conns == 2 and srv.conn and ("sb", PURGE_DATA, b"\x01") in srv.cmds[1]) \
-                    and time.monotonic() < end:
-                time.sleep(0.01)
-            time.sleep(0.1)
-            srv.board(b"AFTER")
+            if again:
+                wait_file(d, "again")
+            else:
+                until(lambda: (asked_only(srv.wire[0]) or 0) >= 4)
+            srv.board(b"AFTER", then=lambda: None)
             rc, err = finish(p)
+            srv.over()
             return rc, err, read(d, "out") or b""
 
         def asked_after(srv):
             """The number of questions the first session sent after BEFORE,
             None when it sent anything else there."""
-            rest = bytes(srv.wire[0][srv.mark:])
+            rest = bytes(srv.wire[0][srv.marks[0]:])
             return len(rest) // len(ASK) if rest == ASK * (len(rest) // len(ASK)) else None
 
         def same_session(srv):
@@ -1357,7 +1433,7 @@ while args:
 
         srv = FakeAdapter()
         srv.start()
-        rc, err, out = silent_run(srv, b"BEFORE", srv.mute)
+        rc, err, out = silent_run(srv, b"BEFORE", srv.mute, AGAIN_END, answer="0.5")
         n = asked_after(srv)
         check(rc == 0 and srv.conns == 2 and re.fullmatch(
             rb"BEFORE\r\n" + STAMP + rb"no byte of the board since " + T + rb" and no answer to the question "
@@ -1376,8 +1452,11 @@ while args:
 
         srv = FakeAdapter()
         srv.start()
-        rc, err, out = silent_run(srv, b"BEFORE\r\n", lambda: None, silence=2.0)
+        rc, err, out = silent_run(srv, b"BEFORE\r\n", lambda: None)
         n = asked_only(srv.wire[0])
+        # Those the fake had before AFTER were answered before it. At most
+        # one more can be under way when the command ends.
+        late = min(1, len(srv.wire[0][srv.marks[1]:]) // len(ASK))
         said = re.search(r"asked for its baud rate (\d+) times \(after each 0\.3 s with no byte\) and answered "
                          r"1500000 (\d+) times; the longest silence with every question answered: \d+\.\d s\. "
                          r"An answer shows that the adapter and the connection work, not that bytes from the board "
@@ -1385,9 +1464,9 @@ while args:
         check(rc == 0 and srv.conns == 1 and out == b"BEFORE\r\nAFTER",
               "(b) the answer 1500000: the connection kept, the stream has the board's bytes only (rc %d, %r)"
               % (rc, out))
-        check(n is not None and n >= 4 and said and int(said.group(1)) == n and int(said.group(2)) == n
+        check(n is not None and n >= 4 and said and int(said.group(1)) == n and n - late <= int(said.group(2)) <= n
               and len(re.findall("baud rate|dropped|lost", err)) == 1 and quiet(err, srv),
-              "(b) %r questions in 2 s, each answered, and one line at the end counts them; nothing else is said (%r)"
+              "(b) %r questions, each answered, and one line at the end counts them; nothing else is said (%r)"
               % (n, err.strip()))
         check(not srv.got and not srv.garbled and srv.line_ok(),
               "(b) the questions put no byte on the board's line and left it at 1500000 8N1")
@@ -1396,7 +1475,7 @@ while args:
         srv = FakeAdapter()
         srv.start()
         rc, err, out = silent_run(srv, b"BEFORE",
-                                  lambda: setattr(srv, "on_question", ("answer", struct.pack("!I", 115200))))
+                                  lambda: setattr(srv, "on_question", ("answer", struct.pack("!I", 115200))), AGAIN_END)
         check(rc == 0 and srv.conns == 2 and re.fullmatch(
             rb"BEFORE\r\n" + STAMP + rb"the adapter answers that its baud rate is 115200, not 1500000: the line is "
             rb"not as this session set it, and what was read since " + T + rb" \(the line last known as set\) may be "
@@ -1410,7 +1489,7 @@ while args:
 
         srv = FakeAdapter()
         srv.start()
-        rc, err, out = silent_run(srv, b"BEFORE", lambda: (srv.mute(), setattr(srv, "on_question", ("reset",))))
+        rc, err, out = silent_run(srv, b"BEFORE", lambda: (srv.mute(), setattr(srv, "on_question", ("reset",))), LOST_END)
         check(rc == 0 and srv.conns == 2 and re.fullmatch(rb"BEFORE\r\n" + LOST + rb"\r\nAFTER", out)
               and "dropped" not in err and quiet(err, srv),
               "(d) a reset instead of the answer: a lost connection, opened again, said in the stream (rc %d, %r)"
@@ -1424,7 +1503,7 @@ while args:
         srv = FakeAdapter()
         srv.start()
         for bad in ("0", "x", "nan", "7200"):
-            p, d = start(srv, ["mark", "started"], extra={SILENT_ENV: bad})
+            p, d = start(srv, ["mark", "started"], extra={SILENT_ENV: bad}, case=None)
             rc, err = finish(p)
             check(rc == NOT_STARTED and "T6_UART_SILENT_S is not a number of seconds" in err and srv.conns == 0
                   and read(d, "started") is None, "T6_UART_SILENT_S=%s: refused before it connects (rc %d)" % (bad, rc))
