@@ -14,6 +14,13 @@
 //! colour back from memory (every back end does, as for a texture the CPU
 //! wrote), so the copy is seen by the draws that follow.
 //!
+//! One blit is not a CPU copy: out of a multisampled renderbuffer that holds
+//! its samples (the GC7000's), into an image of the same bytes in the back
+//! end's own layout, where the back end's resolve engine can write the
+//! blit's pixels and no other ([`resolve_direct`], `hooks::resolve_direct`).
+//! It is recorded after every check below and after the wait, draw buffer by
+//! draw buffer; a draw buffer the engine cannot serve takes the copy.
+//!
 //! The pixels follow dEQP's reference (`sglr::ReferenceContext::
 //! blitFramebuffer`), which is the spec's arithmetic: the source rectangle is
 //! cut to the read buffer and the destination rectangle to each draw buffer
@@ -1047,13 +1054,9 @@ fn blit_colour(
     if src_cut.empty() {
         return true;
     }
-    /* an owned source is untiled into a scratch first (row 12 of
-     * docs/notes/gc-tiled-storage.md), the cut source only */
-    let Some(src_owned) = owned_scratch(c, src, src_cut) else { return false };
-    let src = src_owned.as_ref().unwrap_or(src);
-    if src.scratch.is_null() {
-        invalidate(c, src);
-    }
+    /* the source as the CPU reads it, made for the first draw buffer that
+     * needs it: a blit the resolve engine does itself reads no pixel here */
+    let mut src_read: Option<Option<Image>> = None;
     let mut ok = true;
     for d in dsts.iter().flatten() {
         let mut cut = dst_rect.cut(Rect::of_image(d));
@@ -1068,6 +1071,20 @@ fn blit_colour(
         if let Some((ti, _)) = d.tex {
             super::texture::chain_back(c, ti);
         }
+        /* the resolve engine writes the destination itself where it can */
+        if resolve_direct(c, src, d, src_cut, cut) {
+            continue;
+        }
+        /* an owned source is untiled into a scratch first (row 12 of
+         * docs/notes/gc-tiled-storage.md), the cut source only */
+        if src_read.is_none() {
+            let Some(made) = owned_scratch(c, src, src_cut) else { return false };
+            if made.is_none() {
+                invalidate(c, src);
+            }
+            src_read = Some(made);
+        }
+        let src = src_read.as_ref().and_then(Option::as_ref).unwrap_or(src);
         /* an owned destination: its cut untiled into a scratch, blitted
          * there and tiled back */
         let Some(d_owned) = owned_scratch(c, d, cut) else {
@@ -1098,8 +1115,112 @@ fn blit_colour(
             super::texture::note_blit_written(c, ti, level);
         }
     }
-    free_scratch(src_owned);
+    free_scratch(src_read.flatten());
     ok
+}
+
+/// Can the resolve engine write the blit of multisampled `src` into `dst`
+/// itself ([`resolve_direct`]), as far as the images say? Both are stored by
+/// a layout the back end owns, in GL's row order, and hold the same bytes:
+/// the same surface format (so the same encoding), the same bits a channel,
+/// every one 8 or absent (RGBA8, RGB8, RG8, R8 and SRGB8_ALPHA8, each to
+/// itself; a format stored wider than it is, as RGB565, RGBA4, RGB5_A1 and
+/// RGB10_A2 are, is rounded to its bits by the CPU copy), and no storage an
+/// EGLImage shares, whose other users no stamp reaches. The source is a
+/// renderbuffer that holds its samples (`framebuffer::rb_owned_layout`,
+/// `GLES_TEXBIND_OWNED_MS`). The channel order is compared once the
+/// destination has taken the pixel engine's ([`resolve_direct`]).
+fn direct_images(c: &GlContext, src: &Image, dst: &Image) -> Option<(usize, framebuffer::OwnedImage)> {
+    let (Some(framebuffer::OwnedImage { obj: framebuffer::OwnedObj::Renderbuffer(ri), .. }), Some(to)) =
+        (src.owned, dst.owned)
+    else {
+        return None;
+    };
+    let same = src.surf == dst.surf
+        && matches!(src.surf, GLES_SURF_RGBA8888 | GLES_SURF_SRGB8_A8)
+        && src.bits == dst.bits
+        && src.bits.iter().all(|&b| b == 0 || b == 8)
+        && src.kind == ColorKind::Float
+        && dst.kind == ColorKind::Float
+        && !src.flip
+        && !dst.flip;
+    let samples = c.objs_ref().renderbuffers.get(ri).is_some_and(|rb| rb.samples > 1 && !rb.external);
+    let shared = match to.obj {
+        framebuffer::OwnedObj::Texture(ti) => c.objs_ref().textures.get(ti).is_none_or(|t| t.external),
+        framebuffer::OwnedObj::Renderbuffer(i) => c.objs_ref().renderbuffers.get(i).is_none_or(|rb| rb.external),
+        framebuffer::OwnedObj::WindowDepth => true,
+    };
+    (same && samples && !shared && framebuffer::owned_texel_bytes(c, &to) as usize == dst.bpp).then_some((ri, to))
+}
+
+/// The binding of owned colour renderbuffer `ri` for
+/// [`super::hooks::resolve_direct`]: one level of its surface's texels, its
+/// size in pixels; `owned` says whether the storage holds its samples
+/// (`GLES_TEXBIND_OWNED_MS`) or its pixels.
+fn direct_rb_bind(c: &GlContext, ri: usize, surf: u8, owned: u8) -> backend::GlesTextureBind {
+    let rb = &c.objs_ref().renderbuffers[ri];
+    backend::GlesTextureBind {
+        format: backend::gles_surf_texfmt(surf),
+        type_: backend::GLES_TEXTYPE_2D,
+        layers: 1,
+        base_gpu: rb.mem.gpu,
+        cpu: rb.mem.cpu as *const c_void,
+        width: rb.width,
+        height: rb.height,
+        bytes: u32::try_from(rb.mem.size).unwrap_or(u32::MAX),
+        mip_levels: 1,
+        owned,
+        ..backend::GlesTextureBind::ZERO
+    }
+}
+
+/// The blit of multisampled `src` into `dst` done by the back end's resolve
+/// engine straight into the destination's storage, with no temporary and no
+/// CPU copy (`hooks::resolve_direct`): true when it is recorded. False, with
+/// nothing recorded or written: the images do not allow it
+/// ([`direct_images`]), their bytes are in different channel orders, or the
+/// engine would write more of the destination than the blit's pixels (the
+/// back end's answer); the caller then copies through the temporary.
+///
+/// The blit's rectangles are equal (a multisampled read framebuffer allows
+/// no other), so destination pixel (x, y) takes source pixel (x, y), and the
+/// pixels written are those of both cuts. The destination is stamped as
+/// rendered by the kick that holds the job, which the back end names after it
+/// has recorded it: a CPU read or write of it waits for that kick.
+fn resolve_direct(c: &mut GlContext, src: &Image, dst: &Image, src_cut: Rect, dst_cut: Rect) -> bool {
+    let Some((ri, to)) = direct_images(c, src, dst) else { return false };
+    if src.bgra != dst.bgra || src.opaque != dst.opaque {
+        return false;
+    }
+    let r = src_cut.cut(dst_cut);
+    if r.empty() {
+        return true; /* no pixel of the destination has a source */
+    }
+    let from = direct_rb_bind(c, ri, src.surf, backend::GLES_TEXBIND_OWNED_MS);
+    let into = match to.obj {
+        framebuffer::OwnedObj::Texture(ti) => super::texture::owned_bind(&c.objs_ref().textures[ti]),
+        framebuffer::OwnedObj::Renderbuffer(i) => direct_rb_bind(c, i, dst.surf, backend::GLES_TEXBIND_OWNED),
+        framebuffer::OwnedObj::WindowDepth => return false,
+    };
+    let rect = backend::TexelRect {
+        level: to.level,
+        layer: to.layer,
+        x: r.x as u32,
+        y: r.y as u32,
+        w: r.w as u32,
+        h: r.h as u32,
+        ..Default::default()
+    };
+    let Some(kick) = super::hooks::resolve_direct(&from, &into, &rect) else { return false };
+    match to.obj {
+        framebuffer::OwnedObj::Texture(ti) => {
+            framebuffer::set_target_use(c.group as usize, ti, kick);
+            super::texture::note_blit_written(c, ti, GLint::from(to.level));
+        }
+        framebuffer::OwnedObj::Renderbuffer(i) => framebuffer::set_rb_target_use(c.group as usize, i, kick),
+        framebuffer::OwnedObj::WindowDepth => {}
+    }
+    true
 }
 
 /// `img` with a scratch ([`Image::scratch`]) holding rectangle `cut` of
@@ -1887,6 +2008,16 @@ pub(super) fn blit_framebuffer(c: &mut GlContext, k: Corners, mut mask: GLbitfie
      * blitted was read R,G,B,A and an R8 or RG8 one lost its red to the
      * blue byte `narrow_rt` keeps at 0 (dEQP-GLES3 fbo.color.repeated_clear.
      * blit.tex2d.{r8,rg8} on the GC7000, tests/gc_narrow_blit.rs). */
+    /* A texture the resolve engine may write itself ([`resolve_direct`])
+     * takes that order first, as before a draw into it: the engine writes
+     * the blit's pixels B,G,R,A and leaves the others. */
+    if let Some(s) = src.filter(|_| read_ms) {
+        for d in dsts.iter().flatten() {
+            if let (Some(_), Some((ti, _))) = (direct_images(c, &s, d), d.tex) {
+                super::texture::take_pe_order(c, ti);
+            }
+        }
+    }
     let (src, dsts) = if src.is_some() {
         let (s, d, _) = colour_images(c, read, draw);
         (s, d)

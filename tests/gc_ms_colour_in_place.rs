@@ -215,14 +215,15 @@ fn one_target_holds_its_samples_and_only_a_blit_averages_them() {
         assert!(!downsamples(&kicks_since(m)));
         assert_eq!(msaa_fbo::slots(), 0, "the sample store keeps nothing for a renderbuffer");
 
-        /* the blit averages, into a temporary, and leaves the samples */
+        /* the blit averages, straight into its destination (the whole image
+         * is the engine's window), and leaves the samples */
         let before = samples_bytes(fbo.colour);
         let (e, dst) = resolve_blit(&fbo, GL_COLOR_BUFFER_BIT);
         assert_eq!(e, GL_NO_ERROR);
         let made = resolves_since(r);
         assert_eq!(made.len(), 1, "the blit's resolve: {made:x?}");
         assert_eq!(made[0].0, own, "read from the storage");
-        assert!(made[0].1 != own && made[0].1 != rb_gpu(dst.colour) && !allocation_live(made[0].1), "a temporary");
+        assert_eq!(made[0].1, rb_gpu(dst.colour), "written into the destination's storage");
         assert!(samples_bytes(fbo.colour) == before, "the samples are as they were drawn");
         assert_eq!(pixel(3), RED8);
         assert_eq!(pixel(13), BLUE8);
@@ -342,7 +343,8 @@ fn more_live_renderbuffers_than_the_store_had_slots_all_keep_their_samples() {
     });
 }
 
-/// The blit's resolve needs a temporary. When its allocation is refused the
+/// The resolve of a blit whose rectangle is not the engine's window (here it
+/// starts at pixel (1, 1)) needs a temporary. When its allocation is refused the
 /// blit gives GL_OUT_OF_MEMORY, the destination keeps every pixel and the
 /// samples are untouched; the same blit works once there is memory.
 #[test]
@@ -353,11 +355,11 @@ fn a_refused_resolve_temporary_is_out_of_memory_and_moves_nothing() {
         let before = samples_bytes(a.colour);
         let dst = green_dst(&a);
         let n = SIZE as i32;
-        let win = ms_colour::window(&l, ms_colour::Rect { x: 0, y: 0, w: SIZE, h: SIZE }).expect("the whole image");
+        let win = ms_colour::window(&l, ms_colour::Rect { x: 1, y: 1, w: SIZE - 1, h: SIZE - 1 }).expect("a window");
         let tmp_bytes = (win.w * win.h * ms_colour::BPP) as usize;
         let r = resolves();
         with_platform(|p| p.refuse_bytes = Some(tmp_bytes));
-        assert_eq!(blit_rect(0, 0, n, n), GL_OUT_OF_MEMORY, "the temporary is refused");
+        assert_eq!(blit_rect(1, 1, n, n), GL_OUT_OF_MEMORY, "the temporary is refused");
         assert_eq!(with_platform(|p| p.refused), 1, "the temporary's allocation, asked for once");
         with_platform(|p| p.refuse_bytes = None);
         assert_eq!(resolves_since(r), [], "nothing was resolved");
@@ -371,10 +373,10 @@ fn a_refused_resolve_temporary_is_out_of_memory_and_moves_nothing() {
             glBindFramebuffer(GL_READ_FRAMEBUFFER, a.fb);
             glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst.fb);
         }
-        assert_eq!(blit_rect(0, 0, n, n), GL_NO_ERROR);
+        assert_eq!(blit_rect(1, 1, n, n), GL_NO_ERROR);
         let made = resolves_since(r);
         assert_eq!(made.len(), 1);
         assert_eq!(made[0].0, own);
-        check_region(&dump(&dst), 0, 0, SIZE, SIZE, "after the refusal");
+        check_region(&dump(&dst), 1, 1, SIZE, SIZE, "after the refusal");
     });
 }

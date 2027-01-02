@@ -11,8 +11,10 @@
 //! renderbuffer's own supertiled samples takes the next queued [`Layer`], and
 //! the blit is the resolve: the RS 2x2 downsample averages the window of the
 //! blitted rectangle (`vivante::ms_colour::window`) out of those samples into
-//! a temporary, and the GL core copies the rectangle out of that. Nothing is
-//! resolved with the draw. A single-sample draw (a 1x FBO) is not modelled:
+//! a temporary, and the GL core copies the rectangle out of that; a rectangle
+//! that is its own window is written straight into the destination
+//! ([`the_resolve_window_is_the_rectangle`]). Nothing is resolved with the
+//! draw. A single-sample draw (a 1x FBO) is not modelled:
 //! such a target is checked by what the back end was given (`samples`, target
 //! address, identity), by the kicks (no 4x draw, no RS resolve into it) and
 //! by its storage staying what it was.
@@ -33,9 +35,14 @@
     not(feature = "report-es2")
 ))]
 #![allow(dead_code, unused_imports)]
-use yakogl::backend::GLES_SURF_RGBA8888;
+use yakogl::backend::{GLES_SURF_RGBA8888, GLES_TEXFMT_RGBA8, GLES_TEXTYPE_2D};
 use yakogl::gl::consts::*;
+use yakogl::gl::draw::*;
 use yakogl::gl::framebuffer::*;
+use yakogl::gl::state::*;
+use yakogl::gl::types::*;
+use yakogl::gl::vertex::*;
+use yakogl::vivante::layout::{self, Layout};
 use yakogl::vivante::ms_colour;
 
 #[path = "common/gc_msaa_model.rs"]
@@ -134,36 +141,92 @@ fn two_regions_one_after_another() {
     });
 }
 
-/// A blit of a sub-rectangle resolves only that rectangle's window: the RS
-/// does no work for the rows the window does not reach. The window is the
-/// rectangle moved out to the RS's alignment (a super-tile's corner, 16 x 4
-/// pixels), so an 8x4 rectangle at (4, 4) costs 16x8 pixels, not the 16x16
-/// surface; and a second blit of another rectangle makes a resolve of its own.
+/// The resolve engine cannot write a rectangle alone: it writes its whole
+/// window, the rectangle moved out to its alignment (a super-tile's corner,
+/// 16 x 4 pixels). In a 64x64 image the rectangle (37, 41) 20 x 9 has the
+/// window (32, 32) 32 x 20, so the blit averages that window into a
+/// temporary and the GL core copies the rectangle out of it: the pixels
+/// around the rectangle stay. The rectangle (32, 32) 32 x 20 is its own
+/// window, and that blit is written straight into the destination
+/// (`ms_colour::direct_window`, tests/gc_ms_resolve_direct.rs).
 #[test]
 fn the_resolve_window_is_the_rectangle() {
+    const N: u32 = 64;
     on_gc7000(|| {
-        let a = patterned();
-        let own = samples_of(a.colour);
-        let mark = kicked();
-        let dst = green_dst(&a);
-        assert_eq!(blit_rect(4, 4, 12, 8), GL_NO_ERROR);
-        let _ = dump(&dst);
-        let rs = resolve_words(mark);
-        assert_eq!(rs.len(), 1);
-        assert_eq!(rs[0].4, (2 * 8) << 16 | (2 * 16), "window of the 8x4 rectangle at (4, 4): 16x8 pixels, in samples");
-        assert!(rs[0].4 != (2 * SIZE) << 16 | (2 * SIZE), "not the whole surface");
-        pin_rectangle_window(&rs, own, window_of(4, 4, 12, 8), "8x4");
-
-        /* the next blit resolves again, its own window */
-        let mark = kicked();
-        // SAFETY: names this test made.
+        with_platform(|p| p.extent = Some((N, N)));
+        let a = framebuffer_sized(4, N, N);
+        expect_layers([Layer::Paint(Box::new(|sx, sy| Some(pat(sx / 2 % 16, sy / 2 % 16))))]);
+        let quad = [-1.0f32, -1.0, 0.5, 1.0, 1.0, -1.0, 0.5, 1.0, -1.0, 1.0, 0.5, 1.0, 1.0, 1.0, 0.5, 1.0];
+        colour_program(RED);
+        // SAFETY: plain GL calls; `quad` outlives the finish.
         unsafe {
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, a.fb);
-            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst.fb);
+            glViewport(0, 0, N as GLsizei, N as GLsizei);
+            glEnableVertexAttribArray(0);
+            glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, quad.as_ptr() as *const core::ffi::c_void);
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            glFinish();
         }
-        assert_eq!(blit_rect(0, 0, 16, 2), GL_NO_ERROR);
+        assert_eq!(err(), GL_NO_ERROR);
+        let (own, l) = samples_of_sized(a.colour, (N, N));
+        /* the samples of the window's corner: the super-tile of pixel (32, 32) */
+        let corner = own + layout::offset(Layout::SuperTiled, 64, 64, 4, l.pitch) as u64;
+        let dst = framebuffer_sized(0, N, N);
+        let storage = rb_gpu(dst.colour);
+        let (base, len) = with_platform(|p| {
+            let (&base, m) = p.allocs.range_mut(..=storage).next_back().expect("the destination's allocation");
+            // SAFETY: the allocation's own bytes.
+            unsafe { core::slice::from_raw_parts_mut(m.as_mut_ptr() as *mut u8, m.len() * 8) }.fill(SENTINEL);
+            (base, m.len() * 8)
+        });
+        let blit = |x0: i32, y0: i32, x1: i32, y1: i32| {
+            // SAFETY: names this test made.
+            unsafe {
+                glBindFramebuffer(GL_READ_FRAMEBUFFER, a.fb);
+                glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst.fb);
+            }
+            assert_eq!(blit_rect(x0, y0, x1, y1), GL_NO_ERROR);
+        };
+        let pixels = |what: &str, inside: &dyn Fn(u32, u32) -> bool| {
+            bind(dst.fb);
+            let mut v = vec![0u8; (N * N * 4) as usize];
+            // SAFETY: room for the whole target.
+            unsafe {
+                glReadPixels(0, 0, N as GLsizei, N as GLsizei, GL_RGBA, GL_UNSIGNED_BYTE, v.as_mut_ptr() as *mut _)
+            };
+            for (i, got) in v.as_chunks::<4>().0.iter().enumerate() {
+                let (x, y) = (i as u32 % N, i as u32 / N);
+                let want = if inside(x, y) { pat(x % 16, y % 16) } else { [SENTINEL; 4] };
+                assert_eq!(*got, want, "{what}: pixel ({x}, {y})");
+            }
+        };
+
+        /* (37, 41) 20 x 9: the window (32, 32) 32 x 20, into a temporary */
+        let mark = kicked();
+        blit(37, 41, 57, 50);
         let rs = resolve_words(mark);
-        pin_rectangle_window(&rs, own, window_of(0, 0, 16, 2), "16x2");
-        assert_eq!(rs[0].4, (2 * 4) << 16 | (2 * 16), "16x4 pixels");
+        assert_eq!(rs.len(), 1, "one resolve: {rs:x?}");
+        let (src, to, _, dstride, window) = rs[0];
+        assert_eq!(window, (2 * 20) << 16 | (2 * 32), "the window of (37, 41) 20 x 9: 32 x 20 pixels, in samples");
+        assert_eq!(u64::from(src), corner, "from the super-tile of pixel (32, 32)");
+        assert_eq!(dstride, 32 * 4, "rows of the window");
+        let to = u64::from(to);
+        assert!(!(base..base + len as u64).contains(&to) && !allocation_live(to), "into a temporary, freed");
+        let first = |x: u32, y: u32| (37..57).contains(&x) && (41..50).contains(&y);
+        pixels("(37, 41) 20 x 9", &first);
+
+        /* (32, 32) 32 x 20: its own window, straight into the destination */
+        let mark = kicked();
+        blit(32, 32, 64, 52);
+        let rs = resolve_words(mark);
+        assert_eq!(rs.len(), 1, "one resolve: {rs:x?}");
+        let (src, to, _, dstride, window) = rs[0];
+        assert_eq!(window, (2 * 20) << 16 | (2 * 32), "the same window");
+        assert_eq!(u64::from(src), corner);
+        let tiles = yakogl::vivante::owned::layout_of(GLES_TEXTYPE_2D, GLES_TEXFMT_RGBA8, N, N, 1, 1).expect("owned");
+        let stride = tiles.level[0].pitch;
+        assert_eq!(dstride, stride << 2, "the destination's TILED rows, times four");
+        let tile = layout::offset(Layout::Tiled, 32, 32, 4, stride) as u64;
+        assert_eq!(u64::from(to), storage + tile, "the tile of pixel (32, 32) of the destination's own storage");
+        pixels("(32, 32) 32 x 20", &|x, y| first(x, y) || ((32..64).contains(&x) && (32..52).contains(&y)));
     });
 }

@@ -351,6 +351,46 @@ pub fn wrong_bytes(
     (w, h): (u32, u32),
     want: impl Fn(u32, u32) -> Option<[u8; 4]>,
 ) -> Vec<(usize, Option<(u32, u32)>, u8, u8)> {
+    wrong_bytes_outside(all, start, (layout, stride), (w, h), None, want)
+}
+
+/// The window of the resolve engine when the blit of `[x0, x1) x [y0, y1)`
+/// out of a `src` 4x image into a level of `level` pixels is written straight
+/// into that level (`vivante::ms_colour::direct_window`), `None` when it goes
+/// through a temporary. The engine writes the whole window: the pixels of the
+/// rectangle, and past a far edge that is the level's own edge its padding.
+pub fn direct_window_of(
+    src: (u32, u32),
+    level: (u32, u32),
+    (x0, y0, x1, y1): (u32, u32, u32, u32),
+) -> Option<yakogl::vivante::ms_colour::Rect> {
+    use yakogl::vivante::ms_colour;
+    let l = ms_colour::layout_of(src.0, src.1, GLES_SURF_RGBA8888).expect("a layout of samples");
+    ms_colour::direct_window(&l, ms_colour::Rect { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, level.0, level.1)
+}
+
+/// [`wrong_bytes`] where the padding inside `window` may hold anything: the
+/// bytes of the positions (x, y) of `window` that are no pixel of the `w` x
+/// `h` image, which a resolve written straight into the image fills with
+/// what lies past the source's edge.
+#[allow(clippy::type_complexity)]
+pub fn wrong_bytes_outside(
+    all: &[u8],
+    start: usize,
+    (layout, stride): (Layout, u32),
+    (w, h): (u32, u32),
+    window: Option<yakogl::vivante::ms_colour::Rect>,
+    want: impl Fn(u32, u32) -> Option<[u8; 4]>,
+) -> Vec<(usize, Option<(u32, u32)>, u8, u8)> {
+    let mut free = vec![false; all.len()];
+    if let Some(win) = window {
+        for y in win.y..win.y + win.h {
+            for x in (win.x..win.x + win.w).filter(|&x| x >= w || y >= h) {
+                let at = start + layout::offset(layout, x, y, 4, stride);
+                free[at..at + 4].fill(true);
+            }
+        }
+    }
     let mut must = vec![(None, SENTINEL); all.len()];
     for y in 0..h {
         for x in 0..w {
@@ -361,7 +401,7 @@ pub fn wrong_bytes(
             }
         }
     }
-    let bytes = all.iter().zip(must).enumerate();
+    let bytes = all.iter().zip(must).enumerate().filter(|(i, _)| !free[*i]);
     bytes.filter(|(_, (b, m))| b.abs_diff(m.1) > 1).map(|(i, (b, m))| (i, m.0, *b, m.1)).take(8).collect()
 }
 

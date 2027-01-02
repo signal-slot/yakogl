@@ -259,10 +259,9 @@ fn a_clear_of_a_119x131_4x_fbo_resolves_to_the_clear_colour() {
         assert_eq!(err(), GL_NO_ERROR);
         let made = resolves_since(r);
         assert_eq!(made.len(), 1, "one resolve, the blit's: {made:x?}");
-        let (src, tmp) = made[0];
+        let (src, to) = made[0];
         assert_eq!(src, own, "the RS reads the storage");
-        assert!(!(own..own + u64::from(l.bytes)).contains(&tmp), "and writes a temporary, not the samples");
-        assert!(tmp != rb_gpu(dst.colour) && !allocation_live(tmp), "nor the destination; and it is freed");
+        assert!(l.bytes != 0 && to == rb_gpu(dst.colour), "and writes the destination's storage, not the samples");
         for y in 0..h {
             for x in 0..w {
                 let i = ((y * w + x) * 4) as usize;

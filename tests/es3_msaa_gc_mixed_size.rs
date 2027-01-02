@@ -146,7 +146,8 @@ fn snapshot(base: u64, len: usize) -> Vec<u8> {
 /// the pattern, the rest stays [`SENTINEL`]), the destination's allocation
 /// byte by byte, that the blit leaves the colour's samples as they were, and
 /// that the one RS resolve, the blit's, reads inside the colour's own storage
-/// and writes a temporary, neither storage.
+/// and writes the destination's image when the intersection is the engine's
+/// window (`ms_colour::direct_window`), else a temporary, neither storage.
 fn mixed_case(c: (u32, u32), d: (u32, u32)) {
     let (iw, ih) = (c.0.min(d.0), c.1.min(d.1));
     let what = format!("colour {}x{}, depth {}x{}", c.0, c.1, d.0, d.1);
@@ -241,7 +242,12 @@ fn mixed_case(c: (u32, u32), d: (u32, u32)) {
 
         /* the destination allocation: the intersection and not a byte else */
         let all = snapshot(dbase, dlen);
-        let wrong = wrong_bytes(&all, (t.targets[0].0 - dbase) as usize, (dlayout, dstride), c, |x, y| {
+        /* written straight into the destination when the intersection is
+         * the engine's window; its padding inside the window is then the
+         * engine's */
+        let direct = direct_window_of(c, c, (0, 0, iw, ih));
+        let image = (t.targets[0].0 - dbase) as usize;
+        let wrong = wrong_bytes_outside(&all, image, (dlayout, dstride), c, direct, |x, y| {
             let [r, g, b, a] = pat(x, y);
             (x < iw && y < ih).then_some([b, g, r, a])
         });
@@ -264,6 +270,12 @@ fn mixed_case(c: (u32, u32), d: (u32, u32)) {
                 "{what}: source {rsrc:#x} outside the colour's samples"
             );
             let dest = u64::from(rdst);
+            if let Some(win) = direct {
+                assert_eq!(dest, t.targets[0].0, "{what}: straight into the destination's image");
+                assert_eq!(rstride, dstride << 2, "{what}: its TILED rows, times four");
+                assert_eq!((rw, rh), (2 * win.w, 2 * win.h), "{what}: the window of the intersection");
+                continue;
+            }
             let inside = |base: u64, len: usize| (base..base + len as u64).contains(&dest);
             assert!(!inside(cbase, clen) && !inside(dbase, dlen), "{what}: resolve destination {dest:#x} is a storage");
             assert!(!allocation_live(dest), "{what}: the temporary is freed");

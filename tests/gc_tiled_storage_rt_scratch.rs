@@ -707,13 +707,13 @@ fn a_4x_draw_into_an_owned_array_layer_resolves_into_its_tiles() {
 
 /// The path GL has: a 4x renderbuffer resolved into an owned cube face
 /// level by glBlitFramebuffer. The 4x draw goes into the renderbuffer's own
-/// storage, which holds its samples, and resolves nothing. The blit has the
-/// resolve engine average the samples into a temporary (neither the
-/// renderbuffer nor the texture), and the GL core lands that in the level's
-/// tiles: no GL error, no refused draw, nothing outside the level's
-/// rectangle written. The stand-in runs no GPU, so the temporary holds the
-/// pattern it was allocated with, and each texel must be that pattern's
-/// pixel of the resolve's window (its red and blue in the texture's order).
+/// storage, which holds its samples, and resolves nothing. The blit of the
+/// whole level has the resolve engine average the samples straight into the
+/// level's tiles (`ms_colour::direct_window`), with no temporary and no CPU
+/// copy: no GL error, no refused draw, one RS job whose destination is the
+/// face's first tile at the level's TILED stride. The stand-in runs no GPU,
+/// so the texture's bytes stay what they were; tests/gc_ms_resolve_direct.rs
+/// checks the pixels with a model of the engine.
 #[cfg(feature = "msaa-fbo")]
 #[test]
 fn a_4x_renderbuffer_blitted_into_an_owned_level_lands_in_its_tiles() {
@@ -786,39 +786,26 @@ fn a_4x_renderbuffer_blitted_into_an_owned_level_lands_in_its_tiles() {
         no_error("glBlitFramebuffer of the 4x renderbuffer into the owned level");
         assert_eq!(yakogl::vivante::backend::gc_refused_draws(), refused0, "nothing refused");
 
-        /* the blit's resolve: the samples averaged into a temporary */
+        /* the blit's resolve: the samples averaged straight into the level */
         let b: Vec<(u32, u32)> = with_platform(|p| p.kicks[kicks0..].iter().flat_map(|k| writes(k)).collect());
         let k = b.iter().rposition(|(x, _)| *x == rs_pipe_dest_addr(0)).expect("the blit resolves the renderbuffer");
         assert_eq!(b.iter().filter(|(x, _)| *x == rs_pipe_dest_addr(0)).count(), 1, "one RS job");
         let config = last_before(&b, b.len(), GC_RS_CONFIG).expect("RS_CONFIG");
-        let want = GC_RS_SOURCE_TILED | GC_RS_DOWNSAMPLE_X | GC_RS_DOWNSAMPLE_Y;
-        assert_eq!(config & (want | GC_RS_DEST_TILED), want, "supertiled source, linear temporary: 0x{config:x}");
+        let want = GC_RS_SOURCE_TILED | GC_RS_DOWNSAMPLE_X | GC_RS_DOWNSAMPLE_Y | GC_RS_DEST_TILED;
+        assert_eq!(config & want, want, "supertiled source, TILED destination: 0x{config:x}");
         assert_eq!(last_before(&b, b.len(), rs_pipe_source_addr(0)), Some(rb), "the RS reads the renderbuffer");
-        let tmp = u64::from(b[k].1);
-        assert!(!(gpu..gpu + size as u64).contains(&tmp), "resolved into a temporary, not the texture");
-        assert!(!(u64::from(rb)..u64::from(rb) + u64::from(ms.bytes)).contains(&tmp), "nor over the samples");
-        with_platform(|p| assert!(!p.allocs.contains_key(&tmp), "the temporary is freed"));
-        let win = ms_colour::window(&ms, ms_colour::Rect { x: 0, y: 0, w, h }).expect("the resolve's window");
+        assert_eq!(u64::from(b[k].1), at, "resolved into the level's face, where its tiles start");
+        let win = ms_colour::direct_window(&ms, ms_colour::Rect { x: 0, y: 0, w, h }, lv.width, lv.height)
+            .expect("the whole level is the engine's window");
         assert_eq!((win.x, win.y), (0, 0));
-        let pitch = (win.w * 4) as usize;
-        assert_eq!(last_before(&b, b.len(), GC_RS_DEST_STRIDE), Some(pitch as u32), "rows of the window's width");
+        assert!(win.w * 4 <= lv.pitch && win.h <= lv.padded_height, "the window ends in the level's padding");
+        assert_eq!(last_before(&b, b.len(), GC_RS_DEST_STRIDE), Some(lv.pitch << 2), "the level's rows, times four");
+        let samples = yakogl::msaa_hw::gc::rs_window_resolve(win.w, win.h);
+        assert_eq!(last_before(&b, b.len(), GC_RS_WINDOW_SIZE), Some(samples), "the window, in samples");
 
-        let after = read_gpu(gpu, size);
-        let level_at = (at - gpu) as usize;
-        let mut inside = vec![false; size];
-        for y in 0..h as usize {
-            for x in 0..w as usize {
-                /* TILED: 4x4 tiles of 64 bytes, a row of tiles per 4 rows */
-                let off = level_at + (y / 4) * lv.pitch as usize * 4 + (x / 4) * 64 + ((y % 4) * 4 + x % 4) * 4;
-                let src = y * pitch + x * 4;
-                /* the pixel engine's B,G,R,A of the renderbuffer becomes the
-                 * R,G,B,A of a texture that was uploaded and never rendered */
-                let resolved: [u8; 4] = [2, 1, 0, 3].map(|i| fresh_byte(src + i));
-                assert_eq!(after[off..off + 4], resolved, "texel ({x},{y}) is the temporary's pixel");
-                inside[off..off + 4].fill(true);
-            }
-        }
-        let outside = (0..size).filter(|&i| !inside[i] && after[i] != before[i]).count();
-        assert_eq!(outside, 0, "bytes outside the level's rectangle changed");
+        /* the stand-in runs no GPU, and the CPU moved no texel: the level is
+         * the engine's to write (the sentinel's bytes are all alike, so the
+         * texture's change to the pixel engine's channel order shows nothing) */
+        assert!(read_gpu(gpu, size) == before, "the CPU wrote the texture");
     });
 }

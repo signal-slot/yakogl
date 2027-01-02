@@ -22,7 +22,9 @@
 //!   [`crate::msaa_hw::gc`]'s ([`Layout`]);
 //! - the RS averages each 2 x 2 block into one pixel of a linear or a 4x4
 //!   TILED destination (`etna_try_rs_blit`, etnaviv_rs.c:659-675, :759-837),
-//!   [`window`] and [`resolve_words`].
+//!   [`window`] and [`resolve_words`]. A blit whose window is its rectangle
+//!   is written straight into a TILED destination ([`direct_window`],
+//!   `backend.rs` `resolve_direct`); every other blit into a temporary.
 //!
 //! **The CPU never reads this storage.** The order of the texels inside a
 //! colour super-tile is not measured on this part ([`super::layout`]), and
@@ -151,6 +153,41 @@ pub const fn window(l: &Layout, rect: Rect) -> Option<Rect> {
     let (x0, y0) = (x - x % WINDOW_ORIGIN, y - y % WINDOW_ORIGIN);
     let (x1, y1) = hw::rs_resolve_extent(x + w, y + h);
     Some(Rect { x: x0, y: y0, w: x1 - x0, h: y1 - y0 })
+}
+
+/// The window of a resolve that writes `rect` straight into its destination,
+/// a level of `level_w` x `level_h` pixels padded as an owned TILED level is
+/// (to 16 x 4 pixels), at the same pixel coordinates as in the 4x image `l`.
+/// `None` when the engine would write a pixel of the level that `rect` does
+/// not hold, and the resolve must go through a temporary.
+///
+/// The engine writes its whole window ([`window`]), so the window's pixels
+/// in the level must be `rect`'s:
+///
+/// - `rect` starts on [`WINDOW_ORIGIN`] on both axes, where the window
+///   starts;
+/// - each far edge of `rect` is on the engine's step (16 wide, 4 high), or
+///   is the level's own edge, so that what the window holds past it lands in
+///   the level's padding.
+///
+/// `level_w` and `level_h` are the level's true size, not that of a
+/// framebuffer it is attached to: a rectangle that ends where a smaller
+/// attachment ends has pixels of the level behind it. The rectangle
+/// (37, 41) 20 x 9 has the window (32, 32) 32 x 20 and is refused;
+/// (32, 32) 32 x 20 is its own window.
+pub const fn direct_window(l: &Layout, rect: Rect, level_w: u32, level_h: u32) -> Option<Rect> {
+    let Some(win) = window(l, rect) else { return None };
+    /* `window` found `rect` inside the image, so no sum below wraps */
+    let (x1, y1) = (rect.x + rect.w, rect.y + rect.h);
+    if win.x != rect.x || win.y != rect.y || x1 > level_w || y1 > level_h {
+        return None;
+    }
+    if (!x1.is_multiple_of(hw::RS_RESOLVE_ALIGN_W) && x1 != level_w)
+        || (!y1.is_multiple_of(hw::RS_RESOLVE_ALIGN_H) && y1 != level_h)
+    {
+        return None;
+    }
+    Some(win)
 }
 
 /// The order of a resolve destination's pixels.

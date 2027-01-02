@@ -252,10 +252,10 @@ fn rgba8_4x_fbo_draws_four_samples_and_resolves() {
         assert_eq!(e, GL_NO_ERROR);
         let made = resolves_since(r);
         assert_eq!(made.len(), 1, "one resolve, the blit's: {made:x?}");
-        let (src, tmp) = made[0];
+        let (src, to) = made[0];
         assert_eq!(src, own, "the RS reads the storage");
-        assert!(tmp != own && tmp != rb_gpu(dst.colour), "into a temporary, neither storage: {tmp:#x}");
-        assert!(!allocation_live(tmp), "the temporary is freed");
+        /* the whole image is the engine's window: no temporary */
+        assert_eq!(to, rb_gpu(dst.colour), "straight into the destination's storage");
         assert_eq!(live_allocations(), live + 2, "only the destination's two renderbuffers are new");
         let w = kicks_since(m);
         let src_stride = w.iter().rev().find(|(r, _)| *r == GC_RS_SOURCE_STRIDE).unwrap().1;
@@ -547,7 +547,11 @@ fn srgb_and_rgb10_a2_resolve_as_a8r8g8b8_and_float_draws_single_sampled() {
             let w = kicks_since(m);
             let both = GC_RS_DOWNSAMPLE_X | GC_RS_DOWNSAMPLE_Y;
             let cfg: Vec<u32> = w.iter().filter(|(r, v)| *r == GC_RS_CONFIG && v & both == both).map(|w| w.1).collect();
-            assert_eq!(cfg, [a8r8g8b8], "{f:#x}: one averaging resolve, as A8R8G8B8");
+            /* sRGB to itself is written straight into the TILED destination;
+             * RGB10_A2, stored as RGBA8888, goes through the temporary and
+             * the CPU's rounding to its bits */
+            let tiled = if f == GL_SRGB8_ALPHA8 { GC_RS_DEST_TILED } else { 0 };
+            assert_eq!(cfg, [a8r8g8b8 | tiled], "{f:#x}: one averaging resolve, as A8R8G8B8");
             assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0);
         }
 
@@ -700,10 +704,10 @@ fn pad_pattern(w: u32, h: u32) -> Layer {
 /// (no single-sample fallback, no scratch), whose padding holds whatever the
 /// pixel engine leaves there (garbage here). Nothing is resolved where the
 /// job ends. The resolve blit into a 1x FBO of the same size averages the
-/// padded rectangle (`ms_colour::window`, `rs_resolve_extent`) into a
-/// temporary of exactly that window, never into either storage; the
-/// destination then holds exactly the resolved `w` x `h`, the padding
-/// reaches nothing, and the samples are as they were.
+/// padded rectangle (`ms_colour::window`, `rs_resolve_extent`) straight into
+/// the destination's storage (`ms_colour::direct_window`: the whole image);
+/// the destination then holds exactly the resolved `w` x `h`, the padding
+/// reaches none of its pixels, and the samples are as they were.
 #[cfg(feature = "msaa-fbo")]
 fn a_padded_4x_fbo_resolves_exactly_its_rectangle(w: u32, h: u32) {
     use yakogl::msaa_hw::gc::{rs_resolvable, rs_resolve_extent, rs_window_resolve};
@@ -742,7 +746,9 @@ fn a_padded_4x_fbo_resolves_exactly_its_rectangle(w: u32, h: u32) {
         assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0);
         let samples_before = with_platform(|p| bytes(p, own, l.bytes as usize).to_vec());
 
-        /* the GL resolve blit: the padded window, into a temporary of its size */
+        /* the GL resolve blit: the padded window, straight into the
+         * destination, whose padding takes what the window holds past the
+         * image's edges */
         let m = kicked();
         let dst = framebuffer_sized(0, w, h);
         // SAFETY: plain GL calls on names this test made.
@@ -759,14 +765,12 @@ fn a_padded_4x_fbo_resolves_exactly_its_rectangle(w: u32, h: u32) {
         let last = |reg: u32| kicked_words.iter().rev().find(|(r, _)| *r == reg).map(|w| w.1);
         let (ew, eh) = rs_resolve_extent(w, h);
         assert_eq!(last(GC_RS_WINDOW_SIZE), Some(rs_window_resolve(ew, eh)), "{ew}x{eh} pixels, in samples");
-        assert_eq!(last(GC_RS_DEST_STRIDE), Some(ew * 4), "rows of the window's own width");
+        assert_eq!(last(GC_RS_DEST_STRIDE), Some((ew * 4) << 2), "the destination's TILED rows, times four");
         let made = resolves_since(r);
         assert_eq!(made.len(), 1, "one resolve: {made:x?}");
-        let (src, tmp) = made[0];
+        let (src, to) = made[0];
         assert_eq!(src, own, "the RS reads the storage");
-        let in_storage = |base: u64, len: u64| (base..base + len).contains(&tmp);
-        assert!(!in_storage(own, u64::from(l.bytes)), "the RS writes a temporary, never the samples");
-        assert!(tmp != rb_gpu(dst.colour) && !allocation_live(tmp), "nor the destination; and it is freed");
+        assert_eq!(to, rb_gpu(dst.colour), "the RS writes the destination's storage, never the samples");
         with_platform(|p| {
             assert!(bytes(p, own, l.bytes as usize) == &samples_before[..], "{w}x{h}: the blit left the samples alone")
         });

@@ -169,7 +169,12 @@ fn every_format_draws_four_samples_and_resolves() {
             let w = kicks_since(m);
             let both = GC_RS_DOWNSAMPLE_X | GC_RS_DOWNSAMPLE_Y;
             let cfg: Vec<u32> = w.iter().filter(|(r, v)| *r == GC_RS_CONFIG && v & both == both).map(|w| w.1).collect();
-            assert_eq!(cfg, [a8r8g8b8], "{name}: the blit is one downsample, as A8R8G8B8");
+            /* a format whose channels all have 8 bits is written straight
+             * into the TILED destination; one stored wider than it is goes
+             * through the temporary and the CPU's rounding to its bits */
+            let straight = matches!(f, GL_RGBA8 | GL_RGB8 | GL_RG8 | GL_R8 | GL_SRGB8_ALPHA8);
+            let tiled = if straight { GC_RS_DEST_TILED } else { 0 };
+            assert_eq!(cfg, [a8r8g8b8 | tiled], "{name}: the blit is one downsample, as A8R8G8B8");
             let made = resolves_since(r);
             assert_eq!(made.len(), 1, "{name}: {made:x?}");
             assert_eq!(made[0].0, own, "{name}: the RS reads the storage");
