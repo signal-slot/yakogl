@@ -1044,16 +1044,16 @@ fn generate_mipmap_averages_rgba16f_texels_as_floats() {
 
 #[test]
 #[cfg(not(feature = "report-es2"))] /* an ES 3.0 target, entry point or type */
-fn generate_mipmap_averages_r32f_rows_at_the_padded_pitch() {
-    /* a 4 x 1 R32F texture: level 1 is 2 x 1, level 2 is 1 x 1 but
+fn generate_mipmap_averages_r16f_rows_at_the_padded_pitch() {
+    /* a 4 x 1 R16F texture: level 1 is 2 x 1, level 2 is 1 x 1 but
      * stored 2 texels wide (GL_TEX_PITCH) */
     let gl = TestGl::new(4, 4);
     let t = bind_new(GL_TEXTURE_2D);
-    let px: [u8; 16] = core::array::from_fn(|i| [1.0f32, 3.0, 10.0, 20.0][i / 4].to_le_bytes()[i % 4]);
-    // SAFETY: px holds the 4x1 R32F image.
+    let px = [1.0f32, 3.0, 10.0, 20.0].map(crate::gl::es3_formats::f32_to_half);
+    // SAFETY: px holds the 4x1 R16F image.
     unsafe {
-        glTexStorage2D(GL_TEXTURE_2D, 3, GL_R32F, 4, 1);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 4, 1, GL_RED, GL_FLOAT, ptr(&px));
+        glTexStorage2D(GL_TEXTURE_2D, 3, GL_R16F, 4, 1);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 4, 1, GL_RED, GL_HALF_FLOAT, ptr(&px));
         glGenerateMipmap(GL_TEXTURE_2D);
     }
     assert_eq!(gl.error(), GL_NO_ERROR);
@@ -1061,8 +1061,8 @@ fn generate_mipmap_averages_r32f_rows_at_the_padded_pitch() {
     let (o1, o2) =
         (ctx.objs().textures[t as usize].level_off[1] as usize, ctx.objs().textures[t as usize].level_off[2] as usize);
     let s = storage(&gl, t);
-    let f = |o: usize| f32::from_le_bytes([s[o], s[o + 1], s[o + 2], s[o + 3]]);
-    assert_eq!([f(o1), f(o1 + 4)], [2.0, 15.0]);
+    let f = |o: usize| crate::gl::es3_formats::half_to_f32(u16::from_le_bytes([s[o], s[o + 1]]));
+    assert_eq!([f(o1), f(o1 + 2)], [2.0, 15.0]);
     assert_eq!(f(o2), 8.5, "the 2-wide level-1 row is read at its own pitch");
 }
 
