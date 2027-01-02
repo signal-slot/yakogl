@@ -155,13 +155,15 @@ struct EglImage {
     /// holds it to). What the image is attached to reads it at this pitch.
     /// For a `tiled` image, the owned layout's row in pixels.
     pitch: u32,
-    /// The storage is a texture's resource in the layout the back end owns
-    /// (`texture::owned_layout_of`: the GC7000's 4x4-tiled RGBA8 / RGB565
+    /// The storage is a texture's or a colour renderbuffer's resource in the
+    /// layout the back end owns (`texture::owned_layout_of`,
+    /// `framebuffer::rb_owned_layout`: the GC7000's 4x4-tiled RGBA8 / RGB565
     /// level), shared as it is, with no linear copy (issue #24; Mesa
-    /// etnaviv's EGLImage of a texture is its one TILED resource with the
-    /// resource's layout). A texture attached to the image takes that
-    /// layout (`GlTexture::external_tiled`); a renderbuffer, which is
-    /// linear here, cannot.
+    /// etnaviv's EGLImage of a resource is that one TILED resource with its
+    /// layout). A texture or a renderbuffer attached to the image takes that
+    /// layout (`GlTexture::external_tiled`, `GlRenderbuffer::external_tiled`).
+    /// An RGBA8 one is in the pixel engine's channel order from the start
+    /// (`pe_order`): a renderbuffer has no other.
     tiled: bool,
     /// The render resource of a storage record whose rows are linear: a
     /// level of the image's size and format in the layout the back end
@@ -3162,6 +3164,13 @@ fn image_of_texture(name: GLuint, face: Option<u32>) -> Option<EglImage> {
          * storage itself */
         backend::texture_released(mem_all.gpu, mem_all.size as u64);
     }
+    /* a renderbuffer sibling of the tiles is read and drawn in the pixel
+     * engine's order only, and no later moment could convert what the CPU
+     * wrote for every sibling: the texels take that order now, and the
+     * image hands it to each texture attached to it */
+    if owned.is_some() {
+        super::texture::take_pe_order(c, slot as usize);
+    }
     let t = c.texture(slot)?;
     let img = EglImage {
         used: false,
@@ -3203,24 +3212,30 @@ fn image_of_texture(name: GLuint, face: Option<u32>) -> Option<EglImage> {
 /// glRenderbufferStorageMultisample is multisampled too.
 ///
 /// On the GC7000 colour and depth/stencil renderbuffers own tiled storage
-/// (`framebuffer::rb_owned_layout` names the few that do not), and those are
-/// refused: `None`. A renderbuffer with no storage answers `None`
-/// too, as a depth or stencil one does where the back end does not own its
-/// layout. Any other is described to the image as linear RGBA8888.
+/// (`framebuffer::rb_owned_layout` names the few that do not). One whose
+/// surface is RGBA8888 (RGBA8, RGB8, RGBA4, RGB5_A1, RGB565) shares its tiles
+/// with the image (`EglImage::tiled`); one of any other format is refused:
+/// `None`, as the image's siblings are RGBA8 texels. A renderbuffer with no
+/// storage answers `None` too, as a depth or stencil one does where the back
+/// end does not own its layout. Any other is described to the image as linear
+/// RGBA8888.
 fn image_of_renderbuffer(name: GLuint) -> Option<EglImage> {
     let c = context::current()?;
     let rb = c.renderbuffer(super::names::slot_of(c, super::names::Kind::Renderbuffer, name)?)?;
     if rb.mem.impl_.is_null() || rb.width == 0 || rb.height == 0 || rb.samples != 0 {
         return None;
     }
-    /* a colour renderbuffer whose layout the back end owns (one TILED
-     * level, framebuffer::rb_owned_layout) has no linear rows for the image
-     * to describe, and no image of a renderbuffer carries a layout yet: the
-     * error eglCreateImage gives for a buffer it cannot make an image of
-     * (EGL_KHR_gl_image "Errors": EGL_BAD_PARAMETER); the storage is not
-     * touched */
-    if super::framebuffer::rb_owned_layout(rb).is_some() {
-        glog_once!("yakogl: an EGLImage of a renderbuffer with a back-end-owned tiled layout: refused");
+    /* a renderbuffer whose layout the back end owns (one TILED level,
+     * framebuffer::rb_owned_layout) is shared as it is. Only RGBA8 texels
+     * have an image format here: for the others, depth and stencil among
+     * them, the error eglCreateImage gives for a buffer it cannot make an
+     * image of (EGL_KHR_gl_image "Errors": EGL_BAD_PARAMETER); the storage
+     * is not touched */
+    let owned = super::framebuffer::rb_owned_layout(rb);
+    if owned.is_some() && !super::framebuffer::rb_is_image_source(rb) {
+        glog_once!(
+            "yakogl: an EGLImage of a renderbuffer with a back-end-owned tiled layout of another format than RGBA8: refused"
+        );
         return None;
     }
     /* a clear parked on a framebuffer that was left goes out now, after the
@@ -3240,11 +3255,15 @@ fn image_of_renderbuffer(name: GLuint) -> Option<EglImage> {
         refs: (!rb.external) as u32,
         /* only the pixel engine writes a renderbuffer */
         pe_order: crate::backend::rt_rgba8888_is_bgra(),
-        pitch: rb.pitch,
-        tiled: false,
+        pitch: match owned {
+            Some(o) => o.level[0].pitch / gles_texfmt_bytes(GLES_TEXFMT_RGBA8) as u32,
+            None => rb.pitch,
+        },
+        tiled: owned.is_some(),
         render: OsalGpuMem::ZERO,
     };
     rb.external = true;
+    rb.external_tiled = owned.is_some();
     context::targets_changed(); /* an image's renderbuffer has no identity of its own (fb_target_identity) */
     Some(img)
 }
@@ -3412,7 +3431,7 @@ pub(crate) fn image_note_pe_order(gpu: u64) {
 /// ([`EglImage::render`]): `layout`'s bytes on its alignment, allocated by
 /// the first call and kept for the storage's life. Its GPU address, or
 /// `None` for storage that is no image's (attached by a C caller), for a
-/// record that shares an owned texture's tiles (it is its own render
+/// record that shares an owned object's tiles (it is its own render
 /// resource), and without memory. Reached from a draw, like
 /// [`image_note_pe_order`]: EGL's own paths (a swap that flushes a parked
 /// clear) hold the lock already, so it is not taken here.
@@ -3562,15 +3581,8 @@ pub unsafe extern "C" fn glEGLImageTargetRenderbufferStorageOES(target: GLenum, 
         c.set_error(GL_INVALID_VALUE, FUNC);
         return;
     };
-    /* a renderbuffer's storage is linear rows here: the tiled resource of
-     * an owned texture's image cannot be one (GL_OES_EGL_image: "If the GL
-     * is unable to specify a renderbuffer using the supplied eglImageOES,
-     * the error INVALID_OPERATION is generated") */
-    if img.tiled {
-        c.set_error(GL_INVALID_OPERATION, FUNC);
-        return;
-    }
-    if framebuffer::renderbuffer_attach_external_pitched(c, &img.mem, img.width, img.height, img.pitch) != 0 {
+    if framebuffer::renderbuffer_attach_external_laid_out(c, &img.mem, img.width, img.height, img.pitch, img.tiled) != 0
+    {
         c.set_error(GL_INVALID_OPERATION, FUNC);
         return;
     }

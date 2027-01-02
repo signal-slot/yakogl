@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000UL (i.MX8MP, Armadillo-X2): the red and blue swap the CPU makes
-//! before the first render into an uploaded RGBA8 texture
-//! (`texture::take_pe_order`) waits for the work that still uses the
-//! storage (issue #24):
+//! before the first render into an uploaded RGBA8 texture, or when an
+//! EGLImage is made of it (`texture::take_pe_order`), waits for the work that
+//! still uses the storage (issue #24):
 //!
 //! - the glGenerateMipmap chain the GPU is drawing, whose kick is in no
 //!   stamp of the texture (else levels 1.. read back red and blue exchanged);
 //! - a draw that sampled an EGLImage sibling of the texture, which the
 //!   texture's own stamp does not hold (else that draw samples swapped texels).
+//!   The image is a native buffer's: one of a texture has the pixel engine's
+//!   order from the start;
+//! - a draw that sampled the texture before an image was made of it.
 //!
 //! A render that makes no swap makes no wait.
 //!
@@ -105,6 +108,11 @@ unsafe extern "C" fn p_gpu_alloc(heap_base: u64, size: usize, _flags: u32, out: 
     })
 }
 
+unsafe extern "C" fn p_map_phys(heap: u64, _phys: u64, size: usize, flags: u32, out: *mut OsalGpuMem) -> i32 {
+    // SAFETY: the caller's descriptor.
+    unsafe { p_gpu_alloc(heap, size, flags, out) }
+}
+
 unsafe extern "C" fn p_gpu_free(mem: *mut OsalGpuMem) -> i32 {
     // SAFETY: the caller passes a live descriptor.
     let m = unsafe { *mem };
@@ -191,7 +199,7 @@ static OSAL: OsalOps = OsalOps {
     gpu_alloc: Some(p_gpu_alloc),
     gpu_free: Some(p_gpu_free),
     mmu_map: None,
-    map_phys: None,
+    map_phys: Some(p_map_phys),
     gpu_write: None,
     gpu_read: None,
     cache_flush: Some(p_cache),
@@ -367,16 +375,40 @@ fn live(name: GLuint) -> &'static GlTexture {
     &c.objs_ref().textures[name as usize]
 }
 
-/// A texture and a sibling of it through an EGLImage.
-fn shared(dpy: EGLDisplay, data: bool) -> (GLuint, GLuint) {
-    let a = make_2d(data);
+/// An EGLImage of texture `t`.
+fn image_of(dpy: EGLDisplay, t: GLuint) -> EGLImage {
     // SAFETY: plain EGL calls with the live current context.
     let img = unsafe {
-        let buffer = a as usize as EGLClientBuffer;
+        let buffer = t as usize as EGLClientBuffer;
         eglCreateImageKHR(dpy, eglGetCurrentContext(), EGL_GL_TEXTURE_2D as EGLenum, buffer, core::ptr::null())
     };
     assert!(!img.is_null(), "an EGLImage of the texture");
-    (a, sibling(img))
+    img
+}
+
+/// Two textures on the EGLImage of a SIZE x SIZE native buffer, which the
+/// first has uploaded [`UPLOADED`] into.
+fn shared(dpy: EGLDisplay) -> (GLuint, GLuint) {
+    let mut native = GlesNativeWindow {
+        phys: 0x8000_0000,
+        width: SIZE,
+        height: SIZE,
+        stride_bytes: SIZE * 4,
+        format: GLES_NATIVE_FORMAT_RGBA8888,
+    };
+    // SAFETY: a native buffer's description, read during the call.
+    let img = unsafe {
+        let buffer = (&raw mut native).cast();
+        eglCreateImageKHR(dpy, core::ptr::null_mut(), EGL_NATIVE_PIXMAP_KHR as EGLenum, buffer, core::ptr::null())
+    };
+    assert!(!img.is_null(), "an EGLImage of the buffer");
+    let (b, a) = (sibling(img), sibling(img));
+    let px = UPLOADED.repeat((SIZE * SIZE) as usize);
+    let side = SIZE as GLsizei;
+    // SAFETY: `a` is bound; `px` holds SIZE x SIZE RGBA texels.
+    unsafe { glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, side, side, GL_RGBA, GL_UNSIGNED_BYTE, px.as_ptr().cast()) };
+    no_error("glTexSubImage2D");
+    (a, b)
 }
 
 const FILL: &str = "#version 300 es\nprecision highp float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n";
@@ -475,7 +507,7 @@ fn a_render_after_generate_mipmap_swaps_the_finished_chain() {
 /// then a render goes into the texture: the draw reads the uploaded texels.
 fn sampled_then_rendered(through_sibling: bool, flush: bool) {
     on_gc7000(|dpy| {
-        let (a, b) = shared(dpy, true);
+        let (a, b) = shared(dpy);
         sample(if through_sibling { b } else { a }, flush);
         render(a);
         assert!(live(a).pe_order, "the render took the pixel engine's order");
@@ -501,12 +533,30 @@ fn a_render_waits_for_a_draw_that_sampled_the_texture_itself() {
     sampled_then_rendered(false, true);
 }
 
+/// eglCreateImageKHR of an uploaded texture swaps its texels: not before a
+/// draw that sampled them, flushed or not, has read them.
+#[test]
+fn an_image_of_a_sampled_texture_waits_for_the_draw() {
+    for flush in [true, false] {
+        on_gc7000(|dpy| {
+            let t = make_2d(true);
+            sample(t, flush);
+            image_of(dpy, t);
+            assert!(live(t).pe_order, "the image's storage is in the pixel engine's order");
+            assert_eq!(with_platform(|p| p.early), 0, "the CPU left the storage alone while the draw was pending");
+            assert_eq!(with_platform(|p| p.seen.clone()), [UPLOADED], "what the draw sampled");
+            assert_eq!(first_texel(t, 0), UPLOADED, "the texture reads as before");
+        });
+    }
+}
+
 /// The texels are undefined: nothing is swapped, and the render does not
 /// wait for the draw that sampled the sibling.
 #[test]
 fn a_render_into_an_undefined_shared_texture_does_not_wait() {
     on_gc7000(|dpy| {
-        let (a, b) = shared(dpy, false);
+        let a = make_2d(false);
+        let b = sibling(image_of(dpy, a));
         sample(b, true);
         let waits = with_platform(|p| p.waits);
         render(a);

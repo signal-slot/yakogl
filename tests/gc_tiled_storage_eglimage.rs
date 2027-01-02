@@ -9,7 +9,8 @@
 //! On the GC7000:
 //!
 //! - `eglCreateImageKHR` of an owned RGBA8 2D texture gives an image; no
-//!   allocation is made and the source's tiles are left as they were. A
+//!   allocation is made, and texels the CPU wrote are turned to the pixel
+//!   engine's B,G,R,A order in place, which every sibling knows. A
 //!   texture that `glEGLImageTargetTexture2DOES` attaches to the image takes
 //!   no storage of its own either, and reads the source's texels through
 //!   the owned layout (glReadPixels of it), CPU writes to either one are
@@ -19,9 +20,11 @@
 //!   kick: the pixel engine writes the source's storage TILED, the sampler
 //!   reads that same storage TILED behind a texture-cache flush, and no
 //!   resolve-engine copy names it.
-//! - The image is no renderbuffer storage (renderbuffers are linear here):
-//!   GL_INVALID_OPERATION. A face of an owned cube is still refused
-//!   (EGL_BAD_PARAMETER), its storage untouched.
+//! - A renderbuffer on the image shares the tiles too: it reads the CPU's
+//!   texels in their colours, sees uploads through the textures, and is drawn
+//!   in place. glTexImage2D on the source leaves the siblings the old texels.
+//! - A face of an owned cube is still refused (EGL_BAD_PARAMETER), its
+//!   storage untouched.
 //!
 //! A depth texture and a compressed one are refused as they always were.
 //!
@@ -444,6 +447,12 @@ fn untiled(gpu: u64) -> Vec<u8> {
     out
 }
 
+/// RGBA8 texels with red and blue exchanged: the pixel engine's order.
+fn swapped(mut px: Vec<u8>) -> Vec<u8> {
+    px.as_chunks_mut::<4>().0.iter_mut().for_each(|p| p.swap(0, 2));
+    px
+}
+
 /// A new texture name on the image's storage (glEGLImageTargetTexture2DOES).
 fn sibling(img: EGLImage) -> GLuint {
     let mut name: GLuint = 0;
@@ -570,7 +579,6 @@ fn an_owned_2d_texture_is_an_image_source_shared_in_place() {
         let before = live();
         let t = make_2d();
         let at = new_alloc(&before);
-        let tiles = storage(at);
         assert_eq!(untiled(at), rgba_image(1), "the source's texels, tiled at the upload");
         let after_upload = live();
 
@@ -578,7 +586,7 @@ fn an_owned_2d_texture_is_an_image_source_shared_in_place() {
         assert!(!img.is_null(), "an EGLImage of an owned 2D texture: 0x{err:x}");
         assert_eq!(err, EGL_SUCCESS);
         assert_eq!(live(), after_upload, "the image allocated nothing (no linear twin)");
-        assert_eq!(storage(at), tiles, "the image left the tiles as they were");
+        assert_eq!(untiled(at), swapped(rgba_image(1)), "the same texels in place, in the pixel engine's order");
 
         let s = sibling(img);
         assert_eq!(live(), after_upload, "the sibling allocated nothing");
@@ -592,7 +600,7 @@ fn an_owned_2d_texture_is_an_image_source_shared_in_place() {
         assert_eq!(read_back(s), with_rect(rgba_image(1), a), "the source's write, seen through the sibling");
         let b = [0x99, 0x88, 0x77, 0x66];
         sub_upload(s, b);
-        assert_eq!(untiled(at), with_rect(rgba_image(1), b), "the sibling's write, in the source's tiles");
+        assert_eq!(untiled(at), swapped(with_rect(rgba_image(1), b)), "the sibling's write, in the source's tiles");
         assert_eq!(live(), after_upload, "no write allocated anything");
 
         /* the source and the image go; the sibling keeps the storage */
@@ -713,28 +721,176 @@ fn a_render_into_the_source_is_sampled_through_the_image() {
     });
 }
 
-/// A renderbuffer is linear storage here: the image of an owned texture is
-/// no renderbuffer's (GL_INVALID_OPERATION), and the renderbuffer is left
-/// without storage.
+/// A new renderbuffer on the image's storage, and a framebuffer of it, left
+/// bound.
+fn renderbuffer_sibling(img: EGLImage) -> (GLuint, GLuint) {
+    let (mut rb, mut fbo) = (0, 0);
+    // SAFETY: plain GL calls with a live image.
+    unsafe {
+        glGenRenderbuffers(1, &mut rb);
+        glBindRenderbuffer(GL_RENDERBUFFER, rb);
+        glEGLImageTargetRenderbufferStorageOES(GL_RENDERBUFFER, img as GLeglImageOES);
+        no_error("glEGLImageTargetRenderbufferStorageOES");
+        glGenFramebuffers(1, &mut fbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb);
+        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
+    }
+    no_error("renderbuffer sibling");
+    (rb, fbo)
+}
+
+/// glReadPixels of framebuffer `fbo` (RGBA8).
+fn read_fbo(fbo: GLuint) -> Vec<u8> {
+    let mut out = vec![0u8; (SIZE * SIZE * 4) as usize];
+    // SAFETY: plain GL calls; `out` holds SIZE x SIZE RGBA texels.
+    unsafe {
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadPixels(0, 0, SIZE as GLsizei, SIZE as GLsizei, GL_RGBA, GL_UNSIGNED_BYTE, out.as_mut_ptr().cast());
+    }
+    no_error("glReadPixels");
+    out
+}
+
+/// The image of an owned texture the CPU wrote, with one level or a chain,
+/// is a renderbuffer's storage in place: right colours, uploads seen, draws
+/// into the one storage; the old texels stay when the source is specified
+/// again, and the renderbuffer, the last user, frees them.
 #[test]
-fn an_owned_image_is_no_renderbuffer() {
-    on_gc7000(|dpy| {
-        let t = make_2d();
-        let (img, err) = create(dpy, EGL_GL_TEXTURE_2D as u32, t);
-        assert!(!img.is_null(), "an EGLImage of an owned 2D texture: 0x{err:x}");
-        let mut rb: GLuint = 0;
-        // SAFETY: plain GL calls with a live image.
-        unsafe {
-            glGenRenderbuffers(1, &mut rb);
-            glBindRenderbuffer(GL_RENDERBUFFER, rb);
-            glEGLImageTargetRenderbufferStorageOES(GL_RENDERBUFFER, img as GLeglImageOES);
-            assert_eq!(glGetError(), GL_INVALID_OPERATION);
-            let mut w: GLint = -1;
-            glGetRenderbufferParameteriv(GL_RENDERBUFFER, GL_RENDERBUFFER_WIDTH, &mut w);
-            assert_eq!(w, 0, "the renderbuffer has no storage");
-            assert_eq!(eglDestroyImageKHR(dpy, img), 1);
-        }
-    });
+fn a_renderbuffer_shares_the_tiles_of_a_texture_the_cpu_wrote() {
+    for chain in [false, true] {
+        on_gc7000(|dpy| {
+            let before = live();
+            let t = make_2d();
+            if chain {
+                for level in 1..=4u32 {
+                    let n = SIZE >> level;
+                    let px: Vec<u8> = (0..n * n).flat_map(|_| [200u8, 100, 50, level as u8]).collect();
+                    // SAFETY: `px` holds the level's n x n RGBA8 texels.
+                    unsafe {
+                        glTexImage2D(
+                            GL_TEXTURE_2D,
+                            level as GLint,
+                            GL_RGBA as GLint,
+                            n as GLint,
+                            n as GLint,
+                            0,
+                            GL_RGBA,
+                            GL_UNSIGNED_BYTE,
+                            px.as_ptr().cast(),
+                        );
+                    }
+                }
+                no_error("the chain");
+            }
+            let at = new_alloc(&before);
+            let allocs = live();
+            let (img, err) = create(dpy, EGL_GL_TEXTURE_2D as u32, t);
+            assert!(!img.is_null(), "an EGLImage of an owned 2D texture: 0x{err:x}");
+            let (rb, fbo) = renderbuffer_sibling(img);
+            let s = sibling(img);
+            assert_eq!(live(), allocs, "chain {chain}: nothing was allocated");
+
+            assert_eq!(read_fbo(fbo), rgba_image(1), "chain {chain}: the renderbuffer reads the CPU's texels");
+            assert_eq!(read_back(t), rgba_image(1), "chain {chain}: so does the source");
+            assert_eq!(read_back(s), rgba_image(1), "chain {chain}: and the texture sibling");
+            if chain {
+                let mut fb1: GLuint = 0;
+                let mut px = [0u8; 4];
+                // SAFETY: plain GL calls; `px` holds one RGBA8 pixel.
+                unsafe {
+                    glGenFramebuffers(1, &mut fb1);
+                    glBindFramebuffer(GL_FRAMEBUFFER, fb1);
+                    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 1);
+                    glReadPixels(3, 3, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px.as_mut_ptr().cast());
+                    glDeleteFramebuffers(1, &fb1);
+                }
+                no_error("level 1");
+                assert_eq!(px, [200, 100, 50, 1], "the source's level 1 keeps its colours");
+            }
+
+            /* uploads through either texture */
+            let (a, b) = ([0x11, 0x22, 0x33, 0x44], [0x99, 0x88, 0x77, 0x66]);
+            sub_upload(t, a);
+            assert_eq!(read_fbo(fbo), with_rect(rgba_image(1), a), "the source's upload");
+            sub_upload(s, b);
+            let now = with_rect(rgba_image(1), b);
+            assert_eq!(read_fbo(fbo), now, "the sibling's upload");
+
+            /* a draw into the renderbuffer, then one that samples a texture
+             * on the same storage: the texture cache is flushed between */
+            let fill = program(
+                "#version 300 es\nprecision highp float;\nout vec4 o;\nvoid main() { o = vec4(1.0, 0.5, 0.25, 1.0); }\n",
+            );
+            let sample = program(
+                "#version 300 es\nprecision highp float;\nuniform highp sampler2D s;\nout vec4 o;\nvoid main() { o = texture(s, vec2(0.3, 0.6)); }\n",
+            );
+            let refused = yakogl::vivante::backend::gc_refused_draws();
+            let kicks0 = with_platform(|p| p.kicks.len());
+            // SAFETY: a plain GL call.
+            unsafe { glBindFramebuffer(GL_FRAMEBUFFER, fbo) };
+            quad(fill);
+            // SAFETY: plain GL calls.
+            unsafe {
+                glBindFramebuffer(GL_FRAMEBUFFER, 0);
+                glBindTexture(GL_TEXTURE_2D, s);
+                glUseProgram(sample);
+                glUniform1i(glGetUniformLocation(sample, c"s".as_ptr()), 0);
+            }
+            quad(sample);
+            // SAFETY: a plain GL call.
+            unsafe { glFinish() };
+            no_error("draws");
+            assert_eq!(yakogl::vivante::backend::gc_refused_draws(), refused, "no draw was refused");
+            let w: Vec<(u32, u32)> = with_platform(|p| p.kicks[kicks0..].iter().flat_map(|k| writes(k)).collect());
+            let r = find(&w, 0, pe_pipe_color_addr(0), |v| u64::from(v) == at).expect("the draw's colour address");
+            let row = w[..r].iter().rev().find(|(x, _)| *x == GC_PE_COLOR_STRIDE).map(|(_, v)| *v);
+            assert_eq!(row, Some(level0().level[0].pitch), "the owned row");
+            let di = (r..w.len()).rev().find(|&i| w[i].0 == nte_descriptor_addr(0)).expect("the sampling descriptor");
+            let d = words_at(u64::from(w[di].1), GC_TEXDESC_BYTES / 4);
+            assert_eq!(
+                u64::from(d[texdesc_lod_addr(0) as usize / 4]),
+                at,
+                "the texture is sampled from the same tiles"
+            );
+            assert!(
+                find(&w, r, GC_GL_FLUSH_CACHE, |v| v & GC_FLUSH_TEXTURE != 0).is_some_and(|i| i < di),
+                "the texture cache is flushed between the two"
+            );
+
+            /* the source is specified again: new storage, old siblings */
+            let other = rgba_image(7);
+            let n = SIZE as GLsizei;
+            // SAFETY: `other` holds SIZE x SIZE RGBA8 texels.
+            unsafe {
+                glBindTexture(GL_TEXTURE_2D, t);
+                let px = other.as_ptr().cast();
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA as GLint, n, n, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+            }
+            no_error("glTexImage2D again");
+            assert_eq!(read_back(t), other, "the source's new texels");
+            assert_eq!(read_fbo(fbo), now, "the renderbuffer keeps the old ones");
+            assert_eq!(read_back(s), now, "and so does the texture");
+
+            // SAFETY: plain GL and EGL calls with live names.
+            unsafe {
+                assert_eq!(eglDestroyImageKHR(dpy, img), 1);
+                glDeleteTextures(1, &t);
+                glDeleteTextures(1, &s);
+            }
+            assert!(live().contains(&at), "the renderbuffer still uses the storage");
+            assert_eq!(read_fbo(fbo), now, "the last user reads it");
+            // SAFETY: plain GL calls with live names.
+            unsafe {
+                glDeleteFramebuffers(1, &fbo);
+                glDeleteRenderbuffers(1, &rb);
+            }
+            no_error("delete");
+            /* a second free is a fault `on_gc7000` reports */
+            assert!(!live().contains(&at), "the last user freed the storage");
+        });
+    }
 }
 
 /// A face of an owned cube is still refused, its storage untouched.

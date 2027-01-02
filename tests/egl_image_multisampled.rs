@@ -8,8 +8,8 @@
 //!   linear rows.
 //! - 1 sample: only a back end that keeps no samples stores that
 //!   (`msaa::stored_samples`). On the GC7000UL such a renderbuffer owns tiled
-//!   storage, which is refused for its layout, so the case runs on a stand-in
-//!   table whose renderbuffers are linear rows.
+//!   storage (tests/gc_owned_rb_eglimage.rs has that case), so this one runs
+//!   on a stand-in table whose renderbuffers are linear rows.
 //!
 //! Each case also takes an image of a single-sampled renderbuffer of linear
 //! rows on the stand-in table, so the refusal is of the samples alone.
