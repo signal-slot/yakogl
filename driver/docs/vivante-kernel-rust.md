@@ -133,7 +133,8 @@ revision 0x6203 alone (`hw::galcore_init_applies`), in the reset
 `init_as_galcore`) and the MMU setup stream (`mmu::enable_with`). The last
 column says what it writes; "as kept" means the option does not change the
 row. The second column is what the driver writes by default, with the option
-off.
+off. The GPU hang in glmark2's `[loop]` scenes also happens with the option
+set (`docs/notes/imx8mn-gc-differences.md` 4.6).
 
 | what | ours by default: the board's value (kept) | galcore | with the option, revision 0x6203 |
 | --- | --- | --- | --- |
@@ -313,6 +314,11 @@ Clock gating:
   revision 0x6203 (`gckHARDWARE_InitializeHardware`, HW). Our init
   (`hw::init_with`) does not set that bit by default. This difference does not
   explain the hang.
+- **Neither galcore's register init nor the GPU clock causes that hang.** The
+  GPU also hangs with the init galcore gives it, as far as
+  `CONFIG_YAKOGL_IMX8MN_GC_INIT_AS_GALCORE` gives it, and with the GPU at
+  400 MHz instead of 600 MHz. The board runs and their limits are in
+  `docs/notes/imx8mn-gc-differences.md` 4.6.
 - The pulse eater after the default init reads 0x015d0880: the value it reads
   after reset, 0x01590880, with `INTERNAL_DFS` (bit 18) set, as the init writes
   it. The reset's constant is 0x015B0880, which differs from 0x01590880 in bit
