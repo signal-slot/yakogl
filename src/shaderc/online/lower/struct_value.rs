@@ -189,15 +189,72 @@ impl<'a> Lower<'_, 'a> {
         if ty.is_array() || !vector || !self.chain_has_struct(b) {
             return Ok(None);
         }
-        /* a slot of an array or matrix that is known here is `resolve_lref`'s */
+        if self.slot_of_known_array(b)? {
+            return Ok(None);
+        }
+        self.resolve_lref_through(lhs, true, out)
+    }
+
+    /// Whether the vector `b` is a slot known here, or an element of an array
+    /// or a column of a matrix that is: [`Lower::resolve_lref`] takes lanes of
+    /// these, at any index.
+    fn slot_of_known_array(&mut self, b: ExprId) -> R<'a, bool> {
         let of = match *self.ast.expr(b) {
             Expr::Index(array, _) => array,
             _ => b,
         };
-        if self.local_chain(of, &[])?.is_some() {
+        Ok(self.local_chain(of, &[])?.is_some())
+    }
+
+    /// The [`LRef`] of the destination of a step or a compound assignment: a
+    /// slot, or lanes of one, of a local, also below a run-time index that is
+    /// not the last one when the chain goes through a structure (`s[i].n`,
+    /// `s[i].p.yx`).
+    pub(super) fn resolve_place(&mut self, e: ExprId, out: &mut AVec<'a, Node>) -> R<'a, Option<LRef<'a>>> {
+        self.resolve_lref_through(e, self.chain_has_struct(e), out)
+    }
+
+    /// The compound assignment `e`, `lhs op= rhs`, with `lhs` resolved once,
+    /// read and written, and the value written. Only for a destination the
+    /// arms of [`Lower::expr_statement`] do not take, since they evaluate its
+    /// index again or name one slot: lanes of a vector at a run-time index
+    /// (`a[i].yx`, `s[i].p[k]`), and an element whose index is no plain
+    /// variable (`a[i + 1]`). If the `value` is read, also a lane at such an
+    /// index (`v[i + 1]`). `None`, and nothing emitted, for anything else:
+    /// the `value` of `a[i++].yx += v` is [`Lower::assignment_value`]'s, which
+    /// resolves the destination once too and reads it again.
+    #[inline(never)]
+    pub(super) fn compound_in_place(
+        &mut self,
+        e: ExprId,
+        op: BinOp,
+        lhs: ExprId,
+        rhs: ExprId,
+        value: bool,
+        out: &mut AVec<'a, Node>,
+    ) -> R<'a, Option<Src>> {
+        let (Expr::Field(b, _) | Expr::Index(b, _)) = *self.ast.expr(lhs) else { return Ok(None) };
+        let ty = self.types.of(b);
+        let vector = matches!(ty.base, BaseType::Vec(_) | BaseType::IVec(_) | BaseType::UVec(_) | BaseType::BVec(_));
+        let lanes = vector && !ty.is_array();
+        let mut dyns: AVec<(ExprId, u8)> = AVec::new();
+        let chosen = self.chain_dyn_indices(if lanes { b } else { lhs }, &mut dyns)? && !dyns.is_empty();
+        dyns.release(self.a);
+        let rereads = self.lvalue_rereads_cleanly(lhs);
+        if rereads && !(chosen && lanes) || !(chosen || value) {
             return Ok(None);
         }
-        self.resolve_lref_through(lhs, true, out)
+        if value && rereads && self.has_side_effects(lhs, 0) && self.slot_of_known_array(b)? {
+            return Ok(None);
+        }
+        let Some(r) = self.resolve_place(lhs, out)? else { return Ok(None) };
+        let old = self.load_lref(r, out)?;
+        let outer = self.held.replace((lhs, old));
+        let v = self.binary(e, op, lhs, rhs, out);
+        self.held = outer;
+        let v = v?;
+        self.store_lref(r, v, out)?;
+        Ok(Some(v))
     }
 
     /// Where the `out` or `inout` argument `arg` of a call to `name` is
