@@ -34,6 +34,7 @@ use core::ffi::c_void;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use yakogl::backend::{read_texels, GlesTextureBind, TexelRect};
+use yakogl::backend::{GLES_SURF_FLOAT_FIRST, GLES_SURF_RGBA32F, HOST_FLOAT_RT_FORMATS};
 use yakogl::backend::{GLES_TEXFMT_RGBA16F, GLES_TEXFMT_RGBA32F, GLES_TEXFMT_RGBA8};
 use yakogl::backend::{GLES_TEXTYPE_2D, GLES_TEXTYPE_2D_ARRAY, GLES_TEXTYPE_3D, GLES_TEXTYPE_CUBE};
 use yakogl::gl::consts::*;
@@ -624,9 +625,20 @@ fn copy_tex_sub_image_2d_into_a_64_bit_texture() {
 fn copy_tex_sub_image_2d_into_a_128_bit_texture() {
     on_gc7000(|| {
         let copies = [(0, 0, (3, 1), (2, 5), (7, 5)), (1, 0, (1, 1), (4, 4), (4, 3))];
-        /* an RGBA32F framebuffer is not renderable in ES 3.0 without
-         * EXT_color_buffer_float, so the 128-bit texture takes its copy
-         * from a half-float one (float to float is the only valid pair) */
-        assert!(sub_copies(&wide_2d(RGBA32F), RGBA16F, &copies));
+        /* RGBA32F takes a copy of its own component sizes only (ES 3.0.6
+         * 3.8.5), and an RGBA32F framebuffer needs the rules of
+         * EXT_color_buffer_float, which a host test turns on */
+        struct FloatTargets;
+        impl Drop for FloatTargets {
+            fn drop(&mut self) {
+                HOST_R32F_RT.store(false, core::sync::atomic::Ordering::Relaxed);
+                HOST_FLOAT_RT_FORMATS.store(0, core::sync::atomic::Ordering::Relaxed);
+            }
+        }
+        HOST_R32F_RT.store(true, core::sync::atomic::Ordering::Relaxed);
+        let rgba32f = 1 << (GLES_SURF_RGBA32F - GLES_SURF_FLOAT_FIRST);
+        HOST_FLOAT_RT_FORMATS.store(rgba32f, core::sync::atomic::Ordering::Relaxed);
+        let _off = FloatTargets;
+        assert!(sub_copies(&wide_2d(RGBA32F), RGBA32F, &copies));
     });
 }

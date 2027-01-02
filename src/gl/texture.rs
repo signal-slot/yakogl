@@ -4646,10 +4646,6 @@ pub unsafe extern "C" fn glCopyTexImage2D(
         return;
     }
     if let Some((_, e)) = es3_formats::find(internalformat) {
-        if !es3_copy_compatible(c, Some(e)) {
-            c.set_error(GL_INVALID_OPERATION, FUNC);
-            return;
-        }
         if es3_storage_or_refuse(c, e, FUNC).is_none() {
             return;
         }
@@ -4667,8 +4663,8 @@ pub unsafe extern "C" fn glCopyTexImage2D(
         c.set_error(GL_INVALID_FRAMEBUFFER_OPERATION, FUNC);
         return;
     }
-    /* an integer buffer into a format that is not one of es3_formats */
-    if !es3_copy_compatible(c, es3_formats::find(internalformat).map(|(_, e)| e)) {
+    /* before the level is defined: a refused copy changes nothing (ES 3.0 2.5) */
+    if !es3_copy_compatible(c, internalformat) {
         c.set_error(GL_INVALID_OPERATION, FUNC);
         return;
     }
@@ -4772,7 +4768,7 @@ pub unsafe extern "C" fn glCopyTexSubImage2D(
         c.set_error(GL_INVALID_OPERATION, FUNC);
         return;
     };
-    if !es3_copy_compatible(c, es3_formats::by_index(c.objs_ref().textures[ti].es3_fmt)) {
+    if !es3_copy_compatible(c, level_internalformat(c, ti, level as u32)) {
         c.set_error(GL_INVALID_OPERATION, FUNC);
         return;
     }
@@ -8290,7 +8286,7 @@ pub unsafe extern "C" fn glCopyTexSubImage3D(
         c.set_error(GL_INVALID_OPERATION, FUNC);
         return;
     };
-    if !es3_copy_compatible(c, es3_formats::by_index(c.objs_ref().textures[ti].es3_fmt)) {
+    if !es3_copy_compatible(c, level_internalformat(c, ti, level as u32)) {
         c.set_error(GL_INVALID_OPERATION, FUNC);
         return;
     }
@@ -8607,61 +8603,146 @@ fn read_has_samples(c: &GlContext) -> bool {
     }
 }
 
-/// May the read framebuffer's colour buffer be copied into an image of
-/// format `e` (None: one of the original tables, none of them integer)?
-/// ES 3.0.6 3.8.5, "Alternate Texture Image Specification Commands": the
-/// component types must agree.
-///
-/// An integer image takes an integer buffer of its signedness that has every
-/// channel the image has (table 3.16: channels are dropped, never added) at
-/// exactly the image's size ("If the component sizes of internalformat do
-/// not exactly match the corresponding component sizes of the source
-/// buffer's effective internal format ... INVALID_OPERATION"; an integer
-/// format is always sized). 3.8.5 puts "the same constraints" on the
-/// sub-image commands, for the format of the image they write. An
-/// incomplete framebuffer has no format: its own error comes later.
-///
-/// Otherwise: a signed normalised image is never a copy target, a float
-/// image needs a float buffer, and RGB10_A2 (unsigned normalised) a
-/// fixed-point one.
-fn es3_copy_compatible(c: &GlContext, e: Option<&es3_formats::Es3Format>) -> bool {
-    let fmt = framebuffer::fb_target_format(c);
-    if !framebuffer::fb_target_ok(c) && e.is_none_or(|e| e.is_integer()) {
-        return true;
-    }
-    if let Some(l) = backend::gles_surf_int_layout(fmt) {
-        return e.is_some_and(|e| int_copy_sizes_match(c, l.signed, e));
-    }
-    let Some(e) = e else { return true };
-    /* the extension surfaces (RG32F, RGBA32F, R11F_G11F_B10F) are float too */
-    let float_buffer = backend::gles_surf_is_float(fmt) || backend::gles_surf_is_ext_float(fmt);
-    match e.class {
-        es3_formats::Class::Int | es3_formats::Class::Uint | es3_formats::Class::Snorm => false,
-        es3_formats::Class::Float => float_buffer,
-        es3_formats::Class::Unorm => !float_buffer,
+/// The internal format `level` of texture `ti` was specified with
+/// ([`LevelFormats`]); for a level without a record, the texture's own.
+fn level_internalformat(c: &GlContext, ti: usize, level: u32) -> GLenum {
+    let t = &c.objs_ref().textures[ti];
+    let code = level_formats(c.group, ti, t.serial).code.get(level as usize).copied().unwrap_or(0);
+    let row = |i| es3_formats::by_index(i).map(|e| e.internalformat);
+    let noted = if code & ES3_ROW != 0 {
+        row(code & !ES3_ROW)
+    } else {
+        (code as usize).checked_sub(1).and_then(|i| TEXEL_PAIRS.get(i)).map(|p| p.internalformat)
+    };
+    match noted.or_else(|| row(t.es3_fmt)).unwrap_or(t.format) {
+        /* an EGLImage is recorded as GL_RGBA, an RGB565 one too */
+        GL_RGBA if t.external && t.format == GL_RGB => GL_RGB,
+        f => f,
     }
 }
 
-/// [`es3_copy_compatible`] of the bound framebuffer's integer colour buffer
-/// (`signed`) and an image of `e`. The buffer's sizes are those of the format
-/// it was made with, not of its store: a back end may keep R8I in RGBA8I.
-fn int_copy_sizes_match(c: &GlContext, signed: bool, e: &es3_formats::Es3Format) -> bool {
-    let class = if signed { es3_formats::Class::Int } else { es3_formats::Class::Uint };
-    let Some(fb) = c.framebuffer_ref(c.bound_framebuffer) else { return false };
-    let src = match fb.color.type_ {
-        GL_TEXTURE => c.texture_ref(fb.color.name).map(|t| framebuffer::texture_bits(t).rgba),
-        _ => c
-            .renderbuffer_ref(fb.color.name)
-            .map(|rb| framebuffer::renderbuffer_bits(rb.internalformat, rb.samples).rgba),
+/// What glCopyTex* judges a colour format by: its name, whatever the back
+/// end stores it as.
+#[derive(Clone, Copy)]
+struct CopyFormat {
+    /// Bits of red, green, blue, alpha; 0 for a channel it has not.
+    bits: [u8; 4],
+    class: es3_formats::Class,
+    srgb: bool,
+}
+
+/// The [`CopyFormat`] of an internal format. An unsized one has eight bits a
+/// channel, and luminance counts as red (ES 3.0.6 3.8.5). None for a format
+/// no copy reads or writes: depth, RGB9_E5.
+fn copy_format(internalformat: GLenum) -> Option<CopyFormat> {
+    use es3_formats::Class::{Float, Unorm};
+    if let Some((_, e)) = es3_formats::find(internalformat) {
+        let wide = match e.types[0] {
+            GL_UNSIGNED_INT_5_9_9_9_REV => return None,
+            GL_UNSIGNED_INT_2_10_10_10_REV => [10, 10, 10, 2],
+            GL_UNSIGNED_INT_10F_11F_11F_REV => [11, 11, 10, 0],
+            GL_UNSIGNED_BYTE | GL_BYTE => [8; 4],
+            GL_UNSIGNED_SHORT | GL_SHORT | GL_HALF_FLOAT => [16; 4],
+            _ => [32; 4],
+        };
+        let bits = core::array::from_fn(|k| if k < e.comps as usize { wide[k] } else { 0 });
+        return Some(CopyFormat { bits, class: e.class, srgb: false });
+    }
+    let (bits, class) = match internalformat {
+        GL_RGBA | GL_BGRA_EXT | GL_RGBA8 | GL_BGRA8_EXT | GL_SRGB8_ALPHA8 => ([8; 4], Unorm),
+        GL_RGB | GL_RGB8 | GL_SRGB8 => ([8, 8, 8, 0], Unorm),
+        GL_RG | GL_RG8 => ([8, 8, 0, 0], Unorm),
+        GL_RED | GL_R8 | GL_LUMINANCE => ([8, 0, 0, 0], Unorm),
+        GL_LUMINANCE_ALPHA => ([8, 0, 0, 8], Unorm),
+        GL_ALPHA => ([0, 0, 0, 8], Unorm),
+        GL_RGBA4 => ([4; 4], Unorm),
+        GL_RGB5_A1 => ([5, 5, 5, 1], Unorm),
+        GL_RGB565 => ([5, 6, 5, 0], Unorm),
+        GL_RGBA16F => ([16; 4], Float),
+        GL_RG16F => ([16, 16, 0, 0], Float),
+        GL_R16F => ([16, 0, 0, 0], Float),
+        GL_RGBA32F => ([32; 4], Float),
+        GL_R32F => ([32, 0, 0, 0], Float),
+        _ => return None,
     };
-    let Some(src) = src else { return false };
-    let dst = match e.types[0] {
-        GL_UNSIGNED_INT_2_10_10_10_REV => [10, 10, 10, 2],
-        GL_UNSIGNED_BYTE | GL_BYTE => [8; 4],
-        GL_UNSIGNED_SHORT | GL_SHORT => [16; 4],
-        _ => [32; 4],
-    };
-    e.class == class && src.iter().zip(dst).take(e.comps as usize).all(|(&s, d)| s == d)
+    Some(CopyFormat { bits, class, srgb: matches!(internalformat, GL_SRGB8 | GL_SRGB8_ALPHA8) })
+}
+
+/// The [`CopyFormat`] of the source buffer's effective internal format (ES
+/// 3.0.6 3.8.5): the sized format the bound framebuffer's colour image was
+/// made with; for an unsized texture the one table 3.12 derives from its
+/// type; for the window the channel sizes this GL reports. An XRGB8888
+/// window has the config of an RGBA8888 one, EGL_ALPHA_SIZE and
+/// GL_ALPHA_BITS 8, and copies as that. None without a colour image.
+fn copy_source_format(c: &GlContext) -> Option<CopyFormat> {
+    if c.bound_framebuffer == 0 {
+        return copy_format(match c.default_format {
+            GLES_SURF_RGB565 => GL_RGB565,
+            GLES_SURF_RGB10_A2 => GL_RGB10_A2,
+            backend::GLES_SURF_SRGB8_A8 => GL_SRGB8_ALPHA8,
+            backend::GLES_SURF_RGBA16F => GL_RGBA16F,
+            _ => GL_RGBA8,
+        });
+    }
+    let a = &c.framebuffer_ref(c.bound_framebuffer)?.color;
+    match a.type_ {
+        GL_TEXTURE => {
+            let type_ = c.texture_ref(a.name)?.type_;
+            copy_format(match (level_internalformat(c, a.name as usize, a.level.max(0) as u32), type_) {
+                (GL_RGBA, GL_UNSIGNED_SHORT_4_4_4_4) => GL_RGBA4,
+                (GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1) => GL_RGB5_A1,
+                (GL_RGB, GL_UNSIGNED_SHORT_5_6_5) => GL_RGB565,
+                (f, _) => f,
+            })
+        }
+        GL_RENDERBUFFER => copy_format(c.renderbuffer_ref(a.name)?.internalformat),
+        _ => None,
+    }
+}
+
+/// May the read framebuffer's colour buffer be copied into an image of
+/// `internalformat`? ES 3.0.6 3.8.5, for glCopyTexImage2D and, by the format
+/// of the image they write, the sub-image commands. Always under
+/// `report-es2`, whose rules are the callers'; and for an incomplete
+/// framebuffer, whose own error comes later.
+///
+/// - Table 3.16: channels are dropped, never added. RGB9_E5, a signed
+///   normalised and a depth image are never a destination.
+/// - Both are sRGB encoded, or neither is.
+/// - The component types agree. Fixed point and half float also convert into
+///   each other (GL_EXT_color_buffer_half_float, issue 9: "subject to the
+///   existing constraints on adding components", so their sizes may differ);
+///   but half float into RGB10_A2 is refused, by the sizes.
+/// - A sized image has exactly the buffer's component sizes. An unsized one
+///   takes a format no larger or no smaller than the buffer's in every
+///   channel, so RGB10_A2 has none with both colour and alpha.
+fn es3_copy_compatible(c: &GlContext, internalformat: GLenum) -> bool {
+    use es3_formats::Class::{Float, Snorm, Unorm};
+    if crate::REPORT_ES2 || !framebuffer::fb_target_ok(c) {
+        return true;
+    }
+    let (Some(src), Some(dst)) = (copy_source_format(c), copy_format(internalformat)) else { return false };
+    /* the (source, image) sizes of the channels the image has */
+    let sizes = || src.bits.into_iter().zip(dst.bits).filter(|&(_, d)| d != 0);
+    if dst.class == Snorm || src.srgb != dst.srgb || sizes().any(|(s, _)| s == 0) {
+        return false;
+    }
+    match (src.class, dst.class) {
+        (Unorm, Float) if dst.bits[0] == 16 => return true,
+        (Float, Unorm) if src.bits[0] == 16 && dst.bits[0] != 10 => return true,
+        /* GL_EXT_color_buffer_float: the types alone are no error */
+        (Unorm, Float) | (Float, Unorm) => {}
+        (s, d) if s != d => return false,
+        _ => {}
+    }
+    if matches!(
+        internalformat,
+        GL_RGBA | GL_BGRA_EXT | GL_RGB | GL_RG | GL_RED | GL_LUMINANCE | GL_LUMINANCE_ALPHA | GL_ALPHA
+    ) {
+        !(sizes().any(|(s, d)| s > d) && sizes().any(|(s, d)| s < d))
+    } else {
+        sizes().all(|(s, d)| s == d)
+    }
 }
 
 /// The storage class of an ES 3.0 format on this back end, or the refusal

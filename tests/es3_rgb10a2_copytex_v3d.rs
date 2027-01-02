@@ -8,7 +8,8 @@
 //! (`GLES_SURF_RGB10_A2`): a pixel is the little-endian 10/10/10/2 word, red
 //! in bits 0..9, alpha in 30..31. glReadPixels decodes it (each field becomes
 //! (v * 255 + max / 2) / max, max 1023 or 3), and glCopyTex* reads through
-//! glReadPixels, so a copy into an RGBA8 texture holds the decoded bytes. A
+//! glReadPixels, so a copy into a GL_RGB texture holds the decoded bytes
+//! (GL_RGBA and GL_RGBA8 take none: tests/es3_copy_rules.rs). A
 //! copy into an RGB10_A2 texture reads the surface as RGBA/
 //! UNSIGNED_INT_2_10_10_10_REV and keeps the words unchanged.
 //!
@@ -223,9 +224,13 @@ fn tex10(w: GLsizei, h: GLsizei, words: &[u32]) -> Att {
     attach(GL_RGB10_A2, w, h, GL_UNSIGNED_INT_2_10_10_10_REV, words.as_ptr() as *const c_void)
 }
 
-fn tex8(w: GLsizei, h: GLsizei, fill: [u8; 4]) -> Att {
-    let px = vec![fill; (w * h) as usize];
-    attach(GL_RGBA8, w, h, GL_UNSIGNED_BYTE, px.as_ptr() as *const c_void)
+/// A W x H GL_RGB texture of `fill`.
+fn rgb_tex(fill: [u8; 3]) -> Att {
+    let px = [fill; (W * H) as usize];
+    // SAFETY: `px` holds the tightly packed image (W * 3 is a multiple of 4).
+    dest(|| unsafe {
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB as GLint, W, H, 0, GL_RGB, GL_UNSIGNED_BYTE, px.as_ptr() as *const c_void)
+    })
 }
 
 /// An RGB10_A2 renderbuffer holding `words`: made empty, filled by a
@@ -312,6 +317,10 @@ fn dest(f: impl FnOnce()) -> Att {
 }
 
 /// The RGBA8 bytes a decoding copy leaves.
+fn opaque(px: Vec<[u8; 4]>) -> Vec<[u8; 4]> {
+    px.into_iter().map(|[r, g, b, _]| [r, g, b, 255]).collect()
+}
+
 fn decoded(words: &[u32]) -> Vec<[u8; 4]> {
     words.iter().map(|&w| decode8(w)).collect()
 }
@@ -325,27 +334,27 @@ fn decode_table() {
     assert_eq!(decode8(a2(0, 1023, 255, 0)), [0, 255, 64, 0]);
 }
 
-/// glCopyTexImage2D of the read buffer into a GL_RGBA8 texture: the bytes are
+/// glCopyTexImage2D of the read buffer into a GL_RGB texture: the bytes are
 /// the decoded fields.
 #[test]
-fn copy_tex_image_into_rgba8_decodes() {
+fn copy_tex_image_into_rgb_decodes() {
     let _g = context();
     let w = src_words();
     for (kind, r) in read_buffers(&w) {
         read_from(&r);
-        let d = dest(|| unsafe { glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 0, 0, W, H, 0) });
+        let d = dest(|| unsafe { glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 0, 0, W, H, 0) });
         assert_eq!(err(), GL_NO_ERROR, "{kind}: glCopyTexImage2D");
-        assert_eq!(read8(&d), decoded(&w), "{kind}: decoded bytes");
+        assert_eq!(read8(&d), opaque(decoded(&w)), "{kind}: decoded bytes");
     }
 }
 
-/// glCopyTexSubImage2D of the read buffer into an existing RGBA8 texture.
+/// glCopyTexSubImage2D of the read buffer into an existing GL_RGB texture.
 #[test]
-fn copy_tex_sub_image_into_rgba8_decodes() {
+fn copy_tex_sub_image_into_rgb_decodes() {
     let _g = context();
     let w = src_words();
     for (kind, r) in read_buffers(&w) {
-        let d = tex8(W, H, [0x5a; 4]);
+        let d = rgb_tex([0x5a; 3]);
         read_from(&r);
         // SAFETY: plain GL calls.
         unsafe {
@@ -353,7 +362,7 @@ fn copy_tex_sub_image_into_rgba8_decodes() {
             glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, W, H);
         }
         assert_eq!(err(), GL_NO_ERROR, "{kind}: glCopyTexSubImage2D");
-        assert_eq!(read8(&d), decoded(&w), "{kind}: decoded bytes");
+        assert_eq!(read8(&d), opaque(decoded(&w)), "{kind}: decoded bytes");
     }
 }
 
@@ -457,7 +466,7 @@ fn bad_arguments_leave_the_destination() {
     let _g = context();
     let w = src_words();
     for (kind, r) in read_buffers(&w) {
-        let d = tex8(W, H, [0x5a; 4]);
+        let d = rgb_tex([0x5a; 3]);
         read_from(&r);
         // SAFETY: plain GL calls.
         unsafe {
@@ -467,6 +476,6 @@ fn bad_arguments_leave_the_destination() {
             glCopyTexSubImage2D(GL_TEXTURE_2D, 2, 0, 0, 0, 0, 1, 1);
             assert_eq!(err(), GL_INVALID_OPERATION, "{kind}: level without an image");
         }
-        assert_eq!(read8(&d), vec![[0x5a; 4]; (W * H) as usize], "{kind}: untouched");
+        assert_eq!(read8(&d), vec![[0x5a, 0x5a, 0x5a, 255]; (W * H) as usize], "{kind}: untouched");
     }
 }

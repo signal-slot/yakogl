@@ -1064,17 +1064,14 @@ fn rendered_then_read_on_the_cpu_resolves_into_the_storage() {
     teardown(s);
 }
 
-/// The remaining CPU paths into a depth texture. glGenerateMipmap on it is
-/// GL_INVALID_OPERATION before anything is settled. glCopyTexSubImage2D into
-/// it is accepted (the canvas is the read buffer): it settles the texture, so
-/// the rendered depth is resolved first and the rest of the texels keeps it.
+/// The remaining commands on a depth texture, glGenerateMipmap and
+/// glCopyTexSubImage2D (ES 3.0.6 table 3.16: no colour buffer is copied into
+/// a depth image), are GL_INVALID_OPERATION before anything is settled.
 #[test]
-fn generate_mipmap_is_refused_and_copy_tex_sub_image_settles_a_depth_texture() {
+fn generate_mipmap_and_copy_tex_sub_image_of_a_depth_texture_are_refused() {
     let _g = rig();
     let s = setup(DEPTH);
-    let (w, h) = (DEPTH.0 as u32, DEPTH.1 as u32);
     frame(&s);
-    let (fence, _) = last_depth_pass();
     let (d0, r0, f0) = depth_samples();
     // SAFETY: plain GL calls on live names.
     let mip = unsafe {
@@ -1090,13 +1087,8 @@ fn generate_mipmap_is_refused_and_copy_tex_sub_image_settles_a_depth_texture() {
         glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, 4, 4);
         glGetError()
     };
-    assert_eq!(copy, GL_NO_ERROR, "{:?}", logs());
-    assert_eq!(depth_samples(), (d0, r0 + 1, f0), "the copy settled the texture: one resolve");
-    assert_eq!(
-        storage_texel(&s, w - 1, h - 1),
-        depth_of(depth_word(fence, w - 1, h - 1)),
-        "outside the copy: rendered"
-    );
+    assert_eq!(copy, GL_INVALID_OPERATION, "{:?}", logs());
+    assert_eq!(depth_samples(), (d0, r0, f0), "the copy is refused before any settle");
     teardown(s);
 }
 
