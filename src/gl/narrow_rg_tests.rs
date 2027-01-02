@@ -632,13 +632,16 @@ fn a_refused_widening_leaves_the_texture_narrow() {
     unsafe { glPixelStorei(GL_UNPACK_ALIGNMENT, 1) };
     tex_image_2d(GL_RED, 4, 4, GL_RED, &image(4, 4, 1, 4));
     let gpu = tex(&gl, name).mem.gpu;
-    gl.fail_alloc_in(1);
+    /* a pool with no room: one refused gpu_alloc alone is asked again after
+     * the wait for held frees (`alloc_image_storage`) and given */
+    gl.set_pool_budget(Some(0));
     framebuffer_with(name, 0);
     assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
     let t = tex(&gl, name);
     assert_eq!((t.texfmt, t.mem.gpu), (GLES_TEXFMT_R8, gpu), "kept as it was");
     check_level(&gl, name, 0, 4, 4, 1, "refused");
     assert_ne!(status(), GL_FRAMEBUFFER_COMPLETE);
+    gl.set_pool_budget(None);
     // SAFETY: plain GL call.
     unsafe { glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, name, 0) };
     assert_eq!(gl.error(), GL_NO_ERROR);

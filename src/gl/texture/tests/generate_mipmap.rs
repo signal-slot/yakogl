@@ -793,7 +793,9 @@ fn generate_mipmap_refused_the_chain_keeps_level_0() {
     // SAFETY: plain GL call.
     assert_eq!(unsafe { glCheckFramebufferStatus(GL_FRAMEBUFFER) }, GL_FRAMEBUFFER_COMPLETE);
     let allocs = gl.live_allocs();
-    gl.fail_alloc_in(1);
+    /* a pool with no room: one refused gpu_alloc alone is asked again after
+     * the wait for held frees (`alloc_image_storage`) and given */
+    gl.set_pool_budget(Some(0));
     // SAFETY: plain GL call.
     unsafe { glGenerateMipmap(GL_TEXTURE_2D) };
     assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
@@ -823,7 +825,9 @@ fn a_relayout_keeps_its_levels_when_refused_or_not_cleared() {
     };
     assert_eq!(defined, 0b10);
     let before = storage(&gl, name);
-    gl.fail_alloc_in(1);
+    /* a pool with no room: one refused gpu_alloc alone is asked again after
+     * the wait for held frees (`alloc_image_storage`) and given */
+    gl.set_pool_budget(Some(0));
     /* level 1 of 4x2: an 8x4 chain, refused */
     tex_image(1, 4, 2, GL_RGBA, GL_UNSIGNED_BYTE, &ramp(8));
     assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
@@ -831,6 +835,7 @@ fn a_relayout_keeps_its_levels_when_refused_or_not_cleared() {
     assert_eq!((t.mem.gpu, t.level_defined, t.width, t.height), (gpu, defined, 4, 4), "the texture as it was");
     assert_eq!(storage(&gl, name), before, "level 1's texels stay");
 
+    gl.set_pool_budget(None);
     gl.set_cpu_mapping(false);
     let unmapped = new_tex();
     tex_image(1, 2, 2, GL_RGBA, GL_UNSIGNED_BYTE, &ramp(4));

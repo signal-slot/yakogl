@@ -143,7 +143,9 @@ fn storage_without_a_bound_renderbuffer_is_invalid_operation() {
 fn storage_allocation_failure_is_out_of_memory() {
     let gl = TestGl::new(8, 8);
     let rb = gen_rb();
-    gl.fail_alloc_in(1);
+    /* a pool with no room: one refused gpu_alloc alone is asked again after
+     * the wait for held frees (`alloc_image_storage`) and given */
+    gl.set_pool_budget(Some(0));
     // SAFETY: plain GL calls.
     unsafe {
         glBindRenderbuffer(GL_RENDERBUFFER, rb);
@@ -152,6 +154,7 @@ fn storage_allocation_failure_is_out_of_memory() {
     assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
     assert_eq!(gl.live_allocs(), 1);
     assert!(gl.ctx().objs().renderbuffers[rb as usize].mem.impl_.is_null());
+    gl.set_pool_budget(None);
     /* and it does not render */
     bound_fb();
     attach_rb(GL_COLOR_ATTACHMENT0, rb);
@@ -162,12 +165,15 @@ fn storage_allocation_failure_is_out_of_memory() {
 fn storage_reallocation_failure_leaves_no_storage_and_no_leak() {
     let gl = TestGl::new(8, 8);
     let rb = rb_with_storage(GL_RGBA4, 4, 4);
-    gl.fail_alloc_in(1);
+    /* a pool with no room: one refused gpu_alloc alone is asked again after
+     * the wait for held frees (`alloc_image_storage`) and given */
+    gl.set_pool_budget(Some(0));
     // SAFETY: plain GL call.
     unsafe { glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA4, 8, 8) };
     assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
     assert_eq!(gl.live_allocs(), 1, "the old storage was released, none took its place");
     assert!(gl.ctx().objs().renderbuffers[rb as usize].mem.impl_.is_null());
+    gl.set_pool_budget(None);
     /* the next attempt succeeds */
     // SAFETY: plain GL call.
     unsafe { glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA4, 8, 8) };

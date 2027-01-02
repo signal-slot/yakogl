@@ -334,7 +334,9 @@ fn kept_targets_go_with_the_storage() {
     renderbuffer_target();
     assert_eq!(gl.error(), GL_NO_ERROR);
     assert!(has_targets(&gl) && has_targets(&gl));
-    gl.fail_alloc_in(1);
+    /* a pool with no room: one refused gpu_alloc alone is asked again after
+     * the wait for held frees (`alloc_image_storage`) and given */
+    gl.set_pool_budget(Some(0));
     // SAFETY: plain GL call.
     unsafe { glRenderbufferStorage(GL_RENDERBUFFER, GL_RGB565, 32, 32) };
     assert_eq!(gl.error(), GL_OUT_OF_MEMORY);

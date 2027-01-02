@@ -363,11 +363,14 @@ fn tex_image_format_type_pair_outside_table_3_4_is_invalid_operation() {
 fn tex_image_out_of_memory() {
     let gl = TestGl::new(4, 4);
     let name = new_tex();
-    gl.fail_alloc_in(1);
+    /* a pool with no room: one refused gpu_alloc alone is asked again after
+     * the wait for held frees (`alloc_image_storage`) and given */
+    gl.set_pool_budget(Some(0));
     tex_image(0, 4, 4, GL_RGBA, GL_UNSIGNED_BYTE, &ramp(16));
     assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
     assert!(gl.ctx().objs().textures[name as usize].mem.impl_.is_null());
     assert_eq!(gl.live_allocs(), 1, "only the default surface");
+    gl.set_pool_budget(None);
     /* and it recovers */
     tex_image(0, 4, 4, GL_RGBA, GL_UNSIGNED_BYTE, &ramp(16));
     assert_eq!(gl.error(), GL_NO_ERROR);

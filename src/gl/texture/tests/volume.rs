@@ -564,7 +564,9 @@ fn out_of_memory_storage_logs_the_layout() {
     let gl = TestGl::new(4, 4);
     bind_new(GL_TEXTURE_2D_ARRAY);
     gl.logs();
-    gl.fail_alloc_in(1);
+    /* a pool with no room: one refused gpu_alloc alone is asked again after
+     * the wait for held frees (`alloc_image_storage`) and given */
+    gl.set_pool_budget(Some(0));
     // SAFETY: plain GL call.
     unsafe { glTexStorage3D(GL_TEXTURE_2D_ARRAY, 1, GL_RGBA16F, 3, 2, 4) };
     assert_eq!(gl.error(), GL_OUT_OF_MEMORY);

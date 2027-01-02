@@ -376,7 +376,9 @@ fn compressed_image_errors() {
 fn compressed_image_out_of_memory() {
     let gl = TestGl::new(4, 4);
     new_tex();
-    gl.fail_alloc_in(1);
+    /* a pool with no room: one refused gpu_alloc alone is asked again after
+     * the wait for held frees (`alloc_image_storage`) and given */
+    gl.set_pool_budget(Some(0));
     compressed_image(GL_COMPRESSED_RGB8_ETC2, 8, 8, &blocks(4, 8));
     assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
     assert_eq!(gl.live_allocs(), 1);

@@ -185,7 +185,9 @@ fn tex_storage_errors() {
 fn tex_storage_out_of_memory() {
     let gl = TestGl::new(4, 4);
     new_tex();
-    gl.fail_alloc_in(1);
+    /* a pool with no room: one refused gpu_alloc alone is asked again after
+     * the wait for held frees (`alloc_image_storage`) and given */
+    gl.set_pool_budget(Some(0));
     // SAFETY: plain GL call.
     unsafe { glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, 4, 4) };
     assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
