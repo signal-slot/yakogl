@@ -539,8 +539,9 @@ pub fn texture_target_use(c: &GlContext, ti: usize) -> u32 {
 /* --------------------------------------------------------------------------- */
 /* CPU reads of an owned texture (docs/notes/gc-tiled-storage.md) */
 
-/// The texels glReadPixels untiles from an owned texture at a time, into a
-/// buffer on the stack (the widest texel is 16 bytes).
+/// The texels of one row glReadPixels converts from an owned texture at a
+/// time: its buffer on the stack holds this many of the widest texel (16
+/// bytes), and as many whole rows of narrower spans as fit.
 const OWNED_CHUNK: usize = 64;
 
 /// The object behind an [`OwnedImage`]: a texture's slot, a
@@ -5180,9 +5181,7 @@ pub unsafe fn read_pixels(
     // SAFETY: `m` points at a descriptor inside the current context.
     let storage_cpu = unsafe { (*m).cpu } as *const u8;
     /* An owned texture (docs/notes/gc-tiled-storage.md section 2, row 11)
-     * is read through the back end: each row's columns untiled into
-     * `stage`, OWNED_CHUNK texels at a time, which the row code below
-     * reads instead of the storage. */
+     * is read through the back end */
     let owned = owned_target(c);
     if let Some(img) = owned {
         let texel = owned_texel_bytes(c, &img) as usize;
@@ -5191,66 +5190,100 @@ pub unsafe fn read_pixels(
             return true;
         }
     }
-    let mut stage = [0u8; OWNED_CHUNK * 16];
+    /* the part of the rectangle inside the target (pixels outside it are left
+     * as they are): columns x0 .. x1, and rows j0 .. j1 of the application's */
+    let x0 = x.max(0);
+    let x1 = x.wrapping_add(width).min(tw as GLint);
+    let j0 = (-i64::from(y)).clamp(0, i64::from(height)) as GLint;
+    let j1 = (i64::from(th) - i64::from(y)).clamp(0, i64::from(height)) as GLint;
+    if x1 <= x0 || j1 <= j0 {
+        return true;
+    }
+    let span = (x1 - x0) as usize;
+    /* rows GL_PACK_ROW_LENGTH makes overlap are written one after another */
+    let overlap = row_stride < span * out_bpp;
+    /* are the storage's texels the application's pixels, byte for byte: no
+     * format conversion, no red/blue swap and no channel filled in? */
+    let as_stored = absent_bits.is_none()
+        && match int_layout {
+            Some(l) => l.bits == 32 && l.channels == 4 && own == 0xf,
+            /* (no float target has both the storage texels and the pixels
+             * of one form: RGBA32F is not colour-renderable) */
+            None => {
+                !float_target && bpp == out_bpp && !bgra && !(fmt == GLES_SURF_RGB10_A2 && type_ == GL_UNSIGNED_BYTE)
+            }
+        };
+    /* ...then an owned texture is untiled straight into the application's
+     * rows, all of them at once */
+    let direct = owned.filter(|_| as_stored && !flip && !overlap).zip(u32::try_from(row_stride).ok());
+    if let Some((img, pitch)) = direct {
+        let r = backend::TexelRect {
+            level: img.level,
+            layer: img.layer,
+            x: x0 as u32,
+            y: y.wrapping_add(j0) as u32,
+            w: span as u32,
+            h: (j1 - j0) as u32,
+            ..Default::default()
+        };
+        // SAFETY: the application's buffer holds `height` rows of `width`
+        // pixels of `bpp` (= out_bpp) bytes `row_stride` apart, and `r`'s rows
+        // and columns are among them; `r` lies inside the attached level
+        // (`x1 <= tw`, `y + j1 <= th`) and layer.
+        io_failed = !unsafe {
+            let to = dst.add(j0 as usize * row_stride + x0.wrapping_sub(x) as usize * out_bpp);
+            owned_read(c, &img, &r, to, pitch)
+        };
+    } else {
+        /* Otherwise an owned texture is untiled into `stage` a block at a
+         * time, which the row code below reads instead of the storage: up to
+         * OWNED_CHUNK columns, and as many rows of them as `stage` holds.
+         * Linear storage is read a whole row of the span at a time. */
+        let mut stage = [0u8; OWNED_CHUNK * 16];
+        let chunk = if owned.is_some() { span.min(OWNED_CHUNK) } else { span };
+        let band = if owned.is_some() && !flip && !overlap { (stage.len() / (chunk * bpp)) as GLint } else { 1 };
+        /* the blocks left to right, then up, and the rows of each block */
+        let blocks = (j0..j1).step_by(band as usize).flat_map(|j| (x0..x1).step_by(chunk).map(move |left| (j, left)));
+        let block_rows = blocks.flat_map(|(j, left)| (0..band.min(j1 - j)).map(move |k| (j, left, k)));
 
-    'rows: for j in 0..height {
-        let gy = y.wrapping_add(j); /* GL window row (bottom-up) */
-
-        /* rows/columns outside the target are left undefined (GL) */
-        if gy < 0 || gy as u32 >= th {
-            continue;
-        }
-
-        let row = if flip { th - 1 - gy as u32 } else { gy as u32 };
-        let x0 = if x < 0 { 0 } else { x };
-        let mut x1 = x.wrapping_add(width);
-
-        if x1 > tw as GLint {
-            x1 = tw as GLint;
-        }
-        if x1 <= x0 {
-            continue;
-        }
-
-        /* one span of columns, or OWNED_CHUNK of them at a time from an
-         * owned texture (`stage`) */
-        let mut next = x0;
-        while next < x1 {
-            let x0 = next;
-            let x1 = if owned.is_some() { x1.min(x0.saturating_add(OWNED_CHUNK as GLint)) } else { x1 };
-            next = x1;
-            let count = (x1 - x0) as usize;
-            /* the target's pair-padded pitch, inside the attached level/layer;
-             * an owned texture's span untiled into `stage` */
-            let (cpu, src_off) = match owned {
-                Some(img) => {
-                    let r = backend::TexelRect {
-                        level: img.level,
-                        layer: img.layer,
-                        x: x0 as u32,
-                        y: row,
-                        w: count as u32,
-                        h: 1,
-                        ..Default::default()
-                    };
-                    // SAFETY: `stage` holds OWNED_CHUNK texels of up to 16
-                    // bytes (checked above) and `count` is at most that; the
-                    // span lies inside the attached level (row < th, x1 <=
-                    // tw: the level's size, `attachment_storage`) and layer.
-                    if !unsafe { owned_read(c, &img, &r, stage.as_mut_ptr(), (count * bpp) as u32) } {
-                        /* nothing more of it can be read either: the rest of
-                         * the application's buffer stays as it is */
-                        io_failed = true;
-                        break 'rows;
-                    }
-                    (stage.as_ptr(), 0)
+        'rows: for (j, x0, k) in block_rows {
+            let count = ((x1 - x0) as usize).min(chunk);
+            let gy = y.wrapping_add(j + k); /* GL window row (bottom-up) */
+            let row = if flip { th - 1 - gy as u32 } else { gy as u32 };
+            /* the block is read before its first row */
+            if let (Some(img), 0) = (owned, k) {
+                let rows = band.min(j1 - j);
+                let r = backend::TexelRect {
+                    level: img.level,
+                    layer: img.layer,
+                    x: x0 as u32,
+                    y: row,
+                    w: count as u32,
+                    h: rows as u32,
+                    ..Default::default()
+                };
+                // SAFETY: `stage` holds `rows` rows of `count` texels (band
+                // is what fits for `chunk` >= `count` columns); the block
+                // lies inside the attached level (y + j1 <= th, x0 + count
+                // <= tw: the level's size, `attachment_storage`) and layer.
+                if !unsafe { owned_read(c, &img, &r, stage.as_mut_ptr(), (count * bpp) as u32) } {
+                    /* nothing more of it can be read either: the rest of
+                     * the application's buffer stays as it is */
+                    io_failed = true;
+                    break 'rows;
                 }
+            }
+            /* the block's row in `stage`, or in linear storage the target's
+             * pair-padded pitch, inside the attached level/layer */
+            let (cpu, src_off) = match owned {
+                Some(_) => (stage.as_ptr(), k as usize * count * bpp),
                 None => (storage_cpu, toff as usize + (row as usize * pitch + x0 as usize) * bpp),
             };
+            let j = j + k;
             let n = count * bpp;
             // SAFETY: the application's buffer holds `height` rows of `width`
             // pixels of out_bpp bytes; this is the part of row j covering columns
-            // x0 .. x1 (u8: no alignment requirement).
+            // x0 .. x0 + count (u8: no alignment requirement).
             let o = unsafe {
                 core::slice::from_raw_parts_mut(
                     dst.add(j as usize * row_stride + x0.wrapping_sub(x) as usize * out_bpp),
@@ -5290,7 +5323,7 @@ pub unsafe fn read_pixels(
             }
 
             if !cpu.is_null() {
-                // SAFETY: row < th and x1 <= tw, so the span lies inside the
+                // SAFETY: row < th and x0 + count <= tw, so the span lies inside the
                 // target's CPU mapping (pitch x th pixels of bpp bytes).
                 o[..n].copy_from_slice(unsafe { core::slice::from_raw_parts(cpu.add(src_off), n) });
             } else if let Some(gpu_read) = ops.gpu_read {
