@@ -16,8 +16,11 @@
 //! - the size queries of the renderbuffer and of the attachment: 8/8/8/8 at
 //!   4 samples, 10/10/10/2 at none;
 //! - a 4x draw alone, beside depth and beside depth/stencil: no GL error, 4
-//!   samples on `GLES_SURF_RGBA8888`, the RS downsample, a kept slot;
-//! - its resolve blit into a single-sample RGB10_A2 texture and renderbuffer:
+//!   samples on `GLES_SURF_RGBA8888`, drawn into the renderbuffer's own
+//!   storage, which holds its samples (`vivante::ms_colour`): no scratch, no
+//!   slot in the sample store and no resolve where the job ends;
+//! - its resolve blit into a single-sample RGB10_A2 texture and renderbuffer,
+//!   the one event that averages the samples (the RS, into a temporary):
 //!   10/10/10/2 words, the pixel on the edge the average of its samples.
 //!
 //! ```text
@@ -62,7 +65,7 @@ static STORE: Mutex<()> = Mutex::new(());
 
 /* ---- the stand-in OSAL: host memory, every stream kept -------------------- */
 
-/// What the PE writes into the samples of a 4x scratch for one draw, in
+/// What the PE writes into an image of 4x samples for one draw, in
 /// sample coordinates (`sx`, `sy` in `[0, 2 * SIZE)`; pixel `(x, y)` holds
 /// samples `(2x..2x+1, 2y..2y+1)`).
 enum Layer {
@@ -84,9 +87,10 @@ struct Platform {
     bump: BTreeMap<u64, u64>,
     fence: i64,
     kicks: Vec<Vec<u32>>,
-    /// The layers the next draws into a 4x scratch take, in order.
+    /// The layers the next draws into an image of 4x samples take, in order.
     layers: VecDeque<Layer>,
-    /// The scratch address of every draw into a 4x scratch, in order.
+    /// The address of every draw into an image of 4x samples (a 4x
+    /// renderbuffer's own storage), in order.
     ms_draws: Vec<u64>,
     /// Every 2x2 RS resolve: (source, destination).
     resolves: Vec<(u64, u64)>,
@@ -263,7 +267,7 @@ fn run_model(words: &[u32], p: &mut Platform) {
                 if config & both != both {
                     continue; /* not a resolve: not modelled */
                 }
-                assert_ne!(config & GC_RS_SOURCE_TILED, 0, "a resolve reads the supertiled scratch");
+                assert_ne!(config & GC_RS_SOURCE_TILED, 0, "a resolve reads a supertiled image of samples");
                 assert_eq!(config & 0x1f, GC_RS_FORMAT_A8R8G8B8, "RGBA8 and sRGB resolve as A8R8G8B8");
                 let src = u64::from(r(&m, rs_pipe_source_addr(0)));
                 let dst = u64::from(r(&m, rs_pipe_dest_addr(0)));
@@ -720,7 +724,7 @@ const BLUE8: [u8; 4] = [0, 0, 255, 255];
 
 const BLACK8: [u8; 4] = [0, 0, 0, 255];
 
-/// The draws into a 4x scratch since `mark` (their scratch addresses), and
+/// The draws into an image of 4x samples since `mark` (its address), and
 /// whether every queued layer was taken.
 fn ms_draws_since(mark: usize) -> Vec<u64> {
     // SAFETY: a plain GL call.
@@ -846,6 +850,15 @@ fn the_size_queries_report_the_stored_bits() {
     });
 }
 
+/// The address of renderbuffer `rb`'s own storage.
+fn rb_gpu(rb: GLuint) -> u64 {
+    use yakogl::gl::context;
+    use yakogl::gl::names::{self, Kind};
+    let c = context::current().expect("a current context");
+    let slot = names::slot_of(c, Kind::Renderbuffer, rb).expect("a renderbuffer name");
+    c.renderbuffer_object(slot).expect("a renderbuffer").mem.gpu
+}
+
 #[test]
 fn a_4x_draw_keeps_its_samples_and_resolves_averaged() {
     for (depth, what) in
@@ -853,18 +866,33 @@ fn a_4x_draw_keeps_its_samples_and_resolves_averaged() {
     {
         on_gc7000(|| {
             let fbo = framebuffer_of(4, GL_RGB10_A2, depth).expect("4 samples are legal storage");
+            let own = rb_gpu(fbo.colour);
             let m = kicked();
             expect_layers([all(BLUE8), left_half_edge(DRAWN8)]);
             clear(BLUE);
             let s = draw_left_of(HALF_EDGE_X, 0.5, DRAWN);
             assert_eq!((s.samples, s.targets.len(), s.targets[0].1), (4, 1, GLES_SURF_RGBA8888), "{what}");
-            assert!(downsamples(&kicks_since(m)), "{what}: the job ends in the RS downsample");
-            assert!(yakogl::vivante::msaa_fbo::kept(s.targets[0].0).is_some(), "{what}: the samples are kept");
+            assert_eq!(s.targets[0].0, own, "{what}: drawn in the renderbuffer's own storage");
+            assert!(!downsamples(&kicks_since(m)), "{what}: the job does not end in a resolve");
+            assert_eq!(ms_draws_since(0), [own, own], "{what}: the clear and the draw, into the storage's samples");
+            assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "{what}: no scratch is kept");
+            assert!(with_platform(|p| p.resolves.is_empty()), "{what}: nothing resolved before a blit");
 
+            let m = kicked();
             resolves_to_averaged_words(fbo.fb, texture_framebuffer(), &format!("{what}, into a texture"));
             let rb = framebuffer_of(0, GL_RGB10_A2, None).expect("single-sample storage");
             resolves_to_averaged_words(fbo.fb, rb.fb, &format!("{what}, into a renderbuffer"));
-            assert_eq!(ms_draws_since(0).len(), 2, "{what}: the clear and the draw");
+            assert!(downsamples(&kicks_since(m)), "{what}: the blits are the RS downsample");
+            let made = with_platform(|p| p.resolves.clone());
+            assert_eq!(made.len(), 2, "{what}: one resolve a blit: {made:x?}");
+            for (src, tmp) in &made {
+                assert_eq!(*src, own, "{what}: the RS reads the storage");
+                assert_ne!(*tmp, own, "{what}: and writes a temporary, not the samples");
+            }
+            /* the first one's address may be a later allocation's again */
+            let last = made[1].1;
+            assert!(with_platform(|p| !p.sizes.contains_key(&last)), "{what}: the temporary is freed after");
+            assert_eq!(ms_draws_since(0).len(), 2, "{what}: the clear and the draw, no reload");
         });
     }
 }

@@ -21,7 +21,9 @@
 //!   and leaving such a surface ends the kick;
 //! - a draw that does not fit the stream is taken back and drawn in the
 //!   next one, and the full stream still holds its whole resolve, for a
-//!   surface and for a 4x renderbuffer drawn through its scratch;
+//!   surface that owns its samples and for one in linear rows drawn through
+//!   a scratch (a 4x pbuffer today; no renderbuffer has a scratch, each
+//!   holds its samples in its own storage);
 //! - a stream too full for the scratch's resolve, entered from another
 //!   target with an occlusion query armed, keeps the query's suspend: the
 //!   room is asked for inside the draw's roll-back.
@@ -87,6 +89,10 @@ struct Image {
     /// The surface is top-down (a window).
     flip_y: bool,
     format: u8,
+    /// `samples` is no image of samples but linear rows, with `rows_cpu`
+    /// their CPU view and no `rows`: the shape of a 4x pbuffer's draw, which
+    /// the back end draws through a scratch of its sample store.
+    linear: bool,
 }
 
 struct Swap {
@@ -109,7 +115,15 @@ unsafe extern "C" fn swapped_draw(draw: *const GlesDraw) -> i32 {
         if let Some(i) = s.images.iter().find(|i| i.from == d.target_gpu && d.target_gpu != 0) {
             d.target_gpu = i.samples;
             d.targets[0].gpu = i.samples;
-            d.target_tiled |= 1;
+            if i.linear {
+                /* rows at the packed pitch, in no layout of the back end's */
+                d.target_tiled &= !1;
+                d.target_layers[0] = 0;
+                d.target_pitch = 0;
+                d.target_pitches[0] = 0;
+            } else {
+                d.target_tiled |= 1;
+            }
             d.target_format = i.format;
             d.targets[0].format = i.format;
             d.target_resolve_gpu = i.rows;
@@ -198,6 +212,7 @@ fn surface(from: u64, shape: Shape) -> Surface {
         rows_cpu,
         flip_y: shape.flip_y,
         format: shape.format,
+        linear: false,
     });
     Surface { l, samples: samples.gpu, rows, pitch, w: shape.w, h: shape.h }
 }
@@ -215,8 +230,30 @@ fn sample_image(from: u64) -> u64 {
         rows_cpu: 0,
         flip_y: false,
         format: GLES_SURF_RGBA8888,
+        linear: false,
     });
     samples.gpu
+}
+
+/// `SIZE` x `SIZE` linear RGBA8888 rows with a CPU view in the place of the
+/// colour target at `from`: the draw of a 4x surface that does not own its
+/// samples (a 4x pbuffer's, until the GL core gives it samples of its own).
+/// The back end draws it through a scratch of its sample store and resolves
+/// the scratch into these rows where a stream ends. No renderbuffer is drawn
+/// that way: the GL core stores a 4x colour renderbuffer as its samples.
+fn linear_rows(from: u64) -> u64 {
+    let mem = alloc((SIZE * SIZE * 4) as usize, 64);
+    SWAP.lock().unwrap().as_mut().unwrap().images.push(Image {
+        from,
+        samples: mem.gpu,
+        rows: 0,
+        pitch: 0,
+        rows_cpu: mem.cpu as usize,
+        flip_y: false,
+        format: GLES_SURF_RGBA8888,
+        linear: true,
+    });
+    mem.gpu
 }
 
 /// The bytes of pixel (`x`, `y`) of the surface's rows; `x` may be in the
@@ -687,19 +724,23 @@ mod surface_draws {
         });
     }
 
-    /// The same room for a 4x renderbuffer drawn through its scratch, whose
-    /// resolve ends the stream as well.
+    /// The same room for a 4x surface in linear rows drawn through a scratch
+    /// (the shape of a 4x pbuffer's draw, [`linear_rows`]), whose resolve
+    /// ends the stream as well.
     #[test]
     fn a_full_stream_holds_the_scratchs_whole_resolve() {
         on_gc7000(|| {
+            install_hook(false);
             let fb = framebuffer(4, None).unwrap();
+            let rows = linear_rows(rb_gpu(fb.colour));
             /* the first draw makes the scratch; a whole clear, so no reload */
             let at = ms_draws();
             expect_layers([all(BLACK8), all(RED8)]);
             clear(BLACK);
             draw_no_finish(RED);
             let scratch = ms_draws_since(at)[0];
-            full_streams_keep_their_resolve(scratch, rb_gpu(fb.colour));
+            assert_eq!(msaa_fbo::kept(rows).map(|k| k.0), Some(scratch), "a scratch of the sample store");
+            full_streams_keep_their_resolve(scratch, rows);
         });
     }
 
@@ -733,7 +774,8 @@ mod surface_draws {
         draws
     }
 
-    /// A 4x target with a scratch may be entered where the stream has room
+    /// A 4x target with a scratch (a surface in linear rows,
+    /// [`linear_rows`]) may be entered where the stream has room
     /// for the target boundary and not for the scratch's resolve. The draw
     /// then does not fit; taking it back gives the resolve's room back, so
     /// the kick that ends there still stores the count of the query armed in
@@ -743,14 +785,16 @@ mod surface_draws {
     #[test]
     fn a_scratch_entered_in_a_nearly_full_stream_leaves_an_armed_query_its_suspend() {
         on_gc7000(|| {
+            install_hook(false);
             let ms = framebuffer(4, None).unwrap();
+            let dest = linear_rows(rb_gpu(ms.colour));
             /* the first draw makes the scratch; a whole clear, so no reload */
             let at = ms_draws();
             expect_layers([all(BLACK8), all(RED8)]);
             clear(BLACK);
             draw_no_finish(RED);
             let scratch = ms_draws_since(at)[0];
-            let dest = rb_gpu(ms.colour);
+            assert_eq!(msaa_fbo::kept(dest).map(|k| k.0), Some(scratch), "a scratch of the sample store");
             /* that draw's program and quad, and a second program */
             let red = geti(GL_CURRENT_PROGRAM) as GLuint;
             colour_program(BLUE);

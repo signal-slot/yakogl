@@ -11,13 +11,18 @@
 //! may, so a respecified renderbuffer comes back at its old address.
 //!
 //! **The GPU model** (the kick is not executed here). At each submit the
-//! stand-in walks the stream: a draw into a SUPER_TILED colour surface (a 4x
-//! scratch) takes the next of the test's queued [`Layer`]s and writes it into
-//! the scratch's samples, at `PE_PIPE_COLOR_ADDR` with `PE_COLOR_STRIDE` as
-//! the padded row (`vivante::layout::offset`, SUPER_TILED); an RS job with
-//! `DOWNSAMPLE_X`/`_Y` averages each 2x2 of samples of its supertiled source
-//! (its `RS_SOURCE_STRIDE` without the tiling bits, over 4) into the linear
-//! destination (`RS_DEST_STRIDE`), rounding to nearest. What the PE rasterises
+//! stand-in walks the stream: a draw into a SUPER_TILED colour surface (an
+//! image of 4x samples: a 4x colour renderbuffer's own storage, which the GL
+//! core allocates as its samples, or the scratch the back end keeps for a 4x
+//! surface in linear rows) takes the next of the test's queued [`Layer`]s
+//! and writes it into the image's samples, at `PE_PIPE_COLOR_ADDR` with
+//! `PE_COLOR_STRIDE` as the padded row (`vivante::layout::offset`,
+//! SUPER_TILED); an RS job with `DOWNSAMPLE_X`/`_Y` averages each 2x2 of
+//! samples of its supertiled source (its `RS_SOURCE_STRIDE` without the
+//! tiling bits, over 4) into the linear destination (`RS_DEST_STRIDE`),
+//! rounding to nearest: for a renderbuffer the temporary of a colour
+//! glBlitFramebuffer out of it (`vivante::storage`), the one event that
+//! averages its samples; for a scratch the surface's rows. What the PE rasterises
 //! is the test's to say (each layer is the coverage the GL draw has at 4x).
 //! How the hardware averages and which sample pattern it uses is a board fact
 //! (docs/notes/es3-msaa-renderbuffers.md (f3)). RS jobs without the downsample
@@ -69,8 +74,9 @@ pub enum Layer {
     /// The draw's colour where its coverage is, as GL R,G,B,A (the PE stores
     /// an RGBA8888 target as B,G,R,A, `rt_rgba8888_is_bgra`; [`texel`]).
     Paint(Box<dyn Fn(u32, u32) -> Option<[u8; 4]> + Send>),
-    /// The reload draw: each pixel's texel of the storage at `src` (rows of
-    /// `SIZE` pixels) written into its four samples, bytes as they lie.
+    /// The reload draw of a surface's scratch (no renderbuffer has one):
+    /// each pixel's texel of the storage at `src` (rows of `SIZE` pixels)
+    /// written into its four samples, bytes as they lie.
     Broadcast { src: u64 },
 }
 
@@ -84,9 +90,10 @@ pub struct Platform {
     pub bump: BTreeMap<u64, u64>,
     pub fence: i64,
     pub kicks: Vec<Vec<u32>>,
-    /// The layers the next draws into a 4x scratch take, in order.
+    /// The layers the next draws into an image of 4x samples take, in order.
     pub layers: VecDeque<Layer>,
-    /// Target 0's address of every draw into a 4x scratch, in order.
+    /// Target 0's address of every draw into an image of 4x samples, in
+    /// order: a 4x renderbuffer's own storage, or a surface's scratch.
     pub ms_draws: Vec<u64>,
     /// The enabled targets of every draw the model made, in order.
     pub target_draws: Vec<Vec<Target>>,
@@ -108,6 +115,12 @@ pub struct Platform {
     /// The test resolves an XRGB8888 surface: the RS format may be X8R8G8B8
     /// as well (the average is the same, byte by byte).
     pub xrgb_resolves: bool,
+    /// When set, every allocation of exactly this many bytes is refused (no
+    /// memory), and counted in `refused`: a resolve's temporary, which is
+    /// the one allocation a blit out of a 4x renderbuffer makes on the GPU's
+    /// heap.
+    pub refuse_bytes: Option<usize>,
+    pub refused: usize,
 }
 
 static PLATFORM: Mutex<Option<Platform>> = Mutex::new(None);
@@ -122,6 +135,10 @@ unsafe extern "C" fn p_gpu_alloc(heap_base: u64, size: usize, _flags: u32, out: 
         return -12;
     }
     with_platform(|p| {
+        if p.refuse_bytes == Some(size) {
+            p.refused += 1;
+            return -12;
+        }
         let mut mem = vec![0u64; size.div_ceil(8)].into_boxed_slice();
         let gpu = match p.free.iter().rposition(|&(h, _, s)| h == heap_base && s == size) {
             Some(i) => p.free.remove(i).1,
@@ -372,7 +389,7 @@ pub fn run_model(words: &[u32], p: &mut Platform) {
                 if config & both != both {
                     continue; /* not a resolve: not modelled */
                 }
-                assert_ne!(config & GC_RS_SOURCE_TILED, 0, "a resolve reads the supertiled scratch");
+                assert_ne!(config & GC_RS_SOURCE_TILED, 0, "a resolve reads a supertiled image of samples");
                 let format = config & 0x1f;
                 assert!(
                     format == GC_RS_FORMAT_A8R8G8B8 || p.xrgb_resolves && format == GC_RS_FORMAT_X8R8G8B8,
@@ -591,6 +608,8 @@ pub fn on_gc7000(case: impl FnOnce()) {
         p.extent = None;
         p.pad_garbage = None;
         p.xrgb_resolves = false;
+        p.refuse_bytes = None;
+        p.refused = 0;
     });
     if let Err(e) = r {
         std::panic::resume_unwind(e);
@@ -633,8 +652,9 @@ pub fn ms_draws() -> usize {
     with_platform(|p| p.ms_draws.len())
 }
 
-/// The draws into a 4x scratch since `mark` (their scratch addresses), and
-/// whether every queued layer was taken.
+/// The draws into an image of 4x samples since `mark` (the image's address:
+/// a 4x renderbuffer's own storage, or a scratch), and whether every queued
+/// layer was taken.
 pub fn ms_draws_since(mark: usize) -> Vec<u64> {
     // SAFETY: a plain GL call.
     unsafe { glFinish() };
@@ -643,6 +663,37 @@ pub fn ms_draws_since(mark: usize) -> Vec<u64> {
         assert!(p.layers.is_empty(), "{} queued 4x draws were not made", p.layers.len());
         p.ms_draws[mark..].to_vec()
     })
+}
+
+/// Finish, and the number of 2x2 resolves the resolve engine made so far.
+pub fn resolves() -> usize {
+    // SAFETY: a plain GL call.
+    unsafe { glFinish() };
+    with_platform(|p| p.resolves.len())
+}
+
+/// The (source, destination) of the 2x2 resolves since `mark`, after a finish.
+pub fn resolves_since(mark: usize) -> Vec<(u64, u64)> {
+    // SAFETY: a plain GL call.
+    unsafe { glFinish() };
+    with_platform(|p| p.resolves[mark..].to_vec())
+}
+
+/// The allocations that are live now: what a renderbuffer's storage, a
+/// resolve's temporary or a kept scratch each count one of.
+pub fn live_allocations() -> usize {
+    with_platform(|p| p.sizes.len())
+}
+
+/// The live allocations of exactly `bytes` bytes: those of a 4x
+/// renderbuffer's samples when `bytes` is its layout's size.
+pub fn live_allocations_of(bytes: usize) -> usize {
+    with_platform(|p| p.sizes.values().filter(|(_, size)| *size == bytes).count())
+}
+
+/// Is `gpu` the start of a live allocation?
+pub fn allocation_live(gpu: u64) -> bool {
+    with_platform(|p| p.sizes.contains_key(&gpu))
 }
 
 /// Finish, and the number of streams kicked so far.

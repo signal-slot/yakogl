@@ -8,7 +8,9 @@
 //! The harness (the stand-in OSAL, its GPU model and the recorders) is that
 //! of tests/common/gc_msaa_model.rs; see its header. The host
 //! context's window is 64x64 and single-sample: the window here is a plain
-//! target for the resolve, drawn nowhere else. The 1x reference is
+//! target for the resolve, drawn nowhere else. The 4x renderbuffer holds its
+//! samples in its own storage; the blit averages them into a temporary and
+//! copies the rectangle into the window's rows. The 1x reference is
 //! analytic (the stand-in executes no 1x draw): a pixel the quad
 //! covers is its colour, one it misses is the clear colour, and a half-covered
 //! pixel of a 4x resolve is the average of its samples, within the edge
@@ -31,11 +33,8 @@
 
 use core::ffi::c_void;
 use yakogl::gl::consts::*;
-use yakogl::gl::draw::*;
 use yakogl::gl::framebuffer::*;
-use yakogl::gl::state::*;
 use yakogl::gl::types::*;
-use yakogl::gl::vertex::*;
 
 #[path = "common/gc_msaa_model.rs"]
 mod gc_msaa_model;
@@ -101,24 +100,14 @@ fn blit_to_window(read: GLuint, src: [GLint; 4], dst: [GLint; 4]) -> GLenum {
 
 const FULL: [GLint; 4] = [0, 0, SIZE as GLint, SIZE as GLint];
 
-/// A 4x FBO drawn whole red (the reload draw, then the draw) and left bound.
+/// A 4x FBO drawn whole red, in its renderbuffer's own samples (one draw: a
+/// renderbuffer has no reload), and left bound.
 fn drawn_red_4x() -> Fbo {
     let fbo = framebuffer(4, None).expect("4 samples are legal storage");
-    colour_program(RED);
-    let quad = [-1.0f32, -1.0, 0.5, 1.0, 1.0, -1.0, 0.5, 1.0, -1.0, 1.0, 0.5, 1.0, 1.0, 1.0, 0.5, 1.0];
-    SEEN.lock().unwrap().clear();
-    // SAFETY: plain GL calls; `quad` outlives the finish below.
-    unsafe {
-        glViewport(0, 0, SIZE as GLsizei, SIZE as GLsizei);
-        glEnableVertexAttribArray(0);
-        glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, quad.as_ptr() as *const c_void);
-        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-    }
-    let target =
-        SEEN.lock().unwrap().iter().rev().find(|s| s.draws).expect("the draw reached the back end").targets[0].0;
-    expect_layers([Layer::Broadcast { src: target }, all(RED8)]);
-    // SAFETY: a plain GL call.
-    unsafe { glFinish() };
+    let (own, d) = (samples_of(fbo.colour), ms_draws());
+    expect_layers([all(RED8)]);
+    assert_in_place(&draw(RED), own, "the red draw");
+    assert_eq!(ms_draws_since(d), [own], "one draw, into the storage");
     fbo
 }
 
@@ -126,7 +115,9 @@ fn drawn_red_4x() -> Fbo {
 
 /// A 4x FBO drawn whole red, blitted to framebuffer 0 with the same
 /// rectangle: every window pixel of the rectangle is the 1x reference (red),
-/// and the window beyond the rectangle is untouched.
+/// and the window beyond the rectangle is untouched. The blit is the one
+/// resolve: the RS averages the renderbuffer's samples into a temporary,
+/// never into the window's rows, and the CPU copies the rectangle.
 #[test]
 fn a_4x_draw_resolves_into_the_window() {
     on_gc7000(|| {
@@ -141,7 +132,13 @@ fn a_4x_draw_resolves_into_the_window() {
         };
         assert!(!before.0.iter().all(|p| near(*p, RED8)), "the window does not start red");
         let fbo = drawn_red_4x();
+        let r = resolves();
+        assert_eq!(r, 0, "the draw's kick resolved nothing");
         assert_eq!(blit_to_window(fbo.fb, FULL, FULL), GL_NO_ERROR);
+        let made = resolves_since(r);
+        assert_eq!(made.len(), 1, "the blit's resolve: {made:x?}");
+        assert_eq!(made[0].0, samples_of(fbo.colour), "the RS reads the renderbuffer's samples");
+        assert!(!allocation_live(made[0].1), "into a temporary, freed");
         assert!(window_block().iter().all(|p| near(*p, RED8)), "the window holds the red draw");
         // SAFETY: four writable bytes.
         let mut p = [0xeeu8; 4];

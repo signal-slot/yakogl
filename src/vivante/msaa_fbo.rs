@@ -1,15 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! The samples of 4x framebuffer objects across jobs: one supertiled scratch
-//! surface per live 4x colour target, kept in a [`MsaaStore`]
+//! The samples of 4x surfaces in linear rows across jobs: one supertiled
+//! scratch surface per live 4x colour target, kept in a [`MsaaStore`]
 //! (docs/notes/es3-msaa-renderbuffers.md (b)5-7, (c3); src/core/msaa_hw/gc.rs).
+//!
+//! **Who uses it.** A 4x EGL pbuffer, and a 4x surface lent without EGL:
+//! their colour is linear rows, so their samples live here, are resolved
+//! into the rows where a job ends and are loaded back when lost. No
+//! renderbuffer does (issue #24, docs/notes/gc-tiled-storage.md): a 4x
+//! colour renderbuffer holds its samples in its own storage
+//! (`ms_colour.rs`, gl/framebuffer.rs `rb_ms_colour_samples`) and is drawn
+//! in place (`backend::ms_in_place`), with no slot, no reload, no padded
+//! temporary and no resolve at a job's end; one the resolve engine cannot
+//! average (a half-float format) is drawn single-sampled ([`unsupported`]).
+//! The renderbuffer cases below (an identity and a generation, a
+//! respecification, [`needs_pad`] for an owned level) remain for a caller
+//! that hands such a target over; the GL core hands none.
 //!
 //! The window's 4x path is not this: it keeps the one `g().msaa` scratch of
 //! `backend.rs` (`ensure_msaa`), behind the `gc_debug_msaa` knob as before.
-//! This store serves the draws [`super::backend`] calls FBO draws: a draw
-//! with `samples > 1` that is not mirrored (`flip_y` false: a framebuffer
-//! object, or a surface stored y-up as one is, a 4x pbuffer above all; never
-//! a top-down window), in a `msaa-fbo` build ([`ON`]).
+//! This store serves the draws [`super::backend`] calls FBO draws and does
+//! not draw in place: a draw with `samples > 1` that is not mirrored
+//! (`flip_y` false: a surface stored y-up as a framebuffer object is, a 4x
+//! pbuffer above all; never a top-down window), in a `msaa-fbo` build
+//! ([`ON`]).
 //!
 //! **Keying.** A slot is keyed on the colour attachment's identity,
 //! `GlesDraw::target_id` at generation `target_gen` (note (b)5): the GL core
@@ -58,7 +72,8 @@ use crate::msaa_store::{MsaaStore, MSAA_SLOTS};
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
 use crate::util::Global;
 
-/// 4x framebuffer objects are drawn with their samples kept: the `msaa-fbo`
+/// 4x framebuffer objects and y-up surfaces are drawn with their samples
+/// kept (in their own storage, or in this store: module doc): the `msaa-fbo`
 /// feature (note (a): off until the back end's host test passes and the
 /// board has run it). Without it no FBO is ever 4x here (`max_samples` 0).
 pub const ON: bool = cfg!(feature = "msaa-fbo");
@@ -83,7 +98,8 @@ fn free(mut s: Scratch) {
     osal::gpu_free(&mut s.mem);
 }
 
-/// Why a 4x FBO draw cannot keep its samples here, or `None` when it can:
+/// Why a 4x FBO draw that is not drawn in its own samples
+/// (`backend::ms_in_place`) cannot keep its samples here, or `None` when it can:
 /// one colour target (the 8-RT bank is drawn in place, never through the
 /// scratch, `emit_pe_state`), a surface the RS resolves
 /// ([`hw::rs_resolve_format_of_surface`]: RGBA8888, the sRGB bytes, RGB565)
@@ -99,7 +115,7 @@ fn free(mut s: Scratch) {
 /// (`backend.rs` `emit_resolve`, [`hw::rs_resolve_extent`]), and the CPU
 /// then copies its own `w` x `h` into the storage once the job is done. That
 /// copy needs the storage's CPU view (`GlesDraw::target_cpu`), which every
-/// GL core renderbuffer has; one without it is drawn single-sampled.
+/// surface in linear rows has; one without it is drawn single-sampled.
 pub fn unsupported(gl: &GlesDraw, hw_targets: usize) -> Option<&'static str> {
     if gl.target_gpu == 0 {
         Some("no colour target")

@@ -11,7 +11,10 @@
 //! the state it emits: the 4x draw's sample mask in the MSAA_ENABLES field of
 //! GL_MULTI_SAMPLE_CONFIG, and alpha to coverage as its bit of PS_MSAA_CONFIG
 //! with the dither table beside it. The GPU model does not apply coverage, so
-//! these are register words, not pixels.
+//! these are register words, not pixels. A 4x renderbuffer is drawn in its
+//! own samples (docs/notes/gc-tiled-storage.md): the back end adds no draw of
+//! its own to a stream, so every draw counted here is the application's or a
+//! clear.
 //!
 //! Every test needs `msaa-fbo`; without it the file has no tests.
 //!
@@ -230,9 +233,9 @@ fn coverage_state_does_not_leak_into_the_next_draw_of_the_stream() {
             Cov::AlphaToCoverage,
             Cov::Off,
         ];
-        expect_layers(std::iter::repeat_with(|| all(RED8)).take(order.len() + 2));
+        expect_layers(std::iter::repeat_with(|| all(RED8)).take(order.len() + 1));
         set_cov(Cov::Off);
-        draw(RED); /* links the program; the target's reload comes before it */
+        draw(RED); /* links the program; the one draw of its stream */
         let mark = kicked();
         order.iter().for_each(|c| queue_draw(*c));
         let got = draws_since(mark);
@@ -264,20 +267,26 @@ fn a_clear_under_coverage_state_writes_every_sample() {
     });
 }
 
-/// The back end's own draw that loads a 4x target's samples from its storage
-/// writes every sample, whatever the coverage state of the draw it precedes.
+/// The first draw into a fresh 4x renderbuffer is the draw alone, under its
+/// own coverage state: the samples are in the renderbuffer's storage from the
+/// start, so the back end has nothing to load and puts no draw of its own
+/// before it. (While the samples lived in a scratch, a reload draw came
+/// first and had to write every sample whatever this state was; the samples
+/// the mask leaves out now keep what the storage held, its zeros here.)
 #[test]
-fn the_reload_before_a_draw_with_coverage_state_writes_every_sample() {
+fn the_first_draw_with_coverage_state_has_no_draw_before_it() {
     on_gc7000(|| {
         for c in [Cov::Half, Cov::HalfInverted, Cov::AlphaToCoverage] {
-            let _a = framebuffer(4, None).unwrap();
+            let a = framebuffer(4, None).unwrap();
+            let own = samples_of(a.colour);
             set_cov(c);
-            expect_layers([all(BLACK8), all(RED8)]);
-            let mark = kicked();
-            draw(RED);
+            expect_layers([all(RED8)]);
+            let (mark, d) = (kicked(), ms_draws());
+            assert_in_place(&draw(RED), own, "the first draw");
             let got = draws_since(mark);
-            assert_eq!(got, [want(Cov::Off), want(c)], "{c:?}: the reload, then the draw: {got:x?}");
-            ms_draws_since(0);
+            assert_eq!(got, [want(c)], "{c:?}: the draw alone: {got:x?}");
+            assert_eq!(ms_draws_since(d), [own], "{c:?}: into the storage");
+            assert_eq!(yakogl::vivante::msaa_fbo::slots(), 0, "{c:?}: no scratch");
         }
     });
 }
@@ -289,8 +298,8 @@ fn a_1x_draw_after_alpha_to_coverage_runs_without_it() {
         let ms = framebuffer(4, None).unwrap();
         let single = framebuffer(0, None).unwrap();
         bind(ms.fb);
-        expect_layers([all(BLACK8), all(RED8), all(RED8)]);
-        draw(RED); /* after the target's reload */
+        expect_layers([all(RED8), all(RED8)]);
+        draw(RED); /* the 4x target's first draw, alone in its stream */
         bind(single.fb);
         draw(RED);
         bind(ms.fb);
@@ -333,7 +342,7 @@ fn a_1x_draw_ignores_the_coverage_state_and_emits_the_same_stream() {
             assert!(s.samples <= 1, "{c:?}");
             assert_eq!((s.mask, s.a2c), (0xf, false), "{c:?}: coverage is ignored on a 1x target");
             assert_eq!(fixed(&w), fixed(&base), "{c:?}: the same writes in the same order");
-            assert_eq!(ms_draws(), ms0, "{c:?}: no draw into a 4x scratch");
+            assert_eq!(ms_draws(), ms0, "{c:?}: no draw into an image of 4x samples");
             let cfg = last(&w, MS_CONFIG).expect("the sample configuration is written");
             assert_eq!(cfg & 3, GC_MSAA_SAMPLES_NONE, "{c:?}");
         }

@@ -37,8 +37,11 @@
 //! A framebuffer that has a 4x colour renderbuffer attached and every draw
 //! buffer GL_NONE is another draw for the back end: the GL core hands it the
 //! attachment with a colour mask of 0 (gl/draw.rs `resolve_targets`), so it
-//! was and is drawn 4x through that renderbuffer's scratch. The last case
-//! pins that: 4x, the depth image in place, no colour component written.
+//! is drawn 4x with that renderbuffer's own samples as the colour surface
+//! (a 4x colour renderbuffer's storage holds its samples,
+//! `vivante::ms_colour`; it has no scratch). The last case pins that: 4x,
+//! the depth image in place, the colour surface the renderbuffer's storage,
+//! no colour component written, no slot in the sample store.
 //!
 //! The stand-in GPU executes nothing: the tests put the words in the storage
 //! themselves as the pixel engine would have, and what the part draws with
@@ -741,10 +744,11 @@ fn a_single_sampled_draw_after_one_starts_a_stream_of_its_own() {
 }
 
 /// A 4x colour renderbuffer attached and no draw buffer: the back end is
-/// given the attachment with nothing to write, and draws 4x through its
-/// scratch as before, the depth image in place beside it.
+/// given the attachment with nothing to write, and draws 4x with the
+/// renderbuffer's own samples as the colour surface, the depth image in
+/// place beside it. No scratch is made for it and nothing is resolved.
 #[test]
-fn a_4x_colour_attachment_that_is_no_draw_buffer_is_drawn_through_its_scratch() {
+fn a_4x_colour_attachment_that_is_no_draw_buffer_is_drawn_in_its_own_samples() {
     for f in FORMATS {
         on_gc7000(|_| {
             let what = format!("0x{:x}", f.internal);
@@ -753,14 +757,21 @@ fn a_4x_colour_attachment_that_is_no_draw_buffer_is_drawn_through_its_scratch() 
             set_up(f, program());
             let w = taken(&what, draw_arrays).concat();
             assert_eq!(last(&w, GC_GL_MULTI_SAMPLE_CONFIG).unwrap() & 3, GC_MSAA_SAMPLES_4X, "{what}: 4x");
-            /* a zero address and stride are the reload of the colour samples */
             let at: Vec<u32> = all(&w, pe_pipe_depth_addr(0)).into_iter().filter(|&v| v != 0).collect();
             assert!(!at.is_empty() && at.iter().all(|&v| u64::from(v) == fb.ds.gpu), "{what}: depth at {at:x?}");
             assert_eq!(last(&w, GC_PE_DEPTH_STRIDE), Some(layout(2).level[0].pitch), "{what}: the samples' pitch");
             let format = last(&w, GC_PE_COLOR_FORMAT).unwrap();
             assert_eq!(format & pe_color_format_components(0xf), 0, "{what}: the draw writes no colour component");
-            let scratch = msaa_fbo::kept(colour.gpu).expect("the colour renderbuffer's samples are kept").0;
-            assert_eq!(last(&w, pe_pipe_color_addr(0)), Some(scratch as u32), "{what}: drawn through its scratch");
+            assert_ne!(format & GC_PE_COLOR_FORMAT_SUPER_TILED, 0, "{what}: the colour surface is an image of samples");
+            assert_eq!(
+                all(&w, pe_pipe_color_addr(0)),
+                [colour.gpu as u32],
+                "{what}: the colour surface is the renderbuffer's own storage"
+            );
+            assert!(msaa_fbo::kept(colour.gpu).is_none(), "{what}: no scratch is kept for it");
+            assert_eq!(msaa_fbo::slots(), 0, "{what}: the sample store is empty");
+            let both = GC_RS_DOWNSAMPLE_X | GC_RS_DOWNSAMPLE_Y;
+            assert!(all(&w, GC_RS_CONFIG).iter().all(|v| v & both != both), "{what}: nothing is resolved");
         });
     }
 }

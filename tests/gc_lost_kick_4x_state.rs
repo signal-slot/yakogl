@@ -3,15 +3,23 @@
 //! GC7000UL (i.MX8MP), issue #24: a kick that did not reach the GPU does not
 //! make the kept samples of its 4x target loadable.
 //!
-//! `vivante::msaa_fbo` keeps the samples of a 4x framebuffer object between
-//! jobs and says whether the next job may draw on from them. A job whose
-//! stream is lost stored nothing: samples that were older than the resolved
-//! image before it still are, and the next job must start from that image (the
-//! reload draw). Drawn on from instead, they would be resolved over it.
+//! `vivante::msaa_fbo` keeps the samples of a 4x surface in linear rows (a 4x
+//! pbuffer, a lent 4x surface) between jobs and says whether the next job may
+//! draw on from them. A job whose stream is lost stored nothing: samples that
+//! were older than the resolved image before it still are, and the next job
+//! must start from that image (the reload draw). Drawn on from instead, they
+//! would be resolved over it.
 //!
-//! The shape: a 4x draw, a single-sampled draw over it (two draw buffers,
+//! A 4x renderbuffer has no such state: its samples are its own storage
+//! (`vivante::ms_colour`), drawn in place. So the draws here are the GL
+//! core's draws into a 4x framebuffer with each colour target replaced by
+//! linear rows with a CPU view on the way into the back end (the table's
+//! `draw` hook): the shape of a 4x pbuffer's draw, which goes through the
+//! sample store.
+//!
+//! The shape: a 4x draw, a single-sampled draw over it (two colour targets,
 //! `msaa_fbo::unsupported`), which leaves the kept samples older than the
-//! storage, then a 4x draw whose kick is lost, then a 4x draw of the left
+//! rows, then a 4x draw whose kick is lost, then a 4x draw of the left
 //! half. The right half must still be the single-sampled draw's. The kick is
 //! lost both ways `frame_submit` can lose one: `submit` returns an error, and
 //! the OSAL has no `submit` at all. A last case loses a job on samples that
@@ -52,12 +60,78 @@ fn there_is_no_4x_framebuffer_without_msaa_fbo() {
 mod lost {
     use super::*;
     use core::ffi::c_void;
+    use std::sync::Mutex;
+    use yakogl::backend::{g_backend, GlesDraw};
     use yakogl::gl::framebuffer::*;
     use yakogl::gl::types::*;
-    use yakogl::osal::{self, osal_set_ops, OsalOps};
+    use yakogl::osal::{self, osal_set_ops, OsalGpuMem, OsalOps, OSAL_MEM_DATA};
     use yakogl::vivante::msaa_fbo::kept;
 
     type Submit = unsafe extern "C" fn(*const c_void, usize) -> i64;
+
+    /* ---- the draw hook: every 4x colour target replaced by linear rows ---- */
+
+    struct Rows {
+        /// The table's own `draw` (the model's recorder), which the hook calls.
+        inner: unsafe extern "C" fn(*const GlesDraw) -> i32,
+        /// The GL core's storage of a target, and the rows in its place with
+        /// their CPU view.
+        map: Vec<(u64, u64, usize)>,
+    }
+
+    static ROWS: Mutex<Option<Rows>> = Mutex::new(None);
+
+    /// The heap the rows are asked from (the back end's data heap).
+    const HEAP: u64 = 0x4000_0000;
+
+    unsafe extern "C" fn rows_draw(draw: *const GlesDraw) -> i32 {
+        // SAFETY: the GL core passes one live draw.
+        let mut d = unsafe { *draw };
+        let inner = {
+            let mut g = ROWS.lock().unwrap_or_else(|e| e.into_inner());
+            let s = g.as_mut().expect("the hook is installed with its state");
+            for slot in 0..usize::from(d.num_targets.max(1)) {
+                let from = d.targets[slot].gpu;
+                if d.samples <= 1 || from == 0 || d.target_tiled & (1 << slot) == 0 {
+                    continue;
+                }
+                let found = s.map.iter().find(|m| m.0 == from).map(|m| (m.1, m.2));
+                let (rows, cpu) = found.unwrap_or_else(|| {
+                    let mut mem = OsalGpuMem::ZERO;
+                    let bytes = (SIZE * SIZE * 4) as usize;
+                    assert_eq!(osal::gpu_alloc(HEAP, bytes, OSAL_MEM_DATA, &mut mem), 0, "the rows");
+                    s.map.push((from, mem.gpu, mem.cpu as usize));
+                    (mem.gpu, mem.cpu as usize)
+                });
+                /* rows at the packed pitch, in no layout of the back end's */
+                d.targets[slot].gpu = rows;
+                d.target_cpus[slot] = cpu as *mut c_void;
+                d.target_tiled &= !(1 << slot);
+                d.target_layers[slot] = 0;
+                d.target_pitches[slot] = 0;
+                if slot == 0 {
+                    (d.target_gpu, d.target_cpu, d.target_pitch) = (rows, cpu as *mut c_void, 0);
+                }
+            }
+            s.inner
+        };
+        // SAFETY: a copy of the GL core's draw, live for the call.
+        unsafe { inner(&d) }
+    }
+
+    /// Put the hook in front of the table `on_gc7000` installed. The next
+    /// `on_gc7000` installs its own table again.
+    fn draw_as_a_surface_in_rows() {
+        // SAFETY: the model's lock serialises the tests; the table is a
+        // static of plain data, copied bitwise and leaked.
+        unsafe {
+            let mut t = core::ptr::read(g_backend);
+            let inner = t.draw.expect("the table draws");
+            *ROWS.lock().unwrap_or_else(|e| e.into_inner()) = Some(Rows { inner, map: Vec::new() });
+            t.draw = Some(rows_draw);
+            g_backend = Box::leak(Box::new(t));
+        }
+    }
 
     unsafe extern "C" fn refuse(_kick: *const c_void, _len: usize) -> i64 {
         -5
@@ -105,6 +179,7 @@ mod lost {
     fn samples_older_than_the_storage(submit: Option<Submit>) {
         on_gc7000(|| {
             with_platform(|p| p.single_sampled = true);
+            draw_as_a_surface_in_rows();
             framebuffer(4, None).unwrap();
             let (e, second) = storage(4, GL_RGBA8);
             assert_eq!(e, GL_NO_ERROR);
@@ -116,10 +191,10 @@ mod lost {
             clear(BLACK);
             let seen = draw(GREEN);
             let target = seen.targets[0].0;
-            assert!(!seen.tiled, "linear storage, as `stored_pixel` reads it");
+            assert!(!seen.tiled, "linear rows, as `stored_pixel` reads them");
             assert_eq!(kept(target).map(|k| k.1), Some(true));
 
-            /* the storage: blue, written without the samples */
+            /* the rows: blue, written without the samples */
             draw_buffers(&[GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1]);
             expect_layers([all(BLUE8), all(BLUE8)]);
             draw(BLUE);
@@ -130,7 +205,7 @@ mod lost {
             lose_a_draw(submit);
             assert_eq!(kept(target).map(|k| k.1), Some(false), "a lost job stored no samples");
 
-            /* the next job starts from the storage */
+            /* the next job starts from the rows */
             let mark = ms_draws();
             expect_layers([Layer::Broadcast { src: target }, left_half_edge(RED8)]);
             draw_left_of(HALF_EDGE_X, 0.5, RED);
@@ -154,6 +229,7 @@ mod lost {
     #[test]
     fn samples_loadable_before_a_lost_kick_stay_loadable() {
         on_gc7000(|| {
+            draw_as_a_surface_in_rows();
             framebuffer(4, None).unwrap();
             /* pixel 8 is half green */
             expect_layers([all(BLACK8), left_half_edge(GREEN_PX)]);
