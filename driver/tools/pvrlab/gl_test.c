@@ -705,16 +705,23 @@
  *               and the last kick's times (pvr_render_last_kick_us). Not in
  *               the regression set (a measurement); the PowerVR's only
  * 218 shadowcmp a depth texture compared by sampler2DShadow (#version 300 es):
- *               a 4x4 DEPTH_COMPONENT32F texture (texel (x, y) = (1 + (7x +
- *               5y) % 16) / 17, uploaded) bound with two sampler objects,
+ *               a 4x4 texture (texel (x, y) = (1 + (7x + 5y) % 16) / 17,
+ *               uploaded), once as DEPTH_COMPONENT32F and once as
+ *               DEPTH_COMPONENT24, bound with two sampler objects,
  *               GL_COMPARE_REF_TO_TEXTURE with LESS and NEAREST on the left
  *               half of the window, GEQUAL and LINEAR on the right; the
  *               reference is 0.5 and the result is drawn as a grey level.
  *               The left half samples the texel centres (0 or 1 a texel),
- *               the right half the texel corners, where the compare happens
- *               per texel and the filter after it: 0, 1/4, 1/2, 3/4 or 1
- *               (ES 3.0 3.8.15.1). Each of the 16 blocks of a half is
- *               checked against the value the case computes from the texels.
+ *               the right half the texel corners. Each of the 16 blocks of a
+ *               half is checked against the value the case computes from the
+ *               texels. The nearest half is exact in both formats. At the
+ *               corners DEPTH_COMPONENT24 wants the compare per texel and
+ *               the filter after it: 0, 1/4, 1/2, 3/4 or 1. For
+ *               DEPTH_COMPONENT32F any grey from the smallest to the largest
+ *               of the four compare results passes: ES 3.0 3.8.15.1 leaves
+ *               the LINEAR compare to the implementation, and the GC7000UL
+ *               filters a float depth first and compares once
+ *               (docs/notes/gc-shadow-compare.md, sections 10 and 11).
  *               The V3D refuses the shader by name today ("a shadow
  *               look-up"): FAIL at the link, not a wrong picture. Skipped
  *               in an ES 2.0 library. All three GPUs; not in the set
@@ -21597,14 +21604,28 @@ static int case_mappbo(void)
 	return ok ? 0 : -1;
 }
 
+/* A grey pixel anywhere from `lo` to `hi`: expect_px for a range. */
+static bool shadowcmp_expect_range(const char *what, uint32_t x, uint32_t y, uint8_t lo, uint8_t hi, int tol)
+{
+	const uint32_t got = s_px[y * TW + x];
+	const int r = (int)(got & 0xff);
+	const uint32_t grey = rgba_u32((uint8_t)r, (uint8_t)r, (uint8_t)r, 255);
+	const bool ok = r >= lo - tol && r <= hi + tol && chan_diff(got, grey) <= tol;
+
+	pr_info("gl_test:   %-28s (%2u,%2u) = 0x%08x  want 0x%08x..0x%08x  %s  [check %d]\n", what, x, y, got,
+		rgba_u32(lo, lo, lo, 255), rgba_u32(hi, hi, hi, 255), ok ? "ok" : "MISMATCH", gl_test_check_no + 1);
+	return gl_test_check(ok, got, rgba_u32(lo, lo, lo, 255));
+}
+
 /* ---- case 218: a depth texture compared by sampler2DShadow (shadowcmp) ---
  *
  * The board check that docs/notes/v3d-shadow.md (e) asks for: the direction
- * of the comparison (reference OP texel), the compare-before-filter order of
- * a LINEAR shadow sampler, and the 32-bit float depth type, in one picture.
- * The texture is uploaded as DEPTH_COMPONENT32F (the R32F texels of the GL
- * core); the D24S8 binding of a rendered texture is a second case once this
- * one passes. The layout is in the comment at the case list. */
+ * of the comparison (reference OP texel), the LINEAR filter of a shadow
+ * sampler, and the 32-bit float and 24-bit depth types. The texture is
+ * uploaded, first as DEPTH_COMPONENT32F and then as DEPTH_COMPONENT24; the
+ * D24S8 binding of a rendered texture is a second case once this one passes.
+ * The layout and what each format accepts are in the comment at the case
+ * list. */
 static int case_shadowcmp(void)
 {
 	static const char *const vs_src =
@@ -21631,7 +21652,10 @@ static int case_shadowcmp(void)
 	static const float quad[12] = { -1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1 };
 	const char *ver = (const char *)glGetString(GL_VERSION);
 	float depth[4][4];
-	GLuint prog, vbo, tex = 0, smp[2] = { 0, 0 };
+	uint32_t depth24[4][4];
+	/* [0] DEPTH_COMPONENT32F, [1] DEPTH_COMPONENT24 */
+	static const char *const arm_name[2] = { "32F", "D24" };
+	GLuint prog, vbo, tex[2] = { 0, 0 }, smp[2] = { 0, 0 };
 	GLint loc;
 	bool ok = true;
 
@@ -21645,16 +21669,19 @@ static int case_shadowcmp(void)
 		pr_err("gl_test: shadowcmp: the sampler2DShadow program did not link\n");
 		return -1;
 	}
-	for (int y = 0; y < 4; y++)
-		for (int x = 0; x < 4; x++)
+	for (int y = 0; y < 4; y++) {
+		for (int x = 0; x < 4; x++) {
 			depth[y][x] = (float)(1 + (x * 7 + y * 5) % 16) / 17.0f;
+			depth24[y][x] = (uint32_t)((double)depth[y][x] * 4294967295.0);
+		}
+	}
 
-	glGenTextures(1, &tex);
+	glGenTextures(2, tex);
 	glActiveTexture(GL_TEXTURE0);
-	glBindTexture(GL_TEXTURE_2D, tex);
+	glBindTexture(GL_TEXTURE_2D, tex[0]);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32F, 4, 4, 0, GL_DEPTH_COMPONENT, GL_FLOAT, depth);
-	glActiveTexture(GL_TEXTURE1);
-	glBindTexture(GL_TEXTURE_2D, tex);
+	glBindTexture(GL_TEXTURE_2D, tex[1]);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, 4, 4, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, depth24);
 	glGenSamplers(2, smp);
 	for (int i = 0; i < 2; i++) {
 		glSamplerParameteri(smp[i], GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
@@ -21679,28 +21706,42 @@ static int case_shadowcmp(void)
 	glDisable(GL_BLEND);
 	glDisable(GL_DEPTH_TEST);
 	glClearColor(1.0f, 0.0f, 1.0f, 1.0f);
-	glClear(GL_COLOR_BUFFER_BIT);
-	glDrawArrays(GL_TRIANGLES, 0, 6);
-	glFinish();
-	ok &= gl_test_check(check_gl_error("shadowcmp draw"), 0, 0);
-	read_topdown();
 
-	for (int by = 0; by < 4; by++) {
-		for (int bx = 0; bx < 4; bx++) {
-			const int x1 = bx < 3 ? bx + 1 : 3, y1 = by < 3 ? by + 1 : 3;
-			/* LESS: 1 where the reference 0.5 is below the texel */
-			const float near_v = 0.5f < depth[by][bx] ? 1.0f : 0.0f;
-			/* GEQUAL per texel, then the bilinear mean (weights 1/2) */
-			const float lin_v = ((0.5f >= depth[by][bx]) + (0.5f >= depth[by][x1]) +
-					     (0.5f >= depth[y1][bx]) + (0.5f >= depth[y1][x1])) / 4.0f;
-			const uint32_t py = (uint32_t)(3 - by) * 16 + 8;
-			const uint8_t gn = (uint8_t)(near_v * 255.0f + 0.5f), gl = (uint8_t)(lin_v * 255.0f + 0.5f);
-			char what[40];
+	for (int arm = 0; arm < 2; arm++) {
+		for (GLuint u = 0; u < 2; u++) {
+			glActiveTexture(GL_TEXTURE0 + u);
+			glBindTexture(GL_TEXTURE_2D, tex[arm]);
+		}
+		glClear(GL_COLOR_BUFFER_BIT);
+		glDrawArrays(GL_TRIANGLES, 0, 6);
+		glFinish();
+		ok &= gl_test_check(check_gl_error("shadowcmp draw"), 0, 0);
+		read_topdown();
 
-			snprintf(what, sizeof(what), "LESS nearest (%d,%d)", bx, by);
-			ok &= expect_px(what, (uint32_t)bx * 8 + 4, py, rgba_u32(gn, gn, gn, 255), 2);
-			snprintf(what, sizeof(what), "GEQUAL linear (%d,%d)", bx, by);
-			ok &= expect_px(what, 32 + (uint32_t)bx * 8 + 4, py, rgba_u32(gl, gl, gl, 255), 2);
+		for (int by = 0; by < 4; by++) {
+			for (int bx = 0; bx < 4; bx++) {
+				const int x1 = bx < 3 ? bx + 1 : 3, y1 = by < 3 ? by + 1 : 3;
+				/* LESS: 1 where the reference 0.5 is below the texel */
+				const float near_v = 0.5f < depth[by][bx] ? 1.0f : 0.0f;
+				/* GEQUAL per texel of the linear footprint */
+				const int passes = (0.5f >= depth[by][bx]) + (0.5f >= depth[by][x1]) +
+						   (0.5f >= depth[y1][bx]) + (0.5f >= depth[y1][x1]);
+				/* their bilinear mean (weights 1/4) */
+				const float lin_v = (float)passes / 4.0f;
+				const uint32_t py = (uint32_t)(3 - by) * 16 + 8;
+				const uint32_t px = 32 + (uint32_t)bx * 8 + 4;
+				const uint8_t gn = (uint8_t)(near_v * 255.0f + 0.5f), gl = (uint8_t)(lin_v * 255.0f + 0.5f);
+				char what[40];
+
+				snprintf(what, sizeof(what), "%s LESS nearest (%d,%d)", arm_name[arm], bx, by);
+				ok &= expect_px(what, (uint32_t)bx * 8 + 4, py, rgba_u32(gn, gn, gn, 255), 2);
+				snprintf(what, sizeof(what), "%s GEQUAL linear (%d,%d)", arm_name[arm], bx, by);
+				if (arm == 0)
+					ok &= shadowcmp_expect_range(what, px, py, passes == 4 ? 255 : 0,
+								     passes == 0 ? 0 : 255, 2);
+				else
+					ok &= expect_px(what, px, py, rgba_u32(gl, gl, gl, 255), 2);
+			}
 		}
 	}
 
@@ -21711,7 +21752,7 @@ static int case_shadowcmp(void)
 		glBindSampler(u, 0);
 	glDeleteSamplers(2, smp);
 	glActiveTexture(GL_TEXTURE0);
-	glDeleteTextures(1, &tex);
+	glDeleteTextures(2, tex);
 	glUseProgram(0);
 	glDeleteProgram(prog);
 	return ok ? 0 : -1;
