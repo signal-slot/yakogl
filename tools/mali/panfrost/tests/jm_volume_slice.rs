@@ -112,7 +112,12 @@ fn a_slice_is_written_and_read_back_at_its_own_address() {
             for z in 0..SLICES {
                 glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, t, 0, z);
                 let at = two_frames(1, &format!("{name}, slice {z}"))[0];
-                assert!(at.0 % 64 == 0 && at.1 % 64 == 0, "{name}: slice {z} at {:#x}, {} bytes a row", at.0, at.1);
+                assert!(
+                    at.0.is_multiple_of(64) && at.1.is_multiple_of(64),
+                    "{name}: slice {z} at {:#x}, {} bytes a row",
+                    at.0,
+                    at.1
+                );
                 slices.push(at);
             }
             /* no byte belongs to two slices */
