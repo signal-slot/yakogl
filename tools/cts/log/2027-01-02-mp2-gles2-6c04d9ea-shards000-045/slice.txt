@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-mp2-gles2-6c04d9ea-shards000-045: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=gles2
+commit=6c04d9ea1bdb9031698cbb007e1a4b9ca4b97efa
+date=2027-01-02
+result=cases
+scope=dEQP-GLES2 list-shard sweep at 6c04d9ea (the ST profile's defaults: fs_mul_zw_split and vs_mul_zw_split on, dp_mul_mad and vs_out_zw_split off): shards 0..45 of the 138-shard plan (mp2-deqp-shards.py --budget-ms 12500 over mp2-deqp-gles2.txt minus mp2-deqp-gles2-exclude.txt, 17,165 cases), 5750 cases; console_source=sdlog (MP2_SDLOG=1)
