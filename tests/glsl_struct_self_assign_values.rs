@@ -563,3 +563,50 @@ fn a_structure_indexed_by_a_loop_is_assigned_whole() {
         )],
     );
 }
+
+/// The index on the left is evaluated before the right side (GLSL ES 1.00 and
+/// 3.00, section 5.8), which here changes `i` from 1 to 0 or sees the step of
+/// it: element, column, lane or element of an array member 1 is written.
+#[test]
+fn the_index_of_the_target_is_evaluated_before_the_value() {
+    const F: &str = "float f(inout int k) { k = 0; return v.y; }";
+    const G: &str = "int g;\nfloat f() { g = 0; return v.y; }";
+    const S: &str = "struct S { float c; float a[2]; };";
+    const X: &str = "float x[2]; x[0] = v.x; x[1] = v.z;";
+    const Q: &str = "vec4 q = v;";
+    const M: &str = "mat2 m = mat2(v.x, v.y, v.z, v.w);";
+    const A: &str = "vec2 a[2]; a[0] = v.xy; a[1] = v.zw;";
+    const RX: &str = "r = vec4(x[0], x[1], v.x, v.w);";
+    const RM: &str = "r = vec4(m[0], m[1]);";
+    const RA: &str = "r = vec4(a[0], a[1]);";
+    let rows = [
+        ("", X, "x[i] = (i = 0, v.y);", RX, [1.0, 2.0, 1.0, 4.0]),
+        (F, X, "x[i] = f(i);", RX, [1.0, 2.0, 1.0, 4.0]),
+        (G, X, "g = i; x[g] = f();", RX, [1.0, 2.0, 1.0, 4.0]),
+        ("", X, "x[i] += (i = 0, v.x);", RX, [1.0, 4.0, 1.0, 4.0]),
+        ("", X, "x[i--] = i == 0 ? v.y : v.w;", RX, [1.0, 2.0, 1.0, 4.0]),
+        ("", X, "x[i--] += i == 0 ? v.x : v.y;", RX, [1.0, 4.0, 1.0, 4.0]),
+        ("", X, "float n = (x[i] = (i = 0, v.y));", "r = vec4(n, x[0], x[1], v.w);", [2.0, 1.0, 2.0, 4.0]),
+        ("", X, "float n = (x[i--] = v.y);", "r = vec4(n, x[0], x[1], float(i));", [2.0, 1.0, 2.0, 0.0]),
+        /* the index of the index: k[1] is 1, k[0] is 0 */
+        ("", X, "int k[2]; k[0] = 0; k[1] = i; x[k[i]] = (i = 0, v.y);", RX, [1.0, 2.0, 1.0, 4.0]),
+        ("", X, "int k[2]; k[0] = 0; k[1] = i; x[k[i]] = (k[1] = 0, v.y);", RX, [1.0, 2.0, 1.0, 4.0]),
+        ("", Q, "q[i] = (i = 0, v.w);", "r = q;", [1.0, 4.0, 3.0, 4.0]),
+        (F, Q, "q[i + 2] = f(i);", "r = q;", [1.0, 2.0, 3.0, 2.0]),
+        ("", Q, "q[i] += (i = 0, v.x);", "r = q;", [1.0, 3.0, 3.0, 4.0]),
+        ("", M, "m[i] = (i = 0, v.yx);", RM, [1.0, 2.0, 2.0, 1.0]),
+        ("", M, "m[i][1] = (i = 0, v.x);", RM, [1.0, 2.0, 3.0, 1.0]),
+        ("", M, "m[1][i] = (i = 0, v.x);", RM, [1.0, 2.0, 3.0, 1.0]),
+        ("", M, "int j = i; m[i][j] = (i = 0, j = 0, v.x);", RM, [1.0, 2.0, 3.0, 1.0]),
+        ("", A, "a[i].yx = (i = 0, v.xy);", RA, [1.0, 2.0, 2.0, 1.0]),
+        (
+            S,
+            "S s; s.c = v.w; s.a[0] = v.x; s.a[1] = v.z;",
+            "s.a[i] = (i = 0, v.y);",
+            "r = vec4(s.a[0], s.a[1], s.c, v.x);",
+            [1.0, 2.0, 4.0, 1.0],
+        ),
+    ];
+    let bodies = rows.map(|(d, x, stmt, r, want)| (d, format!("{x} int i = int(v.y > v.x); {stmt} {r}"), want));
+    check(ES2, &bodies.each_ref().map(|(d, body, want)| (*d, &**body, *want)));
+}

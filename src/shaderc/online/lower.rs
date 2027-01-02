@@ -1145,6 +1145,7 @@ fn lower_ordered<'a>(
         wide_outer: None,
         mesa_wide: false,
         held: None,
+        kept_indices: AVec::new(),
         ready: None,
         slot: None,
         ready_columns: None,
@@ -1291,6 +1292,7 @@ fn lower_ordered<'a>(
     })
 }
 
+mod index_order;
 mod matrix_builtins;
 mod self_read;
 mod struct_value;
@@ -1349,6 +1351,9 @@ struct Lower<'x, 'a> {
     /// The destination of a compound assignment and its value, read before
     /// its right side is evaluated ([`Lower::value`]).
     held: Option<(ExprId, Src)>,
+    /// The indices of the destinations being assigned that were evaluated
+    /// before the right side, and their values ([`Lower::keep_indices`]).
+    kept_indices: AVec<'a, (ExprId, Src)>,
     /// The left operand of the operator [`Lower::value`] is about to lower,
     /// lowered already.
     ready: Option<(ExprId, Src)>,
@@ -3279,9 +3284,10 @@ impl<'a> Lower<'_, 'a> {
     /// Reading it back is the only part that needs an argument. It is sound
     /// exactly when re-evaluating the l-value EXPRESSION cannot do anything
     /// a second time, so the l-value has to be a name, optionally with
-    /// fields and with subscripts that are themselves a literal or a name.
-    /// `a[i++] = x` used as a value would increment twice and would draw a
-    /// plausible wrong picture; it keeps the gap instead.
+    /// fields and with subscripts that are themselves a literal, a name or
+    /// an index whose value is kept: `a[i++] = x` used as a value would
+    /// increment twice and draw a plausible wrong picture, so
+    /// [`Self::keep_indices`] evaluates `i++` once for both.
     ///
     /// Reading back rather than reusing the stored value is deliberate:
     /// section 5.8 says the result has "the type and precision of the
@@ -3289,15 +3295,18 @@ impl<'a> Lower<'_, 'a> {
     /// l-value after the store is the thing the spec names, while the value
     /// that went in is merely equal to it today.
     fn assignment_value(&mut self, e: ExprId, want: u8, out: &mut AVec<'a, Node>) -> R<'a, Src> {
-        let Expr::Assign(_, lhs, _) = *self.ast.expr(e) else {
+        let Expr::Assign(op, lhs, rhs) = *self.ast.expr(e) else {
             return Err(self.err("=", "this expression is not lowered yet"));
         };
+        let kept = self.kept_indices.len();
+        self.keep_indices(op, lhs, rhs, true, out)?;
         if !self.lvalue_rereads_cleanly(lhs) {
             return Err(self.err("=", "an assignment to this used as a value is not lowered yet"));
         }
         self.expr_statement(e, out)?;
         let first = self.instrs.len();
         let v = self.value(lhs, want, out)?;
+        self.kept_indices.truncate(kept);
         /* the IR reads the variable again where GLSL reads its
          * `assignment_tmp` ([`ir::Origin::AssignValue`]) */
         if v.val.0 as usize >= first {
@@ -3313,7 +3322,9 @@ impl<'a> Lower<'_, 'a> {
             Expr::Ident(_) => true,
             Expr::Field(inner, _) => self.lvalue_rereads_cleanly(inner),
             Expr::Index(inner, idx) => {
-                self.lvalue_rereads_cleanly(inner) && matches!(*self.ast.expr(idx), Expr::IntLit(_) | Expr::Ident(_))
+                self.lvalue_rereads_cleanly(inner)
+                    && (matches!(*self.ast.expr(idx), Expr::IntLit(_) | Expr::Ident(_))
+                        || self.kept_index(idx).is_some())
             }
             _ => false,
         }
@@ -3331,6 +3342,9 @@ impl<'a> Lower<'_, 'a> {
     /// for, and inventing a second opinion about which expressions may be
     /// skipped is how a compiler starts disagreeing with itself.
     fn evaluate_and_discard(&mut self, e: ExprId, out: &mut AVec<'a, Node>) -> R<'a, ()> {
+        if self.kept_index(e).is_some() {
+            return Ok(());
+        }
         match *self.ast.expr(e) {
             Expr::Assign(..)
             | Expr::Call { .. }
@@ -3349,7 +3363,13 @@ impl<'a> Lower<'_, 'a> {
     /// The only expression statement in the subset: an assignment to an
     /// output.
     fn expr_statement(&mut self, e: ExprId, out: &mut AVec<'a, Node>) -> R<'a, ()> {
-        self.at(e, |s| s.expr_statement_at(e, out))
+        let kept = self.kept_indices.len();
+        if let Expr::Assign(op, lhs, rhs) = *self.ast.expr(e) {
+            self.at(e, |s| s.keep_indices(op, lhs, rhs, false, out))?;
+        }
+        self.at(e, |s| s.expr_statement_at(e, out))?;
+        self.kept_indices.truncate(kept);
+        Ok(())
     }
 
     /// [`Lower::expr_statement`] under `e`'s [`Prec`].
@@ -3904,6 +3924,9 @@ impl<'a> Lower<'_, 'a> {
     /// [`Lower::short_circuit`]: the chain's are made here, from the top down.
     fn value(&mut self, e: ExprId, want: u8, out: &mut AVec<'a, Node>) -> R<'a, Src> {
         if let Some((_, v)) = self.ready.take_if(|r| r.0 == e) {
+            return Ok(v);
+        }
+        if let Some(v) = self.kept_index(e) {
             return Ok(v);
         }
         self.deeper(1)?;
@@ -7975,7 +7998,8 @@ impl<'a> Lower<'_, 'a> {
 
     /// Could evaluating `e` be seen, other than through its value? An
     /// assignment, `++`/`--`, or a call to a function the shader defines
-    /// (which may write a global or an `out` parameter) -- conservatively:
+    /// (which may write a global or an `out` parameter), or `modf`, which
+    /// writes its second argument -- conservatively:
     /// a user function that happens to be pure still counts, and costs only
     /// a branch. Past a deep nesting the answer is yes, which is the safe one.
     fn has_side_effects(&self, e: ExprId, depth: u32) -> bool {
@@ -7991,7 +8015,9 @@ impl<'a> Lower<'_, 'a> {
                     .decls
                     .iter()
                     .any(|x| matches!(x, Decl::Function { name: n, body: Some(_), .. } if *n == name));
-                user || args.indices().any(|i| self.has_side_effects(self.ast.expr_ids[i], d))
+                /* the one built-in of ES 3.00 that writes an argument */
+                let writes = self.ast.es3 && name == "modf";
+                user || writes || args.indices().any(|i| self.has_side_effects(self.ast.expr_ids[i], d))
             }
             Expr::Unary(_, x) | Expr::Field(x, _) => self.has_side_effects(x, d),
             Expr::Binary(_, l, r) | Expr::Comma(l, r) | Expr::Index(l, r) => {
@@ -12913,23 +12939,21 @@ mod tests {
         );
         assert!(!l2.module.instrs.is_empty(), "`b = (a = k)` lowers");
 
-        /* AND THE GAP THAT STAYS: re-reading the l-value must not repeat a
-         * side effect, so a subscript that is itself an assignment keeps the
-         * refusal rather than incrementing twice. */
+        /* Re-reading the l-value must not repeat a side effect: a subscript
+         * that is itself an assignment is evaluated once. */
         let mut buf3 = [0u8; 1 << 18];
-        let a = Arena::new(&mut buf3);
-        let r = compile_to_ir(
-            &a,
-            Stage::Fragment,
+        let l3 = lowered(
+            &mut buf3,
             "precision mediump float;\n\
              void main() {\n\
                float x[4]; int i = 0; float b;\n\
                b = (x[i = i + 1] = 1.0);\n\
                gl_FragColor = vec4(b);\n\
              }",
+            Stage::Fragment,
         );
-        let Err(e) = r else { panic!("a side-effecting subscript must stay a gap, not compile") };
-        assert!(e.msg.contains("not lowered yet"), "worded as a gap, not a verdict: {}", e.msg);
+        let steps = l3.module.instrs.iter().filter(|o| matches!(o, Op::Alu(ir::AluOp::Iadd, _))).count();
+        assert_eq!(steps, 1, "`i + 1` is computed once: {:?}", l3.module.instrs);
     }
 
     /// Section 5.9's sequence operator: "returns the type and value of the
@@ -14006,14 +14030,14 @@ mod frag_data_tests {
     /// rather than being swallowed by the branch above. `v[0] = 1.0` lowers
     /// and so does a lane or an element chosen at run time; the case is the
     /// gap that remains: a compound assignment to a member of an array's
-    /// structure through an index with a side effect, which the
-    /// read-then-store would evaluate twice.
+    /// structure through an index that is an operation (one with a side
+    /// effect is evaluated once, [`Lower::keep_indices`]).
     #[test]
     fn another_indexed_destination_still_reports_itself() {
         let mut buf = [0u8; 1 << 18];
         let msg = err(
             &mut buf,
-            "precision mediump float;\nuniform int i;\nstruct S { float f; };\nvoid main() { S a[2]; int j = i; a[j++].f += 1.0; gl_FragColor = vec4(a[0].f); }",
+            "precision mediump float;\nuniform int i;\nstruct S { float f; };\nvoid main() { S a[2]; int j = i; a[j + 1].f += 1.0; gl_FragColor = vec4(a[0].f); }",
             Stage::Fragment,
         );
         assert_eq!(msg, "a compound assignment through an index with side effects is not lowered yet");
@@ -15174,27 +15198,6 @@ mod local_array_tests {
             "precision mediump float;\nvarying vec4 v;\nvoid main(){ gl_FragData[1] = v; }",
         );
         assert!(msg.contains("one draw buffer"), "the index is still bounded: {msg}");
-    }
-
-    /// A variable index into a local is a select over its elements since
-    /// 2026-09-23 (dynamic_index_tests run it). What remains a gap is a
-    /// compound assignment to a member of an indexed structure whose index
-    /// has a side effect: reading the member and storing it would evaluate
-    /// the index twice. It says so -- as a gap, since the shader is legal.
-    #[test]
-    fn a_side_effecting_index_in_a_compound_assignment_is_named_as_a_gap() {
-        let mut buf = [0u8; 1 << 19];
-        let msg = err(
-            &mut buf,
-            Stage::Vertex,
-            "attribute vec4 p;\n\
-             attribute float in0;\n\
-             varying float out0;\n\
-             struct S { float f; };\n\
-             void main() { S a[2]; a[0].f=1.0; a[1].f=2.0; int i=int(in0); a[i++].f += 1.0; out0=a[0].f; gl_Position=p; }",
-        );
-        assert!(msg.contains("not lowered yet"), "a legal shader, so a gap: {msg}");
-        assert!(msg.contains("side effects"), "and it names the construct: {msg}");
     }
 
     /// The things ES 1.00 does not allow, refused by KIND rather than by
@@ -17327,7 +17330,7 @@ mod lvalue_ref_tests {
     /// lane counts 2 (the others are refused).
     #[test]
     fn a_compound_assignment_evaluates_its_index_once() {
-        let head = "int n = 0;\nint pick() { n++; return u; }\n";
+        let head = "struct S { float f; };\nint n = 0;\nint pick() { n++; return u; }\n";
         for (decl, stmt, read) in [
             ("vec4 x = vec4(1.0, 2.0, 3.0, 4.0);", "x[pick()] += 5.0;", "x.y"),
             ("float x[2]; x[0] = 1.0; x[1] = 2.0;", "x[pick()] += 5.0;", "x[1]"),
@@ -17335,6 +17338,7 @@ mod lvalue_ref_tests {
             ("mat2 x = mat2(1.0, 0.0, 2.0, 1.0);", "x[pick()] += vec2(5.0, 1.0);", "x[1].x"),
             ("mat2 x = mat2(1.0, 0.0, 0.0, 2.0);", "x[pick()][u] += 5.0;", "x[1][1]"),
             ("vec4 x = vec4(1.0, 2.0, 3.0, 4.0);", "x[pick()] = x.y + 5.0;", "x.y"),
+            ("S x[2]; x[0].f = 1.0; x[1].f = 2.0;", "x[pick()].f += 5.0;", "x[1].f"),
         ] {
             let body = std::format!("{head}void main() {{ {decl} {stmt} o = vec4({read}, float(n), 0.0, 0.0); }}");
             assert_eq!(frag(&body, 1), [7.0, 1.0, 0.0, 0.0], "{stmt}");
