@@ -1,0 +1,627 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 4 gl_test at 32a998c9, RAM-ring build: the image's printk text, read back from the ring after the run (no line has a time)
+board: watchdog armed
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+v3d_gl_test: build 32a998c98 (the record at the end or at 75 s)
+board: PM watchdog resets the SoC ~210 s after boot (tryboot -> Linux)
+V3D clock 250000000 -> 500000000 Hz (0)
+board: ARM clock requested 1800000000 Hz
+board: ARM clock measured 1800457088 Hz at boot (46 ms after boot)
+v3d_gl_test: the list 5,58,59,66,67,102,3,9,11,12,13,4,178 (13 cases) on one context
+gl_test: start (case=-1 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+  fw clock 5 on: 0
+  fw clock 5 off: 0
+  fw clock 5 on: 0
+I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+osal(v3d): UIFCFG 0x00000045
+osal(v3d): ready: carve-out 48 MiB at phys 0x1d79000, GPU VA 0x181000..0x3100000
+yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 8388608 bytes
+yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+yakogl/v3d: clear program built: 400 bytes of code
+yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201011 ca 0x201011 ra 0x0 qba 0x201000 qea 0x201011 ct1 ca 0x22306a ra 0x223069 qba 0x223000 qea 0x22306a
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px RRRRRRRRRRRRRRRR                
+gl_test: px RRRRRRRRRRRRRRRR                
+gl_test: px RRRRRRRRRRRRRRRR                
+gl_test: px RRRRRRRRRRRRRRRR                
+gl_test: px RRRRRRRRRRRRRRRR                
+gl_test: px RRRRRRRRRRRRRRRR                
+gl_test: px RRRRRRRRRRRRRRRR                
+gl_test: px RRRRRRRRRRRRRRRR                
+gl_test: px RRRRRRRRRRRRRRRR                
+gl_test: px RRRRRRRRRRRRRRRR                
+gl_test: px RRRRRRRRRRRRRRRR                
+gl_test: px RRRRRRRRRRRRRRRR                
+gl_test: px RRRRRRRRRRRRRRRR                
+gl_test: px RRRRRRRRRRRRRRRR                
+gl_test: px RRRRRRRRRRRRRRRR                
+gl_test: px RRRRRRRRRRRRRRRR                
+gl_test:   inside (bottom-left)         (16,48) = 0xff00ffff  want 0xff00ffff  ok  [check 1]
+gl_test:   inside edge                  (31,32) = 0xff00ffff  want 0xff00ffff  ok  [check 2]
+gl_test:   outside right                (32,32) = 0xff000000  want 0xff000000  ok  [check 3]
+gl_test:   outside above                (16,31) = 0xff000000  want 0xff000000  ok  [check 4]
+gl_test:   outside (top-right)          (48,16) = 0xff000000  want 0xff000000  ok  [check 5]
+gl_test: case 5 scissor: PASS
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBRRRRRRRRRRRRRRRRBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+gl_test:   inside the box               (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 1]
+gl_test:   inside, at a corner          (17,17) = 0xff0000ff  want 0xff0000ff  ok  [check 2]
+gl_test:   left of the box              ( 8,32) = 0xffff0000  want 0xffff0000  ok  [check 3]
+gl_test:   right of the box             (56,32) = 0xffff0000  want 0xffff0000  ok  [check 4]
+gl_test:   one row above the box        (32,15) = 0xffff0000  want 0xffff0000  ok  [check 5]
+gl_test:   one row below the box        (32,48) = 0xffff0000  want 0xffff0000  ok  [check 6]
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test:   the clear is after the draw  (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 7]
+gl_test:   the draw is everywhere else  ( 8,32) = 0xff00ff00  want 0xff00ff00  ok  [check 8]
+gl_test:   an empty box clears nothing  (32,32) = 0xffff0000  want 0xffff0000  ok  [check 9]
+gl_test: case 58 clearscis: PASS
+gl_test:   a fully masked colour clear does nothing (32,32) = 0xffff0000  want 0xffff0000  ok  [check 1]
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test:   a masked depth clear does nothing (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 2]
+gl_test:   the masked bits were not cleared (32,32) = 0xffff0000  want 0xffff0000  ok  [check 3]
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test:   the allowed bits were cleared (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 4]
+gl_test: case 59 clearmask: PASS
+gl_test:   full-viewport clear: inside  (16,16) = 0xffffffff  want 0xffffffff  ok  [check 1]
+gl_test:   full-viewport clear: far corner (63,63) = 0xffffffff  want 0xffffffff  ok  [check 2]
+gl_test:   quarter viewport: inside is cleared (16,16) = 0xffff0000  want 0xffff0000  ok  [check 3]
+gl_test:   outside the viewport, right  (63,16) = 0xffff0000  want 0xffff0000  ok  [check 4]
+gl_test:   outside the viewport, below  (16,63) = 0xffff0000  want 0xffff0000  ok  [check 5]
+gl_test:   outside the viewport, corner (63,63) = 0xffff0000  want 0xffff0000  ok  [check 6]
+gl_test:   first pixel past the edge    (32, 0) = 0xffff0000  want 0xffff0000  ok  [check 7]
+gl_test:   scissored clear: inside the box (16,47) = 0xff00ff00  want 0xff00ff00  ok  [check 8]
+gl_test:   scissored clear: outside the box (63,16) = 0xffff0000  want 0xffff0000  ok  [check 9]
+gl_test: case 66 clearvp: PASS
+gl_test:   no depth buffer              (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 1]
+gl_test:   no stencil buffer            (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 2]
+gl_test:   RGB target reads alpha 1     (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 3]
+gl_test:   A drew the near quad         (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 4]
+gl_test:   B has its own depth          (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 5]
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRBBBBBBBBBBBBBBBBRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+gl_test:   stencil box, centre          (32,32) = 0xffff0000  want 0xffff0000  ok  [check 6]
+gl_test:   stencil box, corner          (17,17) = 0xffff0000  want 0xffff0000  ok  [check 7]
+gl_test:   left of the box              ( 8,32) = 0xff0000ff  want 0xff0000ff  ok  [check 8]
+gl_test:   right of the box             (56,32) = 0xff0000ff  want 0xff0000ff  ok  [check 9]
+gl_test:   above the box                (32, 8) = 0xff0000ff  want 0xff0000ff  ok  [check 10]
+gl_test:   below the box                (32,56) = 0xff0000ff  want 0xff0000ff  ok  [check 11]
+gl_test:   one kick box                 (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 12]
+gl_test:   one kick outside             ( 8,32) = 0xff0000ff  want 0xff0000ff  ok  [check 13]
+gl_test:   across a kick box            (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 14]
+gl_test:   across a kick outside        ( 8,32) = 0xff0000ff  want 0xff0000ff  ok  [check 15]
+gl_test: case 67 fbods: PASS
+gl_test:   R+A: (1,0,0,0.5)             0 of 4096 pixels wrong  ok
+gl_test:   G, scissored                 0 of 4096 pixels wrong  ok
+gl_test:   B, fused; quad yellow        0 of 4096 pixels wrong  ok
+gl_test: case 102 maskclear: PASS
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                 R               
+gl_test: px                RR               
+gl_test: px                RRR              
+gl_test: px               RRRR              
+gl_test: px               RRRRR             
+gl_test: px              RRRRRR             
+gl_test: px              RRRRRRR            
+gl_test: px             RRRRRRRR            
+gl_test: px             RRRRRRRRR           
+gl_test: px            RRRRRRRRRR           
+gl_test: px            RRRRRRRRRRR          
+gl_test: px           RRRRRRBRRRRR          
+gl_test: px           RRRRRBBRRRRRR         
+gl_test: px          RRRRRRBBBRRRRR         
+gl_test: px          RRRRRBBBBRRRRRR        
+gl_test: px         RRRRRRBBBBBRRRRR        
+gl_test: px         RRRRRBBBBBBRRRRRR       
+gl_test: px        RRRRRRBBBBBBBRRRRR       
+gl_test: px        RRRRRRRRRRRRRRRRRRR      
+gl_test: px       RRRRRRRRRRRRRRRRRRRR      
+gl_test: px       RRRRRRRRRRRRRRRRRRRRR     
+gl_test: px      RRRRRRRRRRRRRRRRRRRRRR     
+gl_test: px      RRRRRRRRRRRRRRRRRRRRRRR    
+gl_test: px     RRRRRRRRRRRRRRRRRRRRRRRR    
+gl_test: px     RRRRRRRRRRRRRRRRRRRRRRRRR   
+gl_test: px    RRRRRRRRRRRRRRRRRRRRRRRRRR   
+gl_test: px    RRRRRRRRRRRRRRRRRRRRRRRRRRR  
+gl_test: px   RRRRRRRRRRRRRRRRRRRRRRRRRRRR  
+gl_test: px   RRRRRRRRRRRRRRRRRRRRRRRRRRRRR 
+gl_test: px                                 
+gl_test:   depth on: C in front         (32,32) = 0xffff0000  want 0xffff0000  ok  [check 1]
+gl_test:   depth on: B hidden           (32,44) = 0xff0000ff  want 0xff0000ff  ok  [check 2]
+gl_test:   depth on: A only             (32,54) = 0xff0000ff  want 0xff0000ff  ok  [check 3]
+gl_test:   depth off: C last            (32,32) = 0xffff0000  want 0xffff0000  ok  [check 4]
+gl_test:   depth off: B over A          (32,44) = 0xff00ff00  want 0xff00ff00  ok  [check 5]
+gl_test:   depth off: A only            (32,54) = 0xff0000ff  want 0xff0000ff  ok  [check 6]
+gl_test:   greater: B over A, C         (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 7]
+gl_test:   greater: B over A            (32,44) = 0xff00ff00  want 0xff00ff00  ok  [check 8]
+gl_test:   greater: A only              (32,54) = 0xff0000ff  want 0xff0000ff  ok  [check 9]
+gl_test:   offset -4: D in front of A   (32,54) = 0xff00ff00  want 0xff00ff00  ok  [check 10]
+gl_test:   offset +4: A stays           (32,54) = 0xff0000ff  want 0xff0000ff  ok  [check 11]
+gl_test: case 3 depth: PASS
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                 R               
+gl_test: px                RR               
+gl_test: px                RRR              
+gl_test: px               RRRR              
+gl_test: px               RRRRR             
+gl_test: px              RRRRRR             
+gl_test: px              RRRRRRR            
+gl_test: px             RRRRRRRR            
+gl_test: px             RRRRRRRRR           
+gl_test: px            RRRRRRRRRR           
+gl_test: px            RRRRRRRRRRR          
+gl_test: px           RRRRRRRRRRRR          
+gl_test: px           RRRRRRRRRRRRR         
+gl_test: px          RRRRRRRRRRRRRR         
+gl_test: px          RRRRRRRRRRRRRRR        
+gl_test: px         RRRRRRRRRRRRRRRR        
+gl_test: px         RRRRRRRRRRRRRRRRR       
+gl_test: px        RRRRRRRRRRRRRRRRRR       
+gl_test: px        RRRRRRRRRRRRRRRRRRR      
+gl_test: px       RRRRRRRRRRRRRRRRRRRR      
+gl_test: px       RRRRRRRRRRRRRRRRRRRRR     
+gl_test: px      RRRRRRRRRRRRRRRRRRRRRR     
+gl_test: px      RRRRRRRRRRRRRRRRRRRRRRR    
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test:   equal 1: inside mask         (32,40) = 0xff00ffff  want 0xff00ffff  ok  [check 1]
+gl_test:   equal 1: outside mask        ( 4, 4) = 0xff000000  want 0xff000000  ok  [check 2]
+gl_test:   mask pass wrote no colour    (32,50) = 0xff00ffff  want 0xff00ffff  ok  [check 3]
+gl_test:   notequal 1: inside mask      (32,40) = 0xff000000  want 0xff000000  ok  [check 4]
+gl_test:   notequal 1: outside mask     ( 4, 4) = 0xff00ffff  want 0xff00ffff  ok  [check 5]
+gl_test:   incr x2: inside == 2         (32,40) = 0xff00ffff  want 0xff00ffff  ok  [check 6]
+gl_test:   incr x2: outside == 0        ( 4, 4) = 0xff000000  want 0xff000000  ok  [check 7]
+gl_test:   cleared to 1: quad everywhere ( 4, 4) = 0xff00ffff  want 0xff00ffff  ok  [check 8]
+gl_test:   write mask 0xfe: nothing     (32,40) = 0xff000000  want 0xff000000  ok  [check 9]
+gl_test: case 9 stencil: PASS
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px   R                             
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                 R               
+gl_test: px                RR               
+gl_test: px                RRR              
+gl_test: px               RRRR              
+gl_test: px               RRRRR             
+gl_test: px              RRRRRR             
+gl_test: px              RRRRRRR            
+gl_test: px             RRRRRRRR            
+gl_test: px             RRRRRRRRR           
+gl_test: px            RRRRRRRRRR           
+gl_test: px            RRRRRRRRRRR          
+gl_test: px           GRRRRRRRRRRR          
+gl_test: px           GGRRRRRRRRBBB         
+gl_test: px          GGGGGRRRRRBBBB         
+gl_test: px          GGGGGGRRBBBBBBB        
+gl_test: px         GGGGGGGGBBBBBBBB        
+gl_test: px         GGGGGGGGBBBBBBBBB       
+gl_test: px        GGGGGGGGGBBBBBBBBB       
+gl_test: px        GGGGGGGGGBBBBBBBBBB      
+gl_test: px       GGGGGGGGGGBBBBBBBBBB      
+gl_test: px       GGGGGGGGGGBBBBBBBBBBB     
+gl_test: px      GGGGGGGGGGGBBBBBBBBBBB     
+gl_test: px      GGGGGGGGGGGBBBBBBBBBBBB    
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test:   earlier frame kept           (32,40) = 0xff595452  want 0xff595452  ok  [check 1]
+gl_test:   earlier frame kept           (31,12) = 0xff090fe7  want 0xff090fe7  ok  [check 2]
+gl_test:   new draw                     ( 4, 4) = 0xff00ffff  want 0xff00ffff  ok  [check 3]
+gl_test:   still clear elsewhere        (60, 4) = 0xff000000  want 0xff000000  ok  [check 4]
+gl_test:   no-clear 113: draw 112       (40,24) = 0xff00ffff  want 0xff00ffff  ok  [check 5]
+gl_test:   no-clear 113: earlier kept   (32,40) = 0xff595452  want 0xff595452  ok  [check 6]
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px   R  R  R  R  R  R  R  R  R  R  
+gl_test: px                                 
+gl_test: px   R  R  R  R  R  R  R  R  R  R  
+gl_test: px                                 
+gl_test: px   R  R  R  R  R  R  R  R  R  R  
+gl_test: px                                 
+gl_test: px   R  R  R  R  R  R  R  R  R  R  
+gl_test: px                                 
+gl_test: px   R  R  R  R  R  R  R  R  R  R  
+gl_test: px                                 
+gl_test: px   R  R  R  R  R  R  R  R  R  R  
+gl_test: px                                 
+gl_test: px   R  R  R  R  R  R  R  R  R  R  
+gl_test: px                                 
+gl_test: px   R  R  R  R  R  R  R  R  R  R  
+gl_test: px                                 
+gl_test: px   R  R  R  R  R  R  R  R  R  R  
+gl_test: px                                 
+gl_test: px   R  R  R  R  R  R  R  R  R  R  
+gl_test: px                                 
+gl_test: px   R  R  R  R  R  R  R  R  R  R  
+gl_test: px                                 
+gl_test: px   R  R  R  R  R  R  R  R  R  R  
+gl_test: px                                 
+gl_test: px   R  R  R  R  R  R  R  R  R  R  
+gl_test: px                                 
+gl_test: px   R  R  R  R  R  R  R  R  R  R  
+gl_test: px                                 
+gl_test: px   R  R  R  R  R  R  R  R  R  R  
+gl_test: px                                 
+gl_test:   draw 0                       ( 4, 4) = 0xff00ffff  want 0xff00ffff  ok  [check 7]
+gl_test:   draw 255 (last of kick 1)    (49,52) = 0xff00ffff  want 0xff00ffff  ok  [check 8]
+gl_test:   draw 256 (first of kick 2)   (52,52) = 0xff00ffff  want 0xff00ffff  ok  [check 9]
+gl_test:   draw 299                     (61,60) = 0xff00ffff  want 0xff00ffff  ok  [check 10]
+gl_test:   triangle from frame 1 cleared (32,40) = 0xff000000  want 0xff000000  ok  [check 11]
+gl_test: case 11 persist: PASS
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px         R               B       
+gl_test: px         R               B       
+gl_test: px        RR              BB       
+gl_test: px        RR              BB       
+gl_test: px        RRR             BBB      
+gl_test: px        RRR             BBB      
+gl_test: px       RRRR            BBBB      
+gl_test: px       RRRR            BBBB      
+gl_test: px       RRRRR           BBBBB     
+gl_test: px       RRRRR           BBBBB     
+gl_test: px      RRRRRR          BBBBBB     
+gl_test: px      RRRRRR          BBBBBB     
+gl_test: px      RRRRRRR         BBBBBBB    
+gl_test: px      RRRRRRR         BBBBBBB    
+gl_test: px     RRRRRRRR        BBBBBBBB    
+gl_test: px     RRRRRRRR        BBBBBBBB    
+gl_test: px     RRRRRRRRR       BBBBBBBBB   
+gl_test: px     RRRRRRRRR       BBBBBBBBB   
+gl_test: px    RRRRRRRRRR      BBBBBBBBBB   
+gl_test: px    RRRRRRRRRR      BBBBBBBBBB   
+gl_test: px    RRRRRRRRRRR     BBBBBBBBBBB  
+gl_test: px    RRRRRRRRRRR     BBBBBBBBBBB  
+gl_test: px   RRRRRRRRRRRR    BBBBBBBBBBBB  
+gl_test: px   RRRRRRRRRRRR    BBBBBBBBBBBB  
+gl_test: px   RRRRRRRRRRRRR   BBBBBBBBBBBBB 
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test:   ccw front: left (front) == 1 red (16,40) = 0xff0000ff  want 0xff0000ff  ok  [check 1]
+gl_test:   ccw front: right (back) == 2 blue (48,40) = 0xffff0000  want 0xffff0000  ok  [check 2]
+gl_test:   ccw front: outside untouched (32, 4) = 0xff000000  want 0xff000000  ok  [check 3]
+gl_test:   cw front: left (back) == 2 blue (16,40) = 0xffff0000  want 0xffff0000  ok  [check 4]
+gl_test:   cw front: right (front) == 1 red (48,40) = 0xff0000ff  want 0xff0000ff  ok  [check 5]
+gl_test:   fbo ccw front: left == 1 red (16,40) = 0xff0000ff  want 0xff0000ff  ok  [check 6]
+gl_test:   fbo ccw front: right == 2 blue (48,40) = 0xffff0000  want 0xffff0000  ok  [check 7]
+gl_test: case 12 stencil2: PASS
+gl_test:   clear 0.5: mid quad passes   (32,32) = 0xffff0000  want 0xffff0000  ok  [check 1]
+gl_test:   clear 0.5: far quad fails    ( 4, 4) = 0xffff0000  want 0xffff0000  ok  [check 2]
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test: px GGRGGRGGRGGRGGRGRRGGRGGRGGRGGRGG
+gl_test: px GGGGGGGGGGGGGGGRRGGGGGGGGGGGGGGG
+gl_test: px GGRGGRGGRGGRGGRRRRGGRGGRGGRGGRGG
+gl_test: px GGGGGGGGGGGGGGRRRRGGGGGGGGGGGGGG
+gl_test: px GGRGGRGGRGGRGGRRRRRGRGGRGGRGGRGG
+gl_test: px GGGGGGGGGGGGGRRRRRRGGGGGGGGGGGGG
+gl_test: px GGRGGRGGRGGRGRRRRRRRRGGRGGRGGRGG
+gl_test: px GGGGGGGGGGGGRRRRRRRRGGGGGGGGGGGG
+gl_test: px GGRGGRGGRGGRRRRRRRRRRGGRGGRGGRGG
+gl_test: px GGGGGGGGGGGRRRRRRRRRRGGGGGGGGGGG
+gl_test: px GGRGGRGGRGGRRRRRRRRRRRGRGGRGGRGG
+gl_test: px GGGGGGGGGGRRRRRRRRRRRRGGGGGGGGGG
+gl_test: px GGRGGRGGRGRRRRRRRRRRRRRRGGRGGRGG
+gl_test: px GGGGGGGGGRRRRRRRRRRRRRRGGGGGGGGG
+gl_test: px GGGGGGGGGRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRGGGGGGGG
+gl_test: px GGGGGGGGRRRRRRRRRRRRRRRRRGGGGGGG
+gl_test: px GGGGGGGRRRRRRRRRRRRRRRRRRGGGGGGG
+gl_test: px GGGGGGGRRRRRRRRRRRRRRRRRRRGGGGGG
+gl_test: px GGGGGGRRRRRRRRRRRRRRRRRRRRGGGGGG
+gl_test: px GGGGGGRRRRRRRRRRRRRRRRRRRRRGGGGG
+gl_test: px GGGGGRRRRRRRRRRRRRRRRRRRRRRGGGGG
+gl_test: px GGGGGRRRRRRRRRRRRRRRRRRRRRRRGGGG
+gl_test: px GGGGRRRRRRRRRRRRRRRRRRRRRRRRGGGG
+gl_test: px GGGGRRRRRRRRRRRRRRRRRRRRRRRRRGGG
+gl_test: px GGGRRRRRRRRRRRRRRRRRRRRRRRRRRGGG
+gl_test: px GGGRRRRRRRRRRRRRRRRRRRRRRRRRRRGG
+gl_test: px GGRRRRRRRRRRRRRRRRRRRRRRRRRRRRGG
+gl_test: px GGRRRRRRRRRRRRRRRRRRRRRRRRRRRRRG
+gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+gl_test:   split: near triangle kept    (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 3]
+gl_test:   split: kick-1 small tri kept ( 4, 4) = 0xff00ffff  want 0xff00ffff  ok  [check 4]
+gl_test:   split: kick-2 small tri      (61,28) = 0xff00ffff  want 0xff00ffff  ok  [check 5]
+gl_test:   split: far quad elsewhere    (60,40) = 0xff00ff00  want 0xff00ff00  ok  [check 6]
+gl_test:   stencil kept: inside         (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 7]
+gl_test:   stencil kept: outside        ( 4, 4) = 0xff000000  want 0xff000000  ok  [check 8]
+gl_test:   depth cleared mid-frame: far quad wins (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 9]
+gl_test:   depth range 0..0.3: far quad wins (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 10]
+gl_test: case 13 zls: PASS
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                 R               
+gl_test: px                RR               
+gl_test: px                RRR              
+gl_test: px               RRRR              
+gl_test: px               RRRRR             
+gl_test: px              RRRRRR             
+gl_test: px              RRRRRRR            
+gl_test: px             RRRRRRRR            
+gl_test: px             RRRRRRRRR           
+gl_test: px            RRRRRRRRRR           
+gl_test: px            RRRRRRRRRRR          
+gl_test: px           RRRRRRRRRRRR          
+gl_test: px           RRRRRRRRRRRRR         
+gl_test: px          RRRRRRRRRRRRRR         
+gl_test: px          RRRRRRRRRRRRRRR        
+gl_test: px         RRRRRRRRRRRRRRRR        
+gl_test: px         RRRRRRRRRRRRRRRRR       
+gl_test: px        RRRRRRRRRRRRRRRRRR       
+gl_test: px        RRRRRRRRRRRRRRRRRRR      
+gl_test: px       RRRRRRRRRRRRRRRRRRRR      
+gl_test: px       RRRRRRRRRRRRRRRRRRRRR     
+gl_test: px      RRRRRRRRRRRRRRRRRRRRRR     
+gl_test: px      RRRRRRRRRRRRRRRRRRRRRRR    
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test: px                                 
+gl_test:   ccw front, cull back         (32,40) = 0xff00ffff  want 0xff00ffff  ok  [check 1]
+gl_test:   ccw front, cull front        (32,40) = 0xff000000  want 0xff000000  ok  [check 2]
+gl_test:   cw front, cull back          (32,40) = 0xff000000  want 0xff000000  ok  [check 3]
+gl_test:   cw front, cull front         (32,40) = 0xff00ffff  want 0xff00ffff  ok  [check 4]
+gl_test:   fbo: ccw front, cull back    (32,32) = 0xff00ffff  want 0xff00ffff  ok  [check 5]
+gl_test:   fbo: ccw front, cull front   (32,32) = 0xff000000  want 0xff000000  ok  [check 6]
+gl_test: case 4 cull: PASS
+gl_test:   heldfree: programs linked    = 0x00000003  want 0x00000003  ok  [check 1]
+osal(v3d): out of GPU memory for 1048576 bytes (0 frees held; this size refused 1 time)
+GL error 0x505 in glBufferData
+gl_test:   heldfree: 28 MiB allocated, then deleted with no frame open
+gl_test:   heldfree: filled MiB >= 8    = 0x00000008  want 0x00000008  ok  [check 2]
+gl_test:   heldfree: error after setup  = 0x00000000  want 0x00000000  ok  [check 3]
+gl_test:   heldfree: status             = 0x00008cd5  want 0x00008cd5  ok  [check 4]
+gl_test:   heldfree: error after the draw = 0x00000000  want 0x00000000  ok  [check 5]
+yakogl/v3d: a 1600x1200 depth texture is sampled from its depth buffer (DEPTH24_X8): no CPU resolve, no tiled copy
+gl_test:   heldfree: error after sampling = 0x00000000  want 0x00000000  ok  [check 6]
+gl_test:   heldfree: depth top          (32, 4) = 0xff0000b7  want 0xff0000b7  ok  [check 7]
+gl_test:   heldfree: depth left         ( 4,32) = 0xff000048  want 0xff000048  ok  [check 8]
+gl_test:   heldfree: depth bottom       (32,59) = 0xff00004a  want 0xff00004a  ok  [check 9]
+gl_test:   heldfree: depth right        (59,32) = 0xff0000b5  want 0xff0000b5  ok  [check 10]
+gl_test: case 178 heldfree: PASS
+gl_test: all: 0 of 13 cases failed (13 passed; 0 timed out; first failure case -1 at index -1; second failure case -1; 0 skipped, first skip case -1); precompiled hits 0, compiler runs 30
+gl_test: done
+board: ARM clock measured 1800404352 Hz at the end of the run (2868 ms after boot)
+v3d_gl_test RECORD, build 32a998c98, 2 s after boot: DONE
+--- the last 22 lines of the run ---
+gl_test:   cw front, cull front         (32,40) = 0xff00ffff  want 0xff00ffff  ok  [check 4]
+gl_test:   fbo: ccw front, cull back    (32,32) = 0xff00ffff  want 0xff00ffff  ok  [check 5]
+gl_test:   fbo: ccw front, cull front   (32,32) = 0xff000000  want 0xff000000  ok  [check 6]
+gl_test: case 4 cull: PASS
+gl_test:   heldfree: programs linked    = 0x00000003  want 0x00000003  ok  [check 1]
+osal(v3d): out of GPU memory for 1048576 bytes (0 frees held; this size refused 1 time)
+GL error 0x505 in glBufferData
+gl_test:   heldfree: 28 MiB allocated, then deleted with no frame open
+gl_test:   heldfree: filled MiB >= 8    = 0x00000008  want 0x00000008  ok  [check 2]
+gl_test:   heldfree: error after setup  = 0x00000000  want 0x00000000  ok  [check 3]
+gl_test:   heldfree: status             = 0x00008cd5  want 0x00008cd5  ok  [check 4]
+gl_test:   heldfree: error after the draw = 0x00000000  want 0x00000000  ok  [check 5]
+yakogl/v3d: a 1600x1200 depth texture is sampled from its depth buffer (DEPTH24_X8): no CPU resolve, no tiled copy
+gl_test:   heldfree: error after sampling = 0x00000000  want 0x00000000  ok  [check 6]
+gl_test:   heldfree: depth top          (32, 4) = 0xff0000b7  want 0xff0000b7  ok  [check 7]
+gl_test:   heldfree: depth left         ( 4,32) = 0xff000048  want 0xff000048  ok  [check 8]
+gl_test:   heldfree: depth bottom       (32,59) = 0xff00004a  want 0xff00004a  ok  [check 9]
+gl_test:   heldfree: depth right        (59,32) = 0xff0000b5  want 0xff0000b5  ok  [check 10]
+gl_test: case 178 heldfree: PASS
+gl_test: all: 0 of 13 cases failed (13 passed; 0 timed out; first failure case -1 at index -1; second failure case -1; 0 skipped, first skip case -1); precomp
+gl_test: done
+board: ARM clock measured 1800404352 Hz at the end of the run (2868 ms after boot)
+--- the OSAL ---
+BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201011 ca 0x201011 ra 0x0 qba 0x201000 qea 0x201011 ct1 ca 0x22306a ra 0x223069 qba 0x223000 qea 0x22306a
+FIRST FAILURE: none (no timeout)
+slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+binning by interrupt (IRQ 106): 59 interrupts, 0 overflow blocks fed by the ISR
+carve-out: 20226304 bytes used now, 49586432 at most, of 49803264; 0 frees held
+osal(v3d): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+carve-out find: 100 calls, 67240 map reads (672 a call, at most 3632 in one); free runs 12, longest 29420544 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 59 jobs ended; emitted 3471, skipped 9474; groups compared 5974, mismatches 660
+allocations refused for lack of GPU memory: 1 (1 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+UIFCFG 0x00000045 (read at init)
+log: 0 causes logged once, 0 repeats not printed
+--- the verdicts ---
+
+v3d_gl_test: case 5 PASS
+v3d_gl_test: case 58 PASS
+v3d_gl_test: case 59 PASS
+v3d_gl_test: case 66 PASS
+v3d_gl_test: case 67 PASS
+v3d_gl_test: case 102 PASS
+v3d_gl_test: case 3 PASS
+v3d_gl_test: case 9 PASS
+v3d_gl_test: case 11 PASS
+v3d_gl_test: case 12 PASS
+v3d_gl_test: case 13 PASS
+v3d_gl_test: case 4 PASS
+v3d_gl_test: case 178 PASS
+v3d_gl_test: 13 of 13 cases passed (2809 ms)
+v3d_gl_test: build 32a998c98
+v3d_gl_test RECORD end, build 32a998c98
