@@ -214,7 +214,8 @@ fn a_clear_pending_for_a_framebuffer_is_emitted_before_another_is_cleared_or_dra
     }
     let d = draw_tri(&gl).draw;
     assert!(d.do_clear && !d.do_clear_depth && d.target_gpu == surface);
-    /* a clear of a framebuffer deleted before anything used it goes with it */
+    /* a clear of a framebuffer deleted before anything used it still
+     * reaches its texture, which lives on */
     // SAFETY: plain GL calls.
     unsafe {
         glBindFramebuffer(GL_FRAMEBUFFER, fbo);
@@ -223,7 +224,10 @@ fn a_clear_pending_for_a_framebuffer_is_emitted_before_another_is_cleared_or_dra
         glFlush();
     }
     assert_eq!(gl.error(), GL_NO_ERROR);
-    assert!(gl.draws().is_empty());
+    let draws = gl.draws();
+    assert_eq!(draws.len(), 1);
+    assert_eq!(draws[0].draw.target_gpu, gl.ctx().objs().textures[tex as usize].mem.gpu);
+    assert!(draws[0].draw.do_clear);
     assert!(!pending_clear().color);
     /* a clear of an incomplete framebuffer is refused at the call
      * (ES 2.0 4.4.5, ES 3.0 4.4.4.4) and nothing is recorded for it;
