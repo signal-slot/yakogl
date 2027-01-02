@@ -113,22 +113,6 @@ static BOUND: Global<[GLuint; MAX_CONTEXTS]> = Global::zeroed();
 /// again moves its orphan to another slot (`buffer::move_orphan`,
 /// [`orphan_moved`]). One bit per buffer slot.
 static ORPHANS: Global<[Orphans; MAX_SHARE_GROUPS]> = Global::zeroed();
-/// The live contexts that have bound or deleted a buffer, by context slot
-/// (null: none): only these can hold one. [`context_joins`] and
-/// [`context_gone`] keep it.
-static CONTEXTS: Global<[Registered; MAX_CONTEXTS]> = Global::zeroed();
-
-/// A context of [`CONTEXTS`] and its share group, which is asked without a
-/// reference to the context.
-#[derive(Clone, Copy)]
-struct Registered {
-    ctx: *mut GlContext,
-    group: u8,
-}
-
-impl Registered {
-    const NONE: Registered = Registered { ctx: core::ptr::null_mut(), group: 0 };
-}
 
 /// A bit per buffer slot (`buffer_table::MAX_BUFFER_NAMES` of them).
 type Orphans = [u64; MAX_BUFFER_NAMES / 64];
@@ -163,58 +147,9 @@ fn orphans(group: u8) -> &'static mut Orphans {
     unsafe { &mut ORPHANS.get()[group as usize % MAX_SHARE_GROUPS] }
 }
 
-fn contexts() -> &'static mut [Registered; MAX_CONTEXTS] {
-    // SAFETY: as in `objects`.
-    unsafe { CONTEXTS.get() }
-}
-
-/// The contexts of share group `group` that may hold a buffer, but for the
-/// one in slot `index`.
-fn group_but(group: u8, index: u8) -> impl Iterator<Item = &'static mut GlContext> {
-    let table = *contexts();
-    table.into_iter().enumerate().filter(move |(i, r)| *i != usize::from(index) && r.group == group).filter_map(
-        // SAFETY: single-threaded by contract; null, or a live context of the
-        // pool (taken out when it goes, `context_gone`). The caller holds a
-        // reference to the one in slot `index` only.
-        |(_, r)| unsafe { r.ctx.as_mut() },
-    )
-}
-
-/// The other contexts of `c`'s share group that may hold a buffer.
-fn others(c: &GlContext) -> impl Iterator<Item = &'static mut GlContext> {
-    group_but(c.group, c.index)
-}
-
-/// Does another context of `c`'s share group use buffers?
+/// Does `c`'s share group have another context?
 pub(super) fn group_is_shared(c: &GlContext) -> bool {
-    others(c).next().is_some()
-}
-
-/// The current context `c` binds or deletes a buffer: from now on the
-/// deletes of its share group ask it. The first time, the orphans whose last
-/// holder went while no other context was registered are freed.
-pub(super) fn context_joins(c: &mut GlContext) {
-    let at = &mut contexts()[usize::from(c.index)];
-    if at.ctx.is_null() {
-        // SAFETY: single-threaded by contract; `gl_ctx` is the pointer `c`
-        // came from (the current context), only copied here.
-        *at = Registered { ctx: unsafe { context::gl_ctx }, group: c.group };
-        release_unheld(c);
-    }
-}
-
-/// The context in slot `index` goes, with all it holds: the orphans no other
-/// context of its group holds are freed. The last context of a group leaves
-/// them to the group's end, which frees every buffer. (Also called for a
-/// slot no context is registered in, when a context starts there.)
-pub(super) fn context_gone(index: u8) {
-    let i = usize::from(index);
-    let gone = core::mem::replace(&mut contexts()[i], Registered::NONE);
-    if !gone.ctx.is_null() {
-        if let Some(c) = group_but(gone.group, index).next() {
-            release_unheld(c);
-        }
-    }
+    context::contexts_of(c.group, Some(c.index)).next().is_some()
 }
 
 /// Share group `group` ends, its buffers with it: no orphans.
@@ -252,7 +187,6 @@ pub(crate) fn reset_for_tests() {
             reset_context(i as u8);
         }
         *ORPHANS.get() = [[0; MAX_BUFFER_NAMES / 64]; MAX_SHARE_GROUPS];
-        *CONTEXTS.get() = [Registered::NONE; MAX_CONTEXTS];
         let progs = PROGS.get();
         for g in progs.iter_mut() {
             for p in g.iter_mut() {
@@ -469,15 +403,16 @@ pub(super) fn on_buffer_delete(c: &mut GlContext, slot: GLuint) -> bool {
     held
 }
 
-/// Does `c` or another context of its share group hold buffer slot `slot`, by
-/// a binding or in an object?
+/// Does `c` hold buffer slot `slot`, by a binding or in an object?
+fn holds(c: &GlContext, slot: GLuint) -> bool {
+    super::buffer::binds(c, slot)
+        || objects(c.index).iter().any(|o| o.used && o.bind.iter().any(|b| b.buffer == slot))
+        || super::vao::holds_buffer(c, slot)
+}
+
+/// Does `c` or another context of its share group hold buffer slot `slot`?
 fn is_held(c: &GlContext, slot: GLuint) -> bool {
-    let holds = |c: &GlContext| {
-        super::buffer::binds(c, slot)
-            || objects(c.index).iter().any(|o| o.used && o.bind.iter().any(|b| b.buffer == slot))
-            || super::vao::holds_buffer(c, slot)
-    };
-    holds(c) || others(c).any(|o| holds(o))
+    holds(c, slot) || context::contexts_of(c.group, Some(c.index)).any(|o| holds(o, slot))
 }
 
 /// A binding or an object of `c` let go of `slot`: free an orphaned buffer
@@ -487,16 +422,23 @@ pub(super) fn release_slot(c: &mut GlContext, slot: GLuint) {
         return;
     }
     set_orphan_bit(orphans(c.group), slot, false);
-    super::buffer::free_orphan(c, slot);
+    super::buffer::free_orphan(c.group, slot);
 }
 
-/// Free the orphans of `c`'s share group that nobody holds.
-fn release_unheld(c: &mut GlContext) {
+/// The deleted buffers of share group `group` that no live context holds any
+/// more are freed: a context of the group went, with its bindings and its
+/// objects. A group that ended has none left ([`reset_group`]). The caller
+/// has no reference to a live context of the group.
+pub(super) fn free_unheld_buffers(group: u8) {
     for w in 0..MAX_BUFFER_NAMES / 64 {
-        let mut bits = orphans(c.group)[w];
+        let mut bits = orphans(group)[w];
         while bits != 0 {
-            release_slot(c, (w * 64) as GLuint + bits.trailing_zeros());
+            let slot = (w * 64) as GLuint + bits.trailing_zeros();
             bits &= bits - 1;
+            if !context::contexts_of(group, None).any(|c| holds(c, slot)) {
+                set_orphan_bit(orphans(group), slot, false);
+                super::buffer::free_orphan(group, slot);
+            }
         }
     }
 }
@@ -525,7 +467,7 @@ pub(super) fn orphan_moved(c: &mut GlContext, from: GLuint, to: GLuint) {
         }
     };
     follow(c);
-    others(c).for_each(follow);
+    context::contexts_of(c.group, Some(c.index)).for_each(follow);
     set_orphan_bit(orphans(c.group), from, false);
     if to != 0 {
         set_orphan_bit(orphans(c.group), to, true);

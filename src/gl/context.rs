@@ -2726,6 +2726,9 @@ pub unsafe fn destroy_with(c: *mut GlContext, release_external: &mut dyn FnMut(&
     if core::mem::replace(&mut POOL_USED.get()[ctx.index as usize], false) {
         high_water::gave(Table::Contexts, 0);
     }
+    /* A deleted buffer only this context held goes, also when what is left of
+     * the group is an EGLContext that was never current */
+    super::tf::free_unheld_buffers(ctx.group);
     /* A deleted texture or renderbuffer only this context held goes, as its
      * bindings and its framebuffers do. With no other context left the
      * group's end frees it with the rest (`group_release_with`). */
