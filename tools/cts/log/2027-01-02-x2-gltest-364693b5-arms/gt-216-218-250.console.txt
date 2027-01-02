@@ -1,0 +1,218 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-x2-gltest-364693b5-arms: console of gt-216-218-250, the list 216,218,250, measured on the Armadillo-X2
+12:27:23 [  507.313487] persist_file (1987): drop_caches: 2
+12:27:23 [  507.631091] psci: CPU1 killed (polled 0 ms)
+12:27:23 [  507.671084] psci: CPU2 killed (polled 0 ms)
+12:27:23 [  507.707082] psci: CPU3 killed (polled 0 ms)
+12:27:23 [  508.036738] sysrq: Trigger a crash
+12:27:23 [  508.043974] Kernel panic - not syncing: sysrq triggered crash
+12:27:23 [  508.053493] CPU: 0 UID: 0 PID: 2005 Comm: kexec_zephyr Kdump: loaded Not tainted 6.12.105-0-at #1-Alpine
+12:27:23 [  508.066825] Hardware name: Atmark-Techno Armadillo-X2 Board (DT)
+12:27:23 [  508.076708] Call trace:
+12:27:23 [  508.082979]  dump_backtrace.part.0+0xcc/0xe0
+12:27:23 [  508.091109]  show_stack+0x18/0x30
+12:27:23 [  508.098236]  dump_stack_lvl+0x60/0x80
+12:27:23 [  508.105663]  dump_stack+0x18/0x24
+12:27:23 [  508.112681]  panic+0x154/0x34c
+12:27:23 [  508.119379]  sysrq_reset_seq_param_set+0x0/0x9c
+12:27:23 [  508.127482]  __handle_sysrq+0xac/0x1dc
+12:27:23 [  508.134699]  write_sysrq_trigger+0xb0/0xe0
+12:27:23 [  508.142204]  proc_reg_write+0x88/0xe4
+12:27:23 [  508.149212]  vfs_write+0xd0/0x414
+12:27:23 [  508.155833]  ksys_write+0x68/0x104
+12:27:23 [  508.162516]  __arm64_sys_write+0x18/0x24
+12:27:23 [  508.169729]  invoke_syscall.constprop.0+0x40/0xe0
+12:27:23 [  508.177741]  el0_svc_common.constprop.0+0x38/0xe0
+12:27:23 [  508.185735]  do_el0_svc+0x1c/0x28
+12:27:23 [  508.192293]  el0_svc+0x24/0x68
+12:27:23 [  508.198547]  el0t_64_sync_handler+0xc8/0xdc
+12:27:23 [  508.205917]  el0t_64_sync+0x174/0x178
+12:27:23 [  508.212988] Starting crashdump kernel...
+12:27:23 [  508.220020] Bye!
+12:27:24 x2 display: adopt (LCDIF3 scanning a frame buffer), 1920x1080 32 bpp pitch 7680 at 0xb0100000
+12:27:24 I: GPC: gpu-share-logic on
+12:27:24 I: GPC: gpu-3d on
+12:27:24 I: identity 0x14010000: GC7000 rev 0x6204 product 0x70003 customer 0x11 eco 0 (built 20181228 13363800)
+12:27:24 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+12:27:24 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+12:27:24 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+12:27:24 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+12:27:24 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+12:27:24 I: GC7000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0x80000000+128M)
+12:27:24 *** Booting Zephyr OS build af17c0c8aa2a ***
+12:27:24 yk-record: 594b0502 000000a1 0000003f 00000002
+12:27:24 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+12:27:24 Secondary CPU core 1 (MPID:0x1) is up
+12:27:24 Secondary CPU core 2 (MPID:0x2) is up
+12:27:24 Secondary CPU core 3 (MPID:0x3) is up
+12:27:24 I: the LCDIF runs 1920x1080 inside the 1920x1200 buffer: cropped
+12:27:24 I: adopting the LCDIF: 1920x1080, 32 bpp, pitch 7680 at 0xb0100000, scan-out kept
+12:27:24 I: gc_gl_test: case 7 on the GC7000UL, skipping 25,26,39
+12:27:24 yk-record: 594b0503 00000101 00000065 00000003
+12:27:24 yk-record: 594b0504 00000101 00000069 00000004
+12:27:24 yk-record: 594b0505 00000102 0000006d 00000005
+12:27:24 I: carveout: 0x80000000 (128 MiB) at 0x68000000
+12:27:24 yk-record: 594b0506 00000103 00000076 00000006
+12:27:24 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+12:27:24 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+12:27:24 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+12:27:24 yk-record: 594b0507 00000104 00000096 00000007
+12:27:24 I: mmu: MTLB at 0x80000000, carveout 0x80000000+131072K identity-mapped in 32 slave tables
+12:27:24 yk-record: 594b0508 00000105 000000a7 00000008
+12:27:24 I: irq 35 connected
+12:27:24 yk-record: 594b0509 00000106 000000ad 00000009
+12:27:24 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+12:27:24 yk-record: 594b050a 00000107 000000b7 0000000a
+12:27:24 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+12:27:24 yk-record: 594b050b 00000108 000000c1 0000000b
+12:27:24 I: render service up: 30 events, pool 130688 KiB free
+12:27:24 I: gc_gl_test: list 0, 3 cases
+12:27:24 gl_test: start (case=-1 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+12:27:24 yk-record: 594b050c 00000101 000000d4 0000000c
+12:27:24 yk-record: 594b050d 00000101 000000d8 0000000d
+12:27:24 I: osal(gc): ready
+12:27:24 gl_test:   mipchains: program linked    = 0x00000001  want 0x00000001  ok  [check 1]
+12:27:24 I: yakogl/vivante: the GPU made the 10-level chain of a 800x600 owned texture in place
+12:27:24 gl_test:   mipchains: framebuffers complete = 0x00000007  want 0x00000007  ok  [check 2]
+12:27:24 gl_test:   mipchains: error after the frames = 0x00000000  want 0x00000000  ok  [check 3]
+12:27:24 gl_test: mipchains: 20 frames, 4.75 ms a frame (2.01 Mpx a frame, 423.4 Mpx/s)
+12:27:24 gl_test:   per frame: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 0 us
+12:27:24 gl_test:   mipchains: top left          (16,16) = 0xffff0000  want 0xffff0000  ok  [check 4]
+12:27:24 gl_test:   mipchains: top right         (48,16) = 0xffffffff  want 0xffffffff  ok  [check 5]
+12:27:24 gl_test:   mipchains: bottom left       (16,48) = 0xff0000ff  want 0xff0000ff  ok  [check 6]
+12:27:24 gl_test:   mipchains: bottom right      (48,48) = 0xff00ff00  want 0xff00ff00  ok  [check 7]
+12:27:24 gl_test: case 216 mipchains: PASS
+12:27:24 yk-record: 594b0701 00000001 00000000 00000000
+12:27:24 gl_test:   32F LESS nearest (0,0)       ( 4,56) = 0xff000000  want 0xff000000  ok  [check 2]
+12:27:24 gl_test:   32F GEQUAL linear (0,0)      (36,56) = 0xffffffff  want 0xff000000..0xffffffff  ok  [check 3]
+12:27:24 gl_test:   32F LESS nearest (1,0)       (12,56) = 0xff000000  want 0xff000000  ok  [check 4]
+12:27:24 gl_test:   32F GEQUAL linear (1,0)      (44,56) = 0xff000000  want 0xff000000..0xffffffff  ok  [check 5]
+12:27:24 gl_test:   32F LESS nearest (2,0)       (20,56) = 0xffffffff  want 0xffffffff  ok  [check 6]
+12:27:24 gl_test:   32F GEQUAL linear (2,0)      (52,56) = 0xff000000  want 0xff000000..0xffffffff  ok  [check 7]
+12:27:24 gl_test:   32F LESS nearest (3,0)       (28,56) = 0xff000000  want 0xff000000  ok  [check 8]
+12:27:24 gl_test:   32F GEQUAL linear (3,0)      (60,56) = 0xffffffff  want 0xff000000..0xffffffff  ok  [check 9]
+12:27:24 gl_test:   32F LESS nearest (0,1)       ( 4,40) = 0xff000000  want 0xff000000  ok  [check 10]
+12:27:24 gl_test:   32F GEQUAL linear (0,1)      (36,40) = 0xffffffff  want 0xff000000..0xffffffff  ok  [check 11]
+12:27:24 gl_test:   32F LESS nearest (1,1)       (12,40) = 0xffffffff  want 0xffffffff  ok  [check 12]
+12:27:24 gl_test:   32F GEQUAL linear (1,1)      (44,40) = 0xffffffff  want 0xff000000..0xffffffff  ok  [check 13]
+12:27:24 gl_test:   32F LESS nearest (2,1)       (20,40) = 0xff000000  want 0xff000000  ok  [check 14]
+12:27:24 gl_test:   32F GEQUAL linear (2,1)      (52,40) = 0xff000000  want 0xff000000..0xffffffff  ok  [check 15]
+12:27:24 gl_test:   32F LESS nearest (3,1)       (28,40) = 0xffffffff  want 0xffffffff  ok  [check 16]
+12:27:24 gl_test:   32F GEQUAL linear (3,1)      (60,40) = 0xff000000  want 0xff000000..0xff000000  ok  [check 17]
+12:27:24 gl_test:   32F LESS nearest (0,2)       ( 4,24) = 0xffffffff  want 0xffffffff  ok  [check 18]
+12:27:24 gl_test:   32F GEQUAL linear (0,2)      (36,24) = 0xff000000  want 0xff000000..0xffffffff  ok  [check 19]
+12:27:24 gl_test:   32F LESS nearest (1,2)       (12,24) = 0xff000000  want 0xff000000  ok  [check 20]
+12:27:24 gl_test:   32F GEQUAL linear (1,2)      (44,24) = 0xffffffff  want 0xff000000..0xffffffff  ok  [check 21]
+12:27:24 gl_test:   32F LESS nearest (2,2)       (20,24) = 0xffffffff  want 0xffffffff  ok  [check 22]
+12:27:24 gl_test:   32F GEQUAL linear (2,2)      (52,24) = 0xff000000  want 0xff000000..0xffffffff  ok  [check 23]
+12:27:24 gl_test:   32F LESS nearest (3,2)       (28,24) = 0xffffffff  want 0xffffffff  ok  [check 24]
+12:27:24 gl_test:   32F GEQUAL linear (3,2)      (60,24) = 0xff000000  want 0xff000000..0xffffffff  ok  [check 25]
+12:27:24 gl_test:   32F LESS nearest (0,3)       ( 4, 8) = 0xffffffff  want 0xffffffff  ok  [check 26]
+12:27:24 gl_test:   32F GEQUAL linear (0,3)      (36, 8) = 0xff000000  want 0xff000000..0xffffffff  ok  [check 27]
+12:27:24 gl_test:   32F LESS nearest (1,3)       (12, 8) = 0xff000000  want 0xff000000  ok  [check 28]
+12:27:24 gl_test:   32F GEQUAL linear (1,3)      (44, 8) = 0xff000000  want 0xff000000..0xffffffff  ok  [check 29]
+12:27:24 gl_test:   32F LESS nearest (2,3)       (20, 8) = 0xffffffff  want 0xffffffff  ok  [check 30]
+12:27:24 gl_test:   32F GEQUAL linear (2,3)      (52, 8) = 0xff000000  want 0xff000000..0xffffffff  ok  [check 31]
+12:27:24 gl_test:   32F LESS nearest (3,3)       (28, 8) = 0xff000000  want 0xff000000  ok  [check 32]
+12:27:24 gl_test:   32F GEQUAL linear (3,3)      (60, 8) = 0xffffffff  want 0xffffffff..0xffffffff  ok  [check 33]
+12:27:24 gl_test:   D24 LESS nearest (0,0)       ( 4,56) = 0xff000000  want 0xff000000  ok  [check 35]
+12:27:24 gl_test:   D24 GEQUAL linear (0,0)      (36,56) = 0xffbfbfbf  want 0xffbfbfbf  ok  [check 36]
+12:27:24 gl_test:   D24 LESS nearest (1,0)       (12,56) = 0xff000000  want 0xff000000  ok  [check 37]
+12:27:24 gl_test:   D24 GEQUAL linear (1,0)      (44,56) = 0xff7f7f7f  want 0xff808080  ok  [check 38]
+12:27:24 gl_test:   D24 LESS nearest (2,0)       (20,56) = 0xffffffff  want 0xffffffff  ok  [check 39]
+12:27:24 gl_test:   D24 GEQUAL linear (2,0)      (52,56) = 0xff7f7f7f  want 0xff808080  ok  [check 40]
+12:27:24 gl_test:   D24 LESS nearest (3,0)       (28,56) = 0xff000000  want 0xff000000  ok  [check 41]
+12:27:24 gl_test:   D24 GEQUAL linear (3,0)      (60,56) = 0xff7f7f7f  want 0xff808080  ok  [check 42]
+12:27:24 gl_test:   D24 LESS nearest (0,1)       ( 4,40) = 0xff000000  want 0xff000000  ok  [check 43]
+12:27:24 gl_test:   D24 GEQUAL linear (0,1)      (36,40) = 0xff7f7f7f  want 0xff808080  ok  [check 44]
+12:27:24 gl_test:   D24 LESS nearest (1,1)       (12,40) = 0xffffffff  want 0xffffffff  ok  [check 45]
+12:27:24 gl_test:   D24 GEQUAL linear (1,1)      (44,40) = 0xff7f7f7f  want 0xff808080  ok  [check 46]
+12:27:24 gl_test:   D24 LESS nearest (2,1)       (20,40) = 0xff000000  want 0xff000000  ok  [check 47]
+12:27:24 gl_test:   D24 GEQUAL linear (2,1)      (52,40) = 0xff404040  want 0xff404040  ok  [check 48]
+12:27:24 gl_test:   D24 LESS nearest (3,1)       (28,40) = 0xffffffff  want 0xffffffff  ok  [check 49]
+12:27:24 gl_test:   D24 GEQUAL linear (3,1)      (60,40) = 0xff000000  want 0xff000000  ok  [check 50]
+12:27:24 gl_test:   D24 LESS nearest (0,2)       ( 4,24) = 0xffffffff  want 0xffffffff  ok  [check 51]
+12:27:24 gl_test:   D24 GEQUAL linear (0,2)      (36,24) = 0xff7f7f7f  want 0xff808080  ok  [check 52]
+12:27:24 gl_test:   D24 LESS nearest (1,2)       (12,24) = 0xff000000  want 0xff000000  ok  [check 53]
+12:27:24 gl_test:   D24 GEQUAL linear (1,2)      (44,24) = 0xff7f7f7f  want 0xff808080  ok  [check 54]
+12:27:24 gl_test:   D24 LESS nearest (2,2)       (20,24) = 0xffffffff  want 0xffffffff  ok  [check 55]
+12:27:24 gl_test:   D24 GEQUAL linear (2,2)      (52,24) = 0xff404040  want 0xff404040  ok  [check 56]
+12:27:24 gl_test:   D24 LESS nearest (3,2)       (28,24) = 0xffffffff  want 0xffffffff  ok  [check 57]
+12:27:24 gl_test:   D24 GEQUAL linear (3,2)      (60,24) = 0xff7f7f7f  want 0xff808080  ok  [check 58]
+12:27:24 gl_test:   D24 LESS nearest (0,3)       ( 4, 8) = 0xffffffff  want 0xffffffff  ok  [check 59]
+12:27:24 gl_test:   D24 GEQUAL linear (0,3)      (36, 8) = 0xff7f7f7f  want 0xff808080  ok  [check 60]
+12:27:24 gl_test:   D24 LESS nearest (1,3)       (12, 8) = 0xff000000  want 0xff000000  ok  [check 61]
+12:27:24 gl_test:   D24 GEQUAL linear (1,3)      (44, 8) = 0xff7f7f7f  want 0xff808080  ok  [check 62]
+12:27:24 gl_test:   D24 LESS nearest (2,3)       (20, 8) = 0xffffffff  want 0xffffffff  ok  [check 63]
+12:27:24 gl_test:   D24 GEQUAL linear (2,3)      (52, 8) = 0xff7f7f7f  want 0xff808080  ok  [check 64]
+12:27:24 gl_test:   D24 LESS nearest (3,3)       (28, 8) = 0xff000000  want 0xff000000  ok  [check 65]
+12:27:24 gl_test:   D24 GEQUAL linear (3,3)      (60, 8) = 0xffffffff  want 0xffffffff  ok  [check 66]
+12:27:24 gl_test: case 218 shadowcmp: PASS
+12:27:24 yk-record: 594b0702 00000011 00000000 00000000
+12:27:24 gl_test:   miplevels: program linked    = 0x00000001  want 0x00000001  ok  [check 1]
+12:27:25 gl_test:   miplevels: framebuffers complete = 0x00000007  want 0x00000007  ok  [check 2]
+12:27:25 gl_test: miplevel 800x600 L0: differ 0, max |d| 0, ties-even 0, ties-up 0
+12:27:25 gl_test: miplevel 800x600 L1: differ 179941, max |d| 1, ties-even 0, ties-up 60034
+12:27:25 gl_test: miplevel 800x600 L2: differ 44662, max |d| 1, ties-even 0, ties-up 15001
+12:27:25 gl_test: miplevel 800x600 L3: differ 11270, max |d| 1, ties-even 0, ties-up 3659
+12:27:25 gl_test: miplevel 800x600 L4: differ 1919, max |d| 1, ties-even 2, ties-up 108
+12:27:25 gl_test: miplevel 800x600 L5: differ 449, max |d| 1, ties-even 4, ties-up 31
+12:27:25 gl_test: miplevel 800x600 L6: differ 126, max |d| 1, ties-even 0, ties-up 10
+12:27:25 gl_test: miplevel 800x600 L7: differ 22, max |d| 1, ties-even 0, ties-up 4
+12:27:25 gl_test: miplevel 800x600 L8: differ 5, max |d| 1, ties-even 0, ties-up 5
+12:27:25 gl_test: miplevel 800x600 L9: differ 0, max |d| 0, ties-even 0, ties-up 0
+12:27:25 gl_test: miplevels 800x600: levels 10, differ 238394, max |d| 1, ties-even 6, ties-up 78852
+12:27:25 gl_test: miplevel 256x256 L0: differ 0, max |d| 0, ties-even 0, ties-up 0
+12:27:25 gl_test: miplevel 256x256 L1: differ 24512, max |d| 1, ties-even 0, ties-up 8254
+12:27:25 gl_test: miplevel 256x256 L2: differ 6177, max |d| 1, ties-even 0, ties-up 2117
+12:27:25 gl_test: miplevel 256x256 L3: differ 1521, max |d| 1, ties-even 0, ties-up 505
+12:27:25 gl_test: miplevel 256x256 L4: differ 372, max |d| 1, ties-even 0, ties-up 134
+12:27:25 gl_test: miplevel 256x256 L5: differ 95, max |d| 1, ties-even 0, ties-up 39
+12:27:25 gl_test: miplevel 256x256 L6: differ 26, max |d| 1, ties-even 0, ties-up 9
+12:27:25 gl_test: miplevel 256x256 L7: differ 6, max |d| 1, ties-even 0, ties-up 0
+12:27:25 gl_test: miplevel 256x256 L8: differ 3, max |d| 1, ties-even 0, ties-up 1
+12:27:25 gl_test: miplevels 256x256: levels 9, differ 32712, max |d| 1, ties-even 0, ties-up 11059
+12:27:25 gl_test:   miplevels: error after the read-backs = 0x00000000  want 0x00000000  ok  [check 3]
+12:27:25 gl_test: case 250 miplevels: PASS
+12:27:25 yk-record: 594b0703 00000011 00000000 00000010
+12:27:25 gl_test: all: 0 of 3 cases failed (3 passed; 0 timed out; first failure case -1 at index -1; second failure case -1; 0 skipped, first skip case -1); precompiled hits 0, compiler runs 19
+12:27:25 gl_test: done
+12:27:25 I: gc_gl_test: the suite took 1 s
+12:27:25 osal(gc): pending frees: high-water 1/128, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept), held peak 1875 KiB
+12:27:25 osal(gc): log: 0 causes logged once, 0 repeats not printed
+12:27:25 yk-record: 594b07ff 00000000 0004ff00 00000005
+12:27:25 I: gc_gl_test: 3 of 3 cases passed; failures: first case -1, second case -1; 0 skipped, the first case -1
+12:27:25 I: gc_gl_test: PASS
+12:27:25 I: resetting the SoC
+12:27:25 U-Boot SPL 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+12:27:25 DDRINFO: start DRAM init
+12:27:25 DDRINFO: DRAM rate 4000MTS
+12:27:25 DDRINFO:ddrphy calibration done
+12:27:25 DDRINFO: ddrmix config done
+12:27:25 Normal Boot
+12:27:25 Trying to boot from BOOTROM
+12:27:26 image offset 0x0, pagesize 0x200, ivt offset 0x0
+12:27:26 NOTICE:  BL31: v2.4(release):2020.04-at28
+12:27:26 NOTICE:  BL31: Built : 05:54:19, Oct 10 2025
+12:27:26
+12:27:26
+12:27:26 U-Boot 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+12:27:26
+12:27:26 CPU:   i.MX8MP[8] rev1.1 1600 MHz (running at 1200 MHz)
+12:27:26 CPU:   Industrial temperature grade (-40C to 105C) at 52C
+12:27:26 Model: Atmark-Techno Armadillo X2 Series
+12:27:26 DRAM:    Hold key pressed for tests: t (fast) / T (slow)
+12:27:26 2 GiB
+12:27:26 WDT:   Started with servicing (10s timeout)
+12:27:27 MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+12:27:27 Loading Environment from MMC... OK
+12:27:27 In:    serial
+12:27:27 Out:   serial
+12:27:27 Err:   serial
+12:27:27
+12:27:27  BuildInfo:
+12:27:27   - ATF 2020.04
+12:27:27   - U-Boot 2020.04-at30
+12:27:27
+12:27:27 reset cause: watchdog
