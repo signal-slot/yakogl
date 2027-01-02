@@ -792,7 +792,6 @@ fn translate_into<'r, 'a>(
     cf::calls_in_conds(m, conds)?;
     int_bool::narrow_in_conds(m, conds)?;
     let selects = cf::selects(m, arena)?;
-    mat_ctor::global_constants(m)?;
     mat_vec_chains(m, uses, chain);
     /* a vector times a matrix (vec_mat.rs) */
     vec_mat::chains(m, uses, chain);

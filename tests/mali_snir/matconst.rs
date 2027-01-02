@@ -139,3 +139,11 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
 fn a_global_matrix_set_by_a_statement() {
     crate::compare_order::programs_are_mesa_s("global_statement");
 }
+
+/// tools/mali/testdata/g310/global_again: a global matrix declared with
+/// constants and set again; product_bifrost_tests.rs holds the same
+/// programs to Mesa's words for the G31.
+#[test]
+fn a_global_matrix_declared_with_constants_and_set_again() {
+    crate::compare_order::programs_are_mesa_s("global_again");
+}
