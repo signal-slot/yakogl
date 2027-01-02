@@ -892,7 +892,8 @@ pub(super) fn matrices(
             }
             continue;
         }
-        /* a uniform array's element passed to a call's matrix `param`
+        /* an element of a uniform array or a structure uniform's member,
+         * assigned or passed to a call's matrix `param`
          * (matrix_params.rs): its loads are the copy's */
         if super::matrix_params::element(m, roles, first, n).is_some() {
             for j in 0..usize::from(n) {
@@ -1584,10 +1585,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             return self.end_statement();
         }
-        /* a uniform array's element passed to a call's matrix `param`
-         * (matrix_params.rs) */
+        /* an element of a uniform array or a structure uniform's member,
+         * assigned or passed to a call's matrix `param` (matrix_params.rs) */
         if super::matrix_params::element(m, self.roles, first, n).is_some() {
-            self.matrix_param_element(dst, first, n)?;
+            self.matrix_element_copy(dst, first, n)?;
             return self.end_statement();
         }
         /* a `const` local's folded initializer ([`const_matrix`]) */

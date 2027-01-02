@@ -32,7 +32,9 @@
 //!   uniform_api cases' `compare_mat4(u_var[1], ...)`) is the uniform's
 //!   deref chain, copied column by column after `param`'s deref; a 16-bit
 //!   one first goes to `lowerp` through a `flattening_tmp` of `f162f` of
-//!   each column `u[k][j]` ([`Tx::matrix_param_element`]);
+//!   each column `u[k][j]` ([`Tx::matrix_element_copy`]);
+//! - the same at a run-time index (`u[i]`) is the chain of that index,
+//!   read once ([`Element::Indexed`]);
 //! - a matrix slot of a local array or structure (`a[k]`, `s.m`: the
 //!   front end reads its columns from the slot's locals, aggregates.rs)
 //!   is the slot's deref chain, copied column by column after `param`'s
@@ -49,6 +51,9 @@
 //! parameters' stores of the call; the body's column reads are reads of
 //! any matrix local (locals.rs).
 //!
+//! An assignment of such an element to a matrix variable (`mat3 m = u[i];`)
+//! is the same copy.
+//!
 //! - `u[0]` of a uniform array of one element is the variable's copy
 //!   ([`array_of_one`]): the IR and the translation keep such an array as
 //!   its one element.
@@ -56,10 +61,10 @@
 //! Refused by name: a structure uniform's member read other than column
 //! by column whole, an argument that is none of
 //! these (an expression, which ast_function.cpp first assigns to a
-//! temporary, an element at a run-time index), and an `out` or `inout`
+//! temporary), and an `out` or `inout`
 //! matrix parameter (the record's own refusal).
 
-use super::locals::Place;
+use super::locals::{store_src, Place};
 use super::user_calls::Role;
 /* the parent's imports and items, as the other files of the translation */
 use super::*;
@@ -117,6 +122,8 @@ pub(super) fn check(m: &Module<'_>, roles: &[Role], first: usize, cols: u8, rhs:
 pub(super) enum Element {
     /// `u[k]` of a float matrix uniform array: (the uniform's row, `k`).
     Uniform(usize, u16),
+    /// `u[i]` of such an array at a run-time index.
+    Indexed(usize),
     /// A matrix slot of a local array or structure (`a[1]`, `s.m`,
     /// `s.a[2]`): its column 0 (aggregates.rs [`matrix_slot`]).
     ///
@@ -132,8 +139,35 @@ pub(super) enum Element {
 fn element_columns(m: &Module<'_>, first: usize, cols: u8) -> Option<Element> {
     uniform_element_columns(m, first, cols)
         .map(|(u, k)| Element::Uniform(u, k))
+        .or_else(|| indexed_columns(m, first, cols).map(Element::Indexed))
         .or_else(|| local_element_columns(m, first, cols).map(Element::Local))
         .or_else(|| member_columns(m, first, cols).map(|(u, k)| Element::Member(u, k)))
+}
+
+/// The matrix uniform array whose element at a run-time index the stores
+/// from `first` (`cols` of them) store, each its own column read whole
+/// (aggregates.rs [`UniColumn`]) at the one index, or `None`. GLSL has one
+/// `ir_dereference_array`; the front end reads the index for each column.
+///
+/// [`UniColumn`]: super::aggregates::UniColumn
+fn indexed_columns(m: &Module<'_>, first: usize, cols: u8) -> Option<usize> {
+    let mut found: Option<(usize, Src)> = None;
+    for j in 0..cols {
+        let Some(&Op::StoreLocal { src, index: None, .. }) = m.instrs.get(first + usize::from(j)) else { return None };
+        let c = super::aggregates::uniform_column_of(m, src.val)?;
+        let index = super::aggregates::select(m, src.val).ok()?.index;
+        let whole = (0..usize::from(c.rows)).all(|r| usize::from(src.swizzle[r]) == r);
+        if c.elem.is_some()
+            || c.col != Some(j)
+            || c.cols != cols
+            || !whole
+            || found.is_some_and(|(u, i)| u != c.u || !super::aggregate_uniform::same_index(m, i, index, 0))
+        {
+            return None;
+        }
+        found = found.or(Some((c.u, index)));
+    }
+    found.map(|(u, _)| u)
 }
 
 /// The matrix member of a structure uniform (struct_uniforms.rs) whose
@@ -262,15 +296,15 @@ pub(super) fn array_of_one(m: &Module<'_>, first: usize, cols: u8) -> bool {
     found.is_some()
 }
 
-/// The element `u[k]` that a call's matrix `param` is assigned (the
-/// stores from `first`, `cols` of them), or `None`: GLSL's argument is an
-/// `ir_dereference_array` of the uniform, which glsl_to_nir copies to
-/// `param` through its deref chain ([`Tx::matrix_param_element`]).
+/// The element that a call's matrix `param` or a matrix variable is
+/// assigned (the stores from `first`, `cols` of them), or `None`: GLSL's
+/// right-hand side is an `ir_dereference_array` or a member's
+/// `ir_dereference_record`, which glsl_to_nir copies through its deref chain
+/// ([`Tx::matrix_element_copy`]). A variable's assignment from a slot of a
+/// local array or structure is a matrix's own ([`Place`]).
 pub(super) fn element(m: &Module<'_>, roles: &[Role], first: usize, cols: u8) -> Option<Element> {
-    if !is_param_assignment(m, roles, first) {
-        return None;
-    }
-    element_columns(m, first, cols)
+    let e = element_columns(m, first, cols)?;
+    (is_param_assignment(m, roles, first) || !matches!(e, Element::Local(_))).then_some(e)
 }
 
 /// The refusal of an argument that is no variable's name and no
@@ -346,6 +380,15 @@ fn refusal(rhs: MatRhs, constant: bool) -> Result<(), PassError> {
     }
 }
 
+/// Where an element of a uniform array is: at a constant index, or at the
+/// run-time index that the column stored by the assignment's store from
+/// this instruction on reads.
+#[derive(Clone, Copy)]
+enum At {
+    Const(u16),
+    Column(usize),
+}
+
 impl<'a> Tx<'_, '_, '_, 'a> {
     /// The copy of a constant argument to the matrix `param` `dst`: its
     /// `const_temp` (of the matrix type, no precision), whose initializer
@@ -361,15 +404,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.copy(dst, ct, cols)
     }
 
-    /// The copy of a uniform matrix array's element `u[k]` ([`element`])
-    /// to the matrix `param` `dst`: `nir_copy_deref(param, u[k])` after
-    /// `param`'s `deref_var` (glsl_to_nir.cpp:1836-1848), the argument's
-    /// deref its index's `const_temp` read, the uniform's `deref_var`
-    /// and the `deref_array` (:2916-2929); `nir_lower_var_copies` then
+    /// The copy of a matrix's element ([`element`]) to the matrix `dst`, a
+    /// call's `param` or a variable: `nir_copy_deref(dst, u[k])` after
+    /// `dst`'s `deref_var` (glsl_to_nir.cpp:1836-1848, :1903-1913), the
+    /// source's deref its index's read, the uniform's `deref_var` and
+    /// the `deref_array` (:2916-2929); `nir_lower_var_copies` then
     /// loads and stores it column by column as [`Tx::copy`] does.
-    pub(super) fn matrix_param_element(&mut self, dst: Place, first: usize, cols: u8) -> Result<(), PassError> {
-        let (u, k) = match element(self.m, self.roles, first, cols) {
-            Some(Element::Uniform(u, k)) => (u, k),
+    pub(super) fn matrix_element_copy(&mut self, dst: Place, first: usize, cols: u8) -> Result<(), PassError> {
+        let (u, at) = match element(self.m, self.roles, first, cols) {
+            Some(Element::Uniform(u, k)) => (u, At::Const(k)),
+            Some(Element::Indexed(u)) => (u, At::Column(first)),
             Some(Element::Local(s)) => return self.matrix_param_slot(dst, s, cols),
             Some(Element::Member(u, k)) => return self.matrix_param_member(dst, u, k, cols),
             None => return Err(shape("a uniform matrix array's element")),
@@ -378,19 +422,19 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let (_, rows, _) = super::vars::float_type(d.gl_type).ok_or(shape("a float matrix uniform"))?;
         let src = self.uniform_var(u, rows, cols, BaseType::Float)?;
         match (self.var_bits(src), self.place_bits(dst)) {
-            /* a 16-bit element passed to a 32-bit `param`: lowerp, made
-             * before the call */
+            /* a 16-bit element read for a 32-bit matrix: lowerp, made
+             * before the statement */
             (16, 32) => {
-                let lowerp = self.element_lowerp(src, k, rows, cols)?;
+                let lowerp = self.element_lowerp(src, at, rows, cols)?;
                 self.copy(dst, lowerp, cols)
             }
-            /* `param`'s deref first, then the argument's */
+            /* the destination's deref first, then the source's */
             (a, b) if a == b => {
                 let dd = self.place_deref(dst)?;
-                let sd = self.element_deref(src, k)?;
+                let sd = self.element_deref(src, at, 0)?;
                 self.copy_columns(dd, sd, rows, cols)
             }
-            _ => Err(shape("a 32-bit uniform matrix array's element passed to a 16-bit matrix parameter (not built)")),
+            _ => Err(shape("a 32-bit uniform matrix array's element copied to a 16-bit matrix (not built)")),
         }
     }
 
@@ -430,11 +474,17 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.copy_columns(dd, sd, rows, cols)
     }
 
-    /// `u[k]` of the uniform array variable `u`: the index's `const_temp`
-    /// read, the `deref_var`, the `deref_array` (glsl_to_nir.cpp
-    /// :2916-2929).
-    fn element_deref(&mut self, u: VarId, k: u16) -> Result<DefId, PassError> {
-        let index = self.index(u32::from(k))?;
+    /// The element at `at` of the uniform array variable `u`, read for
+    /// column `j`: the index's read (a constant's `const_temp`), the
+    /// `deref_var`, the `deref_array` (glsl_to_nir.cpp:2916-2929).
+    fn element_deref(&mut self, u: VarId, at: At, j: u8) -> Result<DefId, PassError> {
+        let index = match at {
+            At::Const(k) => self.index(u32::from(k))?,
+            At::Column(first) => {
+                let root = store_src(self.m, first + usize::from(j))?.val;
+                self.dynamic_index(root, super::aggregates::select(self.m, root)?.index)?
+            }
+        };
         let uv = self.b.deref_var(u)?;
         let i = self.b.sh.deref_array_create(uv, index)?;
         self.b.insert(i)?;
@@ -449,7 +499,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// `u[k]` itself (no `mat_op_to_vec` temporary, lower_mat_op_to_vec.cpp
     /// :341-347): column `j` is `u[k][j]`, its index `j` evaluated before
     /// the inner `u[k]` (glsl_to_nir.cpp:2916-2929).
-    fn element_lowerp(&mut self, u: VarId, k: u16, rows: u8, cols: u8) -> Result<VarId, PassError> {
+    fn element_lowerp(&mut self, u: VarId, at: At, rows: u8, cols: u8) -> Result<VarId, PassError> {
         let t = self.var(mode::FUNCTION_TEMP, rows, cols, 0, 0, -1, "flattening_tmp")?;
         for j in 0..cols {
             let lhs = {
@@ -460,7 +510,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 self.b.sh.instr(i).def
             };
             let index = self.index(u32::from(j))?;
-            let e = self.element_deref(u, k)?;
+            let e = self.element_deref(u, at, j)?;
             let i = self.b.sh.deref_array_create(e, index)?;
             self.b.insert(i)?;
             let src = self.b.sh.instr(i).def;

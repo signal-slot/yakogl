@@ -371,6 +371,18 @@ fn a_global_matrix_declared_with_constants_and_set_again_is_mesa_s() {
     programs_are_mesa_s("global_again");
 }
 
+/// tools/mali/testdata/v7/matrix_element_copy: an element of a
+/// matrix uniform array, at a constant or a run-time index, or a structure
+/// uniform's matrix member, assigned to a matrix variable (in a branch or
+/// a loop too) or passed to a function.
+///
+/// Revert check: refused before, by `expression_refusal` in
+/// nir/from_ir/matrix_params.rs or as no matrix operation.
+#[test]
+fn an_element_copied_to_a_matrix_is_mesa_s() {
+    programs_are_mesa_s("matrix_element_copy");
+}
+
 /// tools/mali/testdata/v7/lane_value: an assignment to some lanes of a
 /// vector that is a structure's member, an array's element or both, its
 /// value read: in a declaration, an argument, a condition, a chain of
