@@ -27,7 +27,11 @@
 //! [`volume_slice_offset`] and then a rectangle in it with these functions.
 //!
 //! Every slice access is bounds-checked; a rectangle or a buffer too small
-//! panics instead of touching other bytes. No `unsafe`.
+//! panics instead of touching other bytes. The run of four texels a row has
+//! inside a tile is a copy of a size fixed per texel size, not a `memcpy` of a
+//! length known at run time: the boards' `memcpy` goes byte by byte below 16
+//! bytes, and the level is in non-cacheable memory. The `unsafe` code is
+//! that copy's word loads and stores ([`copy_runs`]).
 
 /// Where a level of a chain starts: a 64-byte boundary, as the linear
 /// chain's levels do (`GC_TEXDESC_LOD_ALIGN`).
@@ -126,20 +130,146 @@ fn check_rect(level_w_padded: u32, x: u32, y: u32, w: u32, h: u32, bpp: u32) {
     assert!(y.checked_add(h).is_some(), "rectangle rows overflow");
 }
 
-/// Visit the runs of a rectangle: each is the texels of one row inside one
-/// tile, as `(linear texel column in the rectangle, row in the rectangle,
-/// run length, tiled texel offset of its first texel)`.
-fn for_runs(level_w_padded: u32, (x, y, w, h): (u32, u32, u32, u32), mut f: impl FnMut(u32, u32, u32, usize)) {
+/// Visit the spans of a rectangle's rows, as `(linear texel column in the
+/// rectangle, row in the rectangle, texels, tiled texel offset of the first)`.
+/// A span of fewer than 4 texels is the part of a row inside one tile that
+/// an edge of the rectangle cuts. A longer one is a multiple of 4: whole
+/// runs, run `i` at column `+ 4 * i` and tiled offset `+ 16 * i`.
+#[inline(always)]
+fn for_spans(level_w_padded: u32, (x, y, w, h): (u32, u32, u32, u32), mut f: impl FnMut(u32, u32, u32, usize)) {
+    let head = ((4 - x % 4) % 4).min(w);
+    let whole = (w - head) / 4 * 4;
     for ry in 0..h {
         let ty = y + ry;
-        let mut rx = 0;
-        while rx < w {
-            let tx = x + rx;
-            let n = (4 - tx % 4).min(w - rx);
-            f(rx, ry, n, tiled_offset(tx, ty, level_w_padded, 1));
-            rx += n;
+        for (rx, n) in [(0, head), (head, whole), (head + whole, w - head - whole)] {
+            if n != 0 {
+                f(rx, ry, n, tiled_offset(x + rx, ty, level_w_padded, 1));
+            }
         }
     }
+}
+
+/// Copy `LANES` pieces of `N` bytes, all sizes fixed at compile time, for
+/// every `src_step` bytes of `src` and `dst_step` bytes of `dst`, until either
+/// has no further step: piece `k` goes from `k * SL` bytes into the source's
+/// step to `k * DL` bytes into the destination's. `DL`, `SL` and the steps of
+/// more than one lane are multiples of 8 bytes. `dst` is not read.
+///
+/// Where an end is dword aligned it is accessed in words (8 bytes where both
+/// ends allow it), so a level, which starts aligned, is not written or read
+/// byte by byte because the other end is not; that other end then goes
+/// unaligned, which a `+strict-align` target does in bytes. The alignment is
+/// looked at once, before the loop.
+#[inline(always)]
+fn copy_runs<const N: usize, const LANES: usize, const DL: usize, const SL: usize>(
+    dst: &mut [u8],
+    dst_step: usize,
+    src: &[u8],
+    src_step: usize,
+) {
+    const { assert!(LANES == 1 || DL.is_multiple_of(8) && SL.is_multiple_of(8)) };
+    /// One piece, for ends aligned to `D` and `S` bytes.
+    ///
+    /// # Safety
+    /// `d` is `D`-byte aligned and `s` is `S`-byte aligned.
+    #[inline(always)]
+    unsafe fn words<const N: usize, const D: usize, const S: usize>(d: &mut [u8; N], s: &[u8; N]) {
+        if N.is_multiple_of(8) && D >= 8 && S >= 8 {
+            for i in 0..N / 8 {
+                // SAFETY: inside the `N` bytes, and both ends are 8-byte aligned.
+                unsafe { d.as_mut_ptr().cast::<u64>().add(i).write(s.as_ptr().cast::<u64>().add(i).read()) };
+            }
+        } else if N.is_multiple_of(4) && (D >= 4 || S >= 4) {
+            for i in 0..N / 4 {
+                // SAFETY: inside the `N` bytes; an end is accessed as
+                // aligned only where its `D` or `S` says it is.
+                unsafe {
+                    let from = s.as_ptr().cast::<u32>().add(i);
+                    let to = d.as_mut_ptr().cast::<u32>().add(i);
+                    let v = if S >= 4 { from.read() } else { from.read_unaligned() };
+                    if D >= 4 {
+                        to.write(v)
+                    } else {
+                        to.write_unaligned(v)
+                    }
+                }
+            }
+        } else {
+            *d = *s;
+        }
+    }
+    /// What every piece of a slice walked in `step`s is aligned to.
+    fn alignment(start: *const u8, step: usize) -> usize {
+        match (start as usize | step) % 8 {
+            0 => 8,
+            4 => 4,
+            _ => 1,
+        }
+    }
+    macro_rules! each_piece {
+        ($d:literal, $s:literal) => {
+            for (d, s) in dst.chunks_mut(dst_step).zip(src.chunks(src_step)) {
+                for k in 0..LANES {
+                    let d: &mut [u8; N] = d[k * DL..].first_chunk_mut().unwrap();
+                    let s: &[u8; N] = s[k * SL..].first_chunk().unwrap();
+                    // SAFETY: the first step's alignment was just found, and
+                    // every step and lane is a multiple of it further on.
+                    unsafe { words::<N, $d, $s>(d, s) };
+                }
+            }
+        };
+    }
+    match (alignment(dst.as_ptr(), dst_step), alignment(src.as_ptr(), src_step)) {
+        (8, 8) => each_piece!(8, 8),
+        (4.., 4..) => each_piece!(4, 4),
+        (4.., _) => each_piece!(4, 1),
+        (_, 4..) => each_piece!(1, 4),
+        _ => each_piece!(1, 1),
+    }
+}
+
+/// [`tile_rect`] for texels of `B` bytes; `RUN` is a full run's `4 * B`.
+fn tile_runs<const B: usize, const RUN: usize>(
+    dst_level: &mut [u8],
+    level_w_padded: u32,
+    src: &[u8],
+    src_stride_bytes: usize,
+    rect: (u32, u32, u32, u32),
+) {
+    for_spans(level_w_padded, rect, |rx, ry, n, t| {
+        let from = ry as usize * src_stride_bytes + rx as usize * B;
+        let (to, n) = (t * B, n as usize);
+        let src = &src[from..from + n * B];
+        if n < 4 {
+            /* a run an edge of the rectangle cuts: texel by texel */
+            copy_runs::<B, 1, 0, 0>(&mut dst_level[to..to + n * B], B, src, B);
+        } else {
+            /* whole runs: one after the other in the row, a tile apart in the level */
+            let tiles = &mut dst_level[to..to + (n / 4 - 1) * 4 * RUN + RUN];
+            copy_runs::<RUN, 1, 0, 0>(tiles, 4 * RUN, src, RUN);
+        }
+    });
+}
+
+/// [`untile_rect`] for texels of `B` bytes; `RUN` is a full run's `4 * B`.
+fn untile_runs<const B: usize, const RUN: usize>(
+    dst: &mut [u8],
+    dst_stride_bytes: usize,
+    src_level: &[u8],
+    level_w_padded: u32,
+    rect: (u32, u32, u32, u32),
+) {
+    for_spans(level_w_padded, rect, |rx, ry, n, t| {
+        let to = ry as usize * dst_stride_bytes + rx as usize * B;
+        let (from, n) = (t * B, n as usize);
+        let dst = &mut dst[to..to + n * B];
+        if n < 4 {
+            copy_runs::<B, 1, 0, 0>(dst, B, &src_level[from..from + n * B], B);
+        } else {
+            let tiles = &src_level[from..from + (n / 4 - 1) * 4 * RUN + RUN];
+            copy_runs::<RUN, 1, 0, 0>(dst, RUN, tiles, 4 * RUN);
+        }
+    });
 }
 
 /// Tile the rectangle (`x`, `y`, `w`, `h`) of a level from `src` into
@@ -161,12 +291,14 @@ pub fn tile_rect(
     bpp: u32,
 ) {
     check_rect(level_w_padded, x, y, w, h, bpp);
-    let b = bpp as usize;
-    for_runs(level_w_padded, (x, y, w, h), |rx, ry, n, t| {
-        let from = ry as usize * src_stride_bytes + rx as usize * b;
-        let to = t * b;
-        dst_level[to..to + n as usize * b].copy_from_slice(&src[from..from + n as usize * b]);
-    });
+    let tile = match bpp {
+        1 => tile_runs::<1, 4>,
+        2 => tile_runs::<2, 8>,
+        4 => tile_runs::<4, 16>,
+        8 => tile_runs::<8, 32>,
+        _ => tile_runs::<16, 64>,
+    };
+    tile(dst_level, level_w_padded, src, src_stride_bytes, (x, y, w, h));
 }
 
 /// The other way: untile the rectangle (`x`, `y`, `w`, `h`) of the level at
@@ -185,12 +317,14 @@ pub fn untile_rect(
     bpp: u32,
 ) {
     check_rect(level_w_padded, x, y, w, h, bpp);
-    let b = bpp as usize;
-    for_runs(level_w_padded, (x, y, w, h), |rx, ry, n, t| {
-        let to = ry as usize * dst_stride_bytes + rx as usize * b;
-        let from = t * b;
-        dst[to..to + n as usize * b].copy_from_slice(&src_level[from..from + n as usize * b]);
-    });
+    let untile = match bpp {
+        1 => untile_runs::<1, 4>,
+        2 => untile_runs::<2, 8>,
+        4 => untile_runs::<4, 16>,
+        8 => untile_runs::<8, 32>,
+        _ => untile_runs::<16, 64>,
+    };
+    untile(dst, dst_stride_bytes, src_level, level_w_padded, (x, y, w, h));
 }
 
 /// [`tile_rect`] for 128-bit texels: the R,G half (bytes 0-7) of each texel
@@ -210,13 +344,20 @@ pub fn tile_rect_planes(
     h: u32,
 ) {
     check_rect(level_w_padded, x, y, w, h, 16);
-    let p = PLANE_BPP as usize;
-    for_runs(level_w_padded, (x, y, w, h), |rx, ry, n, t| {
-        for i in 0..n as usize {
-            let from = ry as usize * src_stride_bytes + (rx as usize + i) * 16;
-            let to = t * p + i * p;
-            dst_level[to..to + p].copy_from_slice(&src[from..from + p]);
-            dst_level[plane1_offset + to..plane1_offset + to + p].copy_from_slice(&src[from + p..from + 2 * p]);
+    const P: usize = PLANE_BPP as usize;
+    for_spans(level_w_padded, (x, y, w, h), |rx, ry, n, t| {
+        let from = ry as usize * src_stride_bytes + rx as usize * 16;
+        let (to, n) = (t * P, n as usize);
+        let src = &src[from..from + n * 16];
+        let (first, second) = dst_level.split_at_mut(plane1_offset);
+        if n < 4 {
+            copy_runs::<P, 1, 0, 0>(&mut first[to..to + n * P], P, src, 16);
+            copy_runs::<P, 1, 0, 0>(&mut second[to..to + n * P], P, &src[P..], 16);
+        } else {
+            /* a tile's run of each plane at a time: four 8-byte halves */
+            let len = (n / 4 - 1) * 16 * P + 4 * P;
+            copy_runs::<P, 4, P, 16>(&mut first[to..to + len], 16 * P, src, 4 * 16);
+            copy_runs::<P, 4, P, 16>(&mut second[to..to + len], 16 * P, &src[P..], 4 * 16);
         }
     });
 }
@@ -235,13 +376,19 @@ pub fn untile_rect_planes(
     h: u32,
 ) {
     check_rect(level_w_padded, x, y, w, h, 16);
-    let p = PLANE_BPP as usize;
-    for_runs(level_w_padded, (x, y, w, h), |rx, ry, n, t| {
-        for i in 0..n as usize {
-            let to = ry as usize * dst_stride_bytes + (rx as usize + i) * 16;
-            let from = t * p + i * p;
-            dst[to..to + p].copy_from_slice(&src_level[from..from + p]);
-            dst[to + p..to + 2 * p].copy_from_slice(&src_level[plane1_offset + from..plane1_offset + from + p]);
+    const P: usize = PLANE_BPP as usize;
+    for_spans(level_w_padded, (x, y, w, h), |rx, ry, n, t| {
+        let to = ry as usize * dst_stride_bytes + rx as usize * 16;
+        let (from, n) = (t * P, n as usize);
+        let dst = &mut dst[to..to + n * 16];
+        let (first, second) = src_level.split_at(plane1_offset);
+        if n < 4 {
+            copy_runs::<P, 1, 0, 0>(dst, 16, &first[from..from + n * P], P);
+            copy_runs::<P, 1, 0, 0>(&mut dst[P..], 16, &second[from..from + n * P], P);
+        } else {
+            let len = (n / 4 - 1) * 16 * P + 4 * P;
+            copy_runs::<P, 4, 16, P>(dst, 4 * 16, &first[from..from + len], 16 * P);
+            copy_runs::<P, 4, 16, P>(&mut dst[P..], 4 * 16, &second[from..from + len], 16 * P);
         }
     });
 }
@@ -358,6 +505,106 @@ mod tests {
             for r in 0..h as usize {
                 let row = r * stride..r * stride + w as usize * 16;
                 assert_eq!(back[row.clone()], src[row], "{lw}x{lh} row {r}");
+            }
+        }
+    }
+
+    /// `n` bytes of `v` starting `off` bytes past an 8-byte boundary.
+    struct At {
+        words: Vec<u64>,
+        off: usize,
+        n: usize,
+    }
+
+    impl At {
+        fn new(v: &[u8], off: usize) -> Self {
+            let mut a = At { words: std::vec![0u64; (off + v.len()).div_ceil(8)], off, n: v.len() };
+            a.get_mut().copy_from_slice(v);
+            a
+        }
+        fn get_mut(&mut self) -> &mut [u8] {
+            // SAFETY: the words' bytes, borrowed as long as `self` is.
+            let all: &mut [u8] =
+                unsafe { core::slice::from_raw_parts_mut(self.words.as_mut_ptr().cast(), self.words.len() * 8) };
+            &mut all[self.off..self.off + self.n]
+        }
+    }
+
+    /* Rectangles that start and end at every place inside a tile, with rows
+     * of no, one and several full runs, and both ends of the copy at every
+     * alignment the word accesses tell apart. */
+    const LW: u32 = 16;
+    const LH: u32 = 12;
+    const OFFSETS: [(usize, usize, usize); 6] = [(0, 0, 0), (0, 4, 0), (0, 1, 0), (4, 2, 4), (1, 0, 3), (3, 5, 1)];
+
+    fn rects() -> impl Iterator<Item = (u32, u32, u32, u32)> {
+        (0..4)
+            .flat_map(|x| (1..=13).flat_map(move |w| [(0, 1), (1, 5), (2, 3), (3, 9)].map(move |(y, h)| (x, y, w, h))))
+    }
+
+    #[test]
+    fn every_byte_matches_the_texel_model_at_unaligned_rectangles() {
+        for bpp in [1u32, 2, 4, 8, 16] {
+            let b = bpp as usize;
+            let size = (LW * LH) as usize * b;
+            for (x, y, w, h) in rects() {
+                /* (level offset, linear offset, bytes added to the pitch) */
+                for (level_off, linear_off, pad) in OFFSETS {
+                    let what = std::format!("bpp {bpp} {w}x{h}+{x}+{y} offsets {level_off} {linear_off} {pad}");
+                    let stride = w as usize * b + pad;
+                    let src = bytes(stride * h as usize, w + x);
+                    let old = bytes(size, 99);
+                    let mut level = At::new(&old, level_off);
+                    tile_rect(level.get_mut(), LW, At::new(&src, linear_off).get_mut(), stride, x, y, w, h, bpp);
+                    let mut want = old.clone();
+                    tile_by_texel(&mut want, LW, &src, stride, (x, y, w, h), bpp);
+                    assert_eq!(level.get_mut(), &want[..], "{what}: tile");
+
+                    let old = bytes(stride * h as usize, 7);
+                    let mut back = At::new(&old, linear_off);
+                    untile_rect(back.get_mut(), stride, level.get_mut(), LW, x, y, w, h, bpp);
+                    let mut want = old.clone();
+                    for r in 0..h as usize {
+                        let row = r * stride..r * stride + w as usize * b;
+                        want[row.clone()].copy_from_slice(&src[row]);
+                    }
+                    assert_eq!(back.get_mut(), &want[..], "{what}: untile");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_byte_of_two_planes_matches_the_texel_model_at_unaligned_rectangles() {
+        let plane = (LW * LH * PLANE_BPP) as usize;
+        for (x, y, w, h) in rects() {
+            for (level_off, linear_off, pad) in OFFSETS {
+                let what = std::format!("{w}x{h}+{x}+{y} offsets {level_off} {linear_off} {pad}");
+                let stride = w as usize * 16 + pad;
+                let src = bytes(stride * h as usize, w + x);
+                let old = bytes(2 * plane, 99);
+                let mut level = At::new(&old, level_off);
+                tile_rect_planes(level.get_mut(), plane, LW, At::new(&src, linear_off).get_mut(), stride, x, y, w, h);
+                let mut want = old.clone();
+                for r in 0..h {
+                    for c in 0..w {
+                        let from = r as usize * stride + c as usize * 16;
+                        let to = tiled_offset(x + c, y + r, LW, PLANE_BPP);
+                        want[to..to + 8].copy_from_slice(&src[from..from + 8]);
+                        want[plane + to..plane + to + 8].copy_from_slice(&src[from + 8..from + 16]);
+                    }
+                }
+                assert_eq!(level.get_mut(), &want[..], "{what}: tile");
+
+                let old = bytes(stride * h as usize, 7);
+                let mut back = At::new(&old, linear_off);
+                untile_rect_planes(back.get_mut(), stride, level.get_mut(), plane, LW, x, y, w, h);
+                let mut want = old.clone();
+                for r in 0..h as usize {
+                    let row = r * stride..r * stride + w as usize * 16;
+                    want[row.clone()].copy_from_slice(&src[row]);
+                }
+                assert_eq!(back.get_mut(), &want[..], "{what}: untile");
             }
         }
     }
