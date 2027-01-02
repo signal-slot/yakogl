@@ -85,6 +85,11 @@ int stm32_ltdc_board_fb_check(uint64_t phys, uint64_t size)
 	return 0;
 }
 
+int stm32_ltdc_board_fb_check_quiet(uint64_t phys, uint64_t size)
+{
+	return stm32_ltdc_board_fb_check(phys, size);
+}
+
 /* ---- the rest of the board library (common/board.c, stm32mp2.c) ----------- */
 
 void board_show_copied(uint32_t w, uint32_t h, const char *why)
