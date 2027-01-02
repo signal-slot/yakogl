@@ -94,6 +94,7 @@
 #include <gc.h>
 #include <gc_render.h>
 
+#include "gl_test_set_record.h"
 #include "osal_internal.h" /* osal_zephyr_diag_print */
 #include "stm32mp2.h"      /* mp2_lifetime_ms */
 
@@ -122,12 +123,6 @@ static uint32_t case_w1(int gl_case, int bad_check, uint32_t status)
 	uint32_t check = bad_check < 0 || bad_check > 254 ? 255u : (uint32_t)bad_check;
 
 	return ((uint32_t)gl_case & 0xffffu) << 16 | check << 8 | (status & 0xffu);
-}
-
-/* a case number in a set summary's field, CASE_SET_NONE when there is none */
-static uint32_t set_case(int c)
-{
-	return c < 0 ? YK_RECORD_CASE_SET_NONE : MIN((uint32_t)c, YK_RECORD_CASE_SET_NONE - 1u);
 }
 
 /* "a,b,c" into out[]; the count, or -1 for anything but decimal case numbers */
@@ -174,14 +169,11 @@ static void one_case_tally(int gl_case, int rc)
 static void report(int gl_case, bool one, int rc)
 {
 	if (!one) {
-		/* record.rs SetSummary::words: run = total minus skipped */
-		uint32_t run = gl_test_total - MIN(gl_test_skipped, gl_test_total);
+		uint32_t w[3];
 
-		board_result(YK_RECORD_KIND_CASE,
-			     set_case(gl_test_first_fail) << 16 | MIN(gl_test_skipped, 0xffu) << 8 |
-				     YK_RECORD_CASE_SET,
-			     set_case(gl_test_second_fail) << 16 | MIN(gl_test_passed, 0xffffu),
-			     set_case(gl_test_first_skip) << 16 | MIN(run, 0xffffu));
+		gl_test_set_words(gl_test_first_fail, gl_test_second_fail, gl_test_first_skip,
+				  gl_test_skipped, gl_test_passed, gl_test_total, w);
+		board_result(YK_RECORD_KIND_CASE, w[0], w[1], w[2]);
 	} else if (rc == 0) {
 		board_result(YK_RECORD_KIND_CASE, case_w1(gl_case, -1, YK_RECORD_CASE_PASS),
 			     (uint32_t)gl_test_check_no, 0);
