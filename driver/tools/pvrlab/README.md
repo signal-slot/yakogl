@@ -1209,21 +1209,43 @@ then run it again without the variable.
 Cases 241 and 242 hang the GC7000UL on every draw (issue #24). Their draws have
 constant attributes plus `gl_VertexID`, so no vertex stream has a stride, and a
 128-bit integer target. This case draws case 241's `highp +` program into a 4x4
-target in five arms, one part changed in each, with the likely hangs last:
+target in eight arms, with the likely hangs last. The constants are the two
+addends, at locations 1 and 2. The GC7000 back end puts an attribute in the
+register of its location and `gl_VertexID` in the register after the highest
+one; vertex elements and streams follow the order of the declarations. So the
+arms differ in these:
 
-| order | arm | vertex input | target |
-|---|---|---|---|
-| 1 | C | a position array and the constants, no `gl_VertexID` | RGBA32I |
-| 2 | D | as A, plus an array of zeros the shader adds to the position | RGBA32I |
-| 3 | E | as A, the position from `float(gl_VertexID)`, no shift or and | RGBA32I |
-| 4 | B | as A | R32I |
-| 5 | A | the constants and `gl_VertexID` (the control, expected to hang) | RGBA32I |
+| order | arm | vertex input | target | a strided stream | an attribute in r0 | stream 0 strided |
+|---|---|---|---|---|---|---|
+| 1 | C | a position array and the constants, no `gl_VertexID` | RGBA32I | yes | yes | yes |
+| 2 | D | as A, plus an array of zeros at location 0 that the shader adds to the position | RGBA32I | yes | yes | yes |
+| 3 | F | as D, the array at location 3, declared after the constants | RGBA32I | yes | no | no |
+| 4 | G | as D, location 0 a constant (stride 0) instead of the array | RGBA32I | no | yes | no |
+| 5 | H | `gl_VertexID` alone, no attributes; the addends are literals | RGBA32I | no | no (the ID is) | no |
+| 6 | E | as A, the position from `float(gl_VertexID)`, no shift or and | RGBA32I | no | no | no |
+| 7 | B | as A | R32I | no | no | no |
+| 8 | A | the constants and `gl_VertexID` (the control, expected to hang) | RGBA32I | no | no | no |
 
 Each arm prints `gl_test: vidarms <arm> (...): drawing`, then `PASS` or `FAIL`
 with the GPU resets and the lost work it caused. A hang costs a fence timeout and
-a GPU reset, and the next arm still runs. Where A hung, the `meaning:` lines say:
-D passing while A and B hang, the missing per-vertex stream; E alone of the ID
-arms passing, the integer operations on the ID; B passing, the 128-bit target.
-The case passes only when all five arms do. It is not in the default list; run it
+a GPU reset, and the next arm still runs. Where A and B hung and D passed, the
+`meaning:` lines name one cause from F and G:
+
+| F | G | cause |
+|---|---|---|
+| pass | hang | no strided stream |
+| hang | pass | r0 not filled |
+| hang | hang | stream 0 not strided |
+| pass | pass | r0 not filled and no strided stream, only together |
+
+H has a line of its own. Without attributes the back end binds Mesa's stride-0
+dummy element, outside r0, and the ID is in r0. If H hangs, that dummy does not
+avoid the hang. If H passes, a draw with no attributes is safe without a strided
+stream, so a "no strided stream" or "stream 0 not strided" cause holds only for
+draws that have attributes. If F, G or H fails without a hang, no cause is named.
+
+The other lines: E alone of the ID arms passing, the integer operations on the
+ID; B passing, the 128-bit target.
+The case passes only when all eight arms do. It is not in the default list; run it
 by number (`CONFIG_GC_GL_TEST_CASE=285` on the Armadillo-X2) in a boot of its
 own.
