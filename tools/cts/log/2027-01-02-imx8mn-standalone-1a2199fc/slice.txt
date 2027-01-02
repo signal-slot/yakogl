@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-imx8mn-standalone-1a2199fc: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=imx8mn
+set=standalone
+commit=1a2199fcb5cd77bd3cff62ef3aad0248248671de
+date=2027-01-02
+result=cases
+scope=gl_test case 266 (offscreen800) alone, one boot from the eMMC's FAT partition (mmc 2:1) by /boot.scr in the counted single-image form with 1 boot (docs/standalone-boot.md, NXP i.MX 8M Nano EVK), on the jog boot chain: run linux_bootcmd typed at the full U-Boot's prompt, nothing typed after it; staged, armed and disarmed by tools/board.sh imx8mn
