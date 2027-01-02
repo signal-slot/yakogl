@@ -111,10 +111,12 @@ verdict line is a row, never DEV. The sweep's default `MP2_SWEEP_RUNNER` is
 gone, removes the image; `tools/board-stm32mp2.sh:171-201`). The typed route
 that arms nothing in the stored environment is
 `tools/board-stm32mp2-uboot.sh run <image> <logdir> [name]` (`:19`) —
-`tools/board.sh stm32mp257f-dk run` sends it with `BOARD_BOOT=uboot-mmc`
-(the default) or `uboot-tftp` (`tools/board.sh:20-22`, `:53-70`, `:313-328`;
-`docs/notes/stm32mp257f-dk-uboot-boot.md`), and
-`MP2_SWEEP_RUNNER="bash tools/board.sh stm32mp257f-dk"` runs the sweep on it.
+`tools/board.sh stm32mp257f-dk run` sends it there when `BOARD_BOOT` is
+`uboot-mmc` or `uboot-tftp` (`mp2_uboot` in `tools/board/stm32mp257f-dk.sh`;
+`docs/notes/stm32mp257f-dk-uboot-boot.md`). board.sh's default for the DK is
+`uboot-sd`, whose `run` goes to `tools/board-stm32mp2.sh` under the board lease
+(`mp2_oneshot`), and `tools/board.sh stm32mp257f-dk tree` runs the sweep with
+board.sh as its `MP2_SWEEP_RUNNER` (`mp2_tree`).
 
 ## 3. Diffing the results
 
