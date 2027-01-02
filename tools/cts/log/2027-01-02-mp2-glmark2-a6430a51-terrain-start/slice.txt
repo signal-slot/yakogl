@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-mp2-glmark2-a6430a51-terrain-start: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=a6430a5168385eb3163e1783a8c6f441105abc31
+date=2027-01-02
+result=cases
+value=ms
+variant=terrain-start
+scope=a partial run, not the 33 scenes: terrain with tilt-shift off, with bloom and tilt-shift off, and default, then refract (the scene list and options of 2027-01-02-mp2-glmark2-6c04d9ea-terrain-usc), 800x600 window, per-kick log (signal set SH0) and frame series on; image startC has lane-z mode 9 (GL_USC_CONTROL 0x20000) from the start of the boot and runs the list once, image startD has mode 0 and runs the list twice; two counted boots each from the board's own microSD on the STM32MP257F-DK (HDMI connected); README.md has the builds, the verdict lines and the readings
