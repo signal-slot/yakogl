@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-02-mp2-glmark2-d42f164f-clear-form: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=d42f164fcc18766b8c5c26251187b01dc76f74bd
+date=2027-01-02
+result=cases
+value=ms
+variant=rsclearform-kicks
+scope=a partial run, not the 33 scenes: refract:model=cube and refract (96 frames each, 800x600 window, per-kick log on), resolve-engine clear form 0 arm=off then form 1, 2 or 3 arm=on, one image per form, two boots each; cases.tsv lists these alone. Two more boots of the form 1 image were run for the screenshots, in console-form1-look1.txt and console-form1-look2.txt. Counted default from the board's own microSD on the STM32MP257F-DK (HDMI connected); README.md has the commands, the verdict lines and the readings
