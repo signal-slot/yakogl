@@ -661,8 +661,7 @@ fn rb_depth_question(internalformat: GLenum) -> Option<u8> {
 /// is. A colour one of more samples is asked about as the image of its
 /// samples ([`rb_ms_colour_samples`], `GLES_TEXTYPE_2D_MS`: the GC7000's one
 /// SUPER_TILED level of 2 x 2 samples a pixel), or at its own size when its
-/// pixels are wider than 32 bits ([`rb_ms_colour_owned`]); one the back end
-/// has neither answer for (4x R16F) keeps linear rows.
+/// surface the resolve engine cannot average ([`rb_ms_colour_owned`]).
 /// Never asked either: an EGLImage's storage in linear rows (`external`
 /// without `external_tiled`). An image that shares an owned resource's tiles
 /// is asked about as the one RGBA8 level it is.
@@ -683,27 +682,28 @@ pub(super) fn rb_is_image_source(rb: &GlRenderbuffer) -> bool {
 }
 
 /// Is a colour renderbuffer of format `f` that keeps more than one sample
-/// asked about as one sample a pixel ([`rb_owned_layout`])? One of 8 bytes a
-/// pixel or more: the GC7000's resolve engine has no such format, so it
-/// never averages one and draws it single-sampled
+/// asked about as one sample a pixel ([`rb_owned_layout`])? A half float one
+/// (R16F, and the RGBA16F surface of RG16F, RGB16F and RGBA16F) or one of 8
+/// bytes a pixel or more: the GC7000's resolve engine has no such format, so
+/// it never averages one and draws it single-sampled
 /// (`vivante::msaa_fbo::unsupported`), in place in the layout of its own
-/// size. One of 32 bits or fewer is asked about as its samples
-/// ([`rb_ms_colour_samples`]).
+/// size. Any other is asked about as its samples ([`rb_ms_colour_samples`]).
 fn rb_ms_colour_owned(f: GLenum, samples: u8) -> bool {
-    gles_surf_bytes_per_pixel(renderbuffer_surf_format(f, samples)) >= 8
+    let surf = renderbuffer_surf_format(f, samples);
+    surf == GLES_SURF_R16F || gles_surf_bytes_per_pixel(surf) >= 8
 }
 
 /// Is a colour renderbuffer of format `f` and `samples` samples asked about
 /// as the image of its samples ([`rb_owned_layout`], `GLES_TEXTYPE_2D_MS`)?
-/// One that keeps more than one sample in pixels of 32 bits or fewer. Where
+/// One that keeps more than one sample and that the resolve engine can
+/// average ([`rb_ms_colour_owned`] is the other answer). Where
 /// the back end answers (the GC7000, for the RGBA8888 and sRGB surfaces) the
 /// storage holds every sample and nothing else: no linear rows, no scratch
 /// and no second copy, as Mesa's etnaviv keeps a multisampled resource. It
 /// is drawn in place, and only a colour glBlitFramebuffer out of it averages
 /// the samples ([`owned_read`]); deleting it, invalidating it and changing
-/// the framebuffer resolve nothing. Where the back end has no answer (4x
-/// R16F, which the resolve engine cannot average) the renderbuffer keeps
-/// linear rows.
+/// the framebuffer resolve nothing. Where the back end has no answer the
+/// renderbuffer keeps linear rows.
 fn rb_ms_colour_samples(f: GLenum, samples: u8) -> bool {
     is_color_format(f) && samples > 1 && !rb_ms_colour_owned(f, samples)
 }
@@ -2020,11 +2020,10 @@ fn pvr_output_budget_ok(c: &GlContext, fb: &GlFramebuffer) -> bool {
 ///    or stencil image and the targets are all of the RGBA16F surface
 ///    (RGBA16F, RGB16F, RG16F) or all R16F. The resolve engine averages no
 ///    half-float format, so such a list is drawn single-sampled: a
-///    multisampled depth image cannot be beside it, RGBA16F targets are
-///    owned tiles of one sample a pixel ([`rb_ms_colour_owned`]), R16F
-///    targets have linear rows, and every other target holds its samples
-///    ([`rb_ms_colour_samples`]), which a single-sampled draw must not
-///    write one a pixel over.
+///    multisampled depth image cannot be beside it, half-float targets are
+///    owned tiles of one sample a pixel ([`rb_ms_colour_owned`]), and every
+///    other target holds its samples ([`rb_ms_colour_samples`]), which a
+///    single-sampled draw must not write one a pixel over.
 ///
 /// 3. A linear external image beside an owned depth or stencil image
 ///    ([`external_render_image`]) that its render resource cannot serve:
