@@ -177,6 +177,29 @@ impl<'a> Lower<'_, 'a> {
         Ok(true)
     }
 
+    /// The destination `lhs` of an assignment that is lanes of a vector
+    /// (`.yx`, `.x`, `[k]`) of a structure below a run-time index that
+    /// [`Lower::resolve_lref`] does not take (`x[i].w[j].yx`, `x[i].v[k]`).
+    /// `None`, and nothing emitted, for anything else.
+    #[inline(never)]
+    pub(super) fn indexed_lanes(&mut self, lhs: ExprId, out: &mut AVec<'a, Node>) -> R<'a, Option<LRef<'a>>> {
+        let (Expr::Field(b, _) | Expr::Index(b, _)) = *self.ast.expr(lhs) else { return Ok(None) };
+        let ty = self.types.of(b);
+        let vector = matches!(ty.base, BaseType::Vec(_) | BaseType::IVec(_) | BaseType::UVec(_) | BaseType::BVec(_));
+        if ty.is_array() || !vector || !self.chain_has_struct(b) {
+            return Ok(None);
+        }
+        /* a slot of an array or matrix that is known here is `resolve_lref`'s */
+        let of = match *self.ast.expr(b) {
+            Expr::Index(array, _) => array,
+            _ => b,
+        };
+        if self.local_chain(of, &[])?.is_some() {
+            return Ok(None);
+        }
+        self.resolve_lref_through(lhs, true, out)
+    }
+
     /// Where the `out` or `inout` argument `arg` of a call to `name` is
     /// written back to, for a parameter of the shape `run`: an element or a
     /// lane of a variable, its indices evaluated here.

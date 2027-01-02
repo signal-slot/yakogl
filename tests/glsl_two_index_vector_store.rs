@@ -5,7 +5,8 @@
 //! and 3.00, section 5), in the code of each back end (issue #38043). The
 //! front end joined the two index conditions into one lane and selected every
 //! lane of the slot with it: V3D and PowerVR refused the program for the lanes
-//! nothing had written.
+//! nothing had written. A swizzle or one lane of such a vector (`.yx = ..`,
+//! `.x = ..`, `[k] = ..`) as the destination was refused by every back end.
 //!
 //! The values are run as in tests/glsl_struct_self_assign_values.rs: each row
 //! is a vertex shader and a fragment shader, its generated code runs on the
@@ -347,8 +348,23 @@ const PAIRS: [(usize, usize, &str); 4] = [
 /// `j`, for each pair of them, and all of `s` is read back, four components a
 /// shader pair.
 fn stored(member: &str, path: &str, width: usize, op: &str, value: (&str, &[f32])) {
+    let into: Vec<usize> = (0..width).collect();
+    stored_at(member, path, width, ("", "", &into), op, value);
+}
+
+/// [`stored`] to some lanes of what is named: `suffix` follows the second
+/// index, `set` defines what it uses, and component `c` of `value` goes to
+/// lane `into[c]`. The other lanes keep their values.
+fn stored_at(
+    member: &str,
+    path: &str,
+    width: usize,
+    (suffix, set, into): (&str, &str, &[usize]),
+    op: &str,
+    value: (&str, &[f32]),
+) {
     let (text, value) = value;
-    assert_eq!(value.len(), width);
+    assert_eq!(value.len(), into.len());
     let ty = ["float", "vec2", "vec3", "vec4"][width - 1];
     let first = &"xyzw"[..width];
     let decls = format!("struct S {{ {member}; }};");
@@ -360,19 +376,20 @@ fn stored(member: &str, path: &str, width: usize, op: &str, value: (&str, &[f32]
         for a in 0..2 {
             for b in 0..2 {
                 body += &format!("s[{a}].{path}[{b}] = first; ");
-                for c in 0..width {
+                for (c, &kept) in V.iter().enumerate().take(width) {
                     let lane = if width == 1 { String::new() } else { format!(".{}", &"xyzw"[c..=c]) };
                     names.push(format!("s[{a}].{path}[{b}]{lane}"));
-                    want.push(match (op, a == i && b == j) {
-                        (_, false) => V[c],
-                        ("=", true) => value[c],
-                        ("+=", true) => V[c] + value[c],
+                    let from = into.iter().position(|&lane| lane == c).filter(|_| a == i && b == j);
+                    want.push(match (op, from) {
+                        (_, None) => kept,
+                        ("=", Some(k)) => value[k],
+                        ("+=", Some(k)) => kept + value[k],
                         _ => panic!("no such operator: {op}"),
                     });
                 }
             }
         }
-        body += &format!("{indices} s[i].{path}[j] {op} {text};");
+        body += &format!("{indices} {set} s[i].{path}[j]{suffix} {op} {text};");
         for (names, want) in names.chunks(4).zip(want.chunks(4)) {
             let read = names.join(", ");
             rows.push((format!("{body} r = vec4({read});"), core::array::from_fn(|c| want[c])));
@@ -405,6 +422,76 @@ fn a_mat2_column() {
 #[test]
 fn a_mat3_column() {
     stored("mat3 m[1]", "m[0]", 3, "=", ("v.yzw", &[2.0, 3.0, 4.0]));
+}
+
+/// A swizzle as the destination: all of a vec2, crossed.
+#[test]
+fn a_swizzle_of_a_vec2() {
+    stored_at("vec2 w[2]", "w", 2, (".yx", "", &[1, 0]), "=", ("v.zw", &[3.0, 4.0]));
+}
+
+/// Two lanes of a vec4, out of order; the other two keep their values.
+#[test]
+fn a_swizzle_of_a_vec4() {
+    stored_at("vec4 w[2]", "w", 4, (".zx", "", &[2, 0]), "=", ("v.wz", &[4.0, 3.0]));
+}
+
+#[test]
+fn one_lane_of_a_vec2_by_name() {
+    stored_at("vec2 w[2]", "w", 2, (".x", "", &[0]), "=", ("v.w", &[4.0]));
+}
+
+#[test]
+fn one_lane_of_a_vec3_by_name() {
+    stored_at("vec3 w[2]", "w", 3, (".y", "", &[1]), "=", ("v.w", &[4.0]));
+}
+
+#[test]
+fn one_lane_at_a_constant_index() {
+    stored_at("vec4 w[2]", "w", 4, ("[2]", "", &[2]), "=", ("v.x", &[1.0]));
+}
+
+/// The lane chosen at run time too: three indices, `k` = 0 and 2.
+#[test]
+fn one_lane_at_a_run_time_index() {
+    for (k, set) in [(0, "int k = int(v.x > v.y);"), (2, "int k = 2 * int(v.y > v.x);")] {
+        stored_at("vec3 w[2]", "w", 3, ("[k]", set, &[k]), "=", ("v.w", &[4.0]));
+    }
+}
+
+#[test]
+fn a_swizzle_of_a_matrix_column() {
+    stored_at("mat3 m[1]", "m[0]", 3, (".zx", "", &[2, 0]), "=", ("v.wz", &[4.0, 3.0]));
+}
+
+/// The assignment's value is the lanes stored, its indices evaluated once.
+#[test]
+fn the_value_of_a_lane_assignment() {
+    const D: &str = "struct S { vec2 w[2]; };";
+    const B: &str = "S s[2]; for (int a = 0; a < 2; a++) { s[a].w[0] = v.xy; s[a].w[1] = v.xy; } \
+                     int i = 0; int j = int(v.x > v.y);";
+    let rows = [
+        ("vec2 t = (s[i++].w[j].yx = v.zw); r = vec4(t, s[0].w[0]);", [3.0, 4.0, 4.0, 3.0]),
+        ("float t = (s[i++].w[j][j] = v.w); r = vec4(t, float(i) * v.x, s[0].w[0]);", [4.0, 1.0, 4.0, 2.0]),
+    ];
+    let bodies = rows.map(|(r, want)| (format!("{B} {r}"), want));
+    check(ES2, &bodies.each_ref().map(|(body, want)| (D, &**body, *want)));
+}
+
+/// One index not constant, above the vector: an element of the structure
+/// array, whose member is a vector or an element of a vector array.
+#[test]
+fn a_swizzle_through_one_index_above_the_vector() {
+    const D: &str = "struct S { vec2 u; vec2 w[2]; };";
+    const B: &str = "S s[2]; for (int a = 0; a < 2; a++) { s[a].u = v.xy; s[a].w[0] = v.xy; s[a].w[1] = v.xy; } \
+                     int i = int(v.y > v.x); s[i].u.yx = v.zw; s[i].w[1].x = v.w;";
+    let rows = [
+        ("r = vec4(s[1].u, s[0].u);", [4.0, 3.0, 1.0, 2.0]),
+        ("r = vec4(s[1].w[1], s[0].w[1]);", [4.0, 2.0, 1.0, 2.0]),
+        ("r = vec4(s[1].w[0], s[0].w[0]);", [1.0, 2.0, 1.0, 2.0]),
+    ];
+    let bodies = rows.map(|(r, want)| (format!("{B} {r}"), want));
+    check(ES2, &bodies.each_ref().map(|(body, want)| (D, &**body, *want)));
 }
 
 /// `+=`: 1 + 4 and 2 + 2 stay RGBA8 bytes in the fragment shader.
