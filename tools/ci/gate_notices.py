@@ -6,7 +6,7 @@
 usage: tools/ci/gate_notices.py [<gate log>]     (default build/gate-ci.log)
 
 Prints four workflow commands (one more when a compiler was above its class,
-one more when rows were running), so that the facts of a run can be read
+one more when rows were running, one more when the order row failed), so that the facts of a run can be read
 without a token, from the job's check-run annotations
 (GET /repos/<repo>/check-runs/<job id>/annotations):
 
@@ -29,6 +29,24 @@ without a token, from the job's check-run annotations
   ::notice title=gate-running-rows::<row>=<seconds running>, ...   (only when a
                           row had started and was not done: a run cancelled at the
                           job limit; longest first)
+
+  ::notice title=gate-order-failures::<one failed order run per line: target |
+                          the row whose binary it is (its feature set) | kind and
+                          seed | failed tests>   (only when the order row, `test
+                          order runs`, failed: tools/gate/order.sh)
+    e.g.  es3_foo | test    host-test,gpu-v3d (every tests/ target) | one thread, seed 17 | a_test, b_test
+    The kind is `one thread, seed N`, `threads, seed N` or `alone`. A line
+    that names fewer tests than failed says so, and the last line counts the
+    runs left out of an annotation's 4096 characters (every binary keeps a run
+    while there is room). The command and the paths of order.sh's lines are
+    not in it: they are in the run's artifact.
+
+The failed order runs come from the row's whole output, the file that
+report_row (tools/gate/step.sh) names below the row (`(whole output:
+build/check-fail/<pid>/<n>.log)`, from the working directory): the log itself
+quotes the last 40 lines, and one failed binary can print twice that. Without
+the file the quoted lines are read, and a first line says that runs can be
+missing.
 
 The running rows come from the files tools/check.sh keeps per row while it
 runs: build/check/tests-<pid>/rows/<n>.label and <n>.started (epoch seconds),
@@ -154,6 +172,115 @@ def over_class(text):
     return list(dict.fromkeys(out))
 
 
+# The order row in report_row's output (tools/gate/step.sh) and the lines of
+# order_row and order_runs in it (tools/gate/order.sh).
+_ENTRY = re.compile(r"^(ok|FAIL|gap|skip)\s+(.*)$")
+_ORDER_ROW = re.compile(r"^test\s+order runs: ")
+_WHOLE = re.compile(r"^\(whole output: (build/check-fail/\d+/\d+\.log)\)$")
+_ORDER_RUN = re.compile(
+    r"^order  (\S+) \(test\): FAILED (?:(in one thread|on threads), shuffle seed (\d+)|alone in a process: (.*?)\(cd )")
+_ORDER_TEST = re.compile(r"^ {9}test (\S+)(?: - .*?)? \.\.\. .*FAILED$")
+_ORDER_PANIC = re.compile(r"^ {9}thread '([^']+)' .*panicked at")
+_ORDER_BINARY = re.compile(r"^  FAILED binary (\S+) \(test\): passed in the row's order, .*?; the row: (.*)$")
+_PATH = re.compile(r"(?<![^\s=:'\"(])/[^\s)]+")
+QUOTED = 40  # report_row's `tail -40`
+NAMED = 5  # order_runs' `head -5`
+ANNOTATION = 4096  # the runner cuts a longer message (actions/runner, ExecutionContext.cs)
+TESTS = 300  # characters of test names a line holds
+
+
+def order_output(text):
+    """(lines of the failed order row's output, whether they can lack runs), or None."""
+    block = path = None
+    for ln in text.splitlines():
+        ln = _ANSI.sub("", _TS.sub("", ln, count=1)).rstrip("\r")
+        m = _ENTRY.match(ln)
+        if m:  # the order row is the last row: a row after it, and it was a nested run's
+            block = [] if m.group(1) == "FAIL" and _ORDER_ROW.match(m.group(2)) else None
+            path = None
+        elif block is not None and path is None:
+            m = _WHOLE.match(ln)
+            if m:
+                path = m.group(1)
+            else:
+                block.append(ln)
+    if block is None:
+        return None
+    if path:
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                whole = [_ANSI.sub("", ln) for ln in f.read().splitlines()]
+            if whole:
+                return whole, False
+        except OSError:
+            pass
+    return block, path is None or len(block) >= QUOTED
+
+
+def order_tests(kind, alone, tests, panics):
+    """The last field of a failed run's line."""
+    names = alone.split() if kind == "alone" else tests
+    if not names:
+        # libtest's own threads are named by their test; `main` is no test
+        names = [p for p in dict.fromkeys(panics) if p not in ("main", "<unnamed>")]
+        return "no failed test named" + (", panic in thread " + ", ".join(names) if names else "")
+    shown = names[:1]
+    for name in names[1:]:
+        if len(", ".join(shown + [name])) > TESTS:
+            break
+        shown.append(name)
+    out = ", ".join(shown)
+    if len(shown) < len(names):
+        out += f" and {len(names) - len(shown)} more"
+    elif kind != "alone" and len(names) >= NAMED:
+        out += f" (the row names no more than {NAMED})"
+    return out
+
+
+def order_failures(text):
+    """The gate-order-failures message, or None when the order row did not fail."""
+    found = order_output(text)
+    if found is None:
+        return None
+    lines, cut = found
+    runs = []  # [binary's number, its run's number, target, row, kind, alone, tests, panics]
+    binary, first = 0, 0
+    for ln in lines:
+        m = _ORDER_RUN.match(ln)
+        if m:
+            kind = {"in one thread": "one thread", "on threads": "threads"}.get(m.group(2))
+            kind = f"{kind}, seed {m.group(3)}" if kind else "alone"
+            runs.append([binary, len(runs) - first, m.group(1), "row not named", kind, m.group(4), [], []])
+            continue
+        m = _ORDER_BINARY.match(ln)
+        if m:
+            if len(runs) == first:
+                runs.append([binary, 0, m.group(1), "", "no failed run named", "", [], []])
+            for r in runs[first:]:
+                r[3] = m.group(2)
+            binary, first = binary + 1, len(runs)
+            continue
+        if len(runs) > first:
+            for pat, names in ((_ORDER_TEST, runs[-1][6]), (_ORDER_PANIC, runs[-1][7])):
+                m = pat.match(ln)
+                if m:
+                    names.append(m.group(1))
+    out = [_PATH.sub("<path>", f"{t} | {row} | {kind} | {order_tests(kind, alone, tests, panics)}")[:1000]
+           for _, _, t, row, kind, alone, tests, panics in runs]
+    head = ["only the end of the row's output was read: runs can be missing"] if cut or not out else []
+    # The first run of every binary, then the second ones, while they fit;
+    # printed in the log's order. 40: the line that counts the rest.
+    room = ANNOTATION - 40 - sum(len(ln) + 1 for ln in head)
+    keep = []
+    for i in sorted(range(len(out)), key=lambda i: (runs[i][1], i)):
+        if len(out[i]) + 1 > room:
+            break
+        room -= len(out[i]) + 1
+        keep.append(i)
+    left = len(out) - len(keep)
+    return "\n".join(head + [out[i] for i in sorted(keep)] + ([f"{left} failed run(s) left out"] if left else []))
+
+
 def started(rows):
     """{<rows>/<n>: epoch seconds} of the rows that directory says started."""
     out = {}
@@ -198,6 +325,9 @@ def main(argv):
     over = over_class(text)
     if over:
         print("::notice title=gate-over-class::" + escape("\n".join(over)))
+    order = order_failures(text)
+    if order:
+        print("::notice title=gate-order-failures::" + escape(order))
     run = running()
     if run:
         print("::notice title=gate-running-rows::" + escape(", ".join(f"{k}={v}" for k, v in run)))
