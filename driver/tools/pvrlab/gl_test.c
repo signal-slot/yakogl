@@ -3349,7 +3349,7 @@ static bool expect_int(const char *what, long got, long want)
 static int case_api(void)
 {
 	struct cuv_vertex v[6];
-	GLuint prog, tex_prog, tex, tex2, vbo;
+	GLuint prog, tex_prog, tex, rgb_tex, tex2, vbo;
 	bool ok = true;
 	static const float c[6][2] = {
 		{ -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, -1 }, { 1, 1 }, { -1, 1 },
@@ -3357,6 +3357,7 @@ static int case_api(void)
 	static uint8_t patch[4 * 4 * 4];
 	static uint8_t rgb_yellow[3 * 3 * 3];       /* unpack alignment 1: 9-byte rows */
 	static uint8_t rgb_white[3 * 12];           /* unpack alignment 4: 12-byte rows */
+	static uint8_t rgb_quads[8 * 8 * 3];
 
 	prog = link_program(gl_test_vs_src, gl_test_fs_src);
 	tex_prog = link_program(gl_test_uv_vs_src, gl_test_texture_fs_src);
@@ -3390,13 +3391,33 @@ static int case_api(void)
 	}
 	glDeleteBuffers(1, &vbo);
 
-	/* frame 2: glTexSubImage2D with both unpack alignments */
+	/* frame 2: glTexSubImage2D with both unpack alignments. ES 3.0 takes
+	 * GL_RGB sub-images only into a GL_RGB texture, so they go into one of
+	 * their own with the quadrant picture; the RGBA sub-image goes into the
+	 * GL_RGBA texture, drawn over the top-left quarter. */
 	glUseProgram(tex_prog);
 	puv_quad_setup();
+	for (int y = 0; y < 8; y++)
+		for (int x = 0; x < 8; x++) {
+			uint8_t *p = &rgb_quads[(y * 8 + x) * 3];
+			bool right = x >= 4, top = y >= 4;
+
+			p[0] = right == top ? 255 : 0;
+			p[1] = right ? 255 : 0;
+			p[2] = top ? 255 : 0;
+		}
+	glGenTextures(1, &rgb_tex);
+	glBindTexture(GL_TEXTURE_2D, rgb_tex);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 8, 8, 0, GL_RGB, GL_UNSIGNED_BYTE, rgb_quads);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 	tex = make_quadrant_texture(8);
 	for (int i = 0; i < 16; i++) { patch[i * 4] = 255; patch[i * 4 + 1] = 0; patch[i * 4 + 2] = 255; patch[i * 4 + 3] = 255; }
 	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 4, 4, 4, GL_RGBA, GL_UNSIGNED_BYTE, patch);
 	for (int i = 0; i < 9; i++) { rgb_yellow[i * 3] = 255; rgb_yellow[i * 3 + 1] = 255; rgb_yellow[i * 3 + 2] = 0; }
+	glBindTexture(GL_TEXTURE_2D, rgb_tex);
 	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 	glTexSubImage2D(GL_TEXTURE_2D, 0, 5, 5, 3, 3, GL_RGB, GL_UNSIGNED_BYTE, rgb_yellow);
 	glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
@@ -3406,6 +3427,11 @@ static int case_api(void)
 	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 3, 3, GL_RGB, GL_UNSIGNED_BYTE, rgb_white);
 	glClear(GL_COLOR_BUFFER_BIT);
 	glDrawArrays(GL_TRIANGLES, 0, 6);
+	glBindTexture(GL_TEXTURE_2D, tex);
+	glEnable(GL_SCISSOR_TEST);
+	glScissor(0, TH / 2, TW / 2, TH / 2);
+	glDrawArrays(GL_TRIANGLES, 0, 6);
+	glDisable(GL_SCISSOR_TEST);
 	glFinish();
 	if (!check_gl_error("draw 2"))
 		return -1;
@@ -3479,6 +3505,7 @@ static int case_api(void)
 	if (!check_gl_error("queries"))
 		return -1;
 	glDeleteTextures(1, &tex);
+	glDeleteTextures(1, &rgb_tex);
 	glDeleteTextures(1, &tex2);
 	return ok ? 0 : -1;
 }
