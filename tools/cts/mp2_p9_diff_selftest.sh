@@ -6,8 +6,8 @@
 #
 # Host-only check of tools/cts/mp2-p9-diff.py on small synthetic baselines,
 # results.tsv files and UART logs in a temporary directory: every class
-# (shared, new, fixed, accepted changed, missing), both input forms, the
-# exit codes, and a whole-tree i.MX8MP results.tsv against itself
+# (shared, new, fixed, accepted changed, unlisted NotSupported, missing), both
+# input forms, the default accepted lists and --accepted, the exit codes, and a whole-tree i.MX8MP results.tsv against itself
 # (testdata/mp2-p9-diff/, a copy of a board record kept as a fixture, so a
 # new record never changes this test). The rest is synthetic.
 set -u
@@ -119,6 +119,50 @@ run --cases "$D/cl1.txt" "$D/miss.log" >/dev/null; chk "cases: all run, exit 0" 
 out=$(run --cases "$D/cl.txt" --exclude "$D/excl.txt" "$D/miss.log")
 chk "cases: with --exclude, .d left out as excluded" grep -qx 'mp2-p9-diff: shared 0, new 0, fixed 1, missing 0, excluded 2' <<<"$out"
 run --cases "$D/nonexistent" "$D/miss.log" >/dev/null; chk "cases: missing file exits 2" test $? -eq 2
+
+# NotSupported and the accepted lists. A Vivante-only name and a common name,
+# read from the lists themselves; the run passes no --accepted, so both default.
+first() { sed -n 's/^\(dEQP-[^ #]*\).*/\1/p' "$HERE/$1" | head -n 1; }
+V=$(first es2-accepted-vivante.txt)
+C=$(first es2-accepted.txt)
+printf '%s.a\n%s.d\n%s\n%s\n' $P $P "$V" "$C" >"$D/ns-must.txt"
+printf 'deqp: Pass %s.a\ndeqp: Pass %s.d\ndeqp: NotSupported %s\ndeqp: NotSupported %s\n' $P $P "$V" "$C" >"$D/ns.log"
+NS=(--baseline "$D/base.tsv" --mustpass "$D/ns-must.txt")
+UNL='on no accepted list (unlisted)'
+out=$(python3 -I "$TOOL" "${NS[@]}" "$D/ns.log" 2>&1); rc=$?
+chk "unlisted: Vivante and common names are accepted by default" grep -qxF "== NotSupported cases $UNL: 0" <<<"$out"
+chk "unlisted: accepted names exit 0" test $rc -eq 0
+chk "unlisted: Vivante name not reported as changed" bash -c '! grep -qF "$1 (" <<<"$2"' _ "$V" "$out"
+
+sed "s/Pass $P.d$/NotSupported $P.d/" "$D/ns.log" >"$D/unl.log"
+out=$(python3 -I "$TOOL" "${NS[@]}" "$D/unl.log" 2>&1); rc=$?
+chk "unlisted: a NotSupported on no list exits 1" test $rc -eq 1
+chk "unlisted: its name" after "$out" '(unlisted): 1' "$P.d"
+chk "unlisted: summary fields unchanged" grep -qx 'mp2-p9-diff: shared 0, new 0, fixed 1, missing 0' <<<"$out"
+python3 -I "$TOOL" "${NS[@]}" --report-only "$D/unl.log" >/dev/null; chk "unlisted: --report-only exits 0" test $? -eq 0
+printf '%s.d\tgroup\n' $P >"$D/ns-excl.txt"
+out=$(python3 -I "$TOOL" "${NS[@]}" --exclude "$D/ns-excl.txt" "$D/unl.log" 2>&1); rc=$?
+chk "unlisted: an excluded name is not listed" test $rc -eq 0
+
+# --accepted replaces both lists; a glob and a '# reason' are read
+printf '%s.d  # reason\n' $P >"$D/own.txt"
+out=$(python3 -I "$TOOL" "${NS[@]}" --accepted "$D/own.txt" "$D/unl.log" 2>&1); rc=$?
+chk "accepted: explicit list replaces the defaults" after "$out" '(unlisted): 2' "$V"
+chk "accepted: explicit list, unlisted exit 1" test $rc -eq 1
+chk "accepted: explicit list's name is accepted" bash -c '! grep -qxF "$1.d" <<<"$2"' _ "$P" "$out"
+printf 'dEQP-*\n' >"$D/glob.txt"
+python3 -I "$TOOL" "${NS[@]}" --accepted "$D/glob.txt" "$D/unl.log" >/dev/null
+chk "accepted: a glob covers the names" test $? -eq 0
+
+# without an importable es2-tree-gate.py both lists are still read
+mkdir "$D/alone"
+cp "$TOOL" "$HERE/deqp-uart-tally.py" "$HERE/es2-accepted.txt" "$HERE/es2-accepted-vivante.txt" "$D/alone/"
+python3 -I "$D/alone/mp2-p9-diff.py" "${NS[@]}" "$D/ns.log" >/dev/null
+chk "accepted: both lists without the gate script" test $? -eq 0
+
+# a results.tsv has no NotSupported names
+out=$(run "$D/clean.tsv")
+chk "unlisted tsv: said to be not checkable" grep -qF "$UNL: 0 (a results.tsv lists no NotSupported names" <<<"$out"
 
 # error exits
 run "$D/nonexistent" >/dev/null; chk "missing input exits 2" test $? -eq 2
