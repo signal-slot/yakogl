@@ -143,7 +143,13 @@ impl<'a> Lower<'_, 'a> {
     /// Add the variables `e` reads where its value is made. The value of a
     /// function's call, of an assignment and of `?:` is in a variable of its
     /// own by then, whatever it was made of.
-    fn place_reads(&self, e: ExprId, acc: &mut Uses<'a>) -> R<'a, ()> {
+    fn place_reads(&self, mut e: ExprId, acc: &mut Uses<'a>) -> R<'a, ()> {
+        /* a chain of operators nests to the left without a limit; the
+         * parser bounds the rest */
+        while let Expr::Binary(_, l, r) = *self.ast.expr(e) {
+            self.place_reads(r, acc)?;
+            e = l;
+        }
         match *self.ast.expr(e) {
             Expr::Assign(..) | Expr::Select(..) => return Ok(()),
             Expr::Call { name, args } if self.user_function(name, args).is_some() => return Ok(()),

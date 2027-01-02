@@ -25,6 +25,8 @@
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 #![cfg(feature = "shaderc-online")]
 use core::ffi::c_char;
+#[cfg(all(feature = "gpu-mali", feature = "host-test"))]
+use yakogl::shaderc::online::codegen;
 use yakogl::shaderc::online::{arena::Arena, backend, lower::compile_to_ir, sema::Stage};
 use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT};
 
@@ -190,6 +192,34 @@ fn a_long_expression_does_not_end_the_process() {
             let r = whole(STACK, e);
             println!("{n} {what}: {r:?}");
         }
+    }
+}
+
+/// A chain as an argument that a later argument's call may write a variable
+/// of, and as that later argument: with the origin table, which only the
+/// Mali shader NIR's front end records here, both are walked for what they
+/// read and write.
+#[test]
+#[cfg(all(feature = "gpu-mali", feature = "host-test"))]
+fn a_long_argument_before_a_side_effect_takes_no_stack() {
+    let long = chain("G", " + a", 20_000);
+    let after = format!("h() + {long}");
+    let matrix = chain("M", " + M", 20_000);
+    for (t, first, second) in
+        [("float", long.as_str(), "h()"), ("float", "G", after.as_str()), ("mat2", matrix.as_str(), "h()")]
+    {
+        let src = format!(
+            "precision highp float; uniform float a; float G; mat2 M;\n\
+             float h() {{ G = 1.0; M = mat2(a); return a; }}\n\
+             float f({t} x, float y) {{ return vec2(x).x + y; }}\n\
+             void main() {{ G = a; M = mat2(a); gl_FragColor = vec4(f({first}, {second})); }}"
+        );
+        on_a_small_stack(STACK, move || {
+            let mut buf = vec![0u8; 256 << 20];
+            let scratch = Arena::new(&mut buf);
+            let r = codegen::lower_source_nir(SHC_STAGE_FRAGMENT, src.as_bytes(), &[], &scratch);
+            println!("{:?}", r.map(|_| ()).map_err(|e| format!("{e:?}")));
+        });
     }
 }
 
