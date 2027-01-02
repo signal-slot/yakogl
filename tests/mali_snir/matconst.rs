@@ -129,3 +129,13 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
+
+/// tools/mali/testdata/g310/global_statement: a global matrix declared with
+/// no initializer and set from constants by a statement, in a function or
+/// in `main`, with other literals beside it (issue #37953);
+/// product_bifrost_tests.rs holds the same programs to Mesa's words for the
+/// G31.
+#[test]
+fn a_global_matrix_set_by_a_statement() {
+    crate::compare_order::programs_are_mesa_s("global_statement");
+}

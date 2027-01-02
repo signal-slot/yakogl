@@ -71,15 +71,17 @@ use super::vars::HIGHP;
 /* the parent's imports and items, as the other files of the translation */
 use super::*;
 
-/// The global matrix whose column 0 is local `base` (of `cols` columns),
-/// stored whole once by the assignment whose first store is instruction
-/// `first`, a constructor of constants only: its columns' values, or
-/// `None` for any other matrix.
+/// The global matrix declared with an initializer whose column 0 is local
+/// `base` (of `cols` columns), stored whole once by the assignment whose
+/// first store is instruction `first`, a constructor of constants only: its
+/// columns' values, or `None` for any other matrix. A global declared with
+/// none (`Module::local_init_of`) is set by a statement, which may stand in
+/// a function or a branch: it is a local's (locals.rs `local_constant`).
 pub(super) fn global_constant(m: &Module<'_>, first: usize, cols: u8) -> Option<[[u32; 4]; 4]> {
     let mut values = [[0u32; 4]; 4];
     for j in 0..usize::from(cols) {
         let Some(&Op::StoreLocal { local, src, index: None, .. }) = m.instrs.get(first + j) else { return None };
-        if local.0 >= u32::from(m.global_locals) {
+        if local.0 >= u32::from(m.global_locals) || !m.local_init_of(local) {
             return None;
         }
         let Some(&Op::ConstF32(bits)) = m.def(src.val) else { return None };

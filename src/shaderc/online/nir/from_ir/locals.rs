@@ -790,8 +790,9 @@ fn constructor(m: &Module<'_>, first: usize, n: u8) -> PassError {
     })
 }
 
-/// The columns of a matrix local of `main` (no global: mat_ctor.rs
-/// `global_constant`) stored whole by a constructor of constants, the
+/// The columns of a matrix local, or of a global declared with no
+/// initializer (one declared with one: mat_ctor.rs `global_constant`),
+/// stored whole by a constructor of constants, the
 /// assignment whose column stores start at `first` (`n` of them):
 /// `highp mat2 p = mat2(0.0, ..);`, which ast_to_hir folds to an
 /// `ir_constant` ([`Tx::local_constant_store`]). `None` for any other
@@ -800,7 +801,7 @@ pub(super) fn local_constant(m: &Module<'_>, first: usize, n: u8) -> Option<[[u3
     let mut values = [[0u32; 4]; 4];
     for j in 0..usize::from(n) {
         let Some(&Op::StoreLocal { local, src, index: None, .. }) = m.instrs.get(first + j) else { return None };
-        if local.0 < u32::from(m.global_locals) {
+        if local.0 < u32::from(m.global_locals) && m.local_init_of(local) {
             return None;
         }
         let Some(&Op::ConstF32(bits)) = m.def(src.val) else { return None };
