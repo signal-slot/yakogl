@@ -134,4 +134,12 @@ allocation, 4 the clear's submit, 5 the triangle's submit, 6 a fence's wait,
 retired, w3 = W << 16 | H. A failed step's errno is on the console.
 
 Built for the Verdin iMX8M Plus A53 and the STM32MP257F-DK A35 with `-Werror`,
-with and without `CONFIG_GC_TRIANGLE_LINEAR_OUT`; not run on a board yet.
+with and without `CONFIG_GC_TRIANGLE_LINEAR_OUT`.
+
+On a board, the STM32MP257F-DK build without `CONFIG_GC_TRIANGLE_LINEAR_OUT`
+has run and passed (`docs/notes/stm32mp257f-dk-bringup.md`, step 7;
+`tools/cts/log/2027-01-02-mp2-gles2-b8805a95-board-tree-shards115-137`). No
+board run of this sample is recorded for the STM32MP257F-DK build with
+`CONFIG_GC_TRIANGLE_LINEAR_OUT=y`, or for either build for the Verdin iMX8M
+Plus. (The copy itself, `gc_draw_copy()`, has run on the DK in the
+`mp2_gpu_scanout` probe: `docs/notes/stm32mp257f-dk-display-bringup.md`.)

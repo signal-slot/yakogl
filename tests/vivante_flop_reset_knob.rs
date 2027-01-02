@@ -7,8 +7,11 @@
 //! every frame's stream opens with galcore's PPU flop-reset job
 //! (src/core/gpu/vivante/flop_reset.rs, pinned in
 //! tests/vivante_flop_reset_job.rs) before the context init; its three
-//! buffers come from the frame arena. A diagnostic A/B mode; no board run
-//! has checked it.
+//! buffers come from the frame arena. A diagnostic A/B mode. The DK has run
+//! it (slices tools/cts/log/2026-12-23-mp2-gltest-820b658f-lanezab and
+//! tools/cts/log/2026-12-23-mp2-gles2-27e77735-rerun-mode7); the flop reset
+//! it applies was confirmed on the DK, and the ring init now runs that job by
+//! default (docs/notes/stm32mp257f-dk-lane-z.md, section 6.14).
 //!
 //! Pinned here, through the two functions `frame_open` calls
 //! (`backend::flop_reset_prelude` with an arena of this test's, then
