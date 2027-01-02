@@ -45,16 +45,23 @@ OpenSTLinux by itself.
 never resets by itself and runs for as long as the heartbeat holds. **Only
 `default <image> forever` with `BOARD_PERSON_PRESENT=1` may carry such an
 image.** Under a counted default it would never reset, so the count would
-never run out and the board would be stranded. Neither the runner nor
-`tools/mp2s_image_check.py` refuses that case yet; the lifetime marker
-below is what a checker can read.
+never run out and the board would be stranded. The runner, and
+`tools/mp2s_image_check.py --require-bounded`, refuse it there by the
+lifetime marker below.
 
-This lifetime is the image's own, not the board layer's
-`CONFIG_YAKOGL_STM32MP2_LIFETIME_S`. The layer's lifetime has no off switch
-(range 5-3600), so `prj.conf` sets it to its maximum, 3600 s, and it remains
-only a backstop. A build assert keeps a non-zero product lifetime below it.
-Even with `CONFIG_MP2_PRODUCT_LIFETIME_S=0`, the layer still resets the board
-after one hour until it gets an off switch.
+This lifetime is the image's own. The board layer has another,
+`CONFIG_YAKOGL_STM32MP2_LIFETIME_S`, and `Kconfig` makes it follow:
+
+| `CONFIG_MP2_PRODUCT_LIFETIME_S` | the layer's | what resets the image |
+|---|---|---|
+| 1 to 3599 (default 120) | 3600 | its own lifetime; the layer's is only the backstop |
+| 0 | 0 | nothing but the watchdog, a fatal error or a refused INIT |
+
+A build assert refuses 0 in only one of the two, and a product lifetime that is
+not below the layer's. The layer takes 0 only from an image that selects
+`CONFIG_YAKOGL_STM32MP2_PRODUCT_WDOG`, as this one's `Kconfig` does because
+`src/main.c` arms and refreshes the watchdog itself. Every other image needs
+5 to 3600.
 
 ## The marker
 
@@ -88,7 +95,10 @@ yakogl-lifetime-s=<N>\0
 
 where `<N>` is `CONFIG_MP2_PRODUCT_LIFETIME_S` in decimal and no other
 byte follows but the NUL: `yakogl-lifetime-s=120` for the default build,
-`yakogl-lifetime-s=0` for the indefinite product build. A host checker
+`yakogl-lifetime-s=0` for the indefinite product build. The board layer
+(`stm32mp2.c`) embeds `yakogl-lifetime-s=0` too when its own lifetime is 0, and
+no marker otherwise. An image with 0 in only one of the two places therefore
+still carries a 0 and is refused under a count. A host checker
 reads it from the file, for example
 `grep -a -o 'yakogl-lifetime-s=[0-9]*' zephyr.bin`.
 
@@ -112,8 +122,10 @@ mp2: mp2_product lifetime over: PSCI SYSTEM_RESET at 12xxxx ms
 (TF-A, OP-TEE, U-Boot: the next boot of the default, or ST's Linux)
 ```
 
-With `LIFETIME_S=0` the third line reads `no lifetime of its own (product
-build)`, and the `alive` lines continue. A
+With `LIFETIME_S=0` the layer's line reads `mp2: yakogl-lifetime-s=0: no
+lifetime reset; the image arms and refreshes OP-TEE's watchdog itself`, the
+`PSCI version` line reads `no lifetime of its own (product build), none of the
+layer's`, and the `alive` lines continue. A
 `heartbeat stalled at <n> t=<s>, not petting` line means the health
 condition failed, and the IWDG resets the board about 32 s after the last
 PET.
@@ -133,7 +145,8 @@ mods=$(PATH="$ZEPHYR_WS/.venv/bin:$PATH" tools/cts/zephyr-modules.sh "$ZEPHYR_WS
 
 The image is `build/zephyr-werror/mp2_product/zephyr/zephyr.bin`, linked and
 run at 0xa0000000. To build the product form, add
-`-DCONFIG_MP2_PRODUCT_LIFETIME_S=0` after the `--`.
+`-DCONFIG_MP2_PRODUCT_LIFETIME_S=0` after the `--`; the layer's lifetime
+becomes 0 with it.
 
 ## Running it
 

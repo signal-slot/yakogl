@@ -597,9 +597,9 @@ copies' flags would then go backwards.
     (`CONFIG_MP2_PRODUCT_PET_S`), only if its heartbeat moved, and a build
     assert keeps `PET_S + 5 < timeout`;
   - no lifetime reset for a product: `CONFIG_MP2_PRODUCT_LIFETIME_S=0`. The
-    board layer's `CONFIG_YAKOGL_STM32MP2_LIFETIME_S` has no off switch (5-3600
-    s), so `mp2_product` sets it to 3600 and a product image still resets after
-    an hour until the layer gets one (`mp2_product/README.md`).
+    board layer's `CONFIG_YAKOGL_STM32MP2_LIFETIME_S` follows it to 0, its off
+    value. Only an image that selects `CONFIG_YAKOGL_STM32MP2_PRODUCT_WDOG` may
+    have that; every other needs 5 to 3600 s (`mp2_product/README.md`).
   
   `mp2_wdt` proves the refresh and then stops petting on purpose
   (`mp2_wdt/README.md`: board item `board-wdt`). `mp2_product` is the product's
@@ -612,7 +612,9 @@ copies' flags would then go backwards.
   message and by the image's lifetime marker;
   `tools/mp2s_image_check.py IMAGE --require-bounded` refuses it by the
   image's lifetime marker `yakogl-lifetime-s=<N>` (N = 0, or two markers that
-  disagree). An image without the marker is only a `skip:` line.
+  disagree). `mp2_product` always embeds its own lifetime and the board layer
+  embeds a 0 when its lifetime is off, so 0 in only one of the two places is
+  refused too. An image without the marker is only a `skip:` line.
 
 ## 7. The interface contract
 

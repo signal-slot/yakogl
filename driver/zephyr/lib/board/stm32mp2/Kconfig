@@ -20,6 +20,7 @@ config YAKOGL_STM32MP2
 config YAKOGL_STM32MP2_LIFETIME_S
 	int "Seconds of uptime after which the layer resets the board through PSCI"
 	default 20
+	range 0 3600 if YAKOGL_STM32MP2_PRODUCT_WDOG
 	range 5 3600
 	depends on YAKOGL_STM32MP2
 	help
@@ -27,6 +28,30 @@ config YAKOGL_STM32MP2_LIFETIME_S
 	  system clock: it does not cover a hang with interrupts locked, or
 	  one before the kernel runs; the OP-TEE watchdog does, once the layer
 	  arms it.
+
+	  0 means no lifetime reset, and only a product image may have it
+	  (YAKOGL_STM32MP2_PRODUCT_WDOG); every other image needs 5 to 3600,
+	  since a counted standalone default of an image that never resets
+	  strands the board. At 0 the image carries the marker
+	  "yakogl-lifetime-s=0", by which the host tools refuse it under a
+	  count (tools/mp2s_image_check.py --require-bounded,
+	  tools/board-stm32mp2-standalone.sh). A build assert in stm32mp2.c
+	  refuses 1 to 4 and a 0 without the product watchdog.
+
+config YAKOGL_STM32MP2_PRODUCT_WDOG
+	bool
+	depends on YAKOGL_STM32MP2_GPU && !YAKOGL_STM32MP2_WDOG
+	help
+	  Selected by the Kconfig of a product image, and by nothing else: the
+	  image is the only client of OP-TEE's watchdog. It arms it itself
+	  through the yakogl-drivers crate's smc_wdt_refresh.rs
+	  (yd_mp2_wdtr_init, which YAKOGL_STM32MP2_GPU links), resets when
+	  that is refused, and pets it only while the application is healthy
+	  (tools/probes/stm32mp257f_dk/mp2_product). YAKOGL_STM32MP2_WDOG
+	  does not count: its feeder is a timer that pets whatever the
+	  application does, and stops at the lifetime. The option arms
+	  nothing. An image that selects it and never pets is reset by the
+	  IWDG that BL2 started.
 
 config YAKOGL_STM32MP2_SELECTOR
 	int "STM32MP257F-DK A35: the run's selector, what board_selector() returns (-1: none)"

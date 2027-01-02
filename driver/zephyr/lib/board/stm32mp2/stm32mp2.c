@@ -28,6 +28,8 @@
  *   POST_KERNEL 0: the lifetime timer starts (mp2_wdog_feed_start: the
  *     watchdog's feeder point). At CONFIG_YAKOGL_STM32MP2_LIFETIME_S of
  *     uptime it resets the board through PSCI, whatever the sample does.
+ *     At 0, which only a product image with its own refreshed watchdog may
+ *     have (CONFIG_YAKOGL_STM32MP2_PRODUCT_WDOG), no timer starts.
  *   A fatal error (k_sys_fatal_error_handler): printed, then PSCI reset.
  *   mp2_reset_to_linux(): the end of a run, PSCI SYSTEM_RESET.
  *     With CONFIG_YAKOGL_STM32MP2_SDLOG, the printk RAM ring goes to raw
@@ -84,6 +86,22 @@ BUILD_ASSERT(offsetof(struct mp2_handover, seen) == 0 &&
 	     offsetof(struct mp2_handover, pc) == 72 && sizeof(struct mp2_handover) == 80,
 	     "struct mp2_handover is the layout stm32mp2_entry.S stores");
 
+#define LIFETIME_S CONFIG_YAKOGL_STM32MP2_LIFETIME_S
+
+/* Kconfig's range says the same; this holds whatever set the value. */
+BUILD_ASSERT(LIFETIME_S >= 5 ||
+	     (LIFETIME_S == 0 && IS_ENABLED(CONFIG_YAKOGL_STM32MP2_PRODUCT_WDOG) &&
+	      !IS_ENABLED(CONFIG_YAKOGL_STM32MP2_WDOG)),
+	     "a lifetime of 5 s or more, or 0 in a product image that refreshes the watchdog itself");
+
+#if CONFIG_YAKOGL_STM32MP2_LIFETIME_S == 0
+/* The lifetime marker, exactly these bytes and a NUL: the host tools refuse
+ * an image with it under a counted default (tools/mp2s_image_check.py
+ * --require-bounded, tools/board-stm32mp2-standalone.sh). Only at 0: a bounded
+ * layer says nothing, so that an image's own marker stands alone. */
+static const char s_lifetime_marker[] __used = "yakogl-lifetime-s=0";
+#endif
+
 /* SMCCC function ids (PSCI 1.1, DEN0022): 32-bit calls. */
 #define PSCI_VERSION      0x84000000u
 #define PSCI_SYSTEM_RESET 0x84000009u
@@ -120,7 +138,7 @@ const struct mp2_handover *mp2_handover_get(void)
 
 uint32_t mp2_lifetime_ms(void)
 {
-	return CONFIG_YAKOGL_STM32MP2_LIFETIME_S * MSEC_PER_SEC;
+	return LIFETIME_S * MSEC_PER_SEC;
 }
 
 int32_t mp2_psci_version(void)
@@ -234,19 +252,27 @@ static int mp2_wdog_report(void)
 	print_handover();
 	printk("mp2: system counter at PRE_KERNEL_1: %llu ticks\n",
 	       (unsigned long long)s_cntpct_pre_kernel);
+#if CONFIG_YAKOGL_STM32MP2_LIFETIME_S == 0
+	/* Printed from the marker, so the linker (--gc-sections) keeps it. */
+	printk("mp2: %s: no lifetime reset; the image arms and refreshes OP-TEE's watchdog "
+	       "itself\n",
+	       s_lifetime_marker);
+#else
 	if (s_wdog_armed_s != 0) {
 		printk("mp2: OP-TEE watchdog armed by this image (%u s); PSCI SYSTEM_RESET at "
 		       "%u s of uptime at the latest\n",
-		       s_wdog_armed_s, CONFIG_YAKOGL_STM32MP2_LIFETIME_S);
+		       s_wdog_armed_s, LIFETIME_S);
 	} else {
 		printk("mp2: no watchdog armed by this image; PSCI SYSTEM_RESET at %u s of "
 		       "uptime at the latest\n",
-		       CONFIG_YAKOGL_STM32MP2_LIFETIME_S);
+		       LIFETIME_S);
 	}
+#endif
 	return 0;
 }
 SYS_INIT(mp2_wdog_report, PRE_KERNEL_1, 99);
 
+#if CONFIG_YAKOGL_STM32MP2_LIFETIME_S != 0
 static void lifetime_over(struct k_timer *t)
 {
 	ARG_UNUSED(t);
@@ -264,3 +290,4 @@ static int mp2_wdog_feed_start(void)
 	return 0;
 }
 SYS_INIT(mp2_wdog_feed_start, POST_KERNEL, 0);
+#endif
